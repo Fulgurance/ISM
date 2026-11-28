@@ -43,7 +43,7 @@ module ISM
                         Parser.appendLineToFile(line: section, path: path)
 
                         @installedFiles.each do |file|
-                            Parser.appendLineToFile(line: "    #{file}", path: path)
+                            Parser.appendLineToFile(line: "    #{file.to_json}", path: path)
                         end
                     when Parser::SectionKeywords[:dependencies]
                         Parser.appendLineToFile(line: section, path: path)
@@ -214,7 +214,7 @@ module ISM
                     architectures = Array(String).new
                     description = String.new
                     website = String.new
-                    installedFiles = Array(String).new
+                    installedFiles = Array(InstalledFile).new
                     dependencies = Array(Dependency).new
                     kernelDependencies = Array(String).new
                     options = Array(Option).new
@@ -327,13 +327,7 @@ module ISM
                                         raise("Line #{index+1}\nFile: #{path}\nInvalid line: #{line}\nThe website has already been defined.")
                                     end
                                 when Parser::SectionKeywords[:installedFiles]
-                                    #It is the line declaration for installedFiles
-                                    #We ensure the installedFiles pass the filter
-                                    #if Parser::InstalledFilesFilter.matches?(strippedLine)
-                                        installedFiles.push(strippedLine)
-                                    #else
-                                    #    raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared installed file list used an illegal character or is not declared properly.")
-                                    #end
+                                    installedFiles << parseInstalledFile(record: strippedLine)
                                 when Parser::SectionKeywords[:dependencies]
                                     #It is the line declaration for dependencies
                                     #We ensure the dependencies pass the filter
@@ -488,6 +482,16 @@ module ISM
                                             uniqueOptions,
                                             selectedDependencies,
                                             allowCodependencies)
+                end
+
+                # Reads a structured record or a path from an older ISM installation.
+                # Example: a legacy /usr/bin/example entry has no checksum.
+                private def self.parseInstalledFile(record : String) : InstalledFile
+                    if record.starts_with?("{")
+                        return InstalledFile.from_json(record)
+                    end
+
+                    return InstalledFile.new(path: record)
                 end
 
                 def self.parseDependencyDescriptor(descriptor : String) : Dependency

@@ -23,8 +23,17 @@ module ISM
             DownloadConnectTimeout = 10.seconds
             DownloadReadTimeout = 20.seconds
             DownloadRetryDelayLimit = 10
-            DownloadRedirectStatuses = {301, 302, 303, 307, 308}
-            DownloadRetryStatuses = {408, 429, 500, 502, 503, 504}
+            DownloadRedirectStatuses = {HTTP::Status::MOVED_PERMANENTLY,
+                                        HTTP::Status::FOUND,
+                                        HTTP::Status::SEE_OTHER,
+                                        HTTP::Status::TEMPORARY_REDIRECT,
+                                        HTTP::Status::PERMANENT_REDIRECT}
+            DownloadRetryStatuses = {HTTP::Status::REQUEST_TIMEOUT,
+                                     HTTP::Status::TOO_MANY_REQUESTS,
+                                     HTTP::Status::INTERNAL_SERVER_ERROR,
+                                     HTTP::Status::BAD_GATEWAY,
+                                     HTTP::Status::SERVICE_UNAVAILABLE,
+                                     HTTP::Status::GATEWAY_TIMEOUT}
 
         end
 
@@ -753,7 +762,7 @@ module ISM
                 return nil
             end
 
-            if Default::DownloadRedirectStatuses.includes?(statusCode)
+            if Default::DownloadRedirectStatuses.includes?(response.status)
                 location = response.headers["Location"]?.try { |value| value.strip }
 
                 if !location || location.empty?
@@ -767,7 +776,7 @@ module ISM
 
             message = "HTTP #{statusCode} at #{downloadLocation(uri: uri)}"
 
-            if Default::DownloadRetryStatuses.includes?(statusCode)
+            if Default::DownloadRetryStatuses.includes?(response.status)
                 retryAfter = response.headers["Retry-After"]?.try { |value| value.to_i? } || 0
                 delay = retryAfter.clamp(0, Default::DownloadRetryDelayLimit).seconds
                 raise RetryableDownloadError.new(message, retryAfter: delay)
@@ -2365,7 +2374,7 @@ module ISM
             end
 
             fileList = Dir.glob(["#{builtSoftwareDirectoryPathNoChroot}/**/*"], match: :dot_files)
-            installedFiles = Array(String).new
+            installedPaths = Hash(String, String).new
 
             ################TEMPORARY FIX################
             if Ism.targetSystemInformation.handleChroot && Dir.exists?(builtSoftwareDirectoryPathNoChroot)
@@ -2394,7 +2403,8 @@ module ISM
 
                 end
 
-                otherVersionsFiles = otherVersions.map { |version| version.installedFiles }.flatten.uniq
+                otherVersionsFiles = otherVersions.flat_map { |version| version.installedFilePaths }.to_set
+                previousVersionFiles = previousInstalledFilePaths
 
                 fileList.each do |entry|
 
@@ -2405,9 +2415,9 @@ module ISM
                         recordedFilePath = "/#{finalDestination.sub(Ism.settings.rootPath,"")}".squeeze("/")
 
                         if  !File.exists?(finalDestination) ||
-                            File.exists?(@information.installedFilePath) && Software::Information.loadConfiguration(@information.installedFilePath).installedFiles.includes?(recordedFilePath) ||
+                            previousVersionFiles.includes?(recordedFilePath) ||
                             otherVersionsFiles.includes?(recordedFilePath)
-                            installedFiles << recordedFilePath
+                            installedPaths[recordedFilePath] = finalDestination
                         end
 
                         securityDescriptor = @information.securityMap.descriptor(   path:  recordedFilePath,
@@ -2443,11 +2453,15 @@ module ISM
             #Run post installation process
             deploy
 
+            installedFiles = Core::Security.runAsSuperUser(validCondition: condition) do
+                captureInstalledFiles(installedPaths: installedPaths)
+            end
+
             if Ism.softwareIsRequestedSoftware(@information)
                 Ism.addSoftwareToFavouriteGroup(@information.fullVersionName)
             end
 
-            Ism.addInstalledSoftware(@information, installedFiles)
+            Ism.addInstalledSoftware(softwareInformation: @information, installedFiles: installedFiles)
 
             if Ism.targetSystemInformation.handleChroot
                 Ism.lockSystemAccess
@@ -2459,6 +2473,33 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Loads paths from an earlier installation of this same version.
+        # Example: reinstalling example-1.0 preserves the ownership of its existing binary.
+        private def previousInstalledFilePaths : Set(String)
+            informationPath = @information.installedFilePath
+
+            if File.exists?(informationPath)
+                previous = Software::Information.loadConfiguration(path: informationPath)
+                return previous.installedFilePaths.to_set
+            end
+
+            return Set(String).new
+        end
+
+        # Captures the final installed files after stripping and post-installation changes.
+        # Example: if a deploy hook rewrites a file, the new contents are hashed.
+        private def captureInstalledFiles(installedPaths : Hash(String, String)) : Array(Software::Information::InstalledFile)
+            records = Array(Software::Information::InstalledFile).new
+
+            installedPaths.each do |recordedPath, installedPath|
+                if record = Software::Information::InstalledFile.capture(path: recordedPath, installedPath: installedPath)
+                    records << record
+                end
+            end
+
+            return records
         end
 
         def kernelSourcesPath : String

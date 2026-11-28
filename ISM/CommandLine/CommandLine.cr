@@ -507,7 +507,10 @@ module ISM
                                 exception: exception)
         end
 
-        def addInstalledSoftware(softwareInformation : Software::Information, installedFiles = Array(String).new)
+        # Saves installed file ownership and checksums with the package record.
+        # Example: a completed install writes its file records into Information.inf.
+        def addInstalledSoftware(softwareInformation : Software::Information,
+                                 installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new)
             softwareInformation.installedFiles = installedFiles
             softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
 
@@ -551,91 +554,166 @@ module ISM
                                 exception: exception)
         end
 
-        #Uninstall one or more software. If multiple are uninstalled at the same time, will check if we need to preserve any file.
+        # Uninstalls recorded paths that no retained package owns.
+        # Example: a library shared with a retained package stays in place.
         def uninstallSoftwares(softwares : Array(Software::Information))
+            packages = softwares.uniq { |software| software.fullVersionName }
 
-            if targetSystemInformation.handleChroot
-                unlockSystemAccess
+            if packages.empty?
+                return
             end
 
-            otherVersions = Array(Software::Information).new
-            protectedFiles = Array(String).new
-            filesForRemoval = Array(String).new
-            softwareForRemovalArray = Array(Software::Information).new
+            unlockRequired = targetSystemInformation.handleChroot
 
-            @installedSoftwares.each_with_index do |installedSoftware, index|
-
-                if softwares.any? { |software| software.fullName == installedSoftware.fullName && software.fullVersionName != installedSoftware.fullVersionName }
-                    otherVersions.push(installedSoftware)
+            begin
+                if unlockRequired
+                    unlockSystemAccess
                 end
 
-            end
+                removalPlan = Core::Security.runAsSuperUser do
+                    planUninstallPaths(packages: packages)
+                end
+                directories = Set(String).new
 
-            protectedFiles = otherVersions.map { |version| version.installedFiles }.flatten.uniq
-            installedFilesForRemoval = softwares.map { |software| software.installedFiles}.flatten.uniq
+                packages.each_with_index do |software, index|
+                    uninstallRecordedPackage(software: software, paths: removalPlan[index],
+                                              directories: directories, index: index, total: packages.size)
 
-            if protectedFiles.size > 0
-                installedFilesForRemoval.each do |file|
-                    if !protectedFiles.includes?(file)
-                        filesForRemoval.push(file)
+                    if index < packages.size - 1
+                        showSeparator
                     end
                 end
-            else
-                filesForRemoval = installedFilesForRemoval
-            end
 
-            Core::Security.runAsSuperUser {
-                filesForRemoval.each do |file|
-                    if File.exists?(Ism.settings.rootPath+file) || File.symlink?(Ism.settings.rootPath+file)
-                        FileUtils.rm_r(Ism.settings.rootPath+file)
-                    end
+                Core::Security.runAsSuperUser do
+                    removeEmptyUninstallDirectories(directories: directories)
                 end
-            }
-
-            softwares.each_with_index do |software, index|
-
-                ISM::Core::Notification.uninstall(software)
-
-                updateUninstallationTerminalTitle(  index,
-                                                    softwares.size,
-                                                    software.port,
-                                                    software.name,
-                                                    software.version)
-                showStartSoftwareUninstallingMessage(   index,
-                                                        softwares.size,
-                                                        software.port,
-                                                        software.name,
-                                                        software.version)
-
-                Core::Security.runAsSuperUser {
-                    FileUtils.rm_r("#{software.installedDirectoryPath}/#{software.version}")
-
-                    if Dir.empty?(software.installedDirectoryPath)
-                        FileUtils.rm_r(software.installedDirectoryPath)
-                    end
-                }
-
-                showEndSoftwareUninstallingMessage( index,
-                                                    softwares.size,
-                                                    software.port,
-                                                    software.name,
-                                                    software.version)
-
-                if index < softwares.size-1
-                    showSeparator
+            ensure
+                if unlockRequired
+                    lockSystemAccess
                 end
-            end
-
-            if targetSystemInformation.handleChroot
-                lockSystemAccess
             end
 
             rescue exception
                 ISM::Error.show(className: "CommandLine",
-                                functionName: "uninstallSoftware",
+                                functionName: "uninstallSoftwares",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Assigns a shared path to the last removed owner and excludes retained owners.
+        # Example: removing both versions schedules their shared binary exactly once.
+        private def planUninstallPaths(packages : Array(Software::Information)) : Array(Array(String))
+            root = File.realpath(@settings.rootPath)
+            removedVersions = packages.map { |software| software.fullVersionName }.to_set
+            retainedPaths = Set(String).new
+            resolvedPaths = Hash(String, String?).new
+            lastOwners = Hash(String, Int32).new
+            plan = Array.new(packages.size) { Array(String).new }
+
+            @installedSoftwares.each do |software|
+                if removedVersions.includes?(software.fullVersionName)
+                    next
+                end
+
+                software.installedFiles.each do |file|
+                    resolvedPaths.fetch(file.path) do
+                        resolvedPaths[file.path] = resolveUninstallPath(root: root, recordedPath: file.path)
+                    end
+
+                    if path = resolvedPaths[file.path]
+                        retainedPaths << path
+                    end
+                end
+            end
+
+            packages.each_with_index do |software, index|
+                software.installedFiles.each do |file|
+                    resolvedPaths.fetch(file.path) do
+                        resolvedPaths[file.path] = resolveUninstallPath(root: root, recordedPath: file.path)
+                    end
+
+                    if path = resolvedPaths[file.path]
+                        if !retainedPaths.includes?(path)
+                            lastOwners[path] = index
+                        end
+                    end
+                end
+            end
+
+            lastOwners.each do |path, index|
+                plan[index] << path
+            end
+
+            return plan
+        end
+
+        # Resolves parent directories within the target root without following the final entry.
+        # Example: a dangling symlink can be removed without opening its target.
+        private def resolveUninstallPath(root : String, recordedPath : String) : String?
+            if !recordedPath.starts_with?('/') || recordedPath.split('/').includes?("..")
+                raise ArgumentError.new("Invalid installed path: #{recordedPath}")
+            end
+
+            path = File.expand_path(recordedPath.lchop('/'), root)
+
+            if path == root
+                return nil
+            end
+
+            parent = File.realpath(File.dirname(path))
+            prefix = root.rstrip('/') + "/"
+
+            if parent != root && !parent.starts_with?(prefix)
+                raise ArgumentError.new("Installed path is outside the target root: #{recordedPath}")
+            end
+
+            return File.join(parent, File.basename(path))
+
+            rescue File::NotFoundError
+                return nil
+        end
+
+        # Removes one package's files before deleting its installation record.
+        # Example: a failed unlink leaves that package's record available for retry.
+        private def uninstallRecordedPackage(software : Software::Information, paths : Array(String),
+                                             directories : Set(String), index : Int32, total : Int32)
+            ISM::Core::Notification.uninstall(software)
+            updateUninstallationTerminalTitle(index: index, limit: total, port: software.port, name: software.name, version: software.version)
+            showStartSoftwareUninstallingMessage(index: index, limit: total, port: software.port, name: software.name, version: software.version)
+
+            Core::Security.runAsSuperUser do
+                paths.each do |path|
+                    if information = File.info?(path, follow_symlinks: false)
+                        if information.directory?
+                            directories << path
+                        else
+                            File.delete(path)
+                        end
+                    end
+                end
+
+                FileUtils.rm_r(File.dirname(software.installedFilePath))
+
+                if Dir.empty?(software.installedDirectoryPath)
+                    Dir.delete(software.installedDirectoryPath)
+                end
+            end
+
+            @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
+            showEndSoftwareUninstallingMessage(index: index, limit: total, port: software.port, name: software.name, version: software.version)
+        end
+
+        # Removes empty directories deepest first, preserving any untracked content.
+        # Example: a shared directory containing a personal file stays in place.
+        private def removeEmptyUninstallDirectories(directories : Set(String))
+            directories.to_a.sort_by { |path| -path.count('/') }.each do |path|
+                information = File.info?(path, follow_symlinks: false)
+
+                if information && information.directory? && Dir.empty?(path)
+                    Dir.delete(path)
+                end
+            end
         end
 
         def softwareAnyVersionInstalled(fullName : String) : Bool
@@ -1856,6 +1934,8 @@ module ISM
 
                     end
 
+                    Ism.rebuildKernelForInstalledRequirements
+
                     targetsAdditionalInformationIndex.each do |index|
                         targets[index].showInformations
                     end
@@ -2542,12 +2622,15 @@ module ISM
             #Then we check the needed dependencies for that list
             requiredSoftwares = getRequiredDependencies(softwareInformationList, allowDeepSearch: true, skipSystemComponents: false, checkPackageChoices: false)
 
+            # The installed database keeps one record per version, including its selected pass.
+            requiredVersions = requiredSoftwares.values.map { |software| software.fullVersionName }.to_set
+
             #Checking if the requested softwares for removal are not require
             @requestedSoftwares.each do |software|
                 playCalculationAnimation
 
                 #If it's require, add to wrong arguments
-                if requiredSoftwares.has_key?(software.fullVersionName)
+                if requiredVersions.includes?(software.fullVersionName)
                     wrongArguments.push(software.fullVersionName)
                 end
             end
@@ -2557,7 +2640,7 @@ module ISM
                 playCalculationAnimation
 
                 #If it's not require, add to unneeded softwares
-                if !requiredSoftwares.has_key?(software.fullVersionName)
+                if !requiredVersions.includes?(software.fullVersionName)
                     unneededSoftwares.push(software)
                 end
 
@@ -2901,7 +2984,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram
+                exitProgram(code: 1)
             end
 
             rescue exception
@@ -2910,6 +2993,60 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Rebuilds after an install batch when its requirements are absent from the installed kernel.
+        # Example: a package requiring CONFIG_USB triggers one build when USB is disabled.
+        def rebuildKernelForInstalledRequirements
+            if !@settings.autoBuildKernel || !kernelIsSelected
+                return
+            end
+
+            installedConfigPath = installedKernelConfigPath
+
+            if !File.file?(installedConfigPath)
+                return
+            end
+
+            loadNeededKernelOptions
+            targets, exact = KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+            installedConfiguration = KernelDependencySolver.readKernelConfiguration(configPath: installedConfigPath)
+            unmet = KernelConfiguration.unmetRequirements(config: installedConfiguration, targets: targets, exact: exact)
+
+            if unmet.empty?
+                return
+            end
+
+            if !File.file?(File.join(kernelSourcesPath, "Kconfig"))
+                raise IO::Error.new("Kernel sources are missing. Unmet requirements: #{unmet.join("; ")}")
+            end
+
+            withKernelConfigCandidate(baselinePath: installedConfigPath) do |configPath|
+                configuration = resolveKernelConfiguration(
+                    configPath: configPath,
+                    targets: targets,
+                    exact: exact,
+                    preference: kernelBuildPreference
+                )
+
+                cleanKernelSources
+                installKernelConfiguration(configuration: configuration)
+                buildKernel
+                installKernel
+            end
+
+            rescue exception
+                ISM::Error.show(className: "CommandLine",
+                                functionName: "rebuildKernelForInstalledRequirements",
+                                errorTitle: "Kernel rebuild failed",
+                                error: "Could not apply kernel options required by the installed packages",
+                                exception: exception)
+        end
+
+        # Locates the saved configuration of the kernel that ISM last installed.
+        # Example: version 6.18 uses boot/config-linux-6.18 inside the target root.
+        private def installedKernelConfigPath : String
+            return File.join(@settings.rootPath, "boot", "config-linux-#{mainKernelVersion}")
         end
 
         # Generates a kernel .config and installs it only after Kconfig accepts the requirements.
@@ -2948,7 +3085,7 @@ module ISM
 
         # Creates a private workspace for Kconfig inside ISM's target temporary directory.
         # Example: a failed olddefconfig leaves the active .config untouched.
-        private def withKernelConfigCandidate(&block : String ->)
+        private def withKernelConfigCandidate(baselinePath : String = kernelConfigPath, &block : String ->)
             parent = kernelConfigTemporaryDirectory
             directory = File.join(parent, "kernel-config-#{Random::Secure.hex(12)}")
             Dir.mkdir(directory, 0o700)
@@ -2957,8 +3094,8 @@ module ISM
             begin
                 configuration = ""
 
-                if File.file?(kernelConfigPath)
-                    configuration = KernelDependencySolver.readKernelConfiguration(configPath: kernelConfigPath)
+                if File.file?(baselinePath)
+                    configuration = KernelDependencySolver.readKernelConfiguration(configPath: baselinePath)
                 end
 
                 writeKernelConfiguration(configPath: configPath, configuration: configuration)
@@ -3208,7 +3345,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram
+                exitProgram(code: 1)
             end
 
             rescue exception
@@ -3220,9 +3357,13 @@ module ISM
         end
 
         def installKernel
-            root = (@systemInformation.handleChroot && @settings.rootPath != "/" ? "/" : @settings.rootPath)
-            requestedCommands = "mv System.map #{root}boot/System.map-linux-#{mainKernelVersion} && mv vmlinux #{root}boot/vmlinuz-linux-#{mainKernelVersion} && cp .config #{root}boot/config-linux-#{mainKernelVersion}"
-            path = kernelSourcesPath
+            bootDirectory = File.join(@settings.rootPath, "boot")
+            version = mainKernelVersion
+            systemMap = quoteKernelCommandPath(path: kernelPathForCommand(path: File.join(bootDirectory, "System.map-linux-#{version}")))
+            kernelImage = quoteKernelCommandPath(path: kernelPathForCommand(path: File.join(bootDirectory, "vmlinuz-linux-#{version}")))
+            installedConfig = quoteKernelCommandPath(path: kernelPathForCommand(path: installedKernelConfigPath))
+            requestedCommands = "mv System.map #{systemMap} && mv vmlinux #{kernelImage} && cp .config #{installedConfig}"
+            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
 
             process = runSystemCommand( command: requestedCommands,
                                         asRoot: true,
@@ -3230,7 +3371,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram
+                exitProgram(code: 1)
             end
 
             rescue exception
@@ -3259,30 +3400,6 @@ module ISM
 
         def kernelConfigPath : String
             return "#{kernelSourcesPath}/.config"
-        end
-
-        def setKernelOption(symbol : String, state : Symbol, value = String.new)
-            case state
-            when :enable
-                arguments = ["-e","#{symbol}"]
-            when :disable
-                arguments = ["-d","#{symbol}"]
-            when :module
-                arguments = ["-m","#{symbol}"]
-            when :string
-                arguments = ["--set-str","#{symbol}",value]
-            when :value
-                arguments = ["--set-val","#{symbol}",value]
-            end
-
-            runFile("#{kernelSourcesPath}/config",arguments,"#{kernelSourcesPath}/scripts")
-
-            rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "setKernelOption",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
 
         def setLibSystemAccess(locked : Bool)

@@ -132,12 +132,18 @@ module ISM
                                     exception: exception)
             end
 
-            def installedFiles
-                @installedSoftwares.each do |software|
-                    if software.toSoftwareDependency.hiddenName == hiddenName
+            # Returns the installed file records for this dependency's version and pass.
+            # Example: a dependency that has not been installed returns an empty list.
+            def installedFiles : Array(Software::Information::InstalledFile)
+                key = hiddenName
+
+                Ism.installedSoftwares.each do |software|
+                    if software.hiddenName == key
                         return software.installedFiles
                     end
                 end
+
+                return Array(Software::Information::InstalledFile).new
 
                 rescue exception
                     ISM::Error.show(className: "Dependency",

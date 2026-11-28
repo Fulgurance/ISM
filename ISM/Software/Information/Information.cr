@@ -15,6 +15,67 @@ module ISM
 
             end
 
+            class InstalledFile
+
+                include JSON::Serializable
+                def_clone
+
+                property path : String
+                property checksum : String?
+
+                # Stores a path and its optional recorded checksum.
+                # Example: legacy records keep their path and have no checksum.
+                def initialize(@path : String, @checksum : String? = nil)
+                end
+
+                # Records the installed entry without following symbolic links.
+                # Example: a symlink records the SHA-512 of its link target text.
+                def self.capture(path : String, installedPath : String) : InstalledFile?
+                    information = File.info?(installedPath, follow_symlinks: false)
+
+                    if !information
+                        return nil
+                    end
+
+                    checksum = nil
+
+                    if information.symlink?
+                        linkTarget = File.readlink(installedPath)
+                        checksum = "symlink-sha512:#{Digest::SHA512.hexdigest(linkTarget)}"
+                    elsif information.file?
+                        checksum = "sha512:#{regularFileChecksum(installedPath: installedPath)}"
+                    end
+
+                    return new(path: path, checksum: checksum)
+                end
+
+                # Streams the bytes of a regular file into SHA-512.
+                # Example: if an entry becomes a symlink or special file, it is not read.
+                private def self.regularFileChecksum(installedPath : String) : String
+                    flags = LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC
+                    descriptor = LibC.open(installedPath, flags)
+
+                    if descriptor < 0
+                        raise File::Error.from_os_error("Cannot open installed file for checksum", Errno.value, file: installedPath)
+                    end
+
+                    input = IO::FileDescriptor.new(descriptor)
+
+                    begin
+                        if !input.info.file?
+                            raise IO::Error.new("Installed file changed type while recording its checksum: #{installedPath}")
+                        end
+
+                        digest = Digest::SHA512.new
+                        digest.update(input)
+                        return digest.hexfinal
+                    ensure
+                        input.close
+                    end
+                end
+
+            end
+
             def_clone
 
             property port : String
@@ -23,7 +84,7 @@ module ISM
             property architectures : Array(String)
             property description : String
             property website : String
-            property installedFiles : Array(String)
+            property installedFiles : Array(InstalledFile)
             setter dependencies : Array(Software::Dependency)
             setter kernelDependencies : Array(String)
             property options : Array(Software::Option)
@@ -38,7 +99,7 @@ module ISM
                             @architectures = Array(String).new,
                             @description = String.new,
                             @website = String.new,
-                            @installedFiles = Array(String).new,
+                            @installedFiles = Array(InstalledFile).new,
                             @dependencies = Array(Software::Dependency).new,
                             @kernelDependencies = Array(String).new,
                             @options = Array(Software::Option).new,
@@ -46,6 +107,12 @@ module ISM
                             @uniqueOptions = Array(Array(String)).new,
                             @selectedDependencies = Array(String).new,
                             @allowCodependencies = Array(String).new)
+            end
+
+            # Returns installed paths for ownership and removal checks.
+            # Example: changing a checksum does not change which package owns a path.
+            def installedFilePaths : Array(String)
+                return @installedFiles.map { |file| file.path }
             end
 
             def self.loadConfiguration(path : String)

@@ -59,6 +59,7 @@ module ISM
             missingLibrariesList = getMissingLibrariesList
 
             Ism.installedSoftwares.each do |software|
+                installedPaths = software.installedFilePaths.to_set
 
                 missingLibrariesList.keys.each do |binary|
 
@@ -68,7 +69,7 @@ module ISM
                         path = path.gsub(Ism.settings.rootPath[0..-2],"")
                     end
 
-                    if software.installedFiles.includes?(path)
+                    if installedPaths.includes?(path)
                         list[software.hiddenName] = software
                     end
                 end
