@@ -87,13 +87,30 @@ module ISM
 
             #Unique identifier for dependency calculation
             def hiddenName : String
+                return hiddenName(version)
+            end
+
+            # Builds the package key using a version the resolver already selected.
+            # Example: version 1.2.0 with Pass1 becomes @port:name-1.2.0-Pass1.
+            def hiddenName(resolvedVersion : String) : String
+                key = "#{fullName}-#{resolvedVersion}"
                 passName = getEnabledPass
-                return "@#{@port}:#{versionName}#{passName == "" ? "" : "-#{passName}"}"
+
+                if !passName.empty?
+                    key += "-#{passName}"
+                end
+
+                return key
             end
 
             def information : Software::Information
+                return information(version)
+            end
 
-                dependencyInformation = Ism.getSoftwareInformation(fullVersionName)
+            # Loads metadata for a previously resolved version and applies the requested options.
+            # Example: information("1.2.0") loads that exact release.
+            def information(resolvedVersion : String) : Software::Information
+                dependencyInformation = Ism.getSoftwareInformation("#{fullName}-#{resolvedVersion}")
 
                 if dependencyInformation.isValid
 

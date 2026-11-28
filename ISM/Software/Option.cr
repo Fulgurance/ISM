@@ -47,11 +47,11 @@ module ISM
                                     exception: exception)
             end
 
-            def dependencies(allowDeepSearch = false) : Array(Software::Dependency)
+            def dependencies(allowDeepSearch = false, includeInstalled = false) : Array(Software::Dependency)
                 result = Array(Software::Dependency).new
 
                 @dependencies.each do |dependency|
-                    if allowDeepSearch || !Ism.softwareIsInstalled(dependency.information)
+                    if includeInstalled || allowDeepSearch || !Ism.softwareIsInstalled(dependency.information)
                         result.push(dependency)
                     end
                 end

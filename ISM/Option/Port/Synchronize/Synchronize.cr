@@ -14,9 +14,12 @@ module ISM
                     SynchronizationTitle = "#{CommandLine::Default::Name.upcase} start to synchronizing: "
                     SynchronizationDoneText = "Done !"
                     SynchronizedText = "The database is synchronized"
-                    NewPortsText = "New added ports:"
-                    DeletedPortsText = "Deleted ports:"
+                    SynchronizationFailedText = "Some ports could not be synchronized"
+                    NewPortsText = "New port checkouts:"
+                    DeletedPortsText = "Removed port checkouts:"
+                    OpenedPortsText = "Opened ports:"
                     TotalSynchronizedPortsText = "Synchronized ports:"
+                    FailedPortsText = "Failed ports:"
                     TotalAvailableSoftwaresText = "Available softwares:"
 
                 end
@@ -27,52 +30,71 @@ module ISM
                             Default::Description)
                 end
 
+                # Compares checkout state before and after the Git commands finish.
+                # Example: a registered port only counts as new after checkout succeeds.
                 def start
-                    oldPortList = Array(String).new
-
-                    Ism.ports.each do |port|
-                        if Dir.exists?(port.directoryPath) && !Dir.glob("#{port.directoryPath}/*").empty?
-                            oldPortList.push(port.name)
-                        end
-                    end
+                    ports = Ism.ports.uniq { |port| port.name }
+                    previousCheckouts = checkedOutPorts(ports: ports)
 
                     puts
                     print Default::SynchronizationTitle
 
-                    Ism.synchronizePorts
+                    synchronizedPorts = Ism.synchronizePorts
+                    currentCheckouts = checkedOutPorts(ports: ports)
 
-                    newPortList = Array(String).new
+                    showSummary(
+                        ports: ports,
+                        previousCheckouts: previousCheckouts,
+                        currentCheckouts: currentCheckouts,
+                        synchronizedPorts: synchronizedPorts
+                    )
+                end
 
-                    Dir.glob("#{Ism.settings.rootPath+Path::PortsDirectory}/*").each do |port|
-                        name = port.sub(Ism.settings.rootPath+Path::PortsDirectory,"")[0..-6]
+                # Records the registered ports with usable Git checkouts.
+                # Example: a temporarily empty port folder is left out.
+                private def checkedOutPorts(ports : Array(ISM::Port)) : Hash(String, ISM::Port)
+                    checkouts = Hash(String, ISM::Port).new
 
-                        newPortList.push(name)
-                    end
-
-                    newPortNumber = 0
-                    deletedPortNumber = 0
-
-                    oldPortList.each do |entry|
-                        if !newPortList.includes?(entry)
-                            deletedPortNumber += 1
+                    ports.each do |port|
+                        if port.checkedOut?
+                            checkouts[port.name] = port
                         end
                     end
 
-                    newPortList.each do |entry|
-                        if !oldPortList.includes?(entry)
-                            newPortNumber += 1
-                        end
-                    end
+                    return checkouts
+                end
 
-                    print "#{Default::SynchronizationDoneText.colorize(:green)}\n"
-                    puts "#{Default::SynchronizedText.colorize(:green)}"
+                # Prints counts from checkout snapshots and this run's Git results.
+                # Example: three registrations and one failed pull reports two synchronized ports.
+                private def showSummary(ports : Array(ISM::Port),
+                                        previousCheckouts : Hash(String, ISM::Port),
+                                        currentCheckouts : Hash(String, ISM::Port),
+                                        synchronizedPorts : Array(String))
+                    successful = synchronizedPorts.to_set
+                    failed = ports.reject { |port| successful.includes?(port.name) }
+                    addedCount = currentCheckouts.keys.count { |name| !previousCheckouts.has_key?(name) }
+                    removedCount = previousCheckouts.keys.count { |name| !currentCheckouts.has_key?(name) }
+                    softwareCount = currentCheckouts.values.sum { |port| port.availableSoftwareCount }
+
+                    if failed.empty?
+                        print "#{Default::SynchronizationDoneText.colorize(:green)}
+"
+                        puts Default::SynchronizedText.colorize(:green)
+                    else
+                        puts Default::SynchronizationFailedText.colorize(:red)
+                    end
 
                     puts
+                    puts "#{Default::NewPortsText.colorize(:green)} #{addedCount}"
+                    puts "#{Default::DeletedPortsText.colorize(:green)} #{removedCount}"
+                    puts "#{Default::OpenedPortsText.colorize(:green)} #{ports.size}"
+                    puts "#{Default::TotalSynchronizedPortsText.colorize(:green)} #{successful.size}"
+                    puts "#{Default::FailedPortsText.colorize(:green)} #{failed.size}"
+                    puts "#{Default::TotalAvailableSoftwaresText.colorize(:green)} #{softwareCount}"
 
-                    puts "#{Default::NewPortsText.colorize(:green)} #{newPortNumber > 0 ? "#{"+".colorize(:red)}" : ""}#{newPortNumber > 0 ? newPortNumber.colorize(:red) : newPortNumber}"
-                    puts "#{Default::DeletedPortsText.colorize(:green)} #{deletedPortNumber > 0 ? "#{"-".colorize(:blue)}" : ""}#{deletedPortNumber > 0 ? deletedPortNumber.colorize(:blue) : deletedPortNumber}"
-                    puts "#{Default::TotalSynchronizedPortsText.colorize(:green)} #{Ism.ports.size}"
-                    puts "#{Default::TotalAvailableSoftwaresText.colorize(:green)} #{Ism.softwares.size}"
+                    if !failed.empty?
+                        puts failed.map { |port| "@#{port.name}" }.join(", ")
+                    end
                 end
 
             end

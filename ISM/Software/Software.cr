@@ -18,20 +18,29 @@ module ISM
             SourcesPublicKeyFileName = "#{SourcesPublicKeyBaseFileName}#{PublicKeyExtensionName}"
             SourcesDirectoryName = "Sources/"
             PatchesDirectoryName = "Patches/"
-            DownloadSourceRedirectionErrorText1 = "Got status "
-            DownloadSourceRedirectionErrorText2 = " but no location was sent"
-            DownloadSourceCodeErrorText = "Received HTTP status code "
-            KconfigKeywords = { :config => "config",
-                                :bool => "bool",
-                                :dependsOn => "depends on",
-                                :endif => "endif",
-                                :if => "if",
-                                :menuconfig => "menuconfig",
-                                :tristate => "tristate",
-                                :select => "select",
-                                :source => "source",
-                                :help => "help"}
+            DownloadAttempts = 3
+            DownloadRedirectLimit = 8
+            DownloadConnectTimeout = 10.seconds
+            DownloadReadTimeout = 20.seconds
+            DownloadRetryDelayLimit = 10
+            DownloadRedirectStatuses = {301, 302, 303, 307, 308}
+            DownloadRetryStatuses = {408, 429, 500, 502, 503, 504}
 
+        end
+
+        private class RetryableDownloadError < Exception
+
+            getter retryAfter : Time::Span
+
+            # Carries the reason for retrying and any short delay requested by the server.
+            # Example: an HTTP 429 may request a two-second wait.
+            def initialize(message : String, @retryAfter = 0.seconds, cause : Exception? = nil)
+                super(message, cause: cause)
+            end
+
+        end
+
+        private class DownloadWriteError < Exception
         end
 
         property information : Software::Information
@@ -281,6 +290,12 @@ module ISM
 
         def cleanKernelSources
             return Ism.cleanKernelSources
+        end
+
+        # Loads the recorded requirements before the kernel is configured.
+        # Example: read an explicit CONFIG_EXPERT=n saved by a package installer.
+        def loadNeededKernelOptions
+            return Ism.loadNeededKernelOptions
         end
 
         def generateKernelConfiguration
@@ -603,97 +618,238 @@ module ISM
         end
 
 
+        # Downloads into a temporary file and publishes it only after a complete response.
+        # Example: a failed Sources.tar.xz transfer leaves any existing archive in place.
         def downloadFile(link : String, filename : String, fileExtensionName : String)
-            originalLink = link
-            downloaded = false
-            error = String.new
-            startingTime = Time.monotonic
-            previousTextSize = 0
+            source = downloadSourceUri(link: link)
+            fileName = filename + fileExtensionName
+            directory = workDirectoryPathNoChroot
+            filePath = File.join(directory, fileName)
+            temporaryFile = File.tempfile(".ism-download-", ".part", dir: directory)
 
-            until downloaded
-                HTTP::Client.get(link) do |response|
-
-                    if response.status.redirection?
-                        begin
-                            link = response.headers["location"]
-                        rescue
-                            error = "#{Default::DownloadSourceRedirectionErrorText1}#{response.status_code}#{Default::DownloadSourceRedirectionErrorText2}"
-
-                            ISM::Core::Notification.downloadError(link, error)
-                            Ism.exitProgram
-                        end
-                        break
-                    end
-
-                    filePath = "#{workDirectoryPathNoChroot}/#{filename+fileExtensionName}"
-                    colorizedFileFullName = "#{filename}#{fileExtensionName.colorize(Colorize::ColorRGB.new(255,100,100))}"
-                    colorizedLink = "#{link.colorize(:magenta)}"
-
-                    lastSpeedUpdate = Time.monotonic
-                    average = 0
-                    bytesLastPeriod = 0
-
-                    if response.status_code == 200
-                        buffer = Bytes.new(65536)
-                        totalRead = Int64.new(0)
-                        lenght = response.headers["Content-Length"]? ? response.headers["Content-Length"].to_i64 : Int64.new(0)
-
-                        File.open(filePath, "wb") do |data|
-                            while (pos = response.body_io.read(buffer)) > 0
-                                lapsed = Time.monotonic - lastSpeedUpdate
-
-                                if lapsed.total_seconds >= 1
-                                    div = lapsed.total_nanoseconds / 1_000_000_000
-                                    average = (bytesLastPeriod / div).to_i32!
-                                    bytesLastPeriod = 0
-                                    lastSpeedUpdate = Time.monotonic
-                                end
-
-                                data.write(buffer[0...pos])
-                                bytesLastPeriod += pos
-                                totalRead += pos
-
-                                if lenght > 0
-                                    text = "\t#{"| ".colorize(:green)} #{colorizedFileFullName} [#{(Int64.new(totalRead*100/lenght).to_s+"%").colorize(:green)}] #{"{".colorize(:green)}#{average.humanize_bytes}/s#{"}".colorize(:green)} (#{colorizedLink})"
-                                else
-                                    text = "\t#{"| ".colorize(:green)} #{colorizedFileFullName} [#{"0%".colorize(:green)}] #{"{".colorize(:green)}#{average.humanize_bytes}/s#{"}".colorize(:green)} (#{colorizedLink})"
-                                end
-
-                                padding = String.new
-
-                                if previousTextSize - text.size > 0
-                                    (1..(previousTextSize - text.size)).each do
-                                        padding += " "
-                                    end
-                                end
-
-                                print "#{text}#{padding}\r"
-
-                                previousTextSize = text.size
-
-                            end
-                        end
-
-                        downloaded = true
-                    else
-                        error = "#{Default::DownloadSourceCodeErrorText}#{response.status_code}"
-
-                        ISM::Core::Notification.downloadError(link, error)
-                        Ism.exitProgram
-                    end
+            begin
+                downloadWithRetries(source: source, destination: temporaryFile, fileName: fileName)
+                temporaryFile.close
+                File.rename(temporaryFile.path, filePath)
+            ensure
+                begin
+                    temporaryFile.close
+                ensure
+                    File.delete?(temporaryFile.path)
                 end
             end
-
-            puts
 
             rescue exception
                 ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
                                 functionName: "downloadFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: "Download failed",
+                                error: "Could not download #{filename}#{fileExtensionName}",
                                 exception: exception)
         end
-        
+
+        # Parses the original URL, retaining ISM's support for hostnames without a scheme.
+        # Example: mirror.example/sources.tar.xz is treated as an HTTP URL.
+        private def downloadSourceUri(link : String) : URI
+            source = URI.parse(link)
+
+            if !source.host && !link.includes?("://")
+                source = URI.parse("http://#{link}")
+            end
+
+            validateDownloadUri(uri: source)
+            return source
+        end
+
+        # Restricts requests and redirects to the protocols handled by HTTP::Client.
+        # Example: a redirect to file:///tmp/archive is rejected.
+        private def validateDownloadUri(uri : URI)
+            host = uri.host
+
+            if !host || host.empty? || !{"http", "https"}.includes?(uri.scheme)
+                raise ArgumentError.new("Expected an HTTP or HTTPS download URL")
+            end
+        end
+
+        # Retries temporary failures, starting each attempt with an empty staging file.
+        # Example: a dropped connection never leaves bytes in the next attempt.
+        private def downloadWithRetries(source : URI, destination : File, fileName : String)
+            (1..Default::DownloadAttempts).each do |attempt|
+                destination.truncate(0)
+                destination.rewind
+
+                begin
+                    followDownloadRedirects(source: source, destination: destination, fileName: fileName)
+                    return
+                rescue exception : RetryableDownloadError
+                    if attempt == Default::DownloadAttempts
+                        raise IO::Error.new("Download failed after #{attempt} attempts: #{exception.message}", cause: exception)
+                    end
+
+                    delay = Math.max(attempt.seconds, exception.retryAfter)
+                    puts "Download attempt #{attempt}/#{Default::DownloadAttempts} failed: #{exception.message}. Retrying in #{delay.total_seconds.to_i} seconds."
+                    sleep(delay)
+                end
+            end
+        end
+
+        # Follows a limited chain of redirects and detects loops.
+        # Example: /latest can redirect to /releases/archive.tar.xz on the same host.
+        private def followDownloadRedirects(source : URI, destination : File, fileName : String)
+            uri = source
+            visited = Set(Tuple(String?, String?, Int32?, String)).new
+
+            (0..Default::DownloadRedirectLimit).each do |redirectCount|
+                visitKey = {uri.scheme, uri.host, uri.port, uri.request_target}
+
+                if !visited.add?(visitKey)
+                    raise ArgumentError.new("Download redirect loop at #{downloadLocation(uri: uri)}")
+                end
+
+                redirected = fetchDownloadResponse(uri: uri, destination: destination, fileName: fileName)
+
+                if !redirected
+                    return
+                end
+
+                if redirectCount == Default::DownloadRedirectLimit
+                    raise ArgumentError.new("Download exceeded #{Default::DownloadRedirectLimit} redirects")
+                end
+
+                uri = redirected
+            end
+        end
+
+        # Opens one request with connection and inactivity limits.
+        # Example: a mirror that stops sending data raises a retryable error.
+        private def fetchDownloadResponse(uri : URI, destination : File, fileName : String) : URI?
+            HTTP::Client.new(uri) do |client|
+                client.connect_timeout = Default::DownloadConnectTimeout
+                client.read_timeout = Default::DownloadReadTimeout
+                client.write_timeout = Default::DownloadConnectTimeout
+
+                if (user = uri.user) && (password = uri.password)
+                    client.basic_auth(user, password)
+                end
+
+                headers = HTTP::Headers{"Connection" => "close"}
+
+                client.get(uri.request_target, headers: headers) do |response|
+                    return handleDownloadResponse(uri: uri, response: response, destination: destination, fileName: fileName)
+                end
+            end
+
+            rescue exception : IO::Error
+                raise RetryableDownloadError.new("Network error at #{downloadLocation(uri: uri)}: #{exception.message}", cause: exception)
+        end
+
+        # Accepts complete responses, handles redirects and classifies HTTP failures.
+        # Example: HTTP 503 retries while HTTP 404 fails immediately.
+        private def handleDownloadResponse(uri : URI, response : HTTP::Client::Response,
+                                           destination : File, fileName : String) : URI?
+            statusCode = response.status_code
+
+            if statusCode == 200
+                streamDownloadBody(uri: uri, response: response, destination: destination, fileName: fileName)
+                return nil
+            end
+
+            if Default::DownloadRedirectStatuses.includes?(statusCode)
+                location = response.headers["Location"]?.try { |value| value.strip }
+
+                if !location || location.empty?
+                    raise ArgumentError.new("HTTP #{statusCode} at #{downloadLocation(uri: uri)} sent no redirect location")
+                end
+
+                redirected = uri.resolve(location)
+                validateDownloadUri(uri: redirected)
+                return redirected
+            end
+
+            message = "HTTP #{statusCode} at #{downloadLocation(uri: uri)}"
+
+            if Default::DownloadRetryStatuses.includes?(statusCode)
+                retryAfter = response.headers["Retry-After"]?.try { |value| value.to_i? } || 0
+                delay = retryAfter.clamp(0, Default::DownloadRetryDelayLimit).seconds
+                raise RetryableDownloadError.new(message, retryAfter: delay)
+            end
+
+            raise ArgumentError.new(message)
+        end
+
+        # Streams the body and verifies its advertised length when available.
+        # Example: a connection closed halfway through a fixed-length body is retryable.
+        private def streamDownloadBody(uri : URI, response : HTTP::Client::Response,
+                                       destination : File, fileName : String)
+            buffer = Bytes.new(65_536)
+            length = downloadContentLength(response: response)
+            total = 0_u64
+            lastReportBytes = 0_u64
+            lastReportTime = Time.instant
+
+            while (count = response.body_io.read(buffer)) > 0
+                writeDownloadChunk(destination: destination, chunk: buffer[0, count])
+                total += count.to_u64
+                now = Time.instant
+
+                if now - lastReportTime >= 1.second
+                    speed = ((total - lastReportBytes) / (now - lastReportTime).total_seconds).to_i64
+                    showDownloadProgress(fileName: fileName, total: total, length: length, speed: speed)
+                    lastReportBytes = total
+                    lastReportTime = now
+                end
+            end
+
+            if length && total != length
+                raise RetryableDownloadError.new("Incomplete response from #{downloadLocation(uri: uri)}: received #{total} of #{length} bytes")
+            end
+
+            showDownloadProgress(fileName: fileName, total: total, length: length, speed: nil)
+        end
+
+        # Writes a chunk without treating a filesystem failure as a network retry.
+        # Example: a full disk aborts immediately.
+        private def writeDownloadChunk(destination : File, chunk : Bytes)
+            destination.write(chunk)
+
+            rescue exception : IO::Error
+                raise DownloadWriteError.new("Cannot write #{destination.path}: #{exception.message}", cause: exception)
+        end
+
+        # Reads Content-Length only when it describes the body delivered by the client.
+        # Example: a chunked response accepts unknown-length progress.
+        private def downloadContentLength(response : HTTP::Client::Response) : UInt64?
+            if !response.headers.has_key?("Transfer-Encoding")
+                return response.headers["Content-Length"]?.try { |value| value.to_u64? }
+            end
+
+            return nil
+        end
+
+        # Prints progress at most once per second, plus a final byte count.
+        # Example: an unknown-length response displays bytes received without a percentage.
+        private def showDownloadProgress(fileName : String, total : UInt64, length : UInt64?, speed : Int64?)
+            text = "\t| #{fileName} [#{total.humanize_bytes}"
+
+            if length && length > 0
+                percentage = (100 * total.to_f64 / length).to_i
+                text += ", #{percentage}%"
+            end
+
+            text += "]"
+
+            if speed
+                text += " {#{speed.humanize_bytes}/s}"
+            end
+
+            puts text
+        end
+
+        # Shows the remote host and path without URL credentials or query parameters.
+        # Example: a signed mirror URL is reported as mirror.example/archive.tar.xz.
+        private def downloadLocation(uri : URI) : String
+            return "#{uri.host}#{uri.path}"
+        end
+
         def getFileContent(filePath : String) : String
             content = File.read(filePath)
 
@@ -2329,239 +2485,28 @@ module ISM
             return Ism.settings.rootPath+ISM::Path::KernelOptionsDirectory+mainKernelName
         end
 
-        #Return an array splitted, except when there are conditions between parenthesis
-        def getConditionArray(conditions : String) : Array(String)
-            parenthesisArray = conditions.scan(/(!?\(.*?\))/)
-
-            parenthesisArray.each do |old|
-                new = old.to_s.gsub(/\s+\&\&\s+/,"&&")
-                new = new.gsub(/\s+\|\&|s+/,"||")
-
-                conditions = conditions.gsub(old.to_s,new)
-            end
-
-            return conditions.split(" && ")
-
-            rescue exception
-                ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
-                                functionName: "getConditionArray",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def parseKconfigConditions(conditions : String)
-            conditionArray = getConditionArray(conditions)
-
-            dependencies = Array(String).new
-            singleChoiceDependencies = Array(Array(String)).new
-            blockers = Array(String).new
-
-            conditionArray.each_with_index do |word, index|
-
-                parenthesis = word.includes?("(")
-
-                if parenthesis
-
-                    reverseCondition = word.starts_with?("!")
-
-                else
-                    if word.starts_with?("!")
-                        blockers.push(word)
-                    else
-                        dependencies.push(word)
-                    end
-                end
-
-            end
-
-            return dependencies,singleChoiceDependencies,blockers
-
-            rescue exception
-                ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
-                                functionName: "parseKconfigConditions",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def getFullKernelKconfigFile(kconfigPath : String) : Array(String)
-            content = File.read_lines(kernelKconfigFilePath)
-
-            result = content.dup
-            nextResult = result.dup
-
-            loop do
-
-                if !result.any? {|line| line.lstrip.starts_with?(Default::KconfigKeywords[:source])}
-                    break
-                end
-
-                nextResult.clear
-
-                result.each do |line|
-                    text = line.lstrip
-
-                    if text.starts_with?(Default::KconfigKeywords[:source]) && !text.includes?("Kconfig.include")
-
-                        mainArchitecture = (Ism.targetSystemInformation.handleChroot ? Ism.settings.chrootSystemTargetArchitecture : Ism.settings.systemTargetArchitecture).gsub(/_.*/,"")
-
-                        path = kernelSourcesPath+text.sub(Default::KconfigKeywords[:source],"").strip
-                        path = path.gsub("\"","")
-                        path = path.gsub("$(SRCARCH)","#{mainArchitecture}")
-                        path = path.gsub("$(HEADER_ARCH)","#{mainArchitecture}")
-
-                        begin
-                            temp = File.read_lines(path)
-                            nextResult += temp
-                        rescue
-                            nextResult += Array(String).new
-                        end
-
-                    elsif text.starts_with?(Default::KconfigKeywords[:source]) && text.includes?("Kconfig.include")
-                        nextResult += Array(String).new
-                    else
-                        nextResult.push(line)
-                    end
-                end
-
-                result = nextResult.dup
-
-            end
-
-            return result
-
-            rescue exception
-                ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
-                                functionName: "getFullKernelKconfigFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def generateKernelOptionsFiles(kconfigContent : Array(String))
-            kernelOption = ISM::KernelOption.new
-            kernelOptions = Array(ISM::KernelOption).new
-
-            lastIfIndex = 0
-            lastEndIfIndex = 0
-            lastMenuConfigIndex =  0
-            lastIfContent = String.new
-            lastMenuConfigContent = String.new
-            underHelpSection = false
-            lastHelpAlignmentSize = 0
-            currentLignAligmentSize = 0
-
-            kconfigContent.each_with_index do |line, index|
-                text = line.lstrip
-                currentLignAligmentSize = (line.size - text.size)
-
-                if !underHelpSection && text.starts_with?(Default::KconfigKeywords[:help])
-
-                    underHelpSection = true
-                    lastHelpAlignmentSize = (line.size - text.size)
-
-                elsif !underHelpSection
-
-                    if text.starts_with?(Default::KconfigKeywords[:menuconfig])
-                        lastMenuConfigIndex = index
-                        lastMenuConfigContent = text.sub(Default::KconfigKeywords[:menuconfig],"").lstrip
-
-                        kernelOption = ISM::KernelOption.new
-                        kernelOption.name = text.sub(Default::KconfigKeywords[:menuconfig],"").lstrip
-                    end
-
-                    if text.starts_with?(Default::KconfigKeywords[:config])
-                        kernelOption = ISM::KernelOption.new
-                        kernelOption.name = text.sub(Default::KconfigKeywords[:config],"").lstrip
-                    end
-
-                    if text.starts_with?(Default::KconfigKeywords[:bool])
-                        kernelOption.tristate = false
-                    end
-
-                    if text.starts_with?(Default::KconfigKeywords[:tristate])
-                        kernelOption.tristate = true
-                    end
-
-                    if text.starts_with?(Default::KconfigKeywords[:dependsOn])
-
-                        newDependencies,newSingleChoiceDependencies,newBlockers = parseKconfigConditions(text.sub(Default::KconfigKeywords[:dependsOn],"").lstrip)
-
-                        kernelOption.dependencies += newDependencies
-                        kernelOption.singleChoiceDependencies += newSingleChoiceDependencies
-                        kernelOption.blockers += newBlockers
-                    end
-
-                    if text.starts_with?(Default::KconfigKeywords[:select])
-
-                        newDependencies,newSingleChoiceDependencies,newBlockers = parseKconfigConditions(text.sub(Default::KconfigKeywords[:select],"").lstrip)
-
-                        kernelOption.dependencies += newDependencies
-                        kernelOption.singleChoiceDependencies += newSingleChoiceDependencies
-                        kernelOption.blockers += newBlockers
-                    end
-
-                    if text.starts_with?(Default::KconfigKeywords[:if])
-                        lastIfIndex = index
-                        lastIfContent = text.sub(Default::KconfigKeywords[:if],"").lstrip
-                    end
-                else
-                    if currentLignAligmentSize <= lastHelpAlignmentSize
-                        underHelpSection = false
-
-                        #IF LAST DEPENDENCY IS A MENUCONFIG
-                        if lastIfIndex < lastEndIfIndex || lastIfIndex > lastEndIfIndex && lastMenuConfigIndex > lastIfIndex
-                            kernelOption.dependencies = kernelOption.dependencies+[lastMenuConfigContent]
-                        end
-
-                        #IF LAST DEPENDENCY IS A IF
-                        if lastIfIndex > lastEndIfIndex && lastIfIndex > lastMenuConfigIndex
-                            kernelOption.dependencies = kernelOption.dependencies+[lastIfContent]
-                        end
-
-                        kernelOptions.push(kernelOption.dup)
-
-                    else
-
-                        kernelOption.description += text
-
-                    end
-                end
-
-            end
-
-            kernelOptions.each do |option|
-                if !option.name.empty?
-                    option.writeConfiguration(Ism.settings.rootPath+ISM::Path::KernelOptionsDirectory+"/"+mainKernelName+"/"+option.name+".json")
-                end
-            end
-
-            rescue exception
-                ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
-                                functionName: "generateKernelOptionsFiles",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
+        # Refreshes the option database using the same source reader as the solver.
+        # Example: USB_CAMERA records its full USB && (PCI || OF) expression.
         def updateKernelOptionsDatabase
             ISM::Core::Notification.updateKernelOptionsDatabase(Ism.selectedKernel)
+            catalog = ISM::KernelOptionCatalog.new(root: kernelSourcesPath, architecture: Ism.kernelConfigurationArchitecture)
 
             makeDirectoryNoChroot(kernelOptionsDatabasePath)
 
-            begin
-                generateKernelOptionsFiles(getFullKernelKconfigFile(kernelKconfigFilePath))
-                generateKernelOptionsFiles(getFullKernelKconfigFile(kernelArchitectureKconfigFilePath))
-            rescue exception
-                deleteDirectoryNoChroot(kernelOptionsDatabasePath)
+            catalog.definitions.each_key do |name|
+                option = ISM::KernelOption.new(name: name,
+                                               description: catalog.description(name: name),
+                                               tristate: catalog.modular?(name: name),
+                                               dependencyExpression: catalog.promptConditions(name: name) || "")
+                option.writeConfiguration("#{kernelOptionsDatabasePath}/#{name}.json")
+            end
 
+            rescue exception
                 ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
                                 functionName: "updateKernelOptionsDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
-            end
         end
 
         def recordNeededKernelOptions

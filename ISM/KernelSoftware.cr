@@ -7,6 +7,7 @@ module ISM
 
             if autoBuildKernel
                 cleanKernelSources
+                loadNeededKernelOptions
                 generateKernelConfiguration
                 buildKernel
                 installKernel

@@ -14,16 +14,12 @@ module ISM
         property name : String
         property description : String
         property tristate : Bool
-        property dependencies : Array(String)
-        property singleChoiceDependencies : Array(Array(String))
-        property blockers : Array(String)
+        property dependencyExpression : String = ""
 
         def initialize( @name = String.new,
                         @description = String.new,
                         @tristate = false,
-                        @dependencies = Array(String).new,
-                        @singleChoiceDependencies = Array(Array(String)).new,
-                        @blockers = Array(String).new)
+                        @dependencyExpression = "")
         end
 
         def self.loadConfiguration(path : String)

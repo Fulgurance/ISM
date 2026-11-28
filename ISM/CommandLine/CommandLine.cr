@@ -77,10 +77,12 @@ module ISM
         property systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
         property neededKernelOptions : Array(ISM::NeededKernelOption)
+        # Package records in the current plan, including their selected build options.
+        property kernelBuildSoftwares : Array(Software::Information)
         property options : Array(CommandLine::Option)
         property settings : CommandLine::Settings
         property components : Array(Software::Information)
-        property kernels : Array(ISM::AvailableKernel)
+        property availableKernels : Array(ISM::AvailableKernel)
         property softwares : Array(ISM::AvailableSoftware)
         property installedSoftwares : Array(Software::Information)
         property ports : Array(ISM::Port)
@@ -96,14 +98,15 @@ module ISM
             @systemInformation = CommandLine::SystemInformation.new
             @requestedSoftwares = Array(Software::Information).new
             @neededKernelOptions = Array(ISM::NeededKernelOption).new
-            @calculationStartingTime = Time.monotonic
+            @kernelBuildSoftwares = Array(Software::Information).new
+            @calculationStartingTime = Time.instant
             @frameIndex = 0
             @reverseAnimation = false
             @text = Default::CalculationWaitingText
             @options = Default::Options
             @settings = CommandLine::Settings.new
             @components = Array(Software::Information).new
-            @kernels = Array(ISM::AvailableKernel).new
+            @availableKernels = Array(ISM::AvailableKernel).new
             @softwares = Array(ISM::AvailableSoftware).new
             @installedSoftwares = Array(Software::Information).new
             @ports = Array(ISM::Port).new
@@ -233,6 +236,8 @@ module ISM
 
             neededKernelOptions = Dir.children(path)
 
+            @neededKernelOptions.clear
+
             neededKernelOptions.each do |option|
 
                 @neededKernelOptions << ISM::NeededKernelOption.loadConfiguration("#{path}/#{option}")
@@ -250,9 +255,9 @@ module ISM
         def loadKernelOptionDatabase
             path = @settings.rootPath+Path::KernelOptionsDirectory
 
-            availableKernels = Dir.children(path)
+            kernelDirectories = Dir.children(path)
 
-            availableKernels.each do |kernelDirectory|
+            kernelDirectories.each do |kernelDirectory|
 
                 kernelOptionFiles = Dir.children("#{path}/#{kernelDirectory}")
 
@@ -262,7 +267,7 @@ module ISM
                     availableKernel.options << ISM::KernelOption.loadConfiguration("#{path}/#{kernelDirectory}/#{kernelOptionFile}")
                 end
 
-                @kernels << availableKernel
+                @availableKernels << availableKernel
 
             end
 
@@ -946,13 +951,13 @@ module ISM
         end
 
         def resetCalculationAnimation
-            @calculationStartingTime = Time.monotonic
+            @calculationStartingTime = Time.instant
             @frameIndex = 0
             @reverseAnimation = false
         end
 
         def playCalculationAnimation(@text = Default::CalculationWaitingText)
-            currentTime = Time.monotonic
+            currentTime = Time.instant
 
             if (currentTime - @calculationStartingTime).milliseconds > 40
 
@@ -1038,7 +1043,7 @@ module ISM
 
                 end
 
-                @calculationStartingTime = Time.monotonic
+                @calculationStartingTime = Time.instant
             end
 
             rescue exception
@@ -1680,6 +1685,9 @@ module ISM
                     Ism.loadSoftwareDatabase
                     Ism.loadInstalledSoftwareDatabase
                     Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
+                    Ism.kernelBuildSoftwares = targets.map do |targetSoftware|
+                        targetSoftware.information
+                    end
 
                     limit = targets.size
 
@@ -1989,19 +1997,25 @@ module ISM
                     "\n\n"
         end
 
-        def synchronizePorts
-            @ports.each do |port|
+        # Returns the names of the ports whose Git synchronization succeeded.
+        # Example: if core finishes and games fails, only core is returned.
+        def synchronizePorts : Array(String)
+            synchronizedPorts = Array(String).new
 
+            @ports.uniq { |port| port.name }.each do |port|
                 synchronization = port.synchronize
 
                 until synchronization.terminated?
                     playCalculationAnimation(Default::SynchronizationWaitingText)
-                    sleep(Time::Span.new(seconds: 0))
+                    sleep(50.milliseconds)
                 end
 
+                if synchronization.wait.success?
+                    synchronizedPorts << port.name
+                end
             end
 
-            cleanCalculationAnimation
+            return synchronizedPorts
 
             rescue exception
                 ISM::Error.show(className: "CommandLine",
@@ -2009,14 +2023,20 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+            ensure
+                cleanCalculationAnimation
         end
 
-        def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false) : Hash(String, Software::Information)
+        def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
 
             dependencyHash = Hash(String, Software::Information).new
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
             nextDependencies = Array(Software::Dependency).new
             invalidDependencies = Array(Software::Information).new
+            optionRequests = Hash(String, Set(String)).new
+            resolvedVersions = Hash(Tuple(String, String), String).new
+            processedRequests = Set(Tuple(String, Array(String))).new
+            rootKeys = softwares.map(&.hiddenName).to_set
 
             if !skipSystemComponents
                 @components.each do |component|
@@ -2039,11 +2059,26 @@ module ISM
                 currentDependencies.each do |dependency|
                     playCalculationAnimation
 
-                    key = dependency.hiddenName
-                    dependencyInformation = dependency.information
+                    versionKey = {dependency.fullName, dependency.versionDescriptor}
+                    resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
+                    key = dependency.hiddenName(resolvedVersion)
+
+                    # Identical requests need only one metadata lookup per plan.
+                    if checkPackageChoices && !resolvedVersion.empty? && !processedRequests.add?({key, dependency.options.sort})
+                        next
+                    end
+
+                    dependencyInformation = dependency.information(resolvedVersion)
+
+                    if checkPackageChoices && dependencyInformation.isValid
+                        if conflict = recordPackageOptions(optionRequests, key, dependency, dependencyInformation)
+                            return rejectPackageChoice(conflict, allowSkipUnavailable)
+                        end
+                    end
+
                     installed = softwareIsInstalled(dependencyInformation)
 
-                    if !installed || installed && allowRebuild  && softwareIsRequestedSoftware(dependencyInformation) && !dependencyInformation.passEnabled || allowDeepSearch || softwares.any? { |entry| entry.hiddenName == key}
+                    if !installed || installed && allowRebuild  && softwareIsRequestedSoftware(dependencyInformation) && !dependencyInformation.passEnabled || allowDeepSearch || rootKeys.includes?(key)
 
                         if !dependencyInformation.isValid
 
@@ -2068,20 +2103,20 @@ module ISM
                                     dependencyHash[key].enableOption(option)
                                 end
 
-                                nextDependencies += dependencyHash[key].dependencies(allowDeepSearch)
+                                nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
                             end
 
                         else
                             dependencyHash[key] = dependencyInformation
 
-                            nextDependencies += dependencyHash[key].dependencies(allowDeepSearch)
+                            nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
                         end
 
                     end
 
                 end
 
-                currentDependencies = nextDependencies.dup
+                currentDependencies, nextDependencies = nextDependencies, currentDependencies
                 nextDependencies.clear
 
             end
@@ -2125,6 +2160,16 @@ module ISM
 
             end
 
+            if checkPackageChoices
+                if conflict = findInstalledOptionConflict(dependencyHash, optionRequests, resolvedVersions)
+                    return rejectPackageChoice(conflict, allowSkipUnavailable)
+                end
+
+                if conflict = findProviderConflict(dependencyHash.values)
+                    return rejectPackageChoice(conflict, allowSkipUnavailable)
+                end
+            end
+
             return dependencyHash
 
             rescue exception
@@ -2133,6 +2178,95 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Accumulates option demands before ISM's option setters can hide a conflict.
+        # Example: two parents requesting different init options on the same build fail.
+        private def recordPackageOptions(requests : Hash(String, Set(String)), key : String,
+                                         dependency : Software::Dependency, software : Software::Information) : String?
+            if software.uniqueOptions.empty? || dependency.options.empty?
+                return nil
+            end
+
+            options = requests[key] ||= Set(String).new
+            options.concat(dependency.options)
+
+            if conflict = PackageChoices.optionConflict(software.uniqueOptions, options)
+                return "#{key} requires mutually exclusive options: #{conflict.join(" and ")}"
+            end
+
+            return nil
+        end
+
+        # Checks retained packages whose option requirements affect a planned build.
+        # Example: rebuilding a shared library with Openrc cannot discard Systemd
+        # when a retained installed package still requires it.
+        private def findInstalledOptionConflict(plan : Hash(String, Software::Information),
+                                                 requests : Hash(String, Set(String)),
+                                                 versions : Hash(Tuple(String, String), String)) : String?
+            names = plan.values.reject(&.uniqueOptions.empty?).map(&.fullName).to_set
+
+            if names.empty?
+                return nil
+            end
+
+            @installedSoftwares.each do |software|
+                if plan.has_key?(software.hiddenName)
+                    next
+                end
+
+                software.installedChoiceDependencies.each do |dependency|
+                    if dependency.options.empty? || !names.includes?(dependency.fullName)
+                        next
+                    end
+
+                    versionKey = {dependency.fullName, dependency.versionDescriptor}
+                    version = versions[versionKey] ||= dependency.version
+                    key = dependency.hiddenName(version)
+
+                    if target = plan[key]?
+                        options = requests[key] ||= Set(String).new
+                        options.concat(target.toSoftwareDependency.options)
+
+                        if conflict = recordPackageOptions(requests, key, dependency, target)
+                            return "#{conflict} (required by installed #{software.fullVersionName})"
+                        end
+                    end
+                end
+            end
+
+            return nil
+        end
+
+        # Checks the proposed inventory using provider groups declared by package metadata.
+        # Example: a systemd install conflicts with an installed OpenRC in its group.
+        private def findProviderConflict(plan : Array(Software::Information)) : String?
+            planned = plan.map { |software| software.fullName.downcase }.to_set
+            present = @installedSoftwares.map { |software| software.fullName.downcase }.to_set
+            present.concat(planned)
+            groups = Array(PackageChoices::ProviderGroup).new
+
+            (@components + plan + @installedSoftwares).each do |software|
+                owner = software.fullName.downcase
+
+                software.uniqueDependencies.each do |group|
+                    groups << {owner, group.map(&.downcase).uniq}
+                end
+            end
+
+            return PackageChoices.providerConflict(groups.uniq, present, planned)
+        end
+
+        # Reports a rejected install plan or returns an empty result to an update probe.
+        # Example: an update blocked by an installed provider is skipped by the update scan.
+        private def rejectPackageChoice(conflict : String, allowSkipUnavailable : Bool) : Hash(String, Software::Information)
+            if allowSkipUnavailable
+                return Hash(String, Software::Information).new
+            end
+
+            showCalculationDoneMessage
+            STDERR.puts "Package dependency conflict: #{conflict}"
+            exitProgram(code: 1)
         end
 
         def getDependencyTree(software : Software::Information, softwareList : Hash(String, Software::Information), calculatedDependencies = Hash(String, Array(Software::Information)).new) : Array(Software::Information)
@@ -2406,7 +2540,7 @@ module ISM
             softwareInformationList = getRequestedSoftwares(softwareList)
 
             #Then we check the needed dependencies for that list
-            requiredSoftwares = getRequiredDependencies(softwareInformationList, allowDeepSearch: true, skipSystemComponents: false)
+            requiredSoftwares = getRequiredDependencies(softwareInformationList, allowDeepSearch: true, skipSystemComponents: false, checkPackageChoices: false)
 
             #Checking if the requested softwares for removal are not require
             @requestedSoftwares.each do |software|
@@ -2757,28 +2891,9 @@ module ISM
                                 exception: exception)
         end
 
-        # setKernelOption(symbol : String, state : Symbol, value = String.new)
-        # state = :enable, :disable, :module, :string, :value
-
-        def getNeededKernelOptions : Array(ISM::NeededKernelOption)
-            standardOptions = Hash(String,ISM::NeededKernelOption).new
-            specialOptions = Hash(String,ISM::NeededKernelOption).new
-
-            #@neededKernelOptions
-            #Create first a big array of all required options ?
-            #To improve speed, pre record all option in a hash ?
-
-            rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "getNeededKernelOptions",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
         def cleanKernelSources
-            requestedCommands = "make #{@settings.makeOptions} mrproper"
-            path = kernelSourcesPath
+            requestedCommands = "#{kernelMakeCommand} clean"
+            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
 
             process = runSystemCommand( command: requestedCommands,
                                         asRoot: true,
@@ -2797,31 +2912,295 @@ module ISM
                                 exception: exception)
         end
 
-        #Build by default all modules. Will change in the future
+        # Generates a kernel .config and installs it only after Kconfig accepts the requirements.
+        # Example: USB_CAMERA can pull in USB while an explicitly disabled EXPERT stays off.
         def generateKernelConfiguration
-            requestedCommands = "make #{@settings.makeOptions} allmodconfig"
-            path = kernelSourcesPath
+            targets, exact = KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+            preference = kernelBuildPreference
 
-            process = runSystemCommand( command: requestedCommands,
-                                        asRoot: true,
-                                        path: path)
-
-            if !process.success?
-                ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram
+            withKernelConfigCandidate do |configPath|
+                configuration = resolveKernelConfiguration(
+                    configPath: configPath,
+                    targets: targets,
+                    exact: exact,
+                    preference: preference
+                )
+                installKernelConfiguration(configuration: configuration)
             end
 
             rescue exception
                 ISM::Error.show(className: "CommandLine",
-                                functionName: "generateDefaultKernelConfig",
+                                functionName: "generateKernelConfiguration",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                error: "Failed to resolve the kernel configuration",
                                 exception: exception)
         end
 
+        # Reads the selected build mode from the target's ISM settings.
+        # Example: buildKernelOptionsAsModule=false prefers a built-in USB driver.
+        private def kernelBuildPreference : KernelConfiguration::State
+            if @settings.buildKernelOptionsAsModule
+                return KernelConfiguration::State::Module
+            end
+
+            return KernelConfiguration::State::Yes
+        end
+
+        # Creates a private workspace for Kconfig inside ISM's target temporary directory.
+        # Example: a failed olddefconfig leaves the active .config untouched.
+        private def withKernelConfigCandidate(&block : String ->)
+            parent = kernelConfigTemporaryDirectory
+            directory = File.join(parent, "kernel-config-#{Random::Secure.hex(12)}")
+            Dir.mkdir(directory, 0o700)
+            configPath = File.join(directory, File.basename(kernelConfigPath))
+
+            begin
+                configuration = ""
+
+                if File.file?(kernelConfigPath)
+                    configuration = KernelDependencySolver.readKernelConfiguration(configPath: kernelConfigPath)
+                end
+
+                writeKernelConfiguration(configPath: configPath, configuration: configuration)
+                yield configPath
+            ensure
+                FileUtils.rm_rf(directory)
+            end
+        end
+
+        # Locates ISM's writable scratch directory for the target system.
+        # Example: a chroot under /mnt/target uses /mnt/target/tmp/ism.
+        private def kernelConfigTemporaryDirectory : String
+            return File.join(@settings.rootPath, Path::TemporaryDirectory)
+        end
+
+        # Replaces the scratch configuration with a fresh file owned by ISM.
+        # Example: rewrite the candidate after a root-run Kconfig command generated it.
+        private def writeKernelConfiguration(configPath : String, configuration : String)
+            stagingPath = "#{configPath}.new"
+
+            begin
+                File.open(stagingPath, "w", perm: 0o600) do |file|
+                    file << configuration
+                end
+
+                File.rename(stagingPath, configPath)
+            ensure
+                File.delete?(stagingPath)
+            end
+        end
+
+        # Publishes a validated configuration with a same-directory rename.
+        # Example: a root-owned source tree needs permission only for the final replacement.
+        private def installKernelConfiguration(configuration : String)
+            ISM::Core::Security.runAsSuperUser(validCondition: !File.writable?(kernelSourcesPath)) do
+                stagingFile = File.tempfile(".ism-kconfig-", nil, dir: kernelSourcesPath)
+
+                begin
+                    stagingFile << configuration
+                    stagingFile.chmod(0o644)
+                    stagingFile.close
+                    File.rename(stagingFile.path, kernelConfigPath)
+                ensure
+                    stagingFile.close
+                    File.delete?(stagingFile.path)
+                end
+            end
+        end
+
+        # Includes installed packages and the actual options of packages in this transaction.
+        # Example: a replacement build's options supersede the installed copy of that version.
+        private def kernelRequirementPackages : Array(Software::Information)
+            packages = Hash(String, Software::Information).new
+
+            (@installedSoftwares + @requestedSoftwares + @kernelBuildSoftwares).each do |software|
+                if !software.passEnabled
+                    packages[software.fullVersionName] = software
+                end
+            end
+
+            return packages.values
+        end
+
+        # Tries the requested values, then computes missing direct dependencies if needed.
+        # Example: if a direct USB_CAMERA request is removed, solve for the USB prerequisites.
+        private def resolveKernelConfiguration(configPath : String,
+                                               targets : Hash(String, KernelConfiguration::State?),
+                                               exact : Hash(String, String),
+                                               preference : KernelConfiguration::State) : String
+            if File.size(configPath) == 0
+                runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:initial])
+            end
+
+            baseline = KernelDependencySolver.readKernelConfiguration(configPath: configPath)
+
+            if targets.empty? && exact.empty?
+                return normalizeKernelConfiguration(configPath: configPath, configuration: baseline)
+            end
+
+            architecture = kernelConfigurationArchitecture
+            catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
+            changes = exact.dup
+
+            (targets.keys | exact.keys).each do |name|
+                if !catalog.definitions.has_key?(name)
+                    raise ArgumentError.new("CONFIG_#{name} is absent from the selected kernel for #{architecture}")
+                end
+
+                if !changes.has_key?(name)
+                    if preference.module? && catalog.modular?(name: name)
+                        changes[name] = "m"
+                    else
+                        changes[name] = "y"
+                    end
+                end
+            end
+
+            if changes.values.includes?("m") && !changes.has_key?("MODULES")
+                changes["MODULES"] = "y"
+            end
+
+            configuration = KernelConfiguration.applySettings(config: baseline, changes: changes)
+            config = normalizeKernelConfiguration(configPath: configPath, configuration: configuration)
+            missing = KernelConfiguration.unmetRequirements(config: config, targets: targets, exact: exact)
+
+            if missing.empty?
+                return config
+            end
+
+            return solveMissingKernelConfiguration(
+                configPath: configPath,
+                baseline: baseline,
+                catalog: catalog,
+                targets: targets,
+                exact: exact,
+                preference: preference,
+                missing: missing
+            )
+        end
+
+        # Uses the dependency solver on relevant visible symbols and rechecks with Kconfig.
+        # Example: try both built-in and module-capable settings around a constrained request.
+        private def solveMissingKernelConfiguration(configPath : String, baseline : String,
+                                                    catalog : KernelOptionCatalog,
+                                                    targets : Hash(String, KernelConfiguration::State?),
+                                                    exact : Hash(String, String),
+                                                    preference : KernelConfiguration::State,
+                                                    missing : Array(String)) : String
+            baselineWithExact = KernelConfiguration.applySettings(config: baseline, changes: exact)
+            baselineSettings = KernelDependencySolver.readKconfigTristates(configText: baselineWithExact)
+            features, fixed = catalog.solverInputs(names: targets.keys, baseline: baselineSettings)
+            solverTargets = kernelSolverTargets(features: features, targets: targets)
+
+            if !solverTargets.empty?
+                writeKernelConfiguration(configPath: configPath, configuration: baselineWithExact)
+                solution = KernelDependencySolver.solveKernelConfig(
+                    features: features,
+                    requested: solverTargets,
+                    buildPreference: preference,
+                    configPath: configPath,
+                    fixedSettings: fixed
+                )
+
+                if solution
+                    normalized = normalizeKernelConfiguration(configPath: configPath, configuration: solution)
+                    missing = KernelConfiguration.unmetRequirements(config: normalized, targets: targets, exact: exact)
+
+                    if missing.empty?
+                        return normalized
+                    end
+                end
+            end
+
+            raise ArgumentError.new("Selected Kconfig could not satisfy: #{missing.join("; ")}")
+        end
+
+        # Selects requirements that have a writable feature in the solver catalog.
+        # Example: a hidden symbol is still checked in the final Kconfig output.
+        private def kernelSolverTargets(features : Array(KernelDependencySolver::KernelFeature),
+                                        targets : Hash(String, KernelConfiguration::State?)) : Hash(String, KernelConfiguration::State?)
+            selected = Hash(String, KernelConfiguration::State?).new
+
+            features.each do |feature|
+                symbolName = feature.name
+
+                # A nil requirement means either module or built-in is acceptable.
+                if targets.has_key?(symbolName)
+                    requiredState = targets[symbolName]
+                    selected[symbolName] = requiredState
+                end
+            end
+
+            return selected
+        end
+
+        # Asks the kernel's own tool to enforce dependencies, defaults and choices.
+        # Example: olddefconfig updates the scratch .config and then ISM reads it back.
+        private def normalizeKernelConfiguration(configPath : String, configuration : String) : String
+            writeKernelConfiguration(configPath: configPath, configuration: configuration)
+            runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:normalize])
+            return KernelDependencySolver.readKernelConfiguration(configPath: configPath)
+        end
+
+        # Reads the architecture using Settings' host/target selection.
+        # Example: a build under a separate root uses that root's target architecture.
+        def kernelConfigurationArchitecture : String
+            return @settings.systemTargetArchitecture
+        end
+
+        # Runs a Kconfig target with a scratch path visible from the build environment.
+        # Example: a chroot sees its candidate under /tmp/ism.
+        private def runKernelConfigTarget(configPath : String, target : String)
+            configArgument = quoteKernelCommandPath(path: kernelPathForCommand(path: configPath))
+            command = "umask 022 && #{kernelMakeCommand} KCONFIG_CONFIG=#{configArgument} #{target}"
+            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
+            process = runSystemCommand(command: command, asRoot: true, path: path)
+
+            if !process.success?
+                raise "Kernel configuration target #{target} failed"
+            end
+        end
+
+        # Builds the make prefix shared by config, clean and build operations.
+        # Example: the configured x86_64 target supplies ARCH=x86_64 to all three.
+        private def kernelMakeCommand : String
+            architecture = kernelConfigurationArchitecture
+
+            if !KernelDependencySolver::KconfigPatterns::SymbolName.matches?(architecture)
+                raise ArgumentError.new("Invalid kernel target architecture: #{architecture}")
+            end
+
+            makeArchitecture = KernelOptionCatalog.makeArchitecture(architecture: architecture)
+            return "make #{@settings.makeOptions} ARCH=#{makeArchitecture}"
+        end
+
+        # Translates a host-side target path into the pathname seen inside the chroot.
+        # Example: /mnt/target/tmp/ism becomes /tmp/ism when running inside /mnt/target.
+        private def kernelPathForCommand(path : String) : String
+            if targetSystemInformation.handleChroot && @settings.rootPath != "/"
+                root = File.expand_path(@settings.rootPath)
+                absolutePath = File.expand_path(path)
+
+                if !absolutePath.starts_with?("#{root}/")
+                    raise ArgumentError.new("Kernel path is outside the target root: #{path}")
+                end
+
+                return absolutePath.lchop(root)
+            end
+
+            return path
+        end
+
+        # Quotes a file path for ISM's shell command runner.
+        # Example: a directory containing spaces stays a single argument.
+        private def quoteKernelCommandPath(path : String) : String
+            return "'" + path.gsub("'") { "'\\''" } + "'"
+        end
+
         def buildKernel
-            requestedCommands = "make #{@settings.makeOptions} modules_prepare && make #{@settings.makeOptions} && make #{@settings.makeOptions} modules_install && make #{@settings.makeOptions} install"
-            path = kernelSourcesPath
+            makeCommand = kernelMakeCommand
+            requestedCommands = "#{makeCommand} modules_prepare && #{makeCommand} && #{makeCommand} modules_install && #{makeCommand} install"
+            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
 
             process = runSystemCommand( command: requestedCommands,
                                         asRoot: true,

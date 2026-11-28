@@ -20,6 +20,8 @@ module ISM
                 DefaultMirror = "Uk"
                 BuildKernelOptionsAsModule = true
                 AutoBuildKernel = true
+                KernelConfigTargets = { :initial => "defconfig",
+                                        :normalize => "olddefconfig"}
                 AutoDeployServices = true
                 MakeOptions = "-j1"
                 BuildOptions = "-march=native -O2 -pipe"

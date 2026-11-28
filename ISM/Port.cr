@@ -159,8 +159,43 @@ module ISM
                                 exception: exception)
         end
 
+        # Checks for a Git checkout with a commit, even if its working tree is empty.
+        # Example: an opened port with only git init is not checked out yet.
+        def checkedOut? : Bool
+            if !File.exists?(File.join(directoryPath, ".git"))
+                return false
+            end
+
+            result = Process.run(command: "git", args: ["rev-parse", "--verify", "HEAD^{commit}"],
+                                 chdir: directoryPath, output: Process::Redirect::Close,
+                                 error: Process::Redirect::Close)
+            return result.success?
+        end
+
+        # Counts package names that have at least one version's information file.
+        # Example: two versions of curl and a README count as one package.
+        def availableSoftwareCount : Int32
+            return Dir.children(directoryPath).count do |entry|
+                hasSoftwareVersion?(softwarePath: File.join(directoryPath, entry))
+            end
+        end
+
+        # Finds an ISM version entry without reading its metadata or installer.
+        # Example: a package directory with only a README has no available versions.
+        private def hasSoftwareVersion?(softwarePath : String) : Bool
+            if !Dir.exists?(softwarePath) || File.basename(softwarePath).starts_with?(".git")
+                return false
+            end
+
+            return Dir.children(softwarePath).any? do |version|
+                File.file?(File.join(softwarePath, version, Filename::Information))
+            end
+        end
+
         def synchronize : Process
-            FileUtils.rm_r(directoryPath)
+            if Dir.exists?(directoryPath)
+                FileUtils.rm_r(directoryPath)
+            end
 
             setup
 

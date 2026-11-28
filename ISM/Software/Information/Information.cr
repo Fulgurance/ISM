@@ -323,7 +323,7 @@ module ISM
                                         exception: exception)
             end
 
-            def dependencies(allowDeepSearch = false, unsorted = false) : Array(Software::Dependency)
+            def dependencies(allowDeepSearch = false, unsorted = false, includeInstalled = false) : Array(Software::Dependency)
                 #Now we can sort everything if needed
                 if unsorted
                     return @dependencies
@@ -340,14 +340,14 @@ module ISM
                         if passEnabled
                             if option.active
                                 if option.isPass
-                                    return option.dependencies(allowDeepSearch).reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
+                                    return option.dependencies(allowDeepSearch, includeInstalled).reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
                                 else
-                                    dependenciesArray += option.dependencies(allowDeepSearch)
+                                    dependenciesArray += option.dependencies(allowDeepSearch, includeInstalled)
                                 end
                             end
                         else
                             if option.active || option.isPass
-                                dependenciesArray += option.dependencies(allowDeepSearch)
+                                dependenciesArray += option.dependencies(allowDeepSearch, includeInstalled)
                             end
 
                             if !option.active && option.isPass
@@ -368,7 +368,7 @@ module ISM
                     return (@dependencies+dependenciesArray).reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
                 else
                     #REJECT INSTALLED DEPENDENCIES AND UNIQUE DEPENDENCIES NOT SELECTIONED
-                    return @dependencies.reject { |entry| Ism.softwareIsInstalled(entry.information) || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)} + dependenciesArray.reject { |entry| entry.passEnabled && Ism.systemInformation.crossToolchainFullyBuilt || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
+                    return @dependencies.reject { |entry| (!includeInstalled && Ism.softwareIsInstalled(entry.information)) || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)} + dependenciesArray.reject { |entry| entry.passEnabled && Ism.systemInformation.crossToolchainFullyBuilt || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
                 end
 
                 rescue exception
@@ -377,6 +377,24 @@ module ISM
                                         errorTitle: "Execution failure",
                                         error: "Failed to execute the function",
                                         exception: exception)
+            end
+
+            # Reads saved dependencies for an installed build without scheduling new passes.
+            # Example: a disabled optional dependency does not constrain the next transaction.
+            def installedChoiceDependencies : Array(Software::Dependency)
+                result = Array(Software::Dependency).new
+
+                if !passEnabled
+                    result.concat(@dependencies)
+                end
+
+                @options.each do |option|
+                    if option.active && (!passEnabled || option.isPass)
+                        result.concat(option.dependencies(allowDeepSearch: true))
+                    end
+                end
+
+                return result.reject { |dependency| dependencyIsUnique(dependency.fullName) && !uniqueDependencyIsEnabled(dependency.fullName) }
             end
 
             def kernelDependencies : Array(String)
