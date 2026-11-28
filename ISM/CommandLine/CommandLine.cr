@@ -1750,6 +1750,8 @@ module ISM
                     #LOADING LIBRARIES
                     #{getRequiredLibraries}
 
+                    Colorize.enabled = true
+
                     #LOADING REQUESTED SOFTWARE VERSION NAMES
                     #{getRequestedSoftwareFullVersionNames}
 
@@ -2044,7 +2046,7 @@ module ISM
 
             if logEnabled
 
-                logs = logIOMemory.to_s.split("#{Default::Separator.colorize(:green)}\n")
+                logs = logIOMemory.to_s.split("#{Default::Separator.colorize(:green).toggle(true)}\n")
 
                 logs.each_with_index do |log, index|
 
