@@ -1971,26 +1971,33 @@ module ISM
                 }
             end
 
-            processResult = IO::Memory.new
+            compilerOutput = IO::Memory.new
+            taskDirectory = File.join(@settings.rootPath, Path::RuntimeDataDirectory)
+            sourcePath = File.join(taskDirectory, "#{Filename::Task}.cr")
+            binaryPath = File.join(taskDirectory, Filename::Task)
+            compiler = Process.new(command: "crystal",
+                                   args: ["build", sourcePath, "-o", binaryPath],
+                                   env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
+                                   error: compilerOutput,
+                                   chdir: taskDirectory)
 
-            Process.run("CRYSTAL_WORKERS=#{Ism.settings.makeOptions[2..-1]} crystal build #{Filename::Task}.cr -o #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
-                        error: processResult,
-                        shell: true,
-                        chdir: "#{@settings.rootPath}#{Path::RuntimeDataDirectory}") do |process|
-                loop do
-                    playCalculationAnimation(Default::CompilationWaitingText)
-                    Fiber.yield
-                    break if process.terminated?
-                end
+            until compiler.terminated?
+                playCalculationAnimation(Default::CompilationWaitingText)
+                sleep(50.milliseconds)
             end
 
-            processResult.rewind
+            status = compiler.wait
+            diagnostics = compilerOutput.to_s
 
-            if processResult.to_s != ""
+            # Crystal also writes warnings to stderr. The exit status decides if the build failed.
+            if !status.success?
                 showTaskCompilationFailedMessage
-                showTaskBuildingProcessErrorMessage(error: processResult.to_s,
-                                                    path: "#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr")
+                showTaskBuildingProcessErrorMessage(error: diagnostics, path: sourcePath)
                 exitProgram(code: 1)
+            end
+
+            if !diagnostics.empty?
+                STDERR.print(diagnostics)
             end
 
             rescue exception
@@ -3130,7 +3137,7 @@ module ISM
         # Publishes a validated configuration with a same-directory rename.
         # Example: a root-owned source tree needs permission only for the final replacement.
         private def installKernelConfiguration(configuration : String)
-            ISM::Core::Security.runAsSuperUser(validCondition: !File.writable?(kernelSourcesPath)) do
+            ISM::Core::Security.runAsSuperUser(validCondition: !File::Info.writable?(kernelSourcesPath)) do
                 stagingFile = File.tempfile(".ism-kconfig-", nil, dir: kernelSourcesPath)
 
                 begin
