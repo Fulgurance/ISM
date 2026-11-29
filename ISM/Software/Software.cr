@@ -632,17 +632,18 @@ module ISM
         def downloadFile(link : String, filename : String, fileExtensionName : String)
             source = downloadSourceUri(link: link)
             fileName = filename + fileExtensionName
+            displayName = "#{filename}#{fileExtensionName.colorize(Colorize::ColorRGB.new(255,100,100)).toggle(true)}"
             directory = workDirectoryPathNoChroot
             filePath = File.join(directory, fileName)
             temporaryFile = File.tempfile(".ism-download-", ".part", dir: directory)
 
             begin
-                downloadWithRetries(source: source, destination: temporaryFile, fileName: fileName)
+                downloadedFrom = downloadWithRetries(source: source, destination: temporaryFile, displayName: displayName)
                 temporaryFile.flush
                 downloadedBytes = temporaryFile.size.to_u64
                 temporaryFile.close
                 File.rename(temporaryFile.path, filePath)
-                showDownloadProgress(fileName: fileName, total: downloadedBytes, complete: true)
+                showDownloadProgress(displayName: displayName, uri: downloadedFrom, total: downloadedBytes, complete: true)
             ensure
                 begin
                     temporaryFile.close
@@ -684,43 +685,47 @@ module ISM
 
         # Retries temporary failures, starting each attempt with an empty staging file.
         # Example: a dropped connection never leaves bytes in the next attempt.
-        private def downloadWithRetries(source : URI, destination : File, fileName : String)
-            (1..Default::DownloadAttempts).each do |attempt|
+        private def downloadWithRetries(source : URI, destination : File, displayName : String) : URI
+            attempt = 1
+
+            loop do
                 destination.truncate(0)
                 destination.rewind
 
                 begin
-                    followDownloadRedirects(source: source, destination: destination, fileName: fileName)
-                    return
+                    return followDownloadRedirects(source: source, destination: destination, displayName: displayName)
                 rescue exception : RetryableDownloadError
                     if attempt == Default::DownloadAttempts
                         raise IO::Error.new("Download failed after #{attempt} attempts: #{exception.message}", cause: exception)
                     end
 
                     delay = Math.max(attempt.seconds, exception.retryAfter)
-                    puts "Download attempt #{attempt}/#{Default::DownloadAttempts} failed: #{exception.message}. Retrying in #{delay.total_seconds.to_i} seconds."
+                    puts "\r\e[2KDownload attempt #{attempt}/#{Default::DownloadAttempts} failed: #{exception.message}. Retrying in #{delay.total_seconds.to_i} seconds."
                     sleep(delay)
+                    attempt += 1
                 end
             end
         end
 
         # Follows a limited chain of redirects and detects loops.
         # Example: /latest can redirect to /releases/archive.tar.xz on the same host.
-        private def followDownloadRedirects(source : URI, destination : File, fileName : String)
+        private def followDownloadRedirects(source : URI, destination : File, displayName : String) : URI
             uri = source
             visited = Set(Tuple(String?, String?, Int32?, String)).new
 
-            (0..Default::DownloadRedirectLimit).each do |redirectCount|
+            redirectCount = 0
+
+            loop do
                 visitKey = {uri.scheme, uri.host, uri.port, uri.request_target}
 
                 if !visited.add?(visitKey)
                     raise ArgumentError.new("Download redirect loop at #{downloadLocation(uri: uri)}")
                 end
 
-                redirected = fetchDownloadResponse(uri: uri, destination: destination, fileName: fileName)
+                redirected = fetchDownloadResponse(uri: uri, destination: destination, displayName: displayName)
 
                 if !redirected
-                    return
+                    return uri
                 end
 
                 if redirectCount == Default::DownloadRedirectLimit
@@ -728,12 +733,13 @@ module ISM
                 end
 
                 uri = redirected
+                redirectCount += 1
             end
         end
 
         # Opens one request with connection and inactivity limits.
         # Example: a mirror that stops sending data raises a retryable error.
-        private def fetchDownloadResponse(uri : URI, destination : File, fileName : String) : URI?
+        private def fetchDownloadResponse(uri : URI, destination : File, displayName : String) : URI?
             HTTP::Client.new(uri) do |client|
                 client.connect_timeout = Default::DownloadConnectTimeout
                 client.read_timeout = Default::DownloadReadTimeout
@@ -746,7 +752,7 @@ module ISM
                 headers = HTTP::Headers{"Connection" => "close"}
 
                 client.get(uri.request_target, headers: headers) do |response|
-                    return handleDownloadResponse(uri: uri, response: response, destination: destination, fileName: fileName)
+                    return handleDownloadResponse(uri: uri, response: response, destination: destination, displayName: displayName)
                 end
             end
 
@@ -757,11 +763,11 @@ module ISM
         # Accepts complete responses, handles redirects and classifies HTTP failures.
         # Example: HTTP 503 retries while HTTP 404 fails immediately.
         private def handleDownloadResponse(uri : URI, response : HTTP::Client::Response,
-                                           destination : File, fileName : String) : URI?
+                                           destination : File, displayName : String) : URI?
             statusCode = response.status_code
 
             if statusCode == 200
-                streamDownloadBody(uri: uri, response: response, destination: destination, fileName: fileName)
+                streamDownloadBody(uri: uri, response: response, destination: destination, displayName: displayName)
                 return nil
             end
 
@@ -791,7 +797,7 @@ module ISM
         # Streams the body and verifies its advertised length when available.
         # Example: a connection closed halfway through a fixed-length body is retryable.
         private def streamDownloadBody(uri : URI, response : HTTP::Client::Response,
-                                       destination : File, fileName : String)
+                                       destination : File, displayName : String)
             buffer = Bytes.new(65_536)
             length = downloadContentLength(response: response)
             total = 0_u64
@@ -805,7 +811,7 @@ module ISM
 
                 if now - lastReportTime >= 1.second
                     speed = ((total - lastReportBytes) / (now - lastReportTime).total_seconds).to_i64
-                    showDownloadProgress(fileName: fileName, total: total, length: length, speed: speed)
+                    showDownloadProgress(displayName: displayName, uri: uri, total: total, length: length, speed: speed)
                     lastReportBytes = total
                     lastReportTime = now
                 end
@@ -835,22 +841,30 @@ module ISM
             return nil
         end
 
-        # Shows live bytes and percentage, then marks the published file 100% complete.
-        # Example: a chunked download shows "size unknown" until it finishes.
-        private def showDownloadProgress(fileName : String, total : UInt64, length : UInt64? = nil,
-                                         speed : Int64? = nil, complete = false)
+        # Redraws one progress line in ISM's original colours.
+        # Example: the final 100% update ends the line and leaves it visible.
+        private def showDownloadProgress(displayName : String, uri : URI, total : UInt64,
+                                         length : UInt64? = nil, speed : Int64? = nil, complete = false)
             progress = downloadProgressLabel(total: total, length: length, complete: complete)
-            marker = "|".colorize(:green).toggle(true)
-            name = fileName.colorize(:light_magenta).toggle(true)
+            marker = "| ".colorize(:green).toggle(true)
             status = progress.colorize(:green).toggle(true)
-            text = "\t#{marker} #{name} [#{total.humanize_bytes}, #{status}]"
+            size = total.humanize_bytes(unit_separator: " ")
+            text = "\t#{marker} #{displayName} [#{size}, #{status}]"
 
             if speed
-                rate = "#{speed.humanize_bytes}/s".colorize(:cyan).toggle(true)
-                text += " {#{rate}}"
+                openingBrace = "{".colorize(:green).toggle(true)
+                closingBrace = "}".colorize(:green).toggle(true)
+                rate = speed.humanize_bytes(unit_separator: " ")
+                text += " #{openingBrace}#{rate}/s#{closingBrace}"
             end
 
-            STDOUT.puts(text)
+            location = downloadLocation(uri: uri).colorize(:magenta).toggle(true)
+            STDOUT.print("\r\e[2K#{text} (#{location})")
+
+            if complete
+                STDOUT.puts
+            end
+
             STDOUT.flush
         end
 
