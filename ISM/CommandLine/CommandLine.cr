@@ -32,7 +32,7 @@ module ISM
         property requestedSoftwares : Array(Software::Information)
         property neededKernelOptions : Array(ISM::NeededKernelOption)
         # Package records in the current plan, including their selected build options.
-        property kernelBuildSoftwares : Array(Software::Information)
+        property softwarePlannedForInstallation : Array(Software::Information)
         property options : Array(CommandLine::Option)
         property settings : CommandLine::Settings
         property components : Array(Software::Information)
@@ -52,7 +52,7 @@ module ISM
             @systemInformation = CommandLine::SystemInformation.new
             @requestedSoftwares = Array(Software::Information).new
             @neededKernelOptions = Array(ISM::NeededKernelOption).new
-            @kernelBuildSoftwares = Array(Software::Information).new
+            @softwarePlannedForInstallation = Array(Software::Information).new
             @calculationStartingTime = Time.instant
             @frameIndex = 0
             @reverseAnimation = false
@@ -1406,7 +1406,7 @@ module ISM
                     Ism.loadSoftwareDatabase
                     Ism.loadInstalledSoftwareDatabase
                     Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
-                    Ism.kernelBuildSoftwares = targets.map do |targetSoftware|
+                    Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
                         targetSoftware.information
                     end
 
@@ -2796,7 +2796,7 @@ module ISM
         private def kernelRequirementPackages : Array(Software::Information)
             packages = Hash(String, Software::Information).new
 
-            (@installedSoftwares + @requestedSoftwares + @kernelBuildSoftwares).each do |software|
+            (@installedSoftwares + @requestedSoftwares + @softwarePlannedForInstallation).each do |software|
                 if !software.passEnabled
                     packages[software.fullVersionName] = software
                 end
