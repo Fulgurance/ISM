@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-dcbkoam"
                     LongText = "disablechrootbuildkerneloptionsasmodule"
-                    Description = "Disable the building of the kernel options as loadable modules as a priority for the chroot"
-                    SetText = "Disabling building kernel options as module as a priority for the chroot"
+                    Description = "Disable the preference for building kernel options as loadable modules for the chroot"
+                    SetText = "Disabling the preference for building kernel options as loadable modules for the chroot"
 
                 end
 

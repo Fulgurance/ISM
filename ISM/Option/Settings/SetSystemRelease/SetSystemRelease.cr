@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssr"
                     LongText = "setsystemrelease"
-                    Description = "Set the release of the future installed system"
-                    SetText = "Setting the system release to the value "
+                    Description = "Set the release of the system to be installed"
+                    SetText = "Setting the system release to "
 
                 end
 

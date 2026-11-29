@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssac"
                     LongText = "setsystemansicolor"
-                    Description = "Set the ANSI color of the future installed system"
-                    SetText = "Setting the system ANSI color to the value "
+                    Description = "Set the ANSI color of the system to be installed"
+                    SetText = "Setting the system ANSI color to "
 
                 end
 

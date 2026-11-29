@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-srp"
                     LongText = "setrootpath"
-                    Description = "Set the default root path where to install softwares"
-                    SetText = "Setting rootPath to the value "
+                    Description = "Set the default root path for software installation"
+                    SetText = "Setting the root path to "
 
                 end
 

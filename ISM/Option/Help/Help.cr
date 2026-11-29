@@ -8,7 +8,7 @@ module ISM
 
                 ShortText = "-h"
                 LongText = "help"
-                Description = "Display the help how to use #{CommandLine::Default::Name}"
+                Description = "Show help for #{CommandLine::Default::Name}"
 
             end
 

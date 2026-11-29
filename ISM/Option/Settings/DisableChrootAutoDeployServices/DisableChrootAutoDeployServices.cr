@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-dcads"
                     LongText = "disablechrootautodeployservices"
-                    Description = "Disable service automatic deployement for the chroot"
-                    SetText = "Disabling service automatic deployement for the chroot"
+                    Description = "Disable automatic service deployment for the chroot"
+                    SetText = "Disabling automatic service deployment for the chroot"
 
                 end
 

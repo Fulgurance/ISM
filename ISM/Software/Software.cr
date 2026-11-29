@@ -1175,8 +1175,8 @@ module ISM
             if archiveSha512 != sha512
                 ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
                                 functionName: "checkIntegrity",
-                                errorTitle: "Integrity test failed",
-                                error: "The SHA512 value of the file does not match")
+                                errorTitle: "Checksum verification failed",
+                                error: "SHA-512 checksum mismatch for this file.")
             end
 
             rescue exception
@@ -1197,8 +1197,8 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "Software: #{information.colouredFullVersionName}",
                                 functionName: "checkAuthenticity",
-                                errorTitle: "Authenticity test failed",
-                                error: "The file signature does not match with the public key. The file can be compromise")
+                                errorTitle: "Signature verification failed",
+                                error: "The file's signature could not be verified with the public key. The file may have been tampered with.")
             end
         end
 

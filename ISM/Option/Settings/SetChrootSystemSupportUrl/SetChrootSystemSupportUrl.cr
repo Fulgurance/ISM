@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scssu"
                     LongText = "setchrootsystemsupporturl"
-                    Description = "Set the system support url of the future chroot installed system"
-                    SetText = "Setting the chroot system support url to the value "
+                    Description = "Set the system support url of the system to be installed in the chroot"
+                    SetText = "Setting the chroot system support url to "
 
                 end
 

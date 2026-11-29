@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-scsta"
                     LongText = "setchrootsystemtargetabi"
                     Description = "Set the default chroot system target ABI for the compiler"
-                    SetText = "Setting chroot system target ABI to the value "
+                    SetText = "Setting chroot system target ABI to "
 
                 end
 

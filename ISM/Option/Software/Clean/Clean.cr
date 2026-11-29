@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "clean"
-                    Description = "Clean the system by remove unneeded softwares"
+                    Description = "Clean up unneeded software"
 
                 end
 

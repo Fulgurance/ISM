@@ -6,7 +6,7 @@ module ISM
 
             Title = "Ingenius System Manager"
             Name = "ism"
-            SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} raised that error because the ran script did not call properly a system command or the system command itself need to be fix."
+            SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
             CompilationWaitingText = "Compiling the requested task"
             CalculationWaitingText = "Checking dependency tree"
             SynchronizationWaitingText = "Synchronization with the online database"
@@ -148,7 +148,7 @@ module ISM
                 ISM::Error.show(className: "CommandLine",
                                 functionName: "loadSettingsFiles",
                                 errorTitle: "Execution failure",
-                                error: "Failed to settings files from #{settingsPath}",
+                                error: "Failed to load settings files from #{settingsPath}",
                                 exception: exception)
         end
 
@@ -1439,7 +1439,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "setup",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"setup".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"setup".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1449,7 +1449,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "download",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"download".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"download".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1459,7 +1459,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "check",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"check".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"check".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1469,7 +1469,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "extract",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"extract".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"extract".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1479,7 +1479,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "patch",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"patch".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"patch".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1489,7 +1489,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepare",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"prepare".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"prepare".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1499,7 +1499,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "configure",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"configure".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"configure".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1509,7 +1509,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "build",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"build".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"build".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1519,7 +1519,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepareInstallation",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"prepareInstallation".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"prepareInstallation".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1530,7 +1530,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordInstallationInformation",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"recordInstallationInformation".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"recordInstallationInformation".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1540,7 +1540,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "install",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"install".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"install".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1550,7 +1550,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordNeededKernelOptions",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"recordNeededKernelOptions".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"recordNeededKernelOptions".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -1560,7 +1560,7 @@ module ISM
                             ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "clean",
                                             errorTitle: "Installation task failed",
-                                            error: "The #\{"clean".colorize(:magenta)} process failed for #\{colouredFullVersionName}",
+                                            error: "The #\{"clean".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
 
@@ -3062,7 +3062,7 @@ module ISM
                 ISM::Error.show(className: "CommandLine",
                                 functionName: "setLibSystemAccess",
                                 errorTitle: "Failed to set the system access for /#{target}",
-                                error: "An error occured while trying to modify the system access")
+                                error: "Could not change system access")
             end
         end
 
@@ -3080,7 +3080,7 @@ module ISM
                 ISM::Error.show(className: "CommandLine",
                                 functionName: "setBinSystemAccess",
                                 errorTitle: "Failed to set the system access for /#{target}",
-                                error: "An error occured while trying to modify the system access")
+                                error: "Could not change system access")
             end
         end
 
@@ -3098,7 +3098,7 @@ module ISM
                 ISM::Error.show(className: "CommandLine",
                                 functionName: "setSbinSystemAccess",
                                 errorTitle: "Failed to set the system access for /#{target}",
-                                error: "An error occured while trying to modify the system access")
+                                error: "Could not change system access")
             end
         end
 
@@ -3116,7 +3116,7 @@ module ISM
                 ISM::Error.show(className: "CommandLine",
                                 functionName: "setLibexecSystemAccess",
                                 errorTitle: "Failed to set the system access for /#{target}",
-                                error: "An error occured while trying to modify the system access")
+                                error: "Could not change system access")
             end
         end
 

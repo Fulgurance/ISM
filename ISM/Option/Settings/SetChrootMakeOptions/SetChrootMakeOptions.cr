@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scmo"
                     LongText = "setchrootmakeoptions"
-                    Description = "Set the default chroot parallel make jobs number for the compiler"
-                    SetText = "Setting chroot makeOptions to the value "
+                    Description = "Set the default number of parallel make jobs for chroot builds"
+                    SetText = "Setting chroot make options to "
 
                 end
 

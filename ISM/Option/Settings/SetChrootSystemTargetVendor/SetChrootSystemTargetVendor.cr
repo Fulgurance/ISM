@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-scstv"
                     LongText = "setchrootsystemtargetvendor"
                     Description = "Set the default chroot system target vendor for the compiler"
-                    SetText = "Setting chroot system target vendor to the value "
+                    SetText = "Setting chroot system target vendor to "
 
                 end
 

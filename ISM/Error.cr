@@ -6,7 +6,7 @@ module ISM
 
             Title = "Internal error"
             InstallerTitle = "Installer failure"
-            Help = "#{CommandLine::Default::Name.capitalize} raised that error because the ran script did not call properly a system command or the system command itself need to be fix."
+            Help = "#{CommandLine::Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
             SystemCommandFailure = "The following system command failed to run: "
             None = "(none)"
 

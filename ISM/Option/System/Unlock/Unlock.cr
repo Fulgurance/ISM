@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-u"
                     LongText = "unlock"
-                    Description = "Unlock the system access"
-                    SetText = "Unlocking manually system access"
+                    Description = "Unlock access to the system"
+                    SetText = "Unlocking access to the system"
 
                 end
 

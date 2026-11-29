@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-sscn"
                     LongText = "setsystemcodename"
-                    Description = "Set the code name of the future installed system"
-                    SetText = "Setting the system code name to the value "
+                    Description = "Set the code name of the system to be installed"
+                    SetText = "Setting the system code name to "
 
                 end
 

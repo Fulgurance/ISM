@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-scbo"
                     LongText = "setchrootbuildoptions"
                     Description = "Set the default chroot CPU flags for the compiler"
-                    SetText = "Setting chroot buildOptions to the value "
+                    SetText = "Setting chroot build options to "
 
                 end
 

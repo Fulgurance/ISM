@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-u"
                     LongText = "update"
-                    Description = "Performs a software update"
-                    UpdateTitle = "Checking avaible updates: "
+                    Description = "Apply available software updates"
+                    UpdateTitle = "Checking for available updates: "
 
                 end
 

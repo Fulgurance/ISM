@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ecads"
                     LongText = "enablechrootautodeployservices"
-                    Description = "Enable service automatic deployement for the chroot"
-                    SetText = "Enabling service automatic deployement for the chroot"
+                    Description = "Enable automatic service deployment for the chroot"
+                    SetText = "Enabling automatic service deployment for the chroot"
 
                 end
 

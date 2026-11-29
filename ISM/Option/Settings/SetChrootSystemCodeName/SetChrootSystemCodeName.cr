@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scscn"
                     LongText = "setchrootsystemcodename"
-                    Description = "Set the system code name of the future chroot installed system"
-                    SetText = "Setting chroot system code name to the value "
+                    Description = "Set the system code name of the system to be installed in the chroot"
+                    SetText = "Setting chroot system code name to "
 
                 end
 

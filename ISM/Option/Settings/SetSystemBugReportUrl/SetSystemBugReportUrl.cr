@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssbru"
                     LongText = "setsystembugreporturl"
-                    Description = "Set the bug report url of the future installed system"
-                    SetText = "Setting the system bug report url to the value "
+                    Description = "Set the bug report url of the system to be installed"
+                    SetText = "Setting the system bug report url to "
 
                 end
 

@@ -6,8 +6,8 @@ module ISM
 
             module Default
 
-                FileLoadProcessSyntaxErrorText1 = "Syntax errors detected during file load process "
-                FileLoadProcessSyntaxErrorText2 = " at line number "
+                FileLoadProcessSyntaxErrorText1 = "Syntax error while loading "
+                FileLoadProcessSyntaxErrorText2 = " at line "
                 ArchiveExtensionName = ".tar.xz"
                 ArchiveSha512ExtensionName = ".sha512"
                 ArchiveSignatureExtensionName = ".sig"

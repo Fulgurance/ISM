@@ -14,7 +14,7 @@ module ISM
                         LongText = "list"
                         Description = "List all available components"
                         NoMatchFound = "No match found with the database for "
-                        NoMatchFoundAdvice = "Maybe it's needed of refresh the database?"
+                        NoMatchFoundAdvice = "Try synchronizing the port database."
                         Title = "Available system components:"
                         EnabledText = "Enabled"
                         DisabledText = "Disabled"

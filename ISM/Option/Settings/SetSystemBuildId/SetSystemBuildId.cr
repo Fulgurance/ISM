@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssbi"
                     LongText = "setsystembuildid"
-                    Description = "Set the build id of the future installed system"
-                    SetText = "Setting the system build id to the value "
+                    Description = "Set the build id of the system to be installed"
+                    SetText = "Setting the system build id to "
 
                 end
 

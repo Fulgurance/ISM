@@ -37,7 +37,7 @@ module ISM
                     ISM::Error.show(className: "MirrorsSettings",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to generate configuration file to #{path}",
+                                    error: "Failed to generate the configuration file at #{path}",
                                     exception: exception)
             end
 

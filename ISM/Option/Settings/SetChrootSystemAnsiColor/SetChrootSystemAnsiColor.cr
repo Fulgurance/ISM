@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsac"
                     LongText = "setchrootsystemansicolor"
-                    Description = "Set the ANSI color of the future chroot installed system"
-                    SetText = "Setting chroot system ANSI color to the value "
+                    Description = "Set the ANSI color of the system to be installed in the chroot"
+                    SetText = "Setting chroot system ANSI color to "
 
                 end
 

@@ -20,7 +20,7 @@ module ISM
                     OpenedPortsText = "Opened ports:"
                     TotalSynchronizedPortsText = "Synchronized ports:"
                     FailedPortsText = "Failed ports:"
-                    TotalAvailableSoftwaresText = "Available softwares:"
+                    TotalAvailableSoftwaresText = "Available software:"
 
                 end
 

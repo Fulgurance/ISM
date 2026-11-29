@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsbi"
                     LongText = "setchrootsystembuildid"
-                    Description = "Set the system build id of the future chroot installed system"
-                    SetText = "Setting chroot system build id to the value "
+                    Description = "Set the system build id of the system to be installed in the chroot"
+                    SetText = "Setting chroot system build id to "
 
                 end
 

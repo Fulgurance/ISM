@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scr"
                     LongText = "setchrootsystemrelease"
-                    Description = "Set the system release of the future chroot installed system"
-                    SetText = "Setting chroot system release to the value "
+                    Description = "Set the system release of the system to be installed in the chroot"
+                    SetText = "Setting chroot system release to "
 
                 end
 

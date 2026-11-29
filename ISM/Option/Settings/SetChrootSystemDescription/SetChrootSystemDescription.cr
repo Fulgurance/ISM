@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsd"
                     LongText = "setchrootsystemdescription"
-                    Description = "Set the system description of the future chroot installed system"
-                    SetText = "Setting chroot system description to the value "
+                    Description = "Set the system description of the system to be installed in the chroot"
+                    SetText = "Setting chroot system description to "
 
                 end
 

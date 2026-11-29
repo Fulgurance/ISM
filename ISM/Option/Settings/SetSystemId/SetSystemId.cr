@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssi"
                     LongText = "setsystemid"
-                    Description = "Set the id of the future installed system"
-                    SetText = "Setting the system id to the value "
+                    Description = "Set the id of the system to be installed"
+                    SetText = "Setting the system id to "
 
                 end
 

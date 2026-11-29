@@ -247,7 +247,7 @@ module ISM
 
                             #Error if the first line is not a section
                             if currentSection.empty?
-                                raise("Line #{index+1}\nFile: #{path}\nInvalid section: #{line}\nThe first line must declare a valid section.")
+                                raise("Line #{index+1}\nFile: #{path}\nInvalid section: #{line}\nThe file must begin with a valid section heading.")
                             end
 
                             #When we are not declaring a section (under a section)
@@ -260,7 +260,7 @@ module ISM
                                         if Parser::PortFilter.matches?(strippedLine)
                                             port = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared port use an illegal character.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared port contains an invalid character.")
                                         end
                                     else
                                         #Port already defined
@@ -273,7 +273,7 @@ module ISM
                                         if Parser::NameFilter.matches?(strippedLine)
                                             name = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared name use an illegal character.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared name contains an invalid character.")
                                         end
                                     else
                                         #Name already defined
@@ -286,7 +286,7 @@ module ISM
                                         if Parser::VersionFilter.matches?(strippedLine)
                                             version = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared version use an illegal character.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared version contains an invalid character.")
                                         end
                                     else
                                         #Version already defined
@@ -298,7 +298,7 @@ module ISM
                                     if Parser::ArchitecturesFilter.matches?(strippedLine)
                                         architectures.push(strippedLine)
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared architecture list used an illegal character or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared architecture list contains an invalid character or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:description]
                                     #It is the line declaration for description
@@ -307,7 +307,7 @@ module ISM
                                         if Parser::DescriptionFilter.matches?(strippedLine)
                                             description = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared description use an illegal character.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared description contains an invalid character.")
                                         end
                                     else
                                         #Description already defined
@@ -320,7 +320,7 @@ module ISM
                                         if Parser::WebsiteFilter.matches?(strippedLine)
                                             website = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared website use an illegal character.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared website contains an invalid character.")
                                         end
                                     else
                                         #Website already defined
@@ -347,12 +347,12 @@ module ISM
 
                                     elsif Parser::EndFilter.matches?(strippedLine)
                                         if ifArray.size == 0
-                                            raise("Line #{index+1}\nFile: #{path}\nExtra end: #{line}\n.An extra end section is declared.")
+                                            raise("Line #{index+1}\nFile: #{path}\nUnexpected end: #{line}\nThere is no matching conditional block.")
                                         else
                                             ifArray = ifArray[0..-2]
                                         end
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared dependency list used an illegal character or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared dependency list contains an invalid character or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:kernelDependencies]
                                     #It is the line declaration for kernelDependencies
@@ -360,7 +360,7 @@ module ISM
                                     if Parser::KernelDependenciesFilter.matches?(strippedLine)
                                         kernelDependencies.push(strippedLine)
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared kernel dependency list used an illegal character or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared kernel dependency list contains an invalid character or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:options]
                                     if currentOption.has_key?(Parser::OptionFieldKeywords[:name]) && currentOption.has_key?(Parser::OptionFieldKeywords[:description]) && currentOption.has_key?(Parser::OptionFieldKeywords[:active]) && Parser::OptionNameFilter.matches?(strippedLine)
@@ -400,17 +400,17 @@ module ISM
                                         if Parser::DependencyVersionFilter.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
                                             currentOptionDependencies.push(parseDependencyDescriptor(strippedLine))
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared dependency list used an illegal character or is not declared properly.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared dependency list contains an invalid character or is incorrectly formatted.")
                                         end
                                     elsif underOptionKernelDependenciesSubSection
                                         if Parser::KernelDependenciesFilter.matches?(strippedLine)
                                             currentOptionKernelDependencies.push(strippedLine)
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared kernel dependency used an illegal character or is not declared properly.")
+                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared kernel dependency contains an invalid character or is incorrectly formatted.")
                                         end
                                     else
 
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared option list used an illegal character or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared option list contains an invalid character or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:uniqueDependencies]
                                     #We first ensure the last previous option from the previous section is added if there is any
@@ -429,7 +429,7 @@ module ISM
                                     if filter.matches?(strippedLine)
                                         uniqueDependencies.push(strippedLine.split(","))
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared unique dependency list used an illegal character, used non valid dependency or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared unique dependency list contains an invalid character, references an invalid dependency, or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:uniqueOptions]
                                     #Special case: filter generated dynamically to check if we pass a valid option
@@ -439,7 +439,7 @@ module ISM
                                     if filter.matches?(strippedLine)
                                         uniqueOptions.push(strippedLine.split(","))
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared unique option list used an illegal character, used non-existent option or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared unique option list contains an invalid character, references an unknown option, or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:selectedDependencies]
                                     #Special case: filter generated dynamically to check if we pass a valid unique dependency
@@ -451,13 +451,13 @@ module ISM
                                             selectedDependencies.push(selectedDependency)
                                         end
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared selected dependency list used an illegal character, used non-existent dependency or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared selected dependency list contains an invalid character, references an unknown dependency, or is incorrectly formatted.")
                                     end
                                 when Parser::SectionKeywords[:allowCodependencies]
                                     if Parser::AllowCodependenciesFilter.matches?(strippedLine)
                                         allowCodependencies.push(strippedLine)
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared allowed codependency list used an illegal character or is not declared properly.")
+                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared allowed codependency list contains an invalid character or is incorrectly formatted.")
                                     end
                                 else
 
@@ -524,7 +524,7 @@ module ISM
                             results = Dir.glob("#{CommandLine::Settings.loadConfiguration.rootPath}#{Path::SettingsSoftwaresDirectory}/**/#{subPath}/**/#{Filename::SoftwareSettings}")
 
                             if results.size > 1
-                                raise "Inacurate value: #{string1}\n for comparison: #{comparison}"
+                                raise "Ambiguous value: #{string1}\n for comparison: #{comparison}"
                             elsif results.size == 0
                                 return false
                                 #raise "Unvalid value: #{string1}\n for comparison: #{comparison}"
@@ -536,7 +536,7 @@ module ISM
                             results = Dir.glob("#{CommandLine::Settings.loadConfiguration.rootPath}#{Path::SettingsSoftwaresDirectory}/**/#{subPath}/**/#{Filename::SoftwareSettings}")
 
                             if results.size > 1
-                                raise "Inacurate value: #{string1}\n for comparison: #{comparison}"
+                                raise "Ambiguous value: #{string1}\n for comparison: #{comparison}"
                             elsif results.size == 0
                                 return false
                                 #raise "Unvalid value: #{string1}\n for comparison: #{comparison}"
@@ -544,10 +544,10 @@ module ISM
                                 return fromInformationFile(results[0]).uniqueDependencyIsEnabled(values[1][1..-2])
                             end
                         else
-                            raise "Unknow keyword: #{keyword1}\nfor comparison: #{comparison}"
+                            raise "Unknown keyword: #{keyword1}\nfor comparison: #{comparison}"
                         end
                     else
-                        raise "Unknow comparator: #{comparator}\nfor comparison: #{comparison}"
+                        raise "Unknown comparator: #{comparator}\nfor comparison: #{comparison}"
                     end
                 end
 

@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scscpen"
                     LongText = "setchrootsystemcpename"
-                    Description = "Set the system CPE name of the future chroot installed system"
-                    SetText = "Setting chroot system CPE name to the value "
+                    Description = "Set the system CPE name of the system to be installed in the chroot"
+                    SetText = "Setting chroot system CPE name to "
 
                 end
 

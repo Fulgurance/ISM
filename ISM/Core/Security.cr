@@ -23,7 +23,7 @@ module ISM
                         ISM::Error.show(className: "CommandLine",
                                         functionName: "runAsSuperUser",
                                         errorTitle: "Privilege escalation failure",
-                                        error: "It mean probably that the uid and gid bit are not set.")
+                                        error: "Check whether the uid and gid bits are set.")
                     end
                 end
 
@@ -90,7 +90,7 @@ module ISM
                     ISM::Error.show(className: "CommandLine",
                                     functionName: "changeFileMode",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to set mode #{mode} to #{path}",
+                                    error: "Failed to set permissions #{mode} on #{path}",
                                     exception: exception)
             end
 

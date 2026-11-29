@@ -8,7 +8,7 @@ module ISM
 
                 ShortText = "-so"
                 LongText = "software"
-                Description = "Install, configure and remove softwares"
+                Description = "Install, configure, and remove software"
                 Options = [ Option::Software::Search.new,
                             Option::Software::Update.new,
                             Option::Software::Install.new,

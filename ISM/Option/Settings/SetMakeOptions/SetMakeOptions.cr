@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-smo"
                     LongText = "setmakeoptions"
-                    Description = "Set the default parallel make jobs number for the compiler"
-                    SetText = "Setting make options to the value "
+                    Description = "Set the default number of parallel make jobs"
+                    SetText = "Setting make options to "
 
                 end
 

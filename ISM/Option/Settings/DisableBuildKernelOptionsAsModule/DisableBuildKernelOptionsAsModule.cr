@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-dbkoam"
                     LongText = "disablebuildkerneloptionsasmodule"
-                    Description = "Disable the building of the kernel options as loadable modules as a priority for the system"
-                    SetText = "Disabling building kernel options as module as a priority for the system"
+                    Description = "Disable the preference for building kernel options as loadable modules for the system"
+                    SetText = "Disabling the preference for building kernel options as loadable modules for the system"
 
                 end
 

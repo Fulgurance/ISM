@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-sshu"
                     LongText = "setsystemhomeurl"
-                    Description = "Set the home url of the future installed system"
-                    SetText = "Setting the system home url to the value "
+                    Description = "Set the home url of the system to be installed"
+                    SetText = "Setting the system home url to "
 
                 end
 

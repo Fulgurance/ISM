@@ -10,12 +10,12 @@ module ISM
 
                     ShortText = "-s"
                     LongText = "search"
-                    Description = "Search a specified port in the database"
+                    Description = "Search for a port in the database"
                     NoMatchFound = "No match found with the database for "
-                    NoMatchFoundAdvice = "Maybe it's needed of refresh the database?"
+                    NoMatchFoundAdvice = "Try synchronizing the port database."
                     NameText = "Name:"
                     UrlText = "Url:"
-                    AvailableSoftwareText = "Available softwares:"
+                    AvailableSoftwareText = "Available software:"
 
                 end
 

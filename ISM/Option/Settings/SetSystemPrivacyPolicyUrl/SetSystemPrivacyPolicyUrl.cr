@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssppu"
                     LongText = "setsystemprivacypolicyurl"
-                    Description = "Set the privacy policy url of the future installed system"
-                    SetText = "Setting the system privacy policy url to the value "
+                    Description = "Set the privacy policy url of the system to be installed"
+                    SetText = "Setting the system privacy policy url to "
 
                 end
 

@@ -12,7 +12,7 @@ module ISM
 
                         ShortText = "-s"
                         LongText = "setup"
-                        Description = "Setup a single component with default values. Overwrite existing configuration."
+                        Description = "Set up one component with default values, overwriting its existing configuration."
                         Text1 = "Setting up "
                         Text2 = ". The component is ready."
 

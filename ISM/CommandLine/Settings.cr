@@ -7,9 +7,9 @@ module ISM
             module Default
 
                 ErrorInvalidValueText = "Invalid value detected: "
-                ErrorMakeOptionsInvalidValueAdviceText = "The input value must be of the form -jX where X is the number of jobs to run simultaneously"
-                ErrorChrootMakeOptionsInvalidValueAdviceText = "The input value must be of the form -jX where X is the number of jobs to run simultaneously"
-                ErrorChrootPathNotSetText = "The path to the new system is actually not set. Please set the root path first."
+                ErrorMakeOptionsInvalidValueAdviceText = "Use -jX, where X is the number of jobs to run in parallel."
+                ErrorChrootMakeOptionsInvalidValueAdviceText = "Use -jX, where X is the number of jobs to run in parallel."
+                ErrorChrootPathNotSetText = "The root path for the new system is not set. Please set it first."
 
                 #Class related
                 MakeOptionsFilter = /-j[0-9]/
@@ -140,7 +140,7 @@ module ISM
                     ISM::Error.show(className: "Settings",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to generate configuration file to #{path}",
+                                    error: "Failed to generate the configuration file at #{path}",
                                     exception: exception)
             end
 

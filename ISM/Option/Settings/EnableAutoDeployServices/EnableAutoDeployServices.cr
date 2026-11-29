@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-eads"
                     LongText = "enableautodeployservices"
-                    Description = "Enable service automatic deployement for the system"
-                    SetText = "Enabling service automatic deployement for the system"
+                    Description = "Enable automatic service deployment for the system"
+                    SetText = "Enabling automatic service deployment for the system"
 
                 end
 

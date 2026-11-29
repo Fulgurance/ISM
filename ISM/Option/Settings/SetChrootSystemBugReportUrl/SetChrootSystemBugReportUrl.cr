@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsbru"
                     LongText = "setchrootsystembugreporturl"
-                    Description = "Set the system bug report url of the future chroot installed system"
-                    SetText = "Setting the chroot system bug report url to the value "
+                    Description = "Set the system bug report url of the system to be installed in the chroot"
+                    SetText = "Setting the chroot system bug report url to "
 
                 end
 

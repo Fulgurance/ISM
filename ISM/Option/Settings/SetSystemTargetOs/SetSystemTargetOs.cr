@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-ssto"
                     LongText = "setsystemtargetos"
                     Description = "Set the default system target OS for the compiler"
-                    SetText = "Setting system target OS to the value "
+                    SetText = "Setting system target OS to "
 
                 end
 

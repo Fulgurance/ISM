@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-i"
                     LongText = "install"
-                    Description = "Install specific(s) software(s)"
+                    Description = "Install the specified software"
 
                 end
 

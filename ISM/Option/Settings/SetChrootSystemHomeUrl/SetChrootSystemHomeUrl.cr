@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scshu"
                     LongText = "setchrootsystemhomeurl"
-                    Description = "Set the system home url of the future chroot installed system"
-                    SetText = "Setting the chroot system home url to the value "
+                    Description = "Set the system home url of the system to be installed in the chroot"
+                    SetText = "Setting the chroot system home url to "
 
                 end
 

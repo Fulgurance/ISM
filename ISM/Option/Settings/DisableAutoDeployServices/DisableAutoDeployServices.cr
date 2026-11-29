@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-dads"
                     LongText = "disableautodeployservices"
-                    Description = "Disable service automatic deployement for the system"
-                    SetText = "Disabling service automatic deployement for the system"
+                    Description = "Disable automatic service deployment for the system"
+                    SetText = "Disabling automatic service deployment for the system"
 
                 end
 

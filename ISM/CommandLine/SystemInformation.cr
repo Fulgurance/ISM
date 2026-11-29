@@ -38,7 +38,7 @@ module ISM
                     ISM::Error.show(className: "CommandLineSystemInformation",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to generate configuration file to #{path}",
+                                    error: "Failed to generate the configuration file at #{path}",
                                     exception: exception)
             end
 
@@ -66,7 +66,7 @@ module ISM
                     ISM::Error.show(className: "CommandLineSystemInformation",
                                     functionName: "writeConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed write configuration file to #{path}",
+                                    error: "Failed to write the configuration file to #{path}",
                                     exception: exception)
             end
 

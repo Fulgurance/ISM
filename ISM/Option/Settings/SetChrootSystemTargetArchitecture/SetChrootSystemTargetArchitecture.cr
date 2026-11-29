@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-scstar"
                     LongText = "setchrootsystemtargetarchitecture"
                     Description = "Set the default chroot system target architecture for the compiler"
-                    SetText = "Setting chroot system target architecture to the value "
+                    SetText = "Setting chroot system target architecture to "
 
                 end
 

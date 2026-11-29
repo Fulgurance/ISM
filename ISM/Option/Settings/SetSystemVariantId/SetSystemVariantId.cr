@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssvi"
                     LongText = "setsystemvariantid"
-                    Description = "Set the variant id of the future installed system"
-                    SetText = "Setting the system variant id to the value "
+                    Description = "Set the variant id of the system to be installed"
+                    SetText = "Setting the system variant id to "
 
                 end
 

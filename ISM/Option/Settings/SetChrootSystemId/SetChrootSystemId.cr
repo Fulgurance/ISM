@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsi"
                     LongText = "setchrootsystemid"
-                    Description = "Set the system id of the future chroot installed system"
-                    SetText = "Setting chroot system id to the value "
+                    Description = "Set the system id of the system to be installed in the chroot"
+                    SetText = "Setting chroot system id to "
 
                 end
 

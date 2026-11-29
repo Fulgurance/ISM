@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-sbo"
                     LongText = "setbuildoptions"
                     Description = "Set the default CPU flags for the compiler"
-                    SetText = "Setting build options to the value "
+                    SetText = "Setting build options to "
 
                 end
 

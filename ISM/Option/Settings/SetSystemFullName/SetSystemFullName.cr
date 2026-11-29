@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssfn"
                     LongText = "setsystemfullname"
-                    Description = "Set the full name of the future installed system"
-                    SetText = "Setting the full system name to the value "
+                    Description = "Set the full name of the system to be installed"
+                    SetText = "Setting the full system name to "
 
                 end
 

@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssv"
                     LongText = "setsystemvariant"
-                    Description = "Set the variant of the future installed system"
-                    SetText = "Setting the system variant to the value "
+                    Description = "Set the variant of the system to be installed"
+                    SetText = "Setting the system variant to "
 
                 end
 

@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "component"
-                    Description = "Manage and configure system component"
+                    Description = "Manage and configure system components"
                     Options = [ Option::System::Component::List.new,
                                 Option::System::Component::Setup.new,
                                 Option::System::Component::SetupAll.new,

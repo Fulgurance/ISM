@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ecbkoam"
                     LongText = "enablechrootbuildkerneloptionsasmodule"
-                    Description = "Enable the building of the kernel options as loadable modules as a priority for the chroot"
-                    SetText = "Enabling building kernel options as module as a priority for the chroot"
+                    Description = "Enable the preference for building kernel options as loadable modules for the chroot"
+                    SetText = "Enabling the preference for building kernel options as loadable modules for the chroot"
 
                 end
 

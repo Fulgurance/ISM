@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-sssu"
                     LongText = "setsystemsupporturl"
-                    Description = "Set the support url of the future installed system"
-                    SetText = "Setting the system support url to the value "
+                    Description = "Set the support url of the system to be installed"
+                    SetText = "Setting the system support url to "
 
                 end
 

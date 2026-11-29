@@ -10,9 +10,9 @@ module ISM
 
                     ShortText = "-se"
                     LongText = "search"
-                    Description = "Search specific(s) software(s)"
+                    Description = "Search for software"
                     NoMatchFound = "No match found with the database for "
-                    NoMatchFoundAdvice = "Maybe it's needed of refresh the database?"
+                    NoMatchFoundAdvice = "Try synchronizing the port database."
                     None = "None"
                     TypeField = "Type: "
                     PortField = "Port: "

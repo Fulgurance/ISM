@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-sstar"
                     LongText = "setsystemtargetarchitecture"
                     Description = "Set the default system target architecture for the compiler"
-                    SetText = "Setting system target architecture to the value "
+                    SetText = "Setting system target architecture to "
 
                 end
 

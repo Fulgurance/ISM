@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-scsto"
                     LongText = "setchrootsystemtargetos"
                     Description = "Set the default chroot system target OS for the compiler"
-                    SetText = "Setting chroot system target OS to the value "
+                    SetText = "Setting chroot system target OS to "
 
                 end
 

@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-ui"
                     LongText = "uninstall"
-                    Description = "Uninstall specific(s) software(s)"
+                    Description = "Uninstall the specified software"
 
                 end
 

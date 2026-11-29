@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-sstv"
                     LongText = "setsystemtargetvendor"
                     Description = "Set the default machine target vendor for the compiler"
-                    SetText = "Setting system target vendor to the value "
+                    SetText = "Setting system target vendor to "
 
                 end
 

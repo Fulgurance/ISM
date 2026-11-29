@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssd"
                     LongText = "setsystemdescription"
-                    Description = "Set the description of the future installed system"
-                    SetText = "Setting the system description to the value "
+                    Description = "Set the description of the system to be installed"
+                    SetText = "Setting the system description to "
 
                 end
 

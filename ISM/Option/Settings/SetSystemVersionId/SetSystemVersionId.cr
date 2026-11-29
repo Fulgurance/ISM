@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-ssvi"
                     LongText = "setsystemversionid"
-                    Description = "Set the version ID of the future installed system"
-                    SetText = "Setting the system version ID to the value "
+                    Description = "Set the version ID of the system to be installed"
+                    SetText = "Setting the system version ID to "
 
                 end
 

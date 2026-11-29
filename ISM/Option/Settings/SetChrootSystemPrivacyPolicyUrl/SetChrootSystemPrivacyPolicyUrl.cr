@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsppu"
                     LongText = "setchrootsystemprivacypolicyurl"
-                    Description = "Set the system privacy policy url of the future chroot installed system"
-                    SetText = "Setting the chroot system privacy policy url to the value "
+                    Description = "Set the system privacy policy url of the system to be installed in the chroot"
+                    SetText = "Setting the chroot system privacy policy url to "
 
                 end
 

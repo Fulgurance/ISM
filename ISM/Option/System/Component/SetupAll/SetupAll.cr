@@ -12,7 +12,7 @@ module ISM
 
                         ShortText = "-sa"
                         LongText = "setupall"
-                        Description = "Setup all components with their default values. Overwrite existing configuration."
+                        Description = "Set up all components with default values, overwriting their existing configurations."
                         Text = "Setting up all components with default values. The base is ready."
 
                     end

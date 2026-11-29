@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-ssta"
                     LongText = "setsystemtargetabi"
                     Description = "Set the default system target ABI for the compiler"
-                    SetText = "Setting system target ABI to the value "
+                    SetText = "Setting system target ABI to "
 
                 end
 

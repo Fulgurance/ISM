@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-scsv"
                     LongText = "setchrootsystemversion"
-                    Description = "Set the system version of the future chroot installed system"
-                    SetText = "Setting chroot system version to the value "
+                    Description = "Set the system version of the system to be installed in the chroot"
+                    SetText = "Setting chroot system version to "
 
                 end
 

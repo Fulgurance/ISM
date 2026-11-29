@@ -10,8 +10,8 @@ module ISM
 
                     ShortText = "-l"
                     LongText = "lock"
-                    Description = "Lock the system access"
-                    SetText = "Locking manually system access"
+                    Description = "Lock access to the system"
+                    SetText = "Locking access to the system"
 
                 end
 
