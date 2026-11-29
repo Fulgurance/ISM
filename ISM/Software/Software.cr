@@ -638,8 +638,11 @@ module ISM
 
             begin
                 downloadWithRetries(source: source, destination: temporaryFile, fileName: fileName)
+                temporaryFile.flush
+                downloadedBytes = temporaryFile.size.to_u64
                 temporaryFile.close
                 File.rename(temporaryFile.path, filePath)
+                showDownloadProgress(fileName: fileName, total: downloadedBytes, complete: true)
             ensure
                 begin
                     temporaryFile.close
@@ -811,8 +814,6 @@ module ISM
             if length && total != length
                 raise RetryableDownloadError.new("Incomplete response from #{downloadLocation(uri: uri)}: received #{total} of #{length} bytes")
             end
-
-            showDownloadProgress(fileName: fileName, total: total, length: length, speed: nil)
         end
 
         # Writes a chunk without treating a filesystem failure as a network retry.
@@ -834,23 +835,38 @@ module ISM
             return nil
         end
 
-        # Prints progress at most once per second, plus a final byte count.
-        # Example: an unknown-length response displays bytes received without a percentage.
-        private def showDownloadProgress(fileName : String, total : UInt64, length : UInt64?, speed : Int64?)
-            text = "\t| #{fileName} [#{total.humanize_bytes}"
-
-            if length && length > 0
-                percentage = (100 * total.to_f64 / length).to_i
-                text += ", #{percentage}%"
-            end
-
-            text += "]"
+        # Shows live bytes and percentage, then marks the published file 100% complete.
+        # Example: a chunked download shows "size unknown" until it finishes.
+        private def showDownloadProgress(fileName : String, total : UInt64, length : UInt64? = nil,
+                                         speed : Int64? = nil, complete = false)
+            progress = downloadProgressLabel(total: total, length: length, complete: complete)
+            marker = "|".colorize(:green).toggle(true)
+            name = fileName.colorize(:light_magenta).toggle(true)
+            status = progress.colorize(:green).toggle(true)
+            text = "\t#{marker} #{name} [#{total.humanize_bytes}, #{status}]"
 
             if speed
-                text += " {#{speed.humanize_bytes}/s}"
+                rate = "#{speed.humanize_bytes}/s".colorize(:cyan).toggle(true)
+                text += " {#{rate}}"
             end
 
-            puts text
+            STDOUT.puts(text)
+            STDOUT.flush
+        end
+
+        # Keeps in-progress transfers below 100% until the destination has been replaced.
+        # Example: 50 of 200 bytes is 25%, even when the output is captured.
+        private def downloadProgressLabel(total : UInt64, length : UInt64?, complete : Bool) : String
+            if complete
+                return "100%"
+            end
+
+            if length && length > 0
+                percentage = (total.to_u128 * 100 // length).clamp(0, 99)
+                return "#{percentage}%"
+            end
+
+            return "size unknown"
         end
 
         # Shows the remote host and path without URL credentials or query parameters.
