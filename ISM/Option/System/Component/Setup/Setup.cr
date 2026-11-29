@@ -40,7 +40,7 @@ module ISM
 
                             #No match found
                             if !matchingComponent.isValid
-                                Ism.showNoMatchFoundMessage([userRequest])
+                                ISM::Core::Notification.noMatchFound([userRequest])
                                 Ism.exitProgram
                             end
 

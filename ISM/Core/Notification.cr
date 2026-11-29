@@ -55,6 +55,53 @@ module ISM
                 ErrorRunSystemCommandText4 = " with the loaded environment file "
                 ErrorRunSystemCommandUnknownError = "ISM encountered an error with the last executed command, but was not able to record it. The reason is unknown."
 
+                AdditionalVersionText = "Additional Version"
+                AmbiguousSearchText = "ISM is unable to find the requested software because there are multiple entry in the database for this name:"
+                AmbiguousSearchTitle = "The searched software name is ambiguous."
+                BuildingPhaseText = "Building Phase"
+                CalculationDoneText = "Done !"
+                CalculationTitle = "ISM start to calculate dependencies: "
+                DoesntExistText = "Some requested softwares doesn't exist. Task cancelled."
+                InextricableText = "ISM stopped due to an inextricable problem of dependencies with these softwares:"
+                InstallQuestion = "Would you like to install these softwares ?"
+                InstallSummaryText = " new softwares will be install"
+                InstallationDetailsText = "Installation Complete"
+                InstalledSizeDetailText = "Total size"
+                InstalledText = "is installed"
+                MissingSelectedDependenciesText = "ISM stopped due to missing unique dependencies not selected yet:"
+                MissingSelectionText = "One of these unique dependencies need to be selected:"
+                NeededText = "Some requested softwares are actually needed. Task cancelled."
+                NewDirectoryNumberDetailText = "New directory number"
+                NewFileNumberDetailText = "New file number"
+                NewSoftwareNumberDetailText = "New software number"
+                NewSymlinkNumberDetailText = "New symlink number"
+                NewText = "New!"
+                NoCleaningRequiredMessage = "No cleaning required. Task complete."
+                NoMatchFound = "No match found with the database for "
+                NoMatchFoundAdvice = "Maybe it's needed of refresh the database?"
+                NoUpdate = "System up to date."
+                NoVersionAvailable = "Some requested versions are not available: "
+                NoVersionAvailableAdvice = "Maybe it's needed of refresh the database?"
+                NotInstalledText = "Some requested softwares are not installed. Task cancelled."
+                OptionUpdateText = "Option Update"
+                RebuildDueOfCodependencyText = "Rebuild due of codependency"
+                RebuildText = "Rebuild"
+                SkippedUpdatesText = "ISM will skip some updates due to missing dependencies:"
+                SoftwareNeeded = "The following requested softwares are required for the system: "
+                SoftwareNotInstalled = "The following requested softwares are not installed yet: "
+                TaskCompilationFailedText = "Failed !"
+                TaskCompilationText = "Task compilation in process: "
+                UnavailableText1 = "ISM stopped due to some missing dependencies for the requested softwares:"
+                UnavailableText2 = " is missing for "
+                UnconfiguredSystemComponentText1 = "The system component "
+                UnconfiguredSystemComponentText2 = " is not configured yet. Operation aborted. Please set this component first."
+                UninstallQuestion = "Would you like to uninstall these softwares ?"
+                UninstallSummaryText = " softwares will be uninstall including unneeded dependencies"
+                UninstalledText = "is uninstalled"
+                UpdateQuestion = "Would you like to build these softwares ?"
+                UpdateSummaryText = " softwares will be build for the system update"
+                UpdateText = "Update"
+
             end
 
             def self.ranAsSuperUserError
@@ -278,6 +325,348 @@ module ISM
 
                 error( "#{argumentText}#{pathText}#{environmentText}#{environmentFilePathText}",
                                             error)
+            end
+
+            def self.noMatchFound(wrongArguments : Array(String))
+                puts Default::NoMatchFound + "#{wrongArguments.join(", ").colorize(:green)}"
+                puts Default::NoMatchFoundAdvice
+                puts
+                puts "#{Default::DoesntExistText.colorize(:green)}"
+            end
+
+            def self.softwareNotInstalled(wrongArguments : Array(String))
+                puts Default::SoftwareNotInstalled + "#{wrongArguments.join(", ").colorize(:green)}"
+                puts
+                puts "#{Default::NotInstalledText.colorize(:green)}"
+            end
+
+            def self.noVersionAvailable(wrongArguments : Array(String))
+                puts Default::NoVersionAvailable + "#{wrongArguments.join(", ").colorize(:green)}"
+                puts Default::NoVersionAvailableAdvice
+                puts
+                puts "#{Default::DoesntExistText.colorize(:green)}"
+            end
+
+            def self.noUpdatesAvailable
+                puts "#{Default::NoUpdate.colorize(:green)}"
+            end
+
+            def self.noCleaningRequired
+                puts "#{Default::NoCleaningRequiredMessage.colorize(:green)}"
+            end
+
+            def self.softwareStillRequired(wrongArguments : Array(String))
+                puts Default::SoftwareNeeded + "#{wrongArguments.join(", ").colorize(:green)}"
+                puts
+                puts "#{Default::NeededText.colorize(:green)}"
+            end
+
+            def self.skippedUpdates
+                puts "#{Default::SkippedUpdatesText.colorize(:yellow)}"
+                puts
+            end
+
+            def self.ambiguousSearch(matches : Array(String))
+                names = String.new
+
+                puts
+                puts "#{Default::AmbiguousSearchTitle.colorize(:yellow)}"
+                puts "\n"
+
+                matches.each_with_index do |name, index|
+                    names += "#{name.colorize(:red)}#{index < matches.size-1 ? ", " : "."}"
+                end
+
+                puts "#{Default::AmbiguousSearchText.colorize(:green)} #{names}"
+            end
+
+            def self.unconfiguredSystemComponent(component : Software::Information)
+                componentText = "#{("@"+component.port).colorize(:red)}:#{component.name.colorize(:green)}"
+
+                puts
+                puts "#{Default::UnconfiguredSystemComponentText1.colorize(:yellow)}#{componentText}#{Default::UnconfiguredSystemComponentText2.colorize(:yellow)}"
+            end
+
+            def self.unavailableDependency(software : Software::Information, dependency : Software::Information, allowTitle = true)
+                puts
+
+                if allowTitle
+                    puts "#{Default::UnavailableText1.colorize(:yellow)}"
+                    puts "\n"
+                end
+
+                dependencyText = "#{dependency.fullName.colorize(:magenta)}" + " /" + "#{dependency.version.colorize(Colorize::ColorRGB.new(255,100,100))}" + "/ "
+
+                optionsText = "{ "
+
+                if dependency.options.empty?
+                    optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(:dark_gray)}"
+                end
+
+                dependency.options.each do |option|
+                    if option.active
+                        optionsText += "#{option.name.colorize(:red)}"
+                    else
+                        optionsText += "#{option.name.colorize(:blue)}"
+                    end
+                    optionsText += " "
+                end
+                optionsText += "}"
+
+                missingDependencyText = "#{Default::UnavailableText2.colorize(:red)}"
+
+                softwareText = "#{software.fullName.colorize(:green)}" + " /" + "#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}" + "/"
+
+                puts "\t" + dependencyText + optionsText + missingDependencyText + softwareText + "\n"
+
+                if allowTitle
+                    puts "\n"
+                end
+            end
+
+            def self.inextricableDependencies(treeArrays : Array(Array(Software::Information)))
+                dependencyChains = Array(Array(Software::Information)).new
+
+                    #TO DO ?
+                    dependencyChains = treeArrays
+
+                    puts
+                    puts "#{Default::InextricableText.colorize(:yellow)}"
+                    puts "\n"
+
+                    #Now we print each chains with in highlight the first and last one
+                    dependencyChains.each do |chain|
+
+                        chain.each_with_index do |software, index|
+                            if index == 0
+                                color = :green
+                            else
+                                color = :magenta
+                            end
+
+                            softwareText = "#{software.fullName.colorize(color)} /#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}/ "
+                            optionsText = "{ "
+
+                            if software.options.empty?
+                                optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(:dark_gray)}"
+                            end
+
+                            software.options.each do |option|
+                                if option.active
+                                    optionsText += "#{option.name.colorize(:red)}"
+                                else
+                                    optionsText += "#{option.name.colorize(:blue)}"
+                                end
+                                optionsText += " "
+                            end
+                            optionsText += "}"
+
+                            puts "\t#{softwareText} #{optionsText}\n"
+                        end
+
+                        puts "\n"
+
+                    end
+
+                    puts "\n"
+            end
+
+            def self.missingSelectedDependencies(fullName : String, version : String, dependencySelection : Array(Array(String)))
+                puts "#{Default::MissingSelectedDependenciesText.colorize(:yellow)}"
+                puts "\n"
+
+                puts "#{fullName.colorize(:magenta)}" + " /" + "#{version.colorize(Colorize::ColorRGB.new(255,100,100))}" + "/ "
+
+                dependencySelection.each do |selection|
+                    dependencySet = selection.map { |entry| "#{(entry[0..entry.index(":")])[0..-2].colorize(:red)}:#{entry.gsub(entry[0..entry.index(":")],"").colorize(:green)}" }
+
+                    puts "\t#{Default::MissingSelectionText.colorize(:magenta)} #{dependencySet.join(" | ")}"
+                end
+
+                puts "\n"
+            end
+
+            def self.softwareList(neededSoftwares : Array(Software::Information), mode = :installation, &statusFor : Software::Information -> Symbol)
+                checkedSoftwares = Array(String).new
+
+                puts "\n"
+
+                neededSoftwares.each_with_index do |software, index|
+                    softwareText = "#{"@#{software.port}".colorize(:red)}:#{software.name.colorize(:green)} /#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}/"
+                    optionsText = "{ "
+
+                    if software.options.empty?
+                        optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(:dark_gray)}"
+                    end
+
+                    software.options.each do |option|
+                        if option.active
+                            optionsText += "#{option.name.colorize(:red)}"
+                        else
+                            optionsText += "#{option.name.colorize(:blue)}"
+                        end
+                        optionsText += " "
+                    end
+
+                    optionsText += "}"
+
+                    additionalText = ""
+
+                    if mode == :installation
+                        additionalText += "(#{(software.type+":").colorize(:light_magenta)} "
+
+                        #Codependency case
+                        if checkedSoftwares.includes?(software.hiddenName)
+                            additionalText += "#{Default::RebuildDueOfCodependencyText.colorize(:yellow)}"
+                        else
+
+                            status = statusFor.call(software)
+
+                            case status
+                            when :new
+                                additionalText += "#{Default::NewText.colorize(:yellow)}"
+                            when :additionalVersion
+                                additionalText += "#{Default::AdditionalVersionText.colorize(:yellow)}"
+                            when :update
+                                additionalText += "#{Default::UpdateText.colorize(:yellow)}"
+                            when :buildingPhase
+                                additionalText += "#{Default::BuildingPhaseText.colorize(:yellow)} #{software.getEnabledPassNumber.colorize(:yellow)}"
+                            when :optionUpdate
+                                additionalText += "#{Default::OptionUpdateText.colorize(:yellow)}"
+                            when :rebuild
+                                additionalText += "#{Default::RebuildText.colorize(:yellow)}"
+                            end
+                        end
+
+                        additionalText += ")"
+                    end
+
+                    checkedSoftwares.push(software.hiddenName)
+
+                    puts "\t" + softwareText + " " + optionsText + " " + additionalText + "\n"
+                end
+
+                puts "\n"
+            end
+
+            def self.installationQuestion(softwareNumber : Int32)
+                summaryText = softwareNumber.to_s + Default::InstallSummaryText + "\n"
+
+                puts "#{summaryText.colorize(:green)}"
+
+                print   "#{Default::InstallQuestion}" +
+                        "[" + "#{CommandLine::Default::YesReplyOption.colorize(:green)}" +
+                        "/" + "#{CommandLine::Default::NoReplyOption.colorize(:red)}" + "]"
+            end
+
+            def self.uninstallationQuestion(softwareNumber : Int32)
+                summaryText = softwareNumber.to_s + Default::UninstallSummaryText + "\n"
+
+                puts "#{summaryText.colorize(:green)}"
+
+                print   "#{Default::UninstallQuestion.colorize}" +
+                        "[" + "#{CommandLine::Default::YesReplyOption.colorize(:green)}" +
+                        "/" + "#{CommandLine::Default::NoReplyOption.colorize(:red)}" + "]"
+            end
+
+            def self.updateQuestion(softwareNumber : Int32)
+                summaryText = softwareNumber.to_s + Default::UpdateSummaryText + "\n"
+
+                puts "#{summaryText.colorize(:green)}"
+
+                print   "#{Default::UpdateQuestion.colorize.mode(:underline)}" +
+                        "[" + "#{CommandLine::Default::YesReplyOption.colorize(:green)}" +
+                        "/" + "#{CommandLine::Default::NoReplyOption.colorize(:red)}" + "]"
+            end
+
+            def self.softwareInstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
+                puts    "#{"<<".colorize(:light_magenta)}" +
+                        " ["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
+                        " / #{limit.to_s.colorize(:light_red)}" +
+                        "] #{CommandLine::Default::InstallingText} " +
+                        "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{passNumber == 0 ? "" : " (Pass#{passNumber})".colorize(:yellow)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
+                        "\n\n"
+            end
+
+            def self.softwareInstallationCompleted(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
+                puts
+                puts    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{passNumber == 0 ? "" : " (Pass#{passNumber})".colorize(:yellow)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
+                        " #{Default::InstalledText} " +
+                        "["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
+                        " / "+"#{limit.to_s.colorize(:light_red)}"+"] " +
+                        "#{">>".colorize(:light_magenta)}" +
+                        "\n"
+            end
+
+            def self.softwareUninstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String)
+                puts    "\n#{"<<".colorize(:light_magenta)}" +
+                        " ["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
+                        " / #{limit.to_s.colorize(:light_red)}" +
+                        "] #{CommandLine::Default::UninstallingText} " +
+                        "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
+                        "\n\n"
+            end
+
+            def self.softwareUninstallationCompleted(index : Int32, limit : Int32, port : String, name : String, version : String)
+                puts
+                puts    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
+                        " #{Default::UninstalledText} " +
+                        "["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
+                        " / "+"#{limit.to_s.colorize(:light_red)}"+"] " +
+                        "#{">>".colorize(:light_magenta)}" +
+                        "\n"
+            end
+
+            def self.installationDetails(softwareNumber : UInt32, directoryNumber : UInt128,
+                                             symlinkNumber : UInt128, fileNumber : UInt128, totalSize : UInt128)
+                title = Default::InstallationDetailsText
+
+                puts    "\n[ #{title.colorize(:green)} ]\n\n" +
+                        "#{Default::NewSoftwareNumberDetailText.colorize(:green)}: #{softwareNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
+                        "#{Default::NewDirectoryNumberDetailText.colorize(:green)}: #{directoryNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
+                        "#{Default::NewSymlinkNumberDetailText.colorize(:green)}: #{symlinkNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
+                        "#{Default::NewFileNumberDetailText.colorize(:green)}: #{fileNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
+                        "#{Default::InstalledSizeDetailText.colorize(:green)}: #{totalSize.humanize_bytes.colorize(Colorize::ColorRGB.new(255,100,100))}\n\n"
+            end
+
+            def self.separator
+                puts "\n"
+                puts "#{CommandLine::Default::Separator.colorize(:green)}\n"
+                puts "\n"
+            end
+
+            def self.calculationTitle
+                puts
+                print "#{Default::CalculationTitle}"
+            end
+
+            def self.calculationDone
+                print "#{Default::CalculationDoneText.colorize(:green)}\n"
+            end
+
+            def self.taskCompilationTitle
+                puts
+                print "#{Default::TaskCompilationText}"
+            end
+
+            def self.taskCompilationFailed
+                print "#{Default::TaskCompilationFailedText.colorize(Colorize::ColorRGB.new(255,100,100))}\n"
+            end
+
+            def self.taskBuildError(error : String, path : String)
+                internalError(error: error, path: path)
+            end
+
+            # Prints the reason why an install plan was rejected.
+            # Example: the plan requests two mutually exclusive providers.
+            def self.packageChoiceConflict(conflict : String)
+                STDERR.puts "Package dependency conflict: #{conflict}"
+            end
+
+            # Prints compiler diagnostics from a successful task build.
+            # Example: a warning stays visible even though installation continues.
+            def self.compilerDiagnostics(diagnostics : String)
+                STDERR.print(diagnostics)
             end
 
         end

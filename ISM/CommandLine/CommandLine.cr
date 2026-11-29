@@ -7,64 +7,18 @@ module ISM
             Title = "Ingenius System Manager"
             Name = "ism"
             SystemCallErrorNotificationHelp = "ISM raised that error because the ran script did not call properly a system command or the system command itself need to be fix."
-            TaskCompilationText = "Task compilation in process: "
             CompilationWaitingText = "Compiling the requested task"
-            TaskCompilationFailedText = "Failed !"
-            AmbiguousSearchTitle = "The searched software name is ambiguous."
-            AmbiguousSearchText = "ISM is unable to find the requested software because there are multiple entry in the database for this name:"
-            InextricableText = "ISM stopped due to an inextricable problem of dependencies with these softwares:"
-            MissingSelectedDependenciesText = "ISM stopped due to missing unique dependencies not selected yet:"
-            MissingSelectionText = "One of these unique dependencies need to be selected:"
-            SkippedUpdatesText = "ISM will skip some updates due to missing dependencies:"
-            UnconfiguredSystemComponentText1 = "The system component "
-            UnconfiguredSystemComponentText2 = " is not configured yet. Operation aborted. Please set this component first."
-            UnavailableText1 = "ISM stopped due to some missing dependencies for the requested softwares:"
-            UnavailableText2 = " is missing for "
-            NoUpdate = "System up to date."
-            NoCleaningRequiredMessage = "No cleaning required. Task complete."
-            CalculationTitle = "ISM start to calculate dependencies: "
             CalculationWaitingText = "Checking dependency tree"
             SynchronizationWaitingText = "Synchronization with the online database"
             CodependencyExtensionText = "Codependency"
-            CalculationDoneText = "Done !"
             Separator = ">>>"
             NoOptionText = "no option"
-            NewText = "New!"
-            AdditionalVersionText = "Additional Version"
-            UpdateText = "Update"
-            BuildingPhaseText = "Building Phase"
-            OptionUpdateText = "Option Update"
-            RebuildText = "Rebuild"
-            RebuildDueOfCodependencyText = "Rebuild due of codependency"
-            InstallSummaryText = " new softwares will be install"
-            InstallQuestion = "Would you like to install these softwares ?"
-            UpdateSummaryText = " softwares will be build for the system update"
-            UpdateQuestion = "Would you like to build these softwares ?"
-            UninstallSummaryText = " softwares will be uninstall including unneeded dependencies"
-            UninstallQuestion = "Would you like to uninstall these softwares ?"
             YesReplyOption = "yes"
             NoReplyOption = "no"
             YesShortReplyOption = "y"
             NoShortReplyOption = "n"
             InstallingText = "Installing"
             UninstallingText = "Uninstalling"
-            InstallationDetailsText = "Installation Complete"
-            NewSoftwareNumberDetailText = "New software number"
-            NewDirectoryNumberDetailText = "New directory number"
-            NewSymlinkNumberDetailText = "New symlink number"
-            NewFileNumberDetailText = "New file number"
-            InstalledSizeDetailText = "Total size"
-            DoesntExistText = "Some requested softwares doesn't exist. Task cancelled."
-            NoMatchFound = "No match found with the database for "
-            NoMatchFoundAdvice = "Maybe it's needed of refresh the database?"
-            SoftwareNotInstalled = "The following requested softwares are not installed yet: "
-            NotInstalledText = "Some requested softwares are not installed. Task cancelled."
-            NoVersionAvailable = "Some requested versions are not available: "
-            NoVersionAvailableAdvice = "Maybe it's needed of refresh the database?"
-            SoftwareNeeded = "The following requested softwares are required for the system: "
-            NeededText = "Some requested softwares are actually needed. Task cancelled."
-            InstalledText = "is installed"
-            UninstalledText = "is uninstalled"
 
             Options = [ ISM::Option::Version.new,
                         ISM::Option::Software.new,
@@ -580,7 +534,7 @@ module ISM
                                               directories: directories, index: index, total: packages.size)
 
                     if index < packages.size - 1
-                        showSeparator
+                        ISM::Core::Notification.separator
                     end
                 end
 
@@ -680,7 +634,7 @@ module ISM
                                              directories : Set(String), index : Int32, total : Int32)
             ISM::Core::Notification.uninstall(software)
             updateUninstallationTerminalTitle(index: index, limit: total, port: software.port, name: software.name, version: software.version)
-            showStartSoftwareUninstallingMessage(index: index, limit: total, port: software.port, name: software.name, version: software.version)
+            ISM::Core::Notification.softwareUninstallationStarted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
 
             Core::Security.runAsSuperUser do
                 paths.each do |path|
@@ -701,7 +655,7 @@ module ISM
             end
 
             @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
-            showEndSoftwareUninstallingMessage(index: index, limit: total, port: software.port, name: software.name, version: software.version)
+            ISM::Core::Notification.softwareUninstallationCompleted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
         end
 
         # Removes empty directories deepest first, preserving any untracked content.
@@ -928,7 +882,7 @@ module ISM
 
             #There are more than one match, the user need to specify a port (Ambiguous)
             if matches.size > 1
-                showAmbiguousSearchMessage(matches)
+                ISM::Core::Notification.ambiguousSearch(matches)
                 exitProgram
             end
 
@@ -1211,282 +1165,6 @@ module ISM
             exit code
         end
 
-        def showTaskBuildingProcessErrorMessage(error : String, path : String)
-            ISM::Core::Notification.internalError(error: error, path: path)
-        end
-
-        def showNoMatchFoundMessage(wrongArguments : Array(String))
-            puts Default::NoMatchFound + "#{wrongArguments.join(", ").colorize(:green)}"
-            puts Default::NoMatchFoundAdvice
-            puts
-            puts "#{Default::DoesntExistText.colorize(:green)}"
-        end
-
-        def showSoftwareNotInstalledMessage(wrongArguments : Array(String))
-            puts Default::SoftwareNotInstalled + "#{wrongArguments.join(", ").colorize(:green)}"
-            puts
-            puts "#{Default::NotInstalledText.colorize(:green)}"
-        end
-
-        def showNoVersionAvailableMessage(wrongArguments : Array(String))
-            puts Default::NoVersionAvailable + "#{wrongArguments.join(", ").colorize(:green)}"
-            puts Default::NoVersionAvailableAdvice
-            puts
-            puts "#{Default::DoesntExistText.colorize(:green)}"
-        end
-
-
-        def showNoUpdateMessage
-            puts "#{Default::NoUpdate.colorize(:green)}"
-        end
-
-        def showNoCleaningRequiredMessage
-            puts "#{Default::NoCleaningRequiredMessage.colorize(:green)}"
-        end
-
-        def showSoftwareNeededMessage(wrongArguments : Array(String))
-            puts Default::SoftwareNeeded + "#{wrongArguments.join(", ").colorize(:green)}"
-            puts
-            puts "#{Default::NeededText.colorize(:green)}"
-        end
-
-        def showSkippedUpdatesMessage
-            puts "#{Default::SkippedUpdatesText.colorize(:yellow)}"
-            puts
-        end
-
-        def showUnconfiguredSystemComponentMessage(component : Software::Information)
-            componentText = "#{("@"+component.port).colorize(:red)}:#{component.name.colorize(:green)}"
-
-            puts
-            puts "#{Default::UnconfiguredSystemComponentText1.colorize(:yellow)}#{componentText}#{Default::UnconfiguredSystemComponentText2.colorize(:yellow)}"
-        end
-
-        def showUnavailableDependencyMessage(software : Software::Information, dependency : Software::Information, allowTitle = true)
-            puts
-
-            if allowTitle
-                puts "#{Default::UnavailableText1.colorize(:yellow)}"
-                puts "\n"
-            end
-
-            dependencyText = "#{dependency.fullName.colorize(:magenta)}" + " /" + "#{dependency.version.colorize(Colorize::ColorRGB.new(255,100,100))}" + "/ "
-
-            optionsText = "{ "
-
-            if dependency.options.empty?
-                optionsText += "#{"#{Default::NoOptionText} ".colorize(:dark_gray)}"
-            end
-
-            dependency.options.each do |option|
-                if option.active
-                    optionsText += "#{option.name.colorize(:red)}"
-                else
-                    optionsText += "#{option.name.colorize(:blue)}"
-                end
-                optionsText += " "
-            end
-            optionsText += "}"
-
-            missingDependencyText = "#{Default::UnavailableText2.colorize(:red)}"
-
-            softwareText = "#{software.fullName.colorize(:green)}" + " /" + "#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}" + "/"
-
-            puts "\t" + dependencyText + optionsText + missingDependencyText + softwareText + "\n"
-
-            if allowTitle
-                puts "\n"
-            end
-        end
-
-        def showAmbiguousSearchMessage(matches : Array(String))
-            names = String.new
-
-            puts
-            puts "#{Default::AmbiguousSearchTitle.colorize(:yellow)}"
-            puts "\n"
-
-            matches.each_with_index do |name, index|
-                names += "#{name.colorize(:red)}#{index < matches.size-1 ? ", " : "."}"
-            end
-
-            puts "#{Default::AmbiguousSearchText.colorize(:green)} #{names}"
-        end
-
-        def showInextricableDependenciesMessage(treeArrays : Array(Array(Software::Information)))
-            dependencyChains = Array(Array(Software::Information)).new
-
-                #TO DO ?
-                dependencyChains = treeArrays
-
-                puts
-                puts "#{Default::InextricableText.colorize(:yellow)}"
-                puts "\n"
-
-                #Now we print each chains with in highlight the first and last one
-                dependencyChains.each do |chain|
-
-                    chain.each_with_index do |software, index|
-                        if index == 0
-                            color = :green
-                        else
-                            color = :magenta
-                        end
-
-                        softwareText = "#{software.fullName.colorize(color)} /#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}/ "
-                        optionsText = "{ "
-
-                        if software.options.empty?
-                            optionsText += "#{"#{Default::NoOptionText} ".colorize(:dark_gray)}"
-                        end
-
-                        software.options.each do |option|
-                            if option.active
-                                optionsText += "#{option.name.colorize(:red)}"
-                            else
-                                optionsText += "#{option.name.colorize(:blue)}"
-                            end
-                            optionsText += " "
-                        end
-                        optionsText += "}"
-
-                        puts "\t#{softwareText} #{optionsText}\n"
-                    end
-
-                    puts "\n"
-
-                end
-
-                puts "\n"
-        end
-
-        def showMissingSelectedDependenciesMessage(fullName : String, version : String, dependencySelection : Array(Array(String)))
-            puts "#{Default::MissingSelectedDependenciesText.colorize(:yellow)}"
-            puts "\n"
-
-            puts "#{fullName.colorize(:magenta)}" + " /" + "#{version.colorize(Colorize::ColorRGB.new(255,100,100))}" + "/ "
-
-            dependencySelection.each do |selection|
-                dependencySet = selection.map { |entry| "#{(entry[0..entry.index(":")])[0..-2].colorize(:red)}:#{entry.gsub(entry[0..entry.index(":")],"").colorize(:green)}" }
-
-                puts "\t#{Default::MissingSelectionText.colorize(:magenta)} #{dependencySet.join(" | ")}"
-            end
-
-            puts "\n"
-        end
-
-        def showTaskCompilationTitleMessage
-            puts
-            print "#{Default::TaskCompilationText}"
-        end
-
-        def showTaskCompilationFailedMessage
-            cleanCalculationAnimation
-            print "#{Default::TaskCompilationFailedText.colorize(Colorize::ColorRGB.new(255,100,100))}\n"
-        end
-
-        def showCalculationDoneMessage
-            cleanCalculationAnimation
-            print "#{Default::CalculationDoneText.colorize(:green)}\n"
-        end
-
-        def showCalculationTitleMessage
-            puts
-            print "#{Default::CalculationTitle}"
-        end
-
-        def showSoftwares(neededSoftwares : Array(Software::Information), mode = :installation)
-            checkedSoftwares = Array(String).new
-
-            puts "\n"
-
-            neededSoftwares.each_with_index do |software, index|
-                softwareText = "#{"@#{software.port}".colorize(:red)}:#{software.name.colorize(:green)} /#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}/"
-                optionsText = "{ "
-
-                if software.options.empty?
-                    optionsText += "#{"#{Default::NoOptionText} ".colorize(:dark_gray)}"
-                end
-
-                software.options.each do |option|
-                    if option.active
-                        optionsText += "#{option.name.colorize(:red)}"
-                    else
-                        optionsText += "#{option.name.colorize(:blue)}"
-                    end
-                    optionsText += " "
-                end
-
-                optionsText += "}"
-
-                additionalText = ""
-
-                if mode == :installation
-                    additionalText += "(#{(software.type+":").colorize(:light_magenta)} "
-
-                    #Codependency case
-                    if checkedSoftwares.includes?(software.hiddenName)
-                        additionalText += "#{Default::RebuildDueOfCodependencyText.colorize(:yellow)}"
-                    else
-
-                        status = getSoftwareStatus(software)
-
-                        case status
-                        when :new
-                            additionalText += "#{Default::NewText.colorize(:yellow)}"
-                        when :additionalVersion
-                            additionalText += "#{Default::AdditionalVersionText.colorize(:yellow)}"
-                        when :update
-                            additionalText += "#{Default::UpdateText.colorize(:yellow)}"
-                        when :buildingPhase
-                            additionalText += "#{Default::BuildingPhaseText.colorize(:yellow)} #{software.getEnabledPassNumber.colorize(:yellow)}"
-                        when :optionUpdate
-                            additionalText += "#{Default::OptionUpdateText.colorize(:yellow)}"
-                        when :rebuild
-                            additionalText += "#{Default::RebuildText.colorize(:yellow)}"
-                        end
-                    end
-
-                    additionalText += ")"
-                end
-
-                checkedSoftwares.push(software.hiddenName)
-
-                puts "\t" + softwareText + " " + optionsText + " " + additionalText + "\n"
-            end
-
-            puts "\n"
-        end
-
-        def showInstallationQuestion(softwareNumber : Int32)
-            summaryText = softwareNumber.to_s + Default::InstallSummaryText + "\n"
-
-            puts "#{summaryText.colorize(:green)}"
-
-            print   "#{Default::InstallQuestion}" +
-                    "[" + "#{Default::YesReplyOption.colorize(:green)}" +
-                    "/" + "#{Default::NoReplyOption.colorize(:red)}" + "]"
-        end
-
-        def showUninstallationQuestion(softwareNumber : Int32)
-            summaryText = softwareNumber.to_s + Default::UninstallSummaryText + "\n"
-
-            puts "#{summaryText.colorize(:green)}"
-
-            print   "#{Default::UninstallQuestion.colorize}" +
-                    "[" + "#{Default::YesReplyOption.colorize(:green)}" +
-                    "/" + "#{Default::NoReplyOption.colorize(:red)}" + "]"
-        end
-
-        def showUpdateQuestion(softwareNumber : Int32)
-            summaryText = softwareNumber.to_s + Default::UpdateSummaryText + "\n"
-
-            puts "#{summaryText.colorize(:green)}"
-
-            print   "#{Default::UpdateQuestion.colorize.mode(:underline)}" +
-                    "[" + "#{Default::YesReplyOption.colorize(:green)}" +
-                    "/" + "#{Default::NoReplyOption.colorize(:red)}" + "]"
-        end
 
         def getUserAgreement : Bool
 
@@ -1549,43 +1227,6 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
-        end
-
-        def showSeparator
-            puts "\n"
-            puts "#{Default::Separator.colorize(:green)}\n"
-            puts "\n"
-        end
-
-        def showEndSoftwareInstallingMessage(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
-            puts
-            puts    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{passNumber == 0 ? "" : " (Pass#{passNumber})".colorize(:yellow)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
-                    " #{Default::InstalledText} " +
-                    "["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
-                    " / "+"#{limit.to_s.colorize(:light_red)}"+"] " +
-                    "#{">>".colorize(:light_magenta)}" +
-                    "\n"
-        end
-
-        def showEndSoftwareUninstallingMessage(index : Int32, limit : Int32, port : String, name : String, version : String)
-            puts
-            puts    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
-                    " #{Default::UninstalledText} " +
-                    "["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
-                    " / "+"#{limit.to_s.colorize(:light_red)}"+"] " +
-                    "#{">>".colorize(:light_magenta)}" +
-                    "\n"
-        end
-
-        def showInstallationDetailsMessage(softwareNumber : UInt32)
-            title = Default::InstallationDetailsText
-
-            puts    "\n[ #{title.colorize(:green)} ]\n\n" +
-                    "#{Default::NewSoftwareNumberDetailText.colorize(:green)}: #{softwareNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                    "#{Default::NewDirectoryNumberDetailText.colorize(:green)}: #{@totalInstalledDirectoryNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                    "#{Default::NewSymlinkNumberDetailText.colorize(:green)}: #{@totalInstalledSymlinkNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                    "#{Default::NewFileNumberDetailText.colorize(:green)}: #{@totalInstalledFileNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                    "#{Default::InstalledSizeDetailText.colorize(:green)}: #{@totalInstalledSize.humanize_bytes.colorize(Colorize::ColorRGB.new(255,100,100))}\n\n"
         end
 
         def recordInstallationDetails(directoryNumber : UInt128, symlinkNumber : UInt128, fileNumber : UInt128, totalSize : UInt128)
@@ -1787,7 +1428,7 @@ module ISM
 
                         Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
 
-                        Ism.showStartSoftwareInstallingMessage(index, limit, port, name, version, passNumber)
+                        ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
 
                         Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
 
@@ -1928,10 +1569,10 @@ module ISM
 
                         Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
 
-                        Ism.showEndSoftwareInstallingMessage(index, limit, port, name, version, passNumber)
+                        ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
 
                         if index < limit-1
-                            Ism.showSeparator
+                            ISM::Core::Notification.separator
                         end
 
                     end
@@ -1942,15 +1583,22 @@ module ISM
                         targets[index].showInformations
                     end
 
-                    Ism.showInstallationDetailsMessage(limit.to_u32)
+                    ISM::Core::Notification.installationDetails(
+                        softwareNumber: limit.to_u32,
+                        directoryNumber: Ism.totalInstalledDirectoryNumber,
+                        symlinkNumber: Ism.totalInstalledSymlinkNumber,
+                        fileNumber: Ism.totalInstalledFileNumber,
+                        totalSize: Ism.totalInstalledSize
+                    )
 
                     CODE
 
             generateTasksFile(tasks)
 
-            showTaskCompilationTitleMessage
+            ISM::Core::Notification.taskCompilationTitle
             buildTasksFile
-            showCalculationDoneMessage
+            cleanCalculationAnimation
+            ISM::Core::Notification.calculationDone
 
             runTasksFile(logEnabled: true, softwareList: neededSoftwares)
 
@@ -1993,13 +1641,14 @@ module ISM
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
-                showTaskCompilationFailedMessage
-                showTaskBuildingProcessErrorMessage(error: diagnostics, path: sourcePath)
+                cleanCalculationAnimation
+                ISM::Core::Notification.taskCompilationFailed
+                ISM::Core::Notification.taskBuildError(error: diagnostics, path: sourcePath)
                 exitProgram(code: 1)
             end
 
             if !diagnostics.empty?
-                STDERR.print(diagnostics)
+                Core::Notification.compilerDiagnostics(diagnostics: diagnostics)
             end
 
             rescue exception
@@ -2068,24 +1717,6 @@ module ISM
                                 exception: exception)
         end
 
-        def showStartSoftwareInstallingMessage(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
-            puts    "#{"<<".colorize(:light_magenta)}" +
-                    " ["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
-                    " / #{limit.to_s.colorize(:light_red)}" +
-                    "] #{Default::InstallingText} " +
-                    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{passNumber == 0 ? "" : " (Pass#{passNumber})".colorize(:yellow)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
-                    "\n\n"
-        end
-
-        def showStartSoftwareUninstallingMessage(index : Int32, limit : Int32, port : String, name : String, version : String)
-            puts    "\n#{"<<".colorize(:light_magenta)}" +
-                    " ["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
-                    " / #{limit.to_s.colorize(:light_red)}" +
-                    "] #{Default::UninstallingText} " +
-                    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
-                    "\n\n"
-        end
-
         # Returns the names of the ports whose Git synchronization succeeded.
         # Example: if core finishes and games fails, only core is returned.
         def synchronizePorts : Array(String)
@@ -2130,8 +1761,9 @@ module ISM
             if !skipSystemComponents
                 @components.each do |component|
                     if !component.isConfigured
-                        showCalculationDoneMessage
-                        showUnconfiguredSystemComponentMessage(component)
+                        cleanCalculationAnimation
+                        ISM::Core::Notification.calculationDone
+                        ISM::Core::Notification.unconfiguredSystemComponent(component)
                         exitProgram
                     end
                 end
@@ -2240,8 +1872,9 @@ module ISM
                 else
 
                     @unavailableDependencySignals.each do |softwares|
-                        showCalculationDoneMessage
-                        showUnavailableDependencyMessage(softwares[0],softwares[1])
+                        cleanCalculationAnimation
+                        ISM::Core::Notification.calculationDone
+                        ISM::Core::Notification.unavailableDependency(softwares[0],softwares[1])
                         exitProgram
                     end
 
@@ -2353,8 +1986,9 @@ module ISM
                 return Hash(String, Software::Information).new
             end
 
-            showCalculationDoneMessage
-            STDERR.puts "Package dependency conflict: #{conflict}"
+            cleanCalculationAnimation
+            ISM::Core::Notification.calculationDone
+            Core::Notification.packageChoiceConflict(conflict: conflict)
             exitProgram(code: 1)
         end
 
@@ -2522,8 +2156,9 @@ module ISM
 
                             #Inextricable dependency case
                             else
-                                showCalculationDoneMessage
-                                showInextricableDependenciesMessage([calculatedDependencies[key1],calculatedDependencies[key2]])
+                                cleanCalculationAnimation
+                                ISM::Core::Notification.calculationDone
+                                ISM::Core::Notification.inextricableDependencies([calculatedDependencies[key1],calculatedDependencies[key2]])
                                 exitProgram
                             end
 
@@ -2656,8 +2291,9 @@ module ISM
             end
 
             if !wrongArguments.empty?
-                showCalculationDoneMessage
-                showSoftwareNeededMessage(wrongArguments)
+                cleanCalculationAnimation
+                ISM::Core::Notification.calculationDone
+                ISM::Core::Notification.softwareStillRequired(wrongArguments)
                 exitProgram
             end
 
@@ -2709,18 +2345,19 @@ module ISM
 
             end
 
-            showCalculationDoneMessage
+            cleanCalculationAnimation
+            ISM::Core::Notification.calculationDone
 
             #IF THERE IS ANY SKIPPED UPDATES, WE NOTICE THE USER
             if skippedUpdates
-                showSkippedUpdatesMessage
+                ISM::Core::Notification.skippedUpdates
 
                 #Remove duplicate skipped updates
                 @unavailableDependencySignals.uniq! { |entry| [entry[0].fullVersionName,entry[1].fullVersionName]}
 
                 #Show all skipped updates
                 @unavailableDependencySignals.each do |signal|
-                    showUnavailableDependencyMessage(signal[0], signal[1], allowTitle: false)
+                    ISM::Core::Notification.unavailableDependency(signal[0], signal[1], allowTitle: false)
                 end
 
             end

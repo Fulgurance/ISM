@@ -21,16 +21,19 @@ module ISM
                 end
 
                 def start
-                    Ism.showCalculationTitleMessage
+                    ISM::Core::Notification.calculationTitle
 
                     unneededSoftwares = Ism.getUnneededSoftwares
                     Ism.requestedSoftwares = unneededSoftwares
 
-                    Ism.showCalculationDoneMessage
+                    Ism.cleanCalculationAnimation
+                    ISM::Core::Notification.calculationDone
 
                     if unneededSoftwares.size > 0
-                        Ism.showSoftwares(unneededSoftwares, :uninstallation)
-                        Ism.showUninstallationQuestion(unneededSoftwares.size)
+                        ISM::Core::Notification.softwareList(unneededSoftwares, :uninstallation) do |software|
+                            Ism.getSoftwareStatus(software: software)
+                        end
+                        ISM::Core::Notification.uninstallationQuestion(unneededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement
 
@@ -38,7 +41,7 @@ module ISM
                             Ism.uninstallSoftwares(unneededSoftwares)
                         end
                     else
-                        Ism.showNoCleaningRequiredMessage
+                        ISM::Core::Notification.noCleaningRequired
                     end
                 end
 

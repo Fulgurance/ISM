@@ -46,7 +46,7 @@ module ISM
                                 end
                             end
 
-                            Ism.showNoMatchFoundMessage(wrongArguments)
+                            ISM::Core::Notification.noMatchFound(wrongArguments)
                             Ism.exitProgram
                         end
 
@@ -60,17 +60,20 @@ module ISM
                                 end
                             end
 
-                            Ism.showNoVersionAvailableMessage(wrongArguments)
+                            ISM::Core::Notification.noVersionAvailable(wrongArguments)
                             Ism.exitProgram
                         end
 
-                        Ism.showCalculationTitleMessage
+                        ISM::Core::Notification.calculationTitle
 
                         neededSoftwares = Ism.getNeededSoftwares
 
-                        Ism.showCalculationDoneMessage
-                        Ism.showSoftwares(neededSoftwares)
-                        Ism.showInstallationQuestion(neededSoftwares.size)
+                        Ism.cleanCalculationAnimation
+                        ISM::Core::Notification.calculationDone
+                        ISM::Core::Notification.softwareList(neededSoftwares) do |software|
+                            Ism.getSoftwareStatus(software: software)
+                        end
+                        ISM::Core::Notification.installationQuestion(neededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement
 

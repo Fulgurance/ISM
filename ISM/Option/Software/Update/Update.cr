@@ -28,17 +28,20 @@ module ISM
 
                     #No update
                     if Ism.requestedSoftwares.empty?
-                        Ism.showNoUpdateMessage
+                        ISM::Core::Notification.noUpdatesAvailable
                         Ism.exitProgram
                     end
 
-                    Ism.showCalculationTitleMessage
+                    ISM::Core::Notification.calculationTitle
 
                     neededSoftwares = Ism.getNeededSoftwares
 
-                    Ism.showCalculationDoneMessage
-                    Ism.showSoftwares(neededSoftwares)
-                    Ism.showUpdateQuestion(neededSoftwares.size)
+                    Ism.cleanCalculationAnimation
+                    ISM::Core::Notification.calculationDone
+                    ISM::Core::Notification.softwareList(neededSoftwares) do |software|
+                        Ism.getSoftwareStatus(software: software)
+                    end
+                    ISM::Core::Notification.updateQuestion(neededSoftwares.size)
 
                     userAgreement = Ism.getUserAgreement
 

@@ -46,7 +46,7 @@ module ISM
                                 end
                             end
 
-                            Ism.showNoMatchFoundMessage(wrongArguments)
+                            ISM::Core::Notification.noMatchFound(wrongArguments)
                             Ism.exitProgram
                         end
 
@@ -60,7 +60,7 @@ module ISM
                                 end
                             end
 
-                            Ism.showNoVersionAvailableMessage(wrongArguments)
+                            ISM::Core::Notification.noVersionAvailable(wrongArguments)
                             Ism.exitProgram
                         end
 
@@ -74,17 +74,20 @@ module ISM
                                 end
                             end
 
-                            Ism.showSoftwareNotInstalledMessage(wrongArguments)
+                            ISM::Core::Notification.softwareNotInstalled(wrongArguments)
                             Ism.exitProgram
                         end
 
-                        Ism.showCalculationTitleMessage
+                        ISM::Core::Notification.calculationTitle
 
                         unneededSoftwares = Ism.getUnneededSoftwares
 
-                        Ism.showCalculationDoneMessage
-                        Ism.showSoftwares(unneededSoftwares, :uninstallation)
-                        Ism.showUninstallationQuestion(unneededSoftwares.size)
+                        Ism.cleanCalculationAnimation
+                        ISM::Core::Notification.calculationDone
+                        ISM::Core::Notification.softwareList(unneededSoftwares, :uninstallation) do |software|
+                            Ism.getSoftwareStatus(software: software)
+                        end
+                        ISM::Core::Notification.uninstallationQuestion(unneededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement
 

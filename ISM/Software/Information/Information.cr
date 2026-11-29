@@ -426,8 +426,9 @@ module ISM
 
                     end
                 else
-                    Ism.showCalculationDoneMessage
-                    Ism.showMissingSelectedDependenciesMessage(fullName, @version, missingSelectedDependencies)
+                    Ism.cleanCalculationAnimation
+                    ISM::Core::Notification.calculationDone
+                    ISM::Core::Notification.missingSelectedDependencies(fullName, @version, missingSelectedDependencies)
                     Ism.exitProgram
                 end
 
