@@ -15,7 +15,7 @@ module ISM
                         Description = "Activate a specific system component\n\t\t\t\tNeed to be use like this:\n\t\t\t\tism system component [componentname] activate [optionname]"
                         ShowHelpDescription = "Activate a specific system component"
                         ShowHelpExampleText1 = "Need to be use like this:"
-                        ShowHelpExampleText2 = "ism system component [componentname] activate [optionname]"
+                        ShowHelpExampleText2 = "#{CommandLine::Default::Name} system component [componentname] activate [optionname]"
                         NoMatchFound = "No match found with the database for "
                         NoMatchFoundAdvice = "Maybe it's needed of refresh the database?"
                         SetText1 = "Enabling the option "

@@ -8,7 +8,7 @@ module ISM
 
                 ShortText = "-v"
                 LongText = "version"
-                Description = "Show and manage the ISM version"
+                Description = "Show and manage the #{CommandLine::Default::Name} version"
                 Options = [ Option::Version::Show.new,
                             Option::Version::Switch.new]
 

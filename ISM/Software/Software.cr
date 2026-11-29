@@ -637,7 +637,7 @@ module ISM
             displayName = DownloadDisplayName.new(name: filename, extension: fileExtensionName)
             directory = workDirectoryPathNoChroot
             filePath = File.join(directory, fileName)
-            temporaryFile = File.tempfile(".ism-download-", ".part", dir: directory)
+            temporaryFile = File.tempfile(".#{CommandLine::Default::Name}-download-", ".part", dir: directory)
 
             begin
                 downloadedFrom = downloadWithRetries(source: source, destination: temporaryFile, displayName: displayName)

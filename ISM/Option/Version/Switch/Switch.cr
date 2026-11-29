@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-sw"
                     LongText = "switch"
-                    Description = "Switch ISM to another version"
+                    Description = "Switch #{CommandLine::Default::Name} to another version"
 
                 end
 

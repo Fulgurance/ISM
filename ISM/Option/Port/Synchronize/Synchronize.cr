@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-sy"
                     LongText = "synchronize"
                     Description = "Synchronize the port database"
-                    SynchronizationTitle = "#{CommandLine::Default::Name.upcase} start to synchronizing: "
+                    SynchronizationTitle = "#{CommandLine::Default::Name.capitalize} start to synchronizing: "
                     SynchronizationDoneText = "Done !"
                     SynchronizedText = "The database is synchronized"
                     SynchronizationFailedText = "Some ports could not be synchronized"

@@ -2,7 +2,7 @@ module ISM
 
     module Path
 
-        IsmDirectory = "ism/"
+        IsmDirectory = "#{CommandLine::Default::Name}/"
         BinaryDirectory = "bin/"
         ToolsDirectory = "tools/"
         SourcesDirectory = "sources/"

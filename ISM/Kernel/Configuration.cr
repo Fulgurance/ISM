@@ -37,7 +37,7 @@ module ISM
                 end
 
                 if targets.has_key?(name) && !{"m", "y"}.includes?(value)
-                    raise ArgumentError.new("A package needs CONFIG_#{name} enabled, but ISM recorded #{value}")
+                    raise ArgumentError.new("A package needs CONFIG_#{name} enabled, but #{CommandLine::Default::Name} recorded #{value}")
                 end
 
                 exact[name] = value

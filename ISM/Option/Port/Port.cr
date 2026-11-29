@@ -8,7 +8,7 @@ module ISM
 
                 ShortText = "-p"
                 LongText = "port"
-                Description = "Manage #{CommandLine::Default::Name.upcase} ports"
+                Description = "Manage #{CommandLine::Default::Name} ports"
                 Options = [ Option::Port::Open.new,
                             Option::Port::Close.new,
                             Option::Port::Synchronize.new,

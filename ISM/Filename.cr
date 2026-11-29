@@ -2,7 +2,7 @@ module ISM
 
     module Filename
 
-        IsmBinary = "ism"
+        IsmBinary = CommandLine::Default::Name
         TraceLog = "TraceLog.log"
         RequiredLibraries = "RequiredLibraries.cr"
         SystemInformation = "SystemInformation.json"
@@ -15,7 +15,7 @@ module ISM
         SelectedKernel = "SelectedKernel.json"
         SecurityMap = "SecurityMap.json"
         PublicKey = "PublicKey.json"
-        Task = ".ISM.task"
+        Task = ".#{CommandLine::Default::Name.upcase}.task"
 
     end
 

@@ -8,7 +8,7 @@ module ISM
 
                 ShortText = "-t"
                 LongText = "tools"
-                Description = "Development tools for ISM"
+                Description = "Development tools for #{CommandLine::Default::Name}"
                 Options = [] of CommandLine::Option
 
             end

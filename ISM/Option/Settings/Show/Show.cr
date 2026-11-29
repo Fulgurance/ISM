@@ -11,7 +11,7 @@ module ISM
                     ShortText = "-s"
                     LongText = "show"
                     Description = "Show the current settings"
-                    TitleText = "Current ISM settings"
+                    TitleText = "Current #{CommandLine::Default::Name} settings"
 
                     #Generic titles
                     GlobalText = "(Global)"

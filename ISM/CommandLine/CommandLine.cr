@@ -6,7 +6,7 @@ module ISM
 
             Title = "Ingenius System Manager"
             Name = "ism"
-            SystemCallErrorNotificationHelp = "ISM raised that error because the ran script did not call properly a system command or the system command itself need to be fix."
+            SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} raised that error because the ran script did not call properly a system command or the system command itself need to be fix."
             CompilationWaitingText = "Compiling the requested task"
             CalculationWaitingText = "Checking dependency tree"
             SynchronizationWaitingText = "Synchronization with the online database"
@@ -951,7 +951,7 @@ module ISM
             matchingOption = false
 
             terminalTitleArguments = (ARGV.empty? ? "" : ARGV.join(" "))
-            setTerminalTitle("#{Default::Name} #{terminalTitleArguments}")
+            setTerminalTitle("#{Default::Name.capitalize} #{terminalTitleArguments}")
 
             if ARGV.empty?
                 matchingOption = true
@@ -1190,7 +1190,7 @@ module ISM
         end
 
         def updateInstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
-            setTerminalTitle("#{Default::Name} [#{(index+1)} / #{limit}]: #{Default::InstallingText} @#{port}:#{name}#{passNumber == 0 ? "" : " (Pass#{passNumber})"} /#{version}/")
+            setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::InstallingText} @#{port}:#{name}#{passNumber == 0 ? "" : " (Pass#{passNumber})"} /#{version}/")
 
             rescue exception
                 ISM::Error.show(className: "CommandLine",
@@ -1201,7 +1201,7 @@ module ISM
         end
 
         def updateUninstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String)
-            setTerminalTitle("#{Default::Name} [#{(index+1)} / #{limit}]: #{Default::UninstallingText} @#{port}:#{name} /#{version}/")
+            setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::UninstallingText} @#{port}:#{name} /#{version}/")
 
             rescue exception
                 ISM::Error.show(className: "CommandLine",
@@ -2489,7 +2489,7 @@ module ISM
                 user = (asRoot ? "0" : Core::Security::Default::Id.to_s)
                 userspec = "--userspec=#{user}:#{user}"
 
-                command = "HOME=/var/lib/ism chroot #{userspec} #{@settings.rootPath} #{taskRelativeFilePath}"
+                command = "HOME=/var/lib/#{Default::Name} chroot #{userspec} #{@settings.rootPath} #{taskRelativeFilePath}"
             else
                 command = "#{taskAbsoluteFilePath}"
             end
@@ -2559,9 +2559,9 @@ module ISM
             end
 
             if command.is_a?(String)
-                requestedCommands = "cd #{path} && HOME=/var/lib/ism #{environmentCommand} #{command}"
+                requestedCommands = "cd #{path} && HOME=/var/lib/#{Default::Name} #{environmentCommand} #{command}"
             else
-                requestedCommands = command.map { |entry| "cd #{path} && HOME=/var/lib/ism #{environmentCommand} #{entry}"}.join("\n")
+                requestedCommands = command.map { |entry| "cd #{path} && HOME=/var/lib/#{Default::Name} #{environmentCommand} #{entry}"}.join("\n")
             end
 
             tasks = <<-TASKS
@@ -2777,7 +2777,7 @@ module ISM
         # Example: a root-owned source tree needs permission only for the final replacement.
         private def installKernelConfiguration(configuration : String)
             ISM::Core::Security.runAsSuperUser(validCondition: !File::Info.writable?(kernelSourcesPath)) do
-                stagingFile = File.tempfile(".ism-kconfig-", nil, dir: kernelSourcesPath)
+                stagingFile = File.tempfile(".#{Default::Name}-kconfig-", nil, dir: kernelSourcesPath)
 
                 begin
                     stagingFile << configuration

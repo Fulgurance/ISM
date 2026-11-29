@@ -8,7 +8,7 @@ module ISM
 
                 ShortText = "-se"
                 LongText = "settings"
-                Description = "Configure ISM settings"
+                Description = "Configure #{CommandLine::Default::Name} settings"
                 Options = [ Option::Settings::Show.new,
                             #Global options
                             Option::Settings::SetRootPath.new,
