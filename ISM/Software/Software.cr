@@ -893,6 +893,14 @@ module ISM
             extension = cleanDownloadLabel(text: displayName.extension)
             address = cleanDownloadLabel(text: location)
             detailsWidth = size.size + progress.size + 4
+            indentation = ""
+            tabWidth = 8
+
+            # Leave room for the progress details before restoring the original tab.
+            if width > detailsWidth + tabWidth + 3
+                indentation = "\t"
+                width -= tabWidth
+            end
             rate = ""
 
             if speed
@@ -918,7 +926,7 @@ module ISM
             paintedName = formatDownloadName(name: name, extension: extension, width: labelWidth)
             marker = "| ".colorize(:green).toggle(true)
             status = progress.colorize(:green).toggle(true)
-            text = "#{marker}#{paintedName} [#{size}, #{status}]"
+            text = "#{indentation}#{marker}#{paintedName} [#{size}, #{status}]"
 
             if !rate.empty?
                 openingBrace = "{".colorize(:green).toggle(true)
