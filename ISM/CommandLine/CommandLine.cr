@@ -530,7 +530,7 @@ module ISM
                 directories = Set(String).new
 
                 packages.each_with_index do |software, index|
-                    uninstallRecordedPackage(software: software, paths: removalPlan[index],
+                    uninstallRecordedSoftware(software: software, paths: removalPlan[index],
                                               directories: directories, index: index, total: packages.size)
 
                     if index < packages.size - 1
@@ -630,7 +630,7 @@ module ISM
 
         # Removes one package's files before deleting its installation record.
         # Example: a failed unlink leaves that package's record available for retry.
-        private def uninstallRecordedPackage(software : Software::Information, paths : Array(String),
+        private def uninstallRecordedSoftware(software : Software::Information, paths : Array(String),
                                              directories : Set(String), index : Int32, total : Int32)
             ISM::Core::Notification.uninstall(software)
             updateUninstallationTerminalTitle(index: index, limit: total, port: software.port, name: software.name, version: software.version)
