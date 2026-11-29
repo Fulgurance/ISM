@@ -49,6 +49,8 @@ module ISM
 
         end
 
+        private record DownloadDisplayName, name : String, extension : String
+
         private class DownloadWriteError < Exception
         end
 
@@ -632,7 +634,7 @@ module ISM
         def downloadFile(link : String, filename : String, fileExtensionName : String)
             source = downloadSourceUri(link: link)
             fileName = filename + fileExtensionName
-            displayName = "#{filename}#{fileExtensionName.colorize(Colorize::ColorRGB.new(255,100,100)).toggle(true)}"
+            displayName = DownloadDisplayName.new(name: filename, extension: fileExtensionName)
             directory = workDirectoryPathNoChroot
             filePath = File.join(directory, fileName)
             temporaryFile = File.tempfile(".ism-download-", ".part", dir: directory)
@@ -685,7 +687,7 @@ module ISM
 
         # Retries temporary failures, starting each attempt with an empty staging file.
         # Example: a dropped connection never leaves bytes in the next attempt.
-        private def downloadWithRetries(source : URI, destination : File, displayName : String) : URI
+        private def downloadWithRetries(source : URI, destination : File, displayName : DownloadDisplayName) : URI
             attempt = 1
 
             loop do
@@ -709,7 +711,7 @@ module ISM
 
         # Follows a limited chain of redirects and detects loops.
         # Example: /latest can redirect to /releases/archive.tar.xz on the same host.
-        private def followDownloadRedirects(source : URI, destination : File, displayName : String) : URI
+        private def followDownloadRedirects(source : URI, destination : File, displayName : DownloadDisplayName) : URI
             uri = source
             visited = Set(Tuple(String?, String?, Int32?, String)).new
 
@@ -739,7 +741,7 @@ module ISM
 
         # Opens one request with connection and inactivity limits.
         # Example: a mirror that stops sending data raises a retryable error.
-        private def fetchDownloadResponse(uri : URI, destination : File, displayName : String) : URI?
+        private def fetchDownloadResponse(uri : URI, destination : File, displayName : DownloadDisplayName) : URI?
             HTTP::Client.new(uri) do |client|
                 client.connect_timeout = Default::DownloadConnectTimeout
                 client.read_timeout = Default::DownloadReadTimeout
@@ -763,7 +765,7 @@ module ISM
         # Accepts complete responses, handles redirects and classifies HTTP failures.
         # Example: HTTP 503 retries while HTTP 404 fails immediately.
         private def handleDownloadResponse(uri : URI, response : HTTP::Client::Response,
-                                           destination : File, displayName : String) : URI?
+                                           destination : File, displayName : DownloadDisplayName) : URI?
             statusCode = response.status_code
 
             if statusCode == 200
@@ -797,7 +799,7 @@ module ISM
         # Streams the body and verifies its advertised length when available.
         # Example: a connection closed halfway through a fixed-length body is retryable.
         private def streamDownloadBody(uri : URI, response : HTTP::Client::Response,
-                                       destination : File, displayName : String)
+                                       destination : File, displayName : DownloadDisplayName)
             buffer = Bytes.new(65_536)
             length = downloadContentLength(response: response)
             total = 0_u64
@@ -841,31 +843,172 @@ module ISM
             return nil
         end
 
-        # Redraws one progress line in ISM's original colours.
-        # Example: the final 100% update ends the line and leaves it visible.
-        private def showDownloadProgress(displayName : String, uri : URI, total : UInt64,
+        # Redraws the progress line using the terminal size at the time of the update.
+        # Example: narrowing the terminal removes the mirror address first.
+        private def showDownloadProgress(displayName : DownloadDisplayName, uri : URI, total : UInt64,
                                          length : UInt64? = nil, speed : Int64? = nil, complete = false)
             progress = downloadProgressLabel(total: total, length: length, complete: complete)
-            marker = "| ".colorize(:green).toggle(true)
-            status = progress.colorize(:green).toggle(true)
-            size = total.humanize_bytes(unit_separator: " ")
-            text = "\t#{marker} #{displayName} [#{size}, #{status}]"
-
-            if speed
-                openingBrace = "{".colorize(:green).toggle(true)
-                closingBrace = "}".colorize(:green).toggle(true)
-                rate = speed.humanize_bytes(unit_separator: " ")
-                text += " #{openingBrace}#{rate}/s#{closingBrace}"
-            end
-
-            location = downloadLocation(uri: uri).colorize(:magenta).toggle(true)
-            STDOUT.print("\r\e[2K#{text} (#{location})")
+            line = formatDownloadProgress(displayName: displayName, location: downloadLocation(uri: uri),
+                                          size: total.humanize_bytes(unit_separator: " "), progress: progress,
+                                          speed: speed, columns: downloadTerminalColumns)
+            STDOUT.print("\r\e[2K#{line}")
 
             if complete
                 STDOUT.puts
             end
 
             STDOUT.flush
+        end
+
+        # Measures the controlling terminal even when the task's stdout is captured.
+        # Example: a task in a 60-column terminal still gets 60 through /dev/tty.
+        private def downloadTerminalColumns : Int32
+            dimensions = IO::Memory.new
+            status = File.open("/dev/tty") do |terminal|
+                Process.run(command: "stty", args: ["size"], input: terminal, output: dimensions,
+                            error: Process::Redirect::Close)
+            end
+
+            if status.success?
+                columns = dimensions.to_s.split.last?.try { |value| value.to_i? }
+
+                if columns && columns > 0
+                    return columns
+                end
+            end
+
+            return 80
+
+            rescue IO::Error
+                return 80
+        end
+
+        # Prioritizes progress and size, then fits the name and address before adding colour.
+        # Example: a narrow terminal keeps the percentage even when the address cannot fit.
+        private def formatDownloadProgress(displayName : DownloadDisplayName, location : String,
+                                           size : String, progress : String, speed : Int64?,
+                                           columns : Int32) : String
+            width = Math.max(columns - 1, 1)
+            name = cleanDownloadLabel(text: displayName.name)
+            extension = cleanDownloadLabel(text: displayName.extension)
+            address = cleanDownloadLabel(text: location)
+            detailsWidth = size.size + progress.size + 4
+            rate = ""
+
+            if speed
+                rate = "#{speed.humanize_bytes(unit_separator: " ")}/s"
+            end
+
+            if !rate.empty? && detailsWidth + rate.size + 6 >= width
+                rate = ""
+            end
+
+            if detailsWidth + 3 >= width
+                return truncateDownloadLabel(text: progress, width: width).colorize(:green).toggle(true).to_s
+            end
+
+            labelWidth = width - detailsWidth - 3
+
+            if !rate.empty?
+                labelWidth -= rate.size + 3
+            end
+
+            nameWidth = downloadLabelWidth(text: name) + downloadLabelWidth(text: extension)
+            addressWidth = labelWidth - nameWidth - 3
+            paintedName = formatDownloadName(name: name, extension: extension, width: labelWidth)
+            marker = "| ".colorize(:green).toggle(true)
+            status = progress.colorize(:green).toggle(true)
+            text = "#{marker}#{paintedName} [#{size}, #{status}]"
+
+            if !rate.empty?
+                openingBrace = "{".colorize(:green).toggle(true)
+                closingBrace = "}".colorize(:green).toggle(true)
+                text += " #{openingBrace}#{rate}#{closingBrace}"
+            end
+
+            if addressWidth >= 8 && !address.empty?
+                shownAddress = truncateDownloadLabel(text: address, width: addressWidth)
+                text += " (#{shownAddress.colorize(:magenta).toggle(true)})"
+            end
+
+            return text
+        end
+
+        # Keeps the original extension colour when space allows the extension to fit.
+        # Example: Sources.tar.xz can shorten to S….tar.xz.
+        private def formatDownloadName(name : String, extension : String, width : Int32) : String
+            extensionWidth = downloadLabelWidth(text: extension)
+
+            if extensionWidth + 2 <= width
+                shownName = truncateDownloadLabel(text: name, width: width - extensionWidth)
+                return "#{shownName}#{extension.colorize(Colorize::ColorRGB.new(255,100,100)).toggle(true)}"
+            end
+
+            return truncateDownloadLabel(text: name + extension, width: width)
+        end
+
+        # Replaces characters that could move the cursor inside the progress line.
+        # Example: a tab in a filename becomes a space.
+        private def cleanDownloadLabel(text : String) : String
+            String.build do |output|
+                text.each_char do |character|
+                    if character.control?
+                        output << ' '
+                    else
+                        output << character
+                    end
+                end
+            end
+        end
+
+        # Budgets two columns for non-ASCII graphemes so wide names have room.
+        # Example: a wide CJK character is kept intact when truncating.
+        private def downloadLabelWidth(text : String) : Int32
+            return text.each_grapheme.sum { |grapheme| downloadGraphemeWidth(text: grapheme.to_s) }
+        end
+
+        # Estimates one grapheme's display width without including ANSI colour sequences.
+        # Example: an ASCII letter occupies one column.
+        private def downloadGraphemeWidth(text : String) : Int32
+            if text.ascii_only?
+                return 1
+            end
+
+            return 2
+        end
+
+        # Truncates at a grapheme boundary and leaves space for a visible ellipsis.
+        # Example: truncating "Sources" to four columns gives "So…".
+        private def truncateDownloadLabel(text : String, width : Int32) : String
+            if downloadLabelWidth(text: text) <= width
+                return text
+            end
+
+            if width <= 0
+                return ""
+            end
+
+            if width == 1
+                return "."
+            end
+
+            available = width - 2
+
+            String.build do |output|
+                text.each_grapheme do |grapheme|
+                    segment = grapheme.to_s
+                    columns = downloadGraphemeWidth(text: segment)
+
+                    if columns > available
+                        break
+                    end
+
+                    output << segment
+                    available -= columns
+                end
+
+                output << "…"
+            end
         end
 
         # Keeps in-progress transfers below 100% until the destination has been replaced.
