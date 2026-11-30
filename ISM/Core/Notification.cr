@@ -654,7 +654,8 @@ module ISM
             # Example: the prompt accepts the existing yes and no replies.
             def self.acceptPortPublicKeyQuestion(portName : String, entry : JSON::Any)
                 puts
-                puts "New public key for @#{portName}"
+                portText = "@#{portName}".colorize(Colorize::ColorRGB.new(255,100,100))
+                puts "New public key for #{portText}"
                 keyringPublicKey(entry: entry)
                 print "Accept this public key? [#{CommandLine::Default::YesReplyOption.colorize(:green)}/#{CommandLine::Default::NoReplyOption.colorize(:red)}] "
                 STDOUT.flush
