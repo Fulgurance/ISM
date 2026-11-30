@@ -35,7 +35,7 @@ ensure
     #   -the system is locked
     #   -the terminal title is restored
     #   -uid and gid bit are unset
-    Ism.lockSystemAccess
+    ISM::Core::Security.lockSystemAccess(commandLine: Ism)
     Ism.resetTerminalTitle
     LibC.setuid(id: ISM::Core::Security::Default::Id)
     LibC.setgid(id: ISM::Core::Security::Default::Id)

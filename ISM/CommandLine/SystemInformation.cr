@@ -35,7 +35,7 @@ module ISM
                 file.close
 
                 rescue exception
-                    ISM::Error.show(className: "CommandLineSystemInformation",
+                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to generate the configuration file at #{path}",
@@ -50,7 +50,7 @@ module ISM
                 return from_json(File.read(path))
 
                 rescue exception
-                    ISM::Error.show(className: "CommandLineSystemInformation",
+                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "loadConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to load configuration file from #{path}",
@@ -63,7 +63,7 @@ module ISM
                 file.close
 
                 rescue exception
-                    ISM::Error.show(className: "CommandLineSystemInformation",
+                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "writeConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to write the configuration file to #{path}",
@@ -74,7 +74,7 @@ module ISM
                 writeConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "CommandLineSystemInformation",
+                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "setCrossToolchainFullyBuilt",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -85,7 +85,7 @@ module ISM
                 writeConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "CommandLineSystemInformation",
+                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "setHandleChroot",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",

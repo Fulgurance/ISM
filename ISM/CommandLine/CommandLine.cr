@@ -94,7 +94,7 @@ module ISM
             checkEnteredArguments
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "start",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -129,7 +129,7 @@ module ISM
             }
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "createSystemDirectory",
                                 errorTitle: "Execution failure",
                                 error: "Failed to create system directory #{path}",
@@ -145,7 +145,7 @@ module ISM
             @mirrorsSettings = CommandLine::MirrorsSettings.loadConfiguration
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSettingsFiles",
                                 errorTitle: "Execution failure",
                                 error: "Failed to load settings files from #{settingsPath}",
@@ -160,7 +160,7 @@ module ISM
             @systemInformation = CommandLine::SystemInformation.loadConfiguration
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSystemInformationFile",
                                 errorTitle: "Execution failure",
                                 error: "Failed to load system information file from #{systemInformationPath}",
@@ -199,7 +199,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadNeededKernelOptions",
                                 errorTitle: "Execution failure",
                                 error: "Failed to load needed kernel option files from #{path}",
@@ -226,7 +226,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadKernelOptionDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to load kernel option database from #{path}",
@@ -269,7 +269,7 @@ module ISM
             return software
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSoftware",
                                 errorTitle: "Execution failure",
                                 error: "Failed to load the software @#{port}:#{name}-#{version}",
@@ -306,7 +306,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSoftwareDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to load software database from #{path}",
@@ -324,7 +324,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadPortsDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -346,7 +346,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadMirrorsDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -368,7 +368,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadFavouriteGroupsDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -388,7 +388,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadInstalledSoftware",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -417,7 +417,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadInstalledSoftwareDatabase",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -432,7 +432,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "selectedKernel",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -443,7 +443,7 @@ module ISM
             return selectedKernel.isValid
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "kernelIsSelected",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -454,7 +454,7 @@ module ISM
             @unavailableDependencySignals.push([relatedSoftware, missingDependency])
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "reportMissingDependency",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -469,7 +469,7 @@ module ISM
             softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "addInstalledSoftware",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -484,7 +484,7 @@ module ISM
             favouriteGroup.writeConfiguration
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "addSoftwareToFavouriteGroup",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -501,7 +501,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "removeSoftwareToFavouriteGroup",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -521,7 +521,7 @@ module ISM
 
             begin
                 if unlockRequired
-                    unlockSystemAccess
+                    Core::Security.unlockSystemAccess(commandLine: self)
                 end
 
                 removalPlan = Core::Security.runAsSuperUser do
@@ -543,12 +543,12 @@ module ISM
                 end
             ensure
                 if unlockRequired
-                    lockSystemAccess
+                    Core::Security.lockSystemAccess(commandLine: self)
                 end
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "uninstallSoftwares",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -683,7 +683,7 @@ module ISM
             return false
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "softwareAnyVersionInstalled",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -694,7 +694,7 @@ module ISM
             return @requestedSoftwares.any? { |entry| entry.fullVersionName == software.fullVersionName}
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "softwareIsRequestedSoftware",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -763,7 +763,7 @@ module ISM
             return false
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "softwareIsInstalled",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -774,7 +774,7 @@ module ISM
             return software1.allowCodependencies.includes?(software2.fullName) && software2.allowCodependencies.includes?(software1.fullName) && !software1.passEnabled && !software2.passEnabled
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "softwaresAreCodependent",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -838,7 +838,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getSoftwareStatus",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -861,7 +861,7 @@ module ISM
             return ISM::AvailableSoftware.new
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getAvailableSoftware",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -951,7 +951,7 @@ module ISM
             return result
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getSoftwareInformation",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -998,7 +998,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "checkEnteredArguments",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1102,7 +1102,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "playCalculationAnimation",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1130,7 +1130,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "cleanCalculationAnimation",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1151,7 +1151,7 @@ module ISM
             return softwaresList
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getRequestedSoftwares",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1165,7 +1165,7 @@ module ISM
             STDOUT << "\e]0; #{title}\e\\"
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "setTerminalTitle",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1176,7 +1176,7 @@ module ISM
             setTerminalTitle(@initialTerminalTitle)
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "resetTerminalTitle",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1205,7 +1205,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getUserAgreement",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1216,7 +1216,7 @@ module ISM
             setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::InstallingText} @#{port}:#{name}#{passNumber == 0 ? "" : " (Pass#{passNumber})"} /#{version}/")
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "updateInstallationTerminalTitle",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1227,7 +1227,7 @@ module ISM
             setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::UninstallingText} @#{port}:#{name} /#{version}/")
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "updateUninstallationTerminalTitle",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1245,7 +1245,7 @@ module ISM
             Dir.mkdir_p(path)
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "cleanBuildingDirectory",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1259,7 +1259,7 @@ module ISM
             @totalInstalledSize += totalSize
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "recordInstallationDetails",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1283,8 +1283,8 @@ module ISM
             return requiredLibraries
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "getRequiredDependencies",
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getRequiredLibraries",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
@@ -1312,7 +1312,7 @@ module ISM
             return result
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getRequestedSoftwareFullVersionNames",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1400,7 +1400,7 @@ module ISM
                     indexResult
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getRequiredTargets",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1459,7 +1459,7 @@ module ISM
                         begin
                             target.setup
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "setup",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"setup".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1469,7 +1469,7 @@ module ISM
                         begin
                             target.download
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "download",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"download".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1479,7 +1479,7 @@ module ISM
                         begin
                             target.check
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "check",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"check".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1489,7 +1489,7 @@ module ISM
                         begin
                             target.extract
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "extract",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"extract".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1499,7 +1499,7 @@ module ISM
                         begin
                             target.patch
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "patch",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"patch".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1509,7 +1509,7 @@ module ISM
                         begin
                             target.prepare
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepare",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"prepare".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1519,7 +1519,7 @@ module ISM
                         begin
                             target.configure
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "configure",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"configure".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1529,7 +1529,7 @@ module ISM
                         begin
                             target.build
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "build",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"build".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1539,7 +1539,7 @@ module ISM
                         begin
                             target.prepareInstallation
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepareInstallation",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"prepareInstallation".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1550,7 +1550,7 @@ module ISM
                             directoryNumber, symlinkNumber, fileNumber, totalSize = target.recordInstallationInformation
                             Ism.recordInstallationDetails(directoryNumber, symlinkNumber, fileNumber, totalSize)
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordInstallationInformation",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"recordInstallationInformation".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1560,7 +1560,7 @@ module ISM
                         begin
                             target.install
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "install",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"install".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1570,7 +1570,7 @@ module ISM
                         begin
                             target.recordNeededKernelOptions
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordNeededKernelOptions",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"recordNeededKernelOptions".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1580,7 +1580,7 @@ module ISM
                         begin
                             target.clean
                         rescue exception
-                            ISM::Error.show(className: "Software<|#\{information.colouredFullVersionName}|>",
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "clean",
                                             errorTitle: "Installation task failed",
                                             error: "The #\{"clean".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
@@ -1626,7 +1626,7 @@ module ISM
             runTasksFile(logEnabled: true, softwareList: neededSoftwares)
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "startInstallationProcess",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1675,7 +1675,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "buildTasksFile",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1733,7 +1733,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "runTasksFile",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1761,7 +1761,7 @@ module ISM
             return synchronizedPorts
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "synchronizePorts",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1918,7 +1918,7 @@ module ISM
             return dependencyHash
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getRequiredDependencies",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2064,7 +2064,7 @@ module ISM
             return dependencies.values
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getDependencyTree",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2199,7 +2199,7 @@ module ISM
             return calculatedDependencies
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getDependencyTable",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2213,7 +2213,7 @@ module ISM
             return result.map { |entry| entry[1][0] }
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getSortedDependencies",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2238,7 +2238,7 @@ module ISM
             File.write("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr", tasks)
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "generateTasksFile",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2253,7 +2253,7 @@ module ISM
             return getSortedDependencies(dependencyTable)
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getNeededSoftwares",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2323,7 +2323,7 @@ module ISM
             return unneededSoftwares
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getUnneededSoftwares",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2392,7 +2392,7 @@ module ISM
             return softwareToUpdate
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "getSoftwaresToUpdate",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2416,7 +2416,7 @@ module ISM
             return true
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "addPatch",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2435,7 +2435,7 @@ module ISM
             return true
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "deletePatch",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2534,7 +2534,7 @@ module ISM
                 viaChroot: #{viaChroot}
                 ERROR
 
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "runTasks",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the following process:\n#{raisedError}",
@@ -2618,7 +2618,7 @@ module ISM
             return process
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "runSystemCommand",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2636,7 +2636,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "runFile",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2657,7 +2657,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "cleanKernelSources",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -2709,7 +2709,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "rebuildKernelForInstalledRequirements",
                                 errorTitle: "Kernel rebuild failed",
                                 error: "Could not apply kernel options required by the installed packages",
@@ -2743,7 +2743,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "generateKernelConfiguration",
                                 errorTitle: "Execution failure",
                                 error: "Failed to resolve the kernel configuration",
@@ -3032,8 +3032,8 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "generateKernel",
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "buildKernel",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
@@ -3058,7 +3058,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "CommandLine",
+                ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "installKernel",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -3083,115 +3083,6 @@ module ISM
 
         def kernelConfigPath : String
             return "#{kernelSourcesPath}/.config"
-        end
-
-        def setLibSystemAccess(locked : Bool)
-            mode = (locked ? "+" : "-")
-            target = "usr/lib64"
-
-            command = "/usr/bin/chattr -R -f #{mode}i #{@settings.rootPath}#{target}"
-
-            process = runSystemCommand( command: command,
-                                        asRoot: true,
-                                        viaChroot: false)
-
-            if !process.success? && process.exit_code != 1
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "setLibSystemAccess",
-                                errorTitle: "Failed to set the system access for /#{target}",
-                                error: "Could not change system access")
-            end
-        end
-
-        def setBinSystemAccess(locked : Bool)
-            mode = (locked ? "+" : "-")
-            target = "usr/bin"
-
-            command = "/usr/bin/chattr -R -f #{mode}i #{@settings.rootPath}#{target}"
-
-            process = runSystemCommand( command: command,
-                                        asRoot: true,
-                                        viaChroot: false)
-
-            if !process.success? && process.exit_code != 1
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "setBinSystemAccess",
-                                errorTitle: "Failed to set the system access for /#{target}",
-                                error: "Could not change system access")
-            end
-        end
-
-        def setSbinSystemAccess(locked : Bool)
-            mode = (locked ? "+" : "-")
-            target = "usr/sbin"
-
-            command = "/usr/bin/chattr -R -f #{mode}i #{@settings.rootPath}#{target}"
-
-            process = runSystemCommand( command: command,
-                                        asRoot: true,
-                                        viaChroot: false)
-
-            if !process.success? && process.exit_code != 1
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "setSbinSystemAccess",
-                                errorTitle: "Failed to set the system access for /#{target}",
-                                error: "Could not change system access")
-            end
-        end
-
-        def setLibexecSystemAccess(locked : Bool)
-            mode = (locked ? "+" : "-")
-            target = "usr/libexec"
-
-            command = "/usr/bin/chattr -R -f #{mode}i #{@settings.rootPath}#{target}"
-
-            process = runSystemCommand( command: command,
-                                        asRoot: true,
-                                        viaChroot: false)
-
-            if !process.success? && process.exit_code != 1
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "setLibexecSystemAccess",
-                                errorTitle: "Failed to set the system access for /#{target}",
-                                error: "Could not change system access")
-            end
-        end
-
-        def setSystemAccess(locked : Bool)
-
-            setLibSystemAccess(locked)
-            setBinSystemAccess(locked)
-            setSbinSystemAccess(locked)
-            setLibexecSystemAccess(locked)
-
-            rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "setSystemAccess",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def lockSystemAccess
-            setSystemAccess(locked: true)
-
-            rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "lockSystemAccess",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def unlockSystemAccess
-            setSystemAccess(locked: false)
-
-            rescue exception
-                ISM::Error.show(className: "CommandLine",
-                                functionName: "unlockSystemAccess",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
 
     end

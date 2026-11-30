@@ -24,7 +24,7 @@ module ISM
                 return from_json(File.read(path))
 
                 rescue exception
-                ISM::Error.show(className: "SecurityMap",
+                ISM::Error.show(className: "ISM::Software::SecurityMap",
                                 functionName: "loadConfiguration",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -70,7 +70,7 @@ module ISM
                                                             mode:   mode)
 
                 rescue exception
-                ISM::Error.show(className: "SoftwareOption",
+                ISM::Error.show(className: "ISM::Software::SecurityMap",
                                 functionName: "descriptor",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",

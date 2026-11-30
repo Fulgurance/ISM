@@ -55,7 +55,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Option",
+                    ISM::Error.show(className: "ISM::CommandLine::Option",
                                     functionName: "showHelp",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",

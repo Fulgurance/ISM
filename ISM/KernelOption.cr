@@ -34,7 +34,7 @@ module ISM
             end
 
             rescue exception
-                    ISM::Error.show(className: "KernelOption",
+                    ISM::Error.show(className: "ISM::KernelOption",
                                     functionName: "loadConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -53,7 +53,7 @@ module ISM
             file.close
 
             rescue exception
-                    ISM::Error.show(className: "KernelOption",
+                    ISM::Error.show(className: "ISM::KernelOption",
                                     functionName: "writeConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",

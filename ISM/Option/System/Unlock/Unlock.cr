@@ -23,7 +23,7 @@ module ISM
 
                 def start
                     if ARGV.size == 2
-                        Ism.setSystemAccess(locked: false)
+                        ISM::Core::Security.setSystemAccess(commandLine: Ism, locked: false)
                         ISM::Core::Notification.runningProcess(Default::SetText)
                     end
                 end

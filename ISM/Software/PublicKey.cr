@@ -19,7 +19,7 @@ module ISM
                 return from_json(File.read(path))
 
                 rescue exception
-                ISM::Error.show(className: "PublicKey",
+                ISM::Error.show(className: "ISM::Software::PublicKey",
                                 functionName: "loadConfiguration",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",

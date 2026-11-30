@@ -137,7 +137,7 @@ module ISM
                 file.close
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to generate the configuration file at #{path}",
@@ -152,7 +152,7 @@ module ISM
                 return from_json(File.read(path))
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "loadConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to load configuration file from #{path}",
@@ -240,7 +240,7 @@ module ISM
                 file.close
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to write configuration file to #{path}",
@@ -285,7 +285,7 @@ module ISM
                                                 @systemVariantId)
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeSystemConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to write system configuration file to #{self.class.filePath}",
@@ -354,7 +354,7 @@ module ISM
                                                 systemVariantId)
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeChrootConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to write chroot configuration file to #{@rootPath+Default::SettingsFilePath}",
@@ -390,7 +390,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "defaultMirror",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -405,7 +405,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "buildKernelOptionsAsModule",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -420,7 +420,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "autoBuildKernel",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -435,7 +435,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "autoDeployServices",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -450,7 +450,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "makeOptions",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -465,7 +465,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "buildOptions",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -480,7 +480,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemTargetArchitecture",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -495,7 +495,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemTargetVendor",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -510,7 +510,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemTargetOs",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -525,7 +525,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemTargetAbi",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -540,7 +540,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemTarget",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -555,7 +555,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -570,7 +570,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemFullName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -585,7 +585,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -600,7 +600,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemRelease",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -615,7 +615,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemCodeName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -630,7 +630,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemDescription",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -645,7 +645,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemVersion",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -660,7 +660,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemVersionId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -675,7 +675,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemAnsiColor",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -690,7 +690,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemCpeName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -705,7 +705,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemHomeUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -720,7 +720,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemSupportUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -735,7 +735,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemBugReportUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -750,7 +750,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemPrivacyPolicyUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -765,7 +765,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemBuildId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -780,7 +780,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemVariant",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -795,7 +795,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "systemVariantId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -925,7 +925,7 @@ module ISM
                 Ism.loadBaseDirectories
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setRootPath",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -937,7 +937,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setDefaultMirror",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -948,7 +948,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setBuildKernelOptionsAsModule",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -959,7 +959,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                ISM::Error.show(className: "Settings",
+                ISM::Error.show(className: "ISM::CommandLine::Settings",
                                 functionName: "setAutoBuildKernel",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -970,7 +970,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                ISM::Error.show(className: "Settings",
+                ISM::Error.show(className: "ISM::CommandLine::Settings",
                                 functionName: "setAutoDeployServices",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -988,7 +988,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setMakeOptions",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -999,7 +999,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setBuildOptions",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1011,7 +1011,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemTargetArchitecture",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1023,7 +1023,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemTargetVendor",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1035,7 +1035,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemTargetOs",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1047,7 +1047,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemTargetAbi",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1058,7 +1058,7 @@ module ISM
                 @systemTarget = "#{@systemTargetArchitecture}-#{@systemTargetVendor}-#{@systemTargetOs}-#{@systemTargetAbi}"
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemTarget",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1069,7 +1069,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1080,7 +1080,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemFullName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1091,7 +1091,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1102,7 +1102,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemRelease",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1113,7 +1113,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemCodeName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1124,7 +1124,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemDescription",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1135,7 +1135,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemVersion",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1146,7 +1146,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemVersionId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1157,7 +1157,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemAnsiColor",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1168,7 +1168,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemCpeName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1179,7 +1179,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemHomeUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1190,7 +1190,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemSupportUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1201,7 +1201,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemBugReportUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1212,7 +1212,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemPrivacyPolicyUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1223,7 +1223,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemBuildId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1234,7 +1234,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemVariant",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1245,7 +1245,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setSystemVariantId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1262,7 +1262,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootDefaultMirror",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1278,7 +1278,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootBuildKernelOptionsAsModule",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1294,7 +1294,7 @@ module ISM
                 end
 
                 rescue exception
-                ISM::Error.show(className: "Settings",
+                ISM::Error.show(className: "ISM::CommandLine::Settings",
                                 functionName: "setChrootAutoBuildKernel",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1310,7 +1310,7 @@ module ISM
                 end
 
                 rescue exception
-                ISM::Error.show(className: "Settings",
+                ISM::Error.show(className: "ISM::CommandLine::Settings",
                                 functionName: "setChrootAutoDeployServices",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -1332,7 +1332,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootMakeOptions",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1348,7 +1348,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootBuildOptions",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1365,7 +1365,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemTargetArchitecture",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1382,7 +1382,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemTargetVendor",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1399,7 +1399,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemTargetOs",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1416,7 +1416,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemTargetAbi",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1435,7 +1435,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemTarget",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1451,7 +1451,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1468,7 +1468,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemFullName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1484,7 +1484,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1500,7 +1500,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemRelease",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1516,7 +1516,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemCodeName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1532,7 +1532,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemDescription",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1548,7 +1548,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemVersion",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1564,7 +1564,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemVersionId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1580,7 +1580,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemAnsiColor",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1596,7 +1596,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemCpeName",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1612,7 +1612,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemHomeUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1628,7 +1628,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemSupportUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1644,7 +1644,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemBugReportUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1660,7 +1660,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemPrivacyPolicyUrl",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1676,7 +1676,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemBuildId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1692,7 +1692,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemVariant",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -1708,7 +1708,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "Settings",
+                    ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "setChrootSystemVariantId",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",

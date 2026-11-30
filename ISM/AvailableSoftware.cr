@@ -13,7 +13,7 @@ module ISM
             return "@#{@port}:#{@name}"
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "fullName",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -24,7 +24,7 @@ module ISM
             return request.includes?("<") || request.includes?(">")
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "includeComparators",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -35,7 +35,7 @@ module ISM
             return request[0] == '>' && request[1] != '='
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "greaterComparator",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -46,7 +46,7 @@ module ISM
             return request[0] == '<' && request[1] != '='
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "lessComparator",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -57,7 +57,7 @@ module ISM
             return request[0..1] == ">="
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "greaterOrEqualComparator",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -68,7 +68,7 @@ module ISM
             return request[0..1] == "<="
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "lessOrEqualComparator",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -91,7 +91,7 @@ module ISM
             return (separator && comparators)
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "intervalComparator",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -161,7 +161,7 @@ module ISM
             return temp
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "getVersionsByCondition",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -196,7 +196,7 @@ module ISM
             #return temp.empty? ? Software::Information.new : (returnGreatest ? temp.max_by {|entry| SemanticVersion.parse(entry.version)} : temp.min_by {|entry| SemanticVersion.parse(entry.version)})
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "getVersionByCondition",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
@@ -221,7 +221,7 @@ module ISM
             return Software::Information.new
 
             rescue exception
-                ISM::Error.show(className: "AvailableSoftware",
+                ISM::Error.show(className: "ISM::AvailableSoftware",
                                 functionName: "greatestVersion",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",

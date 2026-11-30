@@ -32,7 +32,7 @@ module ISM
                 return String.new
 
                 rescue exception
-                    ISM::Error.show(className: "Dependency",
+                    ISM::Error.show(className: "ISM::Software::Dependency",
                                     functionName: "getEnabledPass",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -49,7 +49,7 @@ module ISM
                 return false
 
                 rescue exception
-                    ISM::Error.show(className: "Dependency",
+                    ISM::Error.show(className: "ISM::Software::Dependency",
                                     functionName: "passEnabled",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -125,7 +125,7 @@ module ISM
                 return dependencyInformation
 
                 rescue exception
-                    ISM::Error.show(className: "Dependency",
+                    ISM::Error.show(className: "ISM::Software::Dependency",
                                     functionName: "information",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
@@ -146,7 +146,7 @@ module ISM
                 return Array(Software::Information::InstalledFile).new
 
                 rescue exception
-                    ISM::Error.show(className: "Dependency",
+                    ISM::Error.show(className: "ISM::Software::Dependency",
                                     functionName: "installedFiles",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",

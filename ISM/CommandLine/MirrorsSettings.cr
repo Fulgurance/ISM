@@ -34,7 +34,7 @@ module ISM
                 file.close
 
                 rescue exception
-                    ISM::Error.show(className: "MirrorsSettings",
+                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to generate the configuration file at #{path}",
@@ -49,7 +49,7 @@ module ISM
                 return from_json(File.read(path))
 
                 rescue exception
-                    ISM::Error.show(className: "MirrorsSettings",
+                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "loadConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to load configuration file from #{path}",
@@ -62,7 +62,7 @@ module ISM
                 file.close
 
                 rescue exception
-                    ISM::Error.show(className: "MirrorsSettings",
+                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "writeConfiguration",
                                     errorTitle: "Execution failure",
                                     error: "Failed to write configuration file to #{path}",
@@ -73,7 +73,7 @@ module ISM
                 writeConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "MirrorsSettings",
+                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "setDefaultMirror",
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
