@@ -25,6 +25,7 @@ module ISM
                         ISM::Option::Software.new,
                         ISM::Option::System.new,
                         ISM::Option::Port.new,
+                        ISM::Option::Security.new,
                         ISM::Option::Settings.new,
                         ISM::Option::Tools.new]
         end
@@ -175,6 +176,7 @@ module ISM
                         "#{@settings.rootPath}#{Path::KernelOptionsDirectory}",
                         "#{@settings.rootPath}#{Path::SoftwaresDirectory}",
                         "#{@settings.rootPath}#{Path::PortsDirectory}",
+                        "#{@settings.rootPath}#{Path::KeyringDirectory}",
                         "#{@settings.rootPath}#{Path::MirrorsDirectory}",
                         "#{@settings.rootPath}#{Path::FavouriteGroupsDirectory}",
                         "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}"]
@@ -283,6 +285,10 @@ module ISM
             portDirectories = Dir.children(path)
 
             portDirectories.each do |portDirectory|
+                if portDirectory.starts_with?(ISM::Port::Default::OpeningDirectoryPrefix)
+                    next
+                end
+
                 portSoftwareDirectories = Dir.children("#{path}#{portDirectory}").reject!(&.starts_with?(".git"))
 
                 portSoftwareDirectories.each do |softwareDirectory|

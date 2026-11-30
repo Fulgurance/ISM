@@ -638,6 +638,28 @@ module ISM
                         "#{Default::InstalledSizeDetailText.colorize(:green)}: #{totalSize.humanize_bytes.colorize(Colorize::ColorRGB.new(255,100,100))}\n\n"
             end
 
+            # Prints the key identity in the software search layout.
+            # Example: list prefixes the author, email and URL with an entry number.
+            def self.keyringPublicKey(entry : JSON::Any, number : Int32? = nil)
+                if number
+                    puts "[#{number.colorize(:green)}]"
+                end
+
+                puts "Author: #{entry["author"].to_json[1...-1].colorize(:green)}"
+                puts "Email: #{entry["email"].to_json[1...-1].colorize(:green)}"
+                puts "URL: #{entry["url"].to_json[1...-1].colorize(:green)}"
+            end
+
+            # Displays a port key before asking the user to add it to the keyring.
+            # Example: the prompt accepts the existing yes and no replies.
+            def self.acceptPortPublicKeyQuestion(portName : String, entry : JSON::Any)
+                puts
+                puts "New public key for @#{portName}"
+                keyringPublicKey(entry: entry)
+                print "Accept this public key? [#{CommandLine::Default::YesReplyOption.colorize(:green)}/#{CommandLine::Default::NoReplyOption.colorize(:red)}] "
+                STDOUT.flush
+            end
+
             def self.separator
                 puts "\n"
                 puts "#{CommandLine::Default::Separator.colorize(:green)}\n"

@@ -12,6 +12,7 @@ module ISM
         LibraryDirectory = "usr/lib/#{IsmDirectory}"
         SettingsDirectory = "#{RuntimeDataDirectory}settings/"
         PortsDirectory = "#{RuntimeDataDirectory}ports/"
+        KeyringDirectory = "#{RuntimeDataDirectory}keyring/"
         KernelOptionsDirectory = "#{RuntimeDataDirectory}kerneloptions/"
         NeededKernelOptionsDirectory = "#{RuntimeDataDirectory}neededkerneloptions/"
         SoftwaresDirectory = "#{RuntimeDataDirectory}softwares/"

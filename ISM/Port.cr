@@ -4,6 +4,13 @@ module ISM
 
         include JSON::Serializable
 
+        module Default
+
+            PortNamePattern = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
+            OpeningDirectoryPrefix = ".ism-opening-"
+
+        end
+
         property name : String
         property url : String
 
@@ -140,23 +147,142 @@ module ISM
                         chdir: directoryPath)
         end
 
+        # Fetches a new port into a staging directory and asks about its unfamiliar keys.
+        # Example: declining a key leaves the port unregistered and the keyring untouched.
         def open : Bool
-            setup
-
-            if isAvailable
-                writeConfiguration
-                return true
-            else
-                FileUtils.rm_r(directoryPath)
+            if !@name.matches?(Default::PortNamePattern) || openingDestinationExists?
                 return false
             end
 
+            parent = File.dirname(directoryPath)
+            staging = File.join(parent, "#{Default::OpeningDirectoryPrefix}#{Random::Secure.hex(12)}")
+            Dir.mkdir(staging, 0o700)
+
+            begin
+                checkoutPath = File.join(staging, "checkout")
+
+                if !synchronizeCheckout(path: checkoutPath)
+                    return false
+                end
+
+                keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
+                newEntries = approvePublicKeys(checkoutPath: checkoutPath, keyring: keyring)
+
+                if !newEntries
+                    return false
+                end
+
+                return publishOpenedPort(staging: staging, checkoutPath: checkoutPath, keyring: keyring, newEntries: newEntries)
+            ensure
+                FileUtils.rm_r(staging)
+            end
+
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "open",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                Core::Notification.error(exception.message || "Could not prepare the port.", nil)
+                return false
+        end
+
+        # Stops port opening from replacing an existing registration or checkout.
+        # Example: an already open port can be updated with port synchronize.
+        private def openingDestinationExists? : Bool
+            return !!File.info?(filePath, follow_symlinks: false) || !!File.info?(directoryPath, follow_symlinks: false)
+        end
+
+        # Prompts once per distinct JSON record and keeps approvals pending until all are accepted.
+        # Example: multiple software versions with identical JSON get one prompt.
+        private def approvePublicKeys(checkoutPath : String, keyring : Core::Security::Keyring) : Array(JSON::Any)?
+            accepted = keyring.entries.to_set
+            newEntries = Array(JSON::Any).new
+
+            portPublicKeyPaths(checkoutPath: checkoutPath).each do |keyPath|
+                entry = Core::Security::Keyring.readPublicKey(path: keyPath)
+
+                if accepted.includes?(entry)
+                    next
+                end
+
+                Core::Notification.acceptPortPublicKeyQuestion(portName: @name, entry: entry)
+
+                if !Ism.getUserAgreement
+                    return nil
+                end
+
+                accepted << entry
+                newEntries << entry
+            end
+
+            return newEntries
+        end
+
+        # Finds public key JSON files in the port's software/version directories.
+        # Example: Binutils/2.45.0/PublicKey.json is a key description.
+        private def portPublicKeyPaths(checkoutPath : String) : Array(String)
+            paths = Array(String).new
+
+            Dir.children(checkoutPath).sort.each do |software|
+                softwarePath = File.join(checkoutPath, software)
+                softwareInfo = File.info?(softwarePath, follow_symlinks: false)
+
+                if software == ".git" || !softwareInfo || !softwareInfo.directory?
+                    next
+                end
+
+                Dir.children(softwarePath).sort.each do |version|
+                    versionPath = File.join(softwarePath, version)
+                    versionInfo = File.info?(versionPath, follow_symlinks: false)
+
+                    if !versionInfo || !versionInfo.directory?
+                        next
+                    end
+
+                    keyPath = File.join(versionPath, Filename::PublicKey)
+                    keyInfo = File.info?(keyPath, follow_symlinks: false)
+
+                    if !keyInfo
+                        next
+                    end
+
+                    if !keyInfo.file?
+                        raise ArgumentError.new("Expected a regular public key file at #{keyPath.to_json}")
+                    end
+
+                    paths << keyPath
+                end
+            end
+
+            return paths
+        end
+
+        # Registers the checked-out port after approval and serializes competing opens.
+        # Example: two opens of the same name can publish only one checkout.
+        private def publishOpenedPort(staging : String, checkoutPath : String, keyring : Core::Security::Keyring, newEntries : Array(JSON::Any)) : Bool
+            lockPath = File.join(Ism.settings.rootPath, Path::KeyringDirectory, ".port-open.lock")
+            lock = File.open(lockPath, "a")
+
+            begin
+                lock.flock_exclusive
+
+                if openingDestinationExists?
+                    return false
+                end
+
+                registration = File.join(staging, "port.json")
+                File.write(registration, to_json)
+                keyring.addEntries(newEntries: newEntries)
+
+                File.rename(checkoutPath, directoryPath)
+
+                begin
+                    File.rename(registration, filePath)
+                rescue exception
+                    File.rename(directoryPath, checkoutPath)
+                    raise exception
+                end
+
+                return true
+            ensure
+                lock.close
+            end
         end
 
         # Checks for a Git checkout with a commit, even if its working tree is empty.
@@ -195,8 +321,15 @@ module ISM
         # Fetches the registered port and updates its checkout only when the revision changes.
         # Example: a failed fetch leaves the last usable checkout in place.
         def synchronize : Bool
-            path = directoryPath
+            return synchronizeCheckout(path: directoryPath)
 
+            rescue exception : IO::Error | File::Error
+                return false
+        end
+
+        # Fetches and updates a port checkout at the given path.
+        # Example: port open can inspect a checkout before publishing it.
+        private def synchronizeCheckout(path : String) : Bool
             if !prepareSynchronizationCheckout(path: path)
                 return false
             end
@@ -219,9 +352,6 @@ module ISM
             end
 
             return updateSynchronizationCheckout(path: path, revision: nextRevision)
-
-            rescue exception : IO::Error | File::Error
-                return false
         end
 
         # Initializes a new port directory and reuses a checkout already opened by ISM.

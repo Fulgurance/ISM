@@ -527,7 +527,8 @@ module ISM
             end
 
             def sourcesPublicKeyLink : String
-                return publicKey.url
+                keyring = ISM::Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
+                return keyring.acceptedPublicKeyUrl(path: publicKeyFilePath)
             end
 
             def toSoftwareDependency : Software::Dependency

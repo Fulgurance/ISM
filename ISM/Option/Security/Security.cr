@@ -1,0 +1,48 @@
+module ISM
+
+    module Option
+
+        class Security < CommandLine::Option
+
+            module Default
+
+                ShortText = "-sc"
+                LongText = "security"
+                Description = "Manage system security"
+                Options = [ Security::Keyring.new] of CommandLine::Option
+
+            end
+
+            def initialize
+                super(  Default::ShortText,
+                        Default::LongText,
+                        Default::Description,
+                        Default::Options)
+            end
+
+            # Runs the matching subcommand or displays this command's help.
+            # Example: security keyring dispatches to Keyring.
+            def start
+                argument = ARGV[1]?
+
+                if !argument
+                    showHelp
+                    return
+                end
+
+                @options.each do |option|
+                    if argument == option.shortText || argument == option.longText
+                        option.start
+                        return
+                    end
+                end
+
+                ISM::Core::Notification.error("Unknown security option #{argument.to_json}", nil)
+                showHelp
+            end
+
+        end
+
+    end
+
+end

@@ -622,9 +622,9 @@ module ISM
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadSourcesSha512",
+                                functionName: "downloadSourcesPublicKey",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                error: exception.message || "Could not load the accepted source public key",
                                 exception: exception)
         end
 

@@ -1,0 +1,70 @@
+module ISM
+
+    module Option
+
+        class Security
+
+            class Keyring
+
+                class List < CommandLine::Option
+
+                    module Default
+
+                        ShortText = "-l"
+                        LongText = "list"
+                        Description = "List accepted public keys"
+                        Usage = "Usage: #{CommandLine::Default::Name} security keyring #{LongText}"
+                        EmptyText = "The keyring is empty."
+
+                    end
+
+                    def initialize
+                        super(  Default::ShortText,
+                                Default::LongText,
+                                Default::Description)
+                    end
+
+                    # List accepted public keys.
+                    # Example: list displays the current entry numbers used by delete.
+                    def start
+                        if ARGV.size != 3
+                            puts Default::Usage
+                            return
+                        end
+
+                        keyring = ISM::Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
+
+                        entries = keyring.entries
+
+                        if entries.empty?
+                            puts Default::EmptyText
+                            return
+                        end
+
+                        puts
+
+                        entries.each_with_index do |entry, index|
+                            ISM::Core::Notification.keyringPublicKey(entry: entry, number: index + 1)
+
+                            if index + 1 < entries.size
+                                ISM::Core::Notification.separator
+                            end
+                        end
+
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Option::Security::Keyring::List",
+                                            functionName: "start",
+                                            errorTitle: "Keyring operation failed",
+                                            error: exception.message || Default::Description,
+                                            exception: exception)
+                    end
+
+                end
+
+            end
+
+        end
+
+    end
+
+end

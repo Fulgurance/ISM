@@ -15,6 +15,7 @@ module ISM
         SelectedKernel = "SelectedKernel.json"
         SecurityMap = "SecurityMap.json"
         PublicKey = "PublicKey.json"
+        PublicKeys = "PublicKeys.json"
         Task = ".#{CommandLine::Default::Name.upcase}.task"
 
     end
