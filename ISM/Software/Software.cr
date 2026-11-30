@@ -655,10 +655,12 @@ module ISM
             end
 
             rescue exception
+                reason = exception.message || exception.class.name
+
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "downloadFile",
                                 errorTitle: "Download failed",
-                                error: "Could not download #{filename}#{fileExtensionName}",
+                                error: "Could not download #{filename}#{fileExtensionName}. Reason: #{reason}",
                                 exception: exception)
         end
 
@@ -742,7 +744,15 @@ module ISM
         # Opens one request with connection and inactivity limits.
         # Example: a mirror that stops sending data raises a retryable error.
         private def fetchDownloadResponse(uri : URI, destination : File, displayName : DownloadDisplayName) : URI?
+            verificationCode = Pointer(Int32).malloc(1, 0)
+
             HTTP::Client.new(uri) do |client|
+                tlsContext = client.tls?
+
+                if tlsContext
+                    recordDownloadTlsVerification(context: tlsContext, verificationCode: verificationCode)
+                end
+
                 client.connect_timeout = Default::DownloadConnectTimeout
                 client.read_timeout = Default::DownloadReadTimeout
                 client.write_timeout = Default::DownloadConnectTimeout
@@ -758,8 +768,25 @@ module ISM
                 end
             end
 
+            rescue exception : OpenSSL::SSL::Error
+                if verificationCode && verificationCode.value != 0
+                    reason = String.new(LibCrypto.x509_verify_cert_error_string(LibC::Long.new(verificationCode.value)))
+                    raise IO::Error.new("TLS certificate verification failed at #{downloadLocation(uri: uri)}: #{reason}", cause: exception)
+                end
+
+                raise IO::Error.new("TLS error at #{downloadLocation(uri: uri)}: #{exception.message}", cause: exception)
             rescue exception : IO::Error
                 raise RetryableDownloadError.new("Network error at #{downloadLocation(uri: uri)}: #{exception.message}", cause: exception)
+        end
+
+        # Records the result of OpenSSL's normal verification for this download.
+        # Example: an expired certificate keeps failing verification and reports why.
+        private def recordDownloadTlsVerification(context : OpenSSL::SSL::Context::Client, verificationCode : Int32*)
+            LibSSL.ssl_ctx_set_cert_verify_callback(context.to_unsafe, ->(store : LibCrypto::X509_STORE_CTX, data : Void*) {
+                result = LibCrypto.x509_verify_cert(store)
+                data.as(Int32*).value = LibCrypto.x509_store_ctx_get_error(store)
+                result
+            }, verificationCode.as(Void*))
         end
 
         # Accepts complete responses, handles redirects and classifies HTTP failures.
