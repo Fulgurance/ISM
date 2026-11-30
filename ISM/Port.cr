@@ -192,23 +192,81 @@ module ISM
             end
         end
 
-        def synchronize : Process
-            if Dir.exists?(directoryPath)
-                FileUtils.rm_r(directoryPath)
+        # Fetches the registered port and updates its checkout only when the revision changes.
+        # Example: a failed fetch leaves the last usable checkout in place.
+        def synchronize : Bool
+            path = directoryPath
+
+            if !prepareSynchronizationCheckout(path: path)
+                return false
             end
 
-            setup
+            previousRevision = synchronizationRevision(path: path, reference: "HEAD")
+            fetched = runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"])
 
-            return Process.new( "git pull --depth 1 origin master",
-                                    shell: true,
-                                    chdir: directoryPath)
+            if !fetched
+                return false
+            end
 
-            rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "synchronize",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+            nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD")
+
+            if nextRevision.nil?
+                return false
+            end
+
+            if previousRevision == nextRevision
+                return true
+            end
+
+            return updateSynchronizationCheckout(path: path, revision: nextRevision)
+
+            rescue exception : IO::Error | File::Error
+                return false
+        end
+
+        # Initializes a new port directory and reuses a checkout already opened by ISM.
+        # Example: a registered port with no .git directory starts with git init.
+        private def prepareSynchronizationCheckout(path : String) : Bool
+            Dir.mkdir_p(path)
+
+            if File.exists?(File.join(path, ".git"))
+                return true
+            end
+
+            return runSynchronizationGit(path: path, arguments: ["init"])
+        end
+
+        # Returns the commit resolved by a Git reference, or nil if it is missing.
+        # Example: an initialized port with no checkout has no HEAD commit.
+        private def synchronizationRevision(path : String, reference : String) : String?
+            output = IO::Memory.new
+            success = runSynchronizationGit(path: path, arguments: ["rev-parse", "--verify", "#{reference}^{commit}"], output: output)
+
+            if !success
+                return nil
+            end
+
+            return output.to_s.strip
+        end
+
+        # Checks out the fetched commit and protects local edits and untracked files.
+        # Example: a locally edited installer leaves the old checkout intact and reports a failed sync.
+        private def updateSynchronizationCheckout(path : String, revision : String) : Bool
+            status = IO::Memory.new
+            clean = runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"], output: status)
+
+            if !clean || !status.to_s.empty?
+                return false
+            end
+
+            return runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision])
+        end
+
+        # Runs Git with separate arguments in the port directory.
+        # Example: a remote URL containing spaces is passed as one argument.
+        private def runSynchronizationGit(path : String, arguments : Array(String), output = Process::Redirect::Close) : Bool
+            result = Process.run(command: "git", args: arguments, chdir: path, output: output, error: Process::Redirect::Close)
+            return result.success?
         end
 
     end

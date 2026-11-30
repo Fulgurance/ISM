@@ -10,6 +10,7 @@ module ISM
             CompilationWaitingText = "Compiling the requested task"
             CalculationWaitingText = "Checking dependency tree"
             SynchronizationWaitingText = "Synchronization with the online database"
+            SynchronizationWorkerLimit = 4
             CodependencyExtensionText = "Codependency"
             Separator = ">>>"
             NoOptionText = "no option"
@@ -1740,22 +1741,42 @@ module ISM
                                 exception: exception)
         end
 
-        # Returns the names of the ports whose Git synchronization succeeded.
-        # Example: if core finishes and games fails, only core is returned.
+        # Synchronizes distinct ports concurrently and returns successes in registration order.
+        # Example: with five ports, the fifth starts after one of four workers finishes.
         def synchronizePorts : Array(String)
+            ports = @ports.uniq { |port| port.name }
+            results = Channel(Tuple(Int32, Bool)).new
+            successful = Array(Bool).new(ports.size, false)
+            nextPort = 0
+            running = 0
+
+            until nextPort == ports.size && running == 0
+                while nextPort < ports.size && running < Default::SynchronizationWorkerLimit
+                    startPortSynchronization(port: ports[nextPort], index: nextPort, results: results)
+                    nextPort += 1
+                    running += 1
+                end
+
+                playCalculationAnimation(Default::SynchronizationWaitingText)
+
+                select
+                when result = results.receive
+                    index, synchronized = result
+                    successful[index] = synchronized
+                    running -= 1
+                when timeout(50.milliseconds)
+                end
+            end
+
             synchronizedPorts = Array(String).new
+            index = 0
 
-            @ports.uniq { |port| port.name }.each do |port|
-                synchronization = port.synchronize
-
-                until synchronization.terminated?
-                    playCalculationAnimation(Default::SynchronizationWaitingText)
-                    sleep(50.milliseconds)
+            while index < ports.size
+                if successful[index]
+                    synchronizedPorts << ports[index].name
                 end
 
-                if synchronization.wait.success?
-                    synchronizedPorts << port.name
-                end
+                index += 1
             end
 
             return synchronizedPorts
@@ -1768,6 +1789,20 @@ module ISM
                                 exception: exception)
             ensure
                 cleanCalculationAnimation
+        end
+
+        # Starts one port sync and reports its outcome to the animation loop.
+        # Example: a failed fetch still sends false so the next port can start.
+        private def startPortSynchronization(port : ISM::Port, index : Int32, results : Channel(Tuple(Int32, Bool)))
+            spawn do
+                synchronized = false
+
+                begin
+                    synchronized = port.synchronize
+                ensure
+                    results.send({index, synchronized})
+                end
+            end
         end
 
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
