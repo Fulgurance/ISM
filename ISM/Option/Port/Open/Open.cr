@@ -12,8 +12,6 @@ module ISM
                     LongText = "open"
                     Description = "Open the specified port"
                     OpenText = "Opening port "
-                    OpenTextError1 = "Failed to open the port: "
-                    OpenTextError2 = ". Check the port URL and accept its public keys to open it."
 
                 end
 
@@ -41,8 +39,6 @@ module ISM
 
                         if port.open
                             ISM::Core::Notification.runningProcess(Default::OpenText+"#{("@#{port.name}").colorize(Colorize::ColorRGB.new(255,100,100))}")
-                        else
-                            ISM::Core::Notification.error(Default::OpenTextError1+"#{port.name.colorize(:red)}"+Default::OpenTextError2,nil)
                         end
                     end
                 end

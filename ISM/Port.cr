@@ -8,6 +8,9 @@ module ISM
 
             PortNamePattern = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
             OpeningDirectoryPrefix = ".ism-opening-"
+            GitUrlCredentialsPattern = /([A-Za-z][A-Za-z0-9+.-]*:\/\/)[^\s\/'"@]+@/
+            GitUrlQueryPattern = /([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s'"?]+)\?[^\s'"]+/
+            GitControlCharacterPattern = /[\x00-\x08\x0B-\x1F\x7F]/
 
         end
 
@@ -150,8 +153,12 @@ module ISM
         # Fetches a new port into a staging directory and asks about its unfamiliar keys.
         # Example: declining a key leaves the port unregistered and the keyring untouched.
         def open : Bool
-            if !@name.matches?(Default::PortNamePattern) || openingDestinationExists?
-                return false
+            if !@name.matches?(Default::PortNamePattern)
+                raise ArgumentError.new("Invalid port name #{@name.to_json}.")
+            end
+
+            if openingDestinationExists?
+                raise IO::Error.new("A port registration or checkout already exists at this location.")
             end
 
             parent = File.dirname(directoryPath)
@@ -161,24 +168,27 @@ module ISM
             begin
                 checkoutPath = File.join(staging, "checkout")
 
-                if !synchronizeCheckout(path: checkoutPath)
-                    return false
-                end
+                synchronizeCheckout(path: checkoutPath, opening: true)
 
                 keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
                 newEntries = approvePublicKeys(checkoutPath: checkoutPath, keyring: keyring)
 
                 if !newEntries
-                    return false
+                    raise ArgumentError.new("A public key was declined.")
                 end
 
-                return publishOpenedPort(staging: staging, checkoutPath: checkoutPath, keyring: keyring, newEntries: newEntries)
+                if !publishOpenedPort(staging: staging, checkoutPath: checkoutPath, keyring: keyring, newEntries: newEntries)
+                    raise IO::Error.new("A port registration or checkout was created while this port was opening.")
+                end
+
+                return true
             ensure
                 FileUtils.rm_r(staging)
             end
 
             rescue exception
-                Core::Notification.error(exception.message || "Could not prepare the port.", nil)
+                reason = exception.message || exception.class.name
+                Core::Notification.error("Failed to open port @#{@name.to_json[1...-1]}. Reason: #{reason}", nil)
                 return false
         end
 
@@ -329,19 +339,20 @@ module ISM
 
         # Fetches and updates a port checkout at the given path.
         # Example: port open can inspect a checkout before publishing it.
-        private def synchronizeCheckout(path : String) : Bool
-            if !prepareSynchronizationCheckout(path: path)
+        private def synchronizeCheckout(path : String, opening : Bool = false) : Bool
+            if !prepareSynchronizationCheckout(path: path, opening: opening)
                 return false
             end
 
             previousRevision = synchronizationRevision(path: path, reference: "HEAD")
-            fetched = runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"])
+            fetched = runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"], failure: opening ? "could not fetch master" : nil)
 
             if !fetched
                 return false
             end
 
-            nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD")
+            failure = opening ? "could not resolve the fetched commit" : nil
+            nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD", failure: failure)
 
             if nextRevision.nil?
                 return false
@@ -351,26 +362,26 @@ module ISM
                 return true
             end
 
-            return updateSynchronizationCheckout(path: path, revision: nextRevision)
+            return updateSynchronizationCheckout(path: path, revision: nextRevision, opening: opening)
         end
 
         # Initializes a new port directory and reuses a checkout already opened by ISM.
         # Example: a registered port with no .git directory starts with git init.
-        private def prepareSynchronizationCheckout(path : String) : Bool
+        private def prepareSynchronizationCheckout(path : String, opening : Bool) : Bool
             Dir.mkdir_p(path)
 
             if File.exists?(File.join(path, ".git"))
                 return true
             end
 
-            return runSynchronizationGit(path: path, arguments: ["init"])
+            return runSynchronizationGit(path: path, arguments: ["init"], failure: opening ? "could not initialize the Git checkout" : nil)
         end
 
         # Returns the commit resolved by a Git reference, or nil if it is missing.
         # Example: an initialized port with no checkout has no HEAD commit.
-        private def synchronizationRevision(path : String, reference : String) : String?
+        private def synchronizationRevision(path : String, reference : String, failure : String? = nil) : String?
             output = IO::Memory.new
-            success = runSynchronizationGit(path: path, arguments: ["rev-parse", "--verify", "#{reference}^{commit}"], output: output)
+            success = runSynchronizationGit(path: path, arguments: ["rev-parse", "--verify", "#{reference}^{commit}"], output: output, failure: failure)
 
             if !success
                 return nil
@@ -381,22 +392,47 @@ module ISM
 
         # Checks out the fetched commit and protects local edits and untracked files.
         # Example: a locally edited installer leaves the old checkout intact and reports a failed sync.
-        private def updateSynchronizationCheckout(path : String, revision : String) : Bool
+        private def updateSynchronizationCheckout(path : String, revision : String, opening : Bool) : Bool
             status = IO::Memory.new
-            clean = runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"], output: status)
+            clean = runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"], output: status, failure: opening ? "could not inspect the working tree" : nil)
 
             if !clean || !status.to_s.empty?
+                if opening
+                    raise IO::Error.new("Could not check out the fetched commit because the staging checkout contains local changes.")
+                end
+
                 return false
             end
 
-            return runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision])
+            return runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision], failure: opening ? "could not check out the fetched commit" : nil)
         end
 
         # Runs Git with separate arguments in the port directory.
         # Example: a remote URL containing spaces is passed as one argument.
-        private def runSynchronizationGit(path : String, arguments : Array(String), output = Process::Redirect::Close) : Bool
-            result = Process.run(command: "git", args: arguments, chdir: path, output: output, error: Process::Redirect::Close)
+        private def runSynchronizationGit(path : String, arguments : Array(String), output = Process::Redirect::Close, failure : String? = nil) : Bool
+            diagnostics = failure ? IO::Memory.new : nil
+            result = Process.run(command: "git", args: arguments, chdir: path, output: output, error: diagnostics || Process::Redirect::Close)
+
+            if failure && diagnostics && !result.success?
+                detail = gitFailureDetail(diagnostics: diagnostics.to_s, exitCode: result.exit_code)
+                raise IO::Error.new("Git #{failure}. #{detail}")
+            end
+
             return result.success?
+        end
+
+        # Shows Git's reason without printing credentials, URL queries or control characters.
+        # Example: a TLS rejection displays Git's certificate diagnostic.
+        private def gitFailureDetail(diagnostics : String, exitCode : Int32) : String
+            detail = diagnostics.gsub(Default::GitUrlCredentialsPattern, "\\1")
+            detail = detail.gsub(Default::GitUrlQueryPattern, "\\1?[redacted]")
+            detail = detail.gsub(Default::GitControlCharacterPattern, "").strip
+
+            if detail.empty?
+                return "Git exited with status #{exitCode}."
+            end
+
+            return detail
         end
 
     end
