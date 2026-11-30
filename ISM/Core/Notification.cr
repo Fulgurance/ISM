@@ -486,12 +486,15 @@ module ISM
                 puts "\n"
             end
 
-            def self.softwareList(neededSoftwares : Array(Software::Information), mode = :installation, &statusFor : Software::Information -> Symbol)
-                checkedSoftwares = Array(String).new
-
+            # Prints software and options, with installation statuses when supplied.
+            # Example: an installation status of :new adds the existing New label.
+            def self.softwareList(neededSoftwares : Array(Software::Information), installationStatuses : Array(Symbol)? = nil)
                 puts "\n"
 
-                neededSoftwares.each_with_index do |software, index|
+                index = 0
+
+                while index < neededSoftwares.size
+                    software = neededSoftwares[index]
                     softwareText = "#{"@#{software.port}".colorize(:red)}:#{software.name.colorize(:green)} /#{software.version.colorize(Colorize::ColorRGB.new(255,100,100))}/"
                     optionsText = "{ "
 
@@ -499,54 +502,60 @@ module ISM
                         optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(:dark_gray)}"
                     end
 
-                    software.options.each do |option|
+                    optionIndex = 0
+
+                    while optionIndex < software.options.size
+                        option = software.options[optionIndex]
+
                         if option.active
                             optionsText += "#{option.name.colorize(:red)}"
                         else
                             optionsText += "#{option.name.colorize(:blue)}"
                         end
+
                         optionsText += " "
+                        optionIndex += 1
                     end
 
                     optionsText += "}"
 
                     additionalText = ""
 
-                    if mode == :installation
+                    if installationStatuses
                         additionalText += "(#{(software.type+":").colorize(:light_magenta)} "
 
-                        #Codependency case
-                        if checkedSoftwares.includes?(software.hiddenName)
-                            additionalText += "#{Default::RebuildDueOfCodependencyText.colorize(:yellow)}"
-                        else
-
-                            status = statusFor.call(software)
-
-                            case status
-                            when :new
-                                additionalText += "#{Default::NewText.colorize(:yellow)}"
-                            when :additionalVersion
-                                additionalText += "#{Default::AdditionalVersionText.colorize(:yellow)}"
-                            when :update
-                                additionalText += "#{Default::UpdateText.colorize(:yellow)}"
-                            when :buildingPhase
-                                additionalText += "#{Default::BuildingPhaseText.colorize(:yellow)} #{software.getEnabledPassNumber.colorize(:yellow)}"
-                            when :optionUpdate
-                                additionalText += "#{Default::OptionUpdateText.colorize(:yellow)}"
-                            when :rebuild
-                                additionalText += "#{Default::RebuildText.colorize(:yellow)}"
-                            end
-                        end
-
+                        additionalText += installationSoftwareStatusText(software: software, status: installationStatuses[index])
                         additionalText += ")"
                     end
 
-                    checkedSoftwares.push(software.hiddenName)
-
                     puts "\t" + softwareText + " " + optionsText + " " + additionalText + "\n"
+                    index += 1
                 end
 
                 puts "\n"
+            end
+
+            # Formats the installation status for a software list entry.
+            # Example: :buildingPhase includes the enabled pass number.
+            private def self.installationSoftwareStatusText(software : Software::Information, status : Symbol) : String
+                case status
+                when :codependency
+                    "#{Default::RebuildDueOfCodependencyText.colorize(:yellow)}"
+                when :new
+                    "#{Default::NewText.colorize(:yellow)}"
+                when :additionalVersion
+                    "#{Default::AdditionalVersionText.colorize(:yellow)}"
+                when :update
+                    "#{Default::UpdateText.colorize(:yellow)}"
+                when :buildingPhase
+                    "#{Default::BuildingPhaseText.colorize(:yellow)} #{software.getEnabledPassNumber.colorize(:yellow)}"
+                when :optionUpdate
+                    "#{Default::OptionUpdateText.colorize(:yellow)}"
+                when :rebuild
+                    "#{Default::RebuildText.colorize(:yellow)}"
+                else
+                    ""
+                end
             end
 
             def self.installationQuestion(softwareNumber : Int32)

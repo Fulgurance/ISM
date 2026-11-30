@@ -70,9 +70,8 @@ module ISM
 
                         Ism.cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
-                        ISM::Core::Notification.softwareList(neededSoftwares) do |software|
-                            Ism.getSoftwareStatus(software: software)
-                        end
+                        installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
+                        ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
                         ISM::Core::Notification.installationQuestion(neededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement

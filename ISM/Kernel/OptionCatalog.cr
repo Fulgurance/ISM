@@ -36,6 +36,8 @@ module ISM
 
         record Scope, kind : String, conditions : Array(String)
 
+        private record SourceFile, file : File, path : String, scopes : Array(Scope), inheritedScopeCount : Int32
+
         class Definition
 
             getter name : String
@@ -59,7 +61,7 @@ module ISM
         # Example: x86_64 resolves arch/$(SRCARCH)/Kconfig to arch/x86/Kconfig.
         def initialize(@root : String, architecture : String)
             @sourceArchitecture = self.class.sourceArchitecture(architecture: architecture)
-            readSource(relative: "Kconfig", inherited: Array(Scope).new, active: Set(String).new)
+            readSource(relative: "Kconfig")
         end
 
         # Reports whether Kconfig declares a symbol tristate.
@@ -184,21 +186,60 @@ module ISM
             end
         end
 
-        # Reads a source file with its enclosing menu, choice and if conditions.
-        # Example: sourcing a file inside "if USB" gives its entries that guard.
-        private def readSource(relative : String, inherited : Array(Scope), active : Set(String))
+        # Reads Kconfig files in include order and resumes each parent after its include.
+        # Example: the parent continues on the line after source "drivers/Kconfig".
+        private def readSource(relative : String)
+            sources = Array(SourceFile).new
+            activePaths = Set(String).new
+            sources << openKconfigSource(relative: relative, inherited: Array(Scope).new, activePaths: activePaths)
+
+            until sources.empty?
+                source = sources.last
+                includePath = readUntilKconfigSource(source: source)
+
+                if includePath
+                    sources << openKconfigSource(relative: includePath, inherited: source.scopes, activePaths: activePaths)
+                else
+                    source.file.close
+                    sources.pop
+                    activePaths.delete(source.path)
+                end
+            end
+        ensure
+            if sources
+                until sources.empty?
+                    sources.pop.file.close
+                end
+            end
+        end
+
+        # Opens an included file with a copy of its parent's scope list.
+        # Example: options included inside "if USB" inherit the USB condition.
+        private def openKconfigSource(relative : String, inherited : Array(Scope), activePaths : Set(String)) : SourceFile
             path = File.expand_path(relative, @root)
 
-            if !active.add?(path)
+            if !activePaths.add?(path)
                 raise ArgumentError.new("Recursive Kconfig source: #{path}")
             end
 
-            scopes = inherited.dup
+            return SourceFile.new(File.open(path), path, inherited.dup, inherited.size)
+        end
+
+        # Parses from the current position until an include or the end of the file.
+        # Example: source "drivers/Kconfig" returns "drivers/Kconfig" to the caller.
+        private def readUntilKconfigSource(source : SourceFile) : String?
+            scopes = source.scopes
             current = nil
             helpIndent = nil
             scopeHeader = false
 
-            eachKconfigLine(path: path) do |line|
+            loop do
+                line = readKconfigLine(sourceFile: source.file)
+
+                if line.nil?
+                    return nil
+                end
+
                 stripped = line.lstrip
                 indent = line.size - stripped.size
 
@@ -263,20 +304,23 @@ module ISM
                     current = nil
                     scopeHeader = false
                 when KconfigKeywords[:endif], KconfigKeywords[:endmenu], KconfigKeywords[:endchoice]
-                    if scopes.size <= inherited.size || scopes.last.kind != text.lchop("end")
-                        raise ArgumentError.new("Unmatched #{text} in #{path}")
+                    if scopes.size <= source.inheritedScopeCount || scopes.last.kind != text.lchop("end")
+                        raise ArgumentError.new("Unmatched #{text} in #{source.path}")
                     end
 
                     scopes.pop
                     current = nil
                     scopeHeader = false
                 else
-                    if match = Patterns::Source.match(text)
-                        source = match[1].gsub("$(SRCARCH)", @sourceArchitecture).gsub("$(HEADER_ARCH)", @sourceArchitecture)
-                        readSource(relative: source, inherited: scopes, active: active)
-                        current = nil
-                        scopeHeader = false
-                    elsif match = Patterns::SymbolDefinition.match(text)
+                    includeMatch = Patterns::Source.match(text)
+
+                    if includeMatch
+                        return includeMatch[1].gsub("$(SRCARCH)", @sourceArchitecture).gsub("$(HEADER_ARCH)", @sourceArchitecture)
+                    end
+
+                    match = Patterns::SymbolDefinition.match(text)
+
+                    if match
                         current = Definition.new(match[1], scopes.flat_map { |scope| scope.conditions })
                         scopeHeader = false
                         entries = @definitions[current.name] ||= Array(Definition).new
@@ -286,27 +330,32 @@ module ISM
                     end
                 end
             end
-
-            active.delete(path)
         end
 
         # Joins backslash-continued Kconfig statements before parsing.
         # Example: "depends on A && \\" and "B" become one dependency.
-        private def eachKconfigLine(path : String, &block : String ->)
+        private def readKconfigLine(sourceFile : File) : String?
             continued = ""
 
-            File.each_line(path) do |line|
-                if line.ends_with?('\\')
-                    continued += line[0...-1] + " "
-                else
-                    yield continued + line
-                    continued = ""
+            loop do
+                line = sourceFile.gets(chomp: true)
+
+                if line.nil?
+                    break
                 end
+
+                if !line.ends_with?('\\')
+                    return continued + line
+                end
+
+                continued += line[0...-1] + " "
             end
 
             if !continued.empty?
-                yield continued
+                return continued
             end
+
+            return nil
         end
 
         # Extracts type and prompt visibility from a symbol declaration.

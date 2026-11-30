@@ -30,9 +30,7 @@ module ISM
                     ISM::Core::Notification.calculationDone
 
                     if unneededSoftwares.size > 0
-                        ISM::Core::Notification.softwareList(unneededSoftwares, :uninstallation) do |software|
-                            Ism.getSoftwareStatus(software: software)
-                        end
+                        ISM::Core::Notification.softwareList(neededSoftwares: unneededSoftwares)
                         ISM::Core::Notification.uninstallationQuestion(unneededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement

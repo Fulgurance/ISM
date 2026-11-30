@@ -84,9 +84,7 @@ module ISM
 
                         Ism.cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
-                        ISM::Core::Notification.softwareList(unneededSoftwares, :uninstallation) do |software|
-                            Ism.getSoftwareStatus(software: software)
-                        end
+                        ISM::Core::Notification.softwareList(neededSoftwares: unneededSoftwares)
                         ISM::Core::Notification.uninstallationQuestion(unneededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement

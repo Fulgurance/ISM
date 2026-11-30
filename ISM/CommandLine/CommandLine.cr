@@ -781,6 +781,29 @@ module ISM
                                 exception: exception)
         end
 
+        # Calculates one status per installation list entry in display order.
+        # Example: a repeated hidden name is marked as a codependency rebuild.
+        def getInstallationSoftwareStatuses(softwares : Array(Software::Information)) : Array(Symbol)
+            seenSoftwareNames = Set(String).new
+            statuses = Array(Symbol).new(softwares.size)
+
+            index = 0
+
+            while index < softwares.size
+                software = softwares[index]
+
+                if seenSoftwareNames.add?(software.hiddenName)
+                    statuses << getSoftwareStatus(software: software)
+                else
+                    statuses << :codependency
+                end
+
+                index += 1
+            end
+
+            return statuses
+        end
+
         def getSoftwareStatus(software : Software::Information) : Symbol
             installedSoftware = loadInstalledSoftware(software.port,software.name,software.version)
 
@@ -2667,7 +2690,9 @@ module ISM
                 raise IO::Error.new("Kernel sources are missing. Unmet requirements: #{unmet.join("; ")}")
             end
 
-            withKernelConfigCandidate(baselinePath: installedConfigPath) do |configPath|
+            configPath = createTemporaryKernelConfig(baselinePath: installedConfigPath)
+
+            begin
                 configuration = resolveKernelConfiguration(
                     configPath: configPath,
                     targets: targets,
@@ -2679,6 +2704,8 @@ module ISM
                 installKernelConfiguration(configuration: configuration)
                 buildKernel
                 installKernel
+            ensure
+                removeTemporaryKernelConfig(configPath: configPath)
             end
 
             rescue exception
@@ -2701,7 +2728,9 @@ module ISM
             targets, exact = KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
             preference = kernelBuildPreference
 
-            withKernelConfigCandidate do |configPath|
+            configPath = createTemporaryKernelConfig
+
+            begin
                 configuration = resolveKernelConfiguration(
                     configPath: configPath,
                     targets: targets,
@@ -2709,6 +2738,8 @@ module ISM
                     preference: preference
                 )
                 installKernelConfiguration(configuration: configuration)
+            ensure
+                removeTemporaryKernelConfig(configPath: configPath)
             end
 
             rescue exception
@@ -2729,15 +2760,14 @@ module ISM
             return KernelConfiguration::State::Yes
         end
 
-        # Creates a private workspace for Kconfig inside ISM's target temporary directory.
+        # Creates a private Kconfig copy and returns its path for the caller to use and remove.
         # Example: a failed olddefconfig leaves the active .config untouched.
-        private def withKernelConfigCandidate(baselinePath : String = kernelConfigPath, &block : String ->)
+        private def createTemporaryKernelConfig(baselinePath : String = kernelConfigPath) : String
             parent = kernelConfigTemporaryDirectory
             directory = File.join(parent, "kernel-config-#{Random::Secure.hex(12)}")
             Dir.mkdir(directory, 0o700)
-            configPath = File.join(directory, File.basename(kernelConfigPath))
-
             begin
+                configPath = File.join(directory, File.basename(kernelConfigPath))
                 configuration = ""
 
                 if File.file?(baselinePath)
@@ -2745,10 +2775,17 @@ module ISM
                 end
 
                 writeKernelConfiguration(configPath: configPath, configuration: configuration)
-                yield configPath
-            ensure
+                return configPath
+            rescue exception
                 FileUtils.rm_rf(directory)
+                raise exception
             end
+        end
+
+        # Removes the private working directory created for this temporary configuration.
+        # Example: removing /tmp/ism/kernel-config-123/.config also removes kernel-config-123.
+        private def removeTemporaryKernelConfig(configPath : String)
+            FileUtils.rm_rf(File.dirname(configPath))
         end
 
         # Locates ISM's writable scratch directory for the target system.
