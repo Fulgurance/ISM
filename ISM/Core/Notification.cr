@@ -91,7 +91,7 @@ module ISM
                 SoftwareNotInstalled = "The following software is not installed: "
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation in process: "
-                TaskCompilationDefaultColumns = 80
+                CalculationDefaultColumns = 80
                 {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
                     TerminalWindowSizeRequest = 0x40087468_u64
                 {% else %}
@@ -682,36 +682,56 @@ module ISM
             end
 
             def self.calculationTitle
-                puts
-                print "#{Default::CalculationTitle}"
+                Ism.startCalculationAnimation(title: Default::CalculationTitle)
             end
 
             def self.calculationDone
                 print "#{Default::CalculationDoneText.colorize(:green)}\n"
             end
 
-            # Draws and flushes a complete compiler progress frame on one terminal line.
-            # Example: narrowing the window shortens the waiting text on the next frame.
+            # Draws a compiler frame using the same renderer as dependency and port calculations.
+            # Example: Crystal progress shortens when the output terminal narrows.
             def self.taskCompilationProgress(frame : Int32)
+                calculationProgress(title: Default::TaskCompilationText, text: CommandLine::Default::CompilationWaitingText, frame: frame)
+            end
+
+            # Redraws the whole animation to fit the available terminal columns.
+            # Example: a narrow terminal shows shortened waiting text without the heading.
+            def self.calculationProgress(title : String, text : String, frame : Int32)
                 if !STDOUT.tty?
                     return
                 end
 
-                width = taskCompilationWidth
-                text = CommandLine::Default::CompilationWaitingText
-                prefix = taskCompilationPrefix(width: width, minimumTextWidth: 12)
-                text = fitTaskCompilationText(text: text, width: width - prefix.size)
+                width = calculationWidth
+                prefix = calculationPrefix(title: title, width: width, minimumTextWidth: 12)
+                text = fitCalculationText(text: text, width: width - prefix.size)
+
+                if text.empty?
+                    STDOUT.print("\r\e[2K#{prefix}")
+                    STDOUT.flush
+                    return
+                end
+
                 sweep = (frame + 1) % (text.size * 2)
                 highlighted = Math.min(sweep, text.size * 2 - sweep)
-                colour = taskCompilationColour(frame: frame)
+                colour = calculationColour(frame: frame)
 
                 STDOUT.print("\r\e[2K#{prefix}#{text[0, highlighted].colorize(colour)}#{text[highlighted..].colorize(:dark_gray)}")
                 STDOUT.flush
             end
 
+            # Removes the current animation and leaves room for the caller's final status.
+            # Example: Done ! fits beside the heading only if the terminal is wide enough.
+            def self.clearCalculationProgress(title : String)
+                width = calculationWidth
+                prefix = calculationPrefix(title: title, width: width, minimumTextWidth: Default::CalculationDoneText.size)
+                STDOUT.print("\r\e[2K#{prefix}")
+                STDOUT.flush
+            end
+
             # Cycles the highlight through red, blue and green as the calculation animation does.
             # Example: the first 20 frames brighten the red channel.
-            private def self.taskCompilationColour(frame : Int32) : Colorize::ColorRGB
+            private def self.calculationColour(frame : Int32) : Colorize::ColorRGB
                 phase = frame % 120
                 step = phase % 60
                 red = step.clamp(0, 20) * 10
@@ -736,9 +756,9 @@ module ISM
                     return
                 end
 
-                width = taskCompilationWidth
-                prefix = taskCompilationPrefix(width: width, minimumTextWidth: text.size)
-                text = fitTaskCompilationText(text: text, width: width - prefix.size)
+                width = calculationWidth
+                prefix = calculationPrefix(title: Default::TaskCompilationText, width: width, minimumTextWidth: text.size)
+                text = fitCalculationText(text: text, width: width - prefix.size)
 
                 if success
                     STDOUT.puts "\r\e[2K#{prefix}#{text.colorize(:green)}"
@@ -751,7 +771,7 @@ module ISM
 
             # Reads the current output terminal width without spawning a process.
             # Example: an 18-column terminal leaves 17 columns available for text.
-            private def self.taskCompilationWidth : Int32
+            private def self.calculationWidth : Int32
                 dimensions = LibC::TerminalWindowSize.new
                 result = LibC.terminal_ioctl(STDOUT.fd, LibC::ULong.new(Default::TerminalWindowSizeRequest), pointerof(dimensions))
 
@@ -759,14 +779,14 @@ module ISM
                     return Math.max(dimensions.columns.to_i - 1, 1)
                 end
 
-                return Default::TaskCompilationDefaultColumns - 1
+                return Default::CalculationDefaultColumns - 1
             end
 
-            # Uses the existing compilation heading when there is room for the status.
+            # Keeps a heading when it fits beside the waiting text or final status.
             # Example: a narrow terminal displays the waiting text by itself.
-            private def self.taskCompilationPrefix(width : Int32, minimumTextWidth : Int32) : String
-                if width >= Default::TaskCompilationText.size + minimumTextWidth
-                    return Default::TaskCompilationText
+            private def self.calculationPrefix(title : String, width : Int32, minimumTextWidth : Int32) : String
+                if width >= title.size + minimumTextWidth
+                    return title
                 end
 
                 return ""
@@ -774,7 +794,7 @@ module ISM
 
             # Fits the ASCII status text to the space available before adding colour.
             # Example: a 12-character limit displays a shortened waiting message.
-            private def self.fitTaskCompilationText(text : String, width : Int32) : String
+            private def self.fitCalculationText(text : String, width : Int32) : String
                 if text.size <= width
                     return text
                 end

@@ -36,8 +36,7 @@ module ISM
                     ports = Ism.ports.uniq { |port| port.name }
                     previousCheckouts = checkedOutPorts(ports: ports)
 
-                    puts
-                    print Default::SynchronizationTitle
+                    Ism.startCalculationAnimation(title: Default::SynchronizationTitle, text: CommandLine::Default::SynchronizationWaitingText)
 
                     synchronizedPorts = Ism.synchronizePorts
                     currentCheckouts = checkedOutPorts(ports: ports)

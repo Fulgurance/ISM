@@ -50,15 +50,19 @@ module ISM
         property totalInstalledFileNumber : UInt128
         property totalInstalledSize : UInt128
 
+        @calculationStartingTime : Time::Instant?
+        @calculationTerminal : Bool
+
         def initialize
             @systemInformation = CommandLine::SystemInformation.new
             @requestedSoftwares = Array(Software::Information).new
             @neededKernelOptions = Array(ISM::NeededKernelOption).new
             @softwarePlannedForInstallation = Array(Software::Information).new
-            @calculationStartingTime = Time.instant
+            @calculationStartingTime = nil
             @frameIndex = 0
-            @reverseAnimation = false
-            @text = Default::CalculationWaitingText
+            @calculationTitle = ""
+            @calculationFrameVisible = false
+            @calculationTerminal = STDOUT.tty?
             @options = Default::Options
             @settings = CommandLine::Settings.new
             @components = Array(Software::Information).new
@@ -75,11 +79,6 @@ module ISM
             @totalInstalledSymlinkNumber = UInt128.new(0)
             @totalInstalledFileNumber = UInt128.new(0)
             @totalInstalledSize = UInt128.new(0)
-            @increasingPhase = true
-            @colorPhase = 0
-            @red = UInt8.new(55)
-            @blue = UInt8.new(55)
-            @green = UInt8.new(55)
         end
 
         def start
@@ -1012,101 +1011,47 @@ module ISM
                                 exception: exception)
         end
 
-        def resetCalculationAnimation
-            @calculationStartingTime = Time.instant
-            @frameIndex = 0
-            @reverseAnimation = false
+        # Starts a progress line with the heading used by this command.
+        # Example: synchronization uses its own heading and waiting text.
+        def startCalculationAnimation(title : String, text : String = Default::CalculationWaitingText)
+            @calculationTitle = title
+            resetCalculationAnimation
+            puts
+
+            if !@calculationTerminal
+                print title
+                STDOUT.flush
+                return
+            end
+
+            playCalculationAnimation(text: text)
         end
 
-        def playCalculationAnimation(@text = Default::CalculationWaitingText)
-            currentTime = Time.instant
+        # Restarts the sweep so the next call can draw immediately.
+        # Example: a new calculation starts its highlight at the first character.
+        def resetCalculationAnimation
+            @calculationStartingTime = nil
+            @frameIndex = 0
+        end
 
-            if (currentTime - @calculationStartingTime).milliseconds > 40
-
-                #Limits
-                minimumValue = 55
-                maximumValue = 255
-                speed = 10
-
-                if @increasingPhase && @red >= maximumValue && @blue >= maximumValue && @green >= maximumValue
-                    @increasingPhase = false
-                end
-
-                if !@increasingPhase && @red <= minimumValue && @blue <= minimumValue && @green <= minimumValue
-                    @increasingPhase = true
-                end
-
-                case @colorPhase
-                when 0
-                    @increasingPhase ? (@red += speed) : (@red -= speed)
-
-                    if @increasingPhase && @red >= maximumValue || !@increasingPhase && @red <= minimumValue
-                        @colorPhase += 1
-                    end
-                when 1
-                    @increasingPhase ? (@blue += speed) : (@blue -= speed)
-
-                    if @increasingPhase && @blue >= maximumValue || !@increasingPhase && @blue <= minimumValue
-                        @colorPhase += 1
-                    end
-                when 2
-                    @increasingPhase ? (@green += speed) : (@green -= speed)
-
-                    if @increasingPhase && @green >= maximumValue || !@increasingPhase && @green <= minimumValue
-                        @colorPhase = 0
-                    end
-                end
-
-                color = Colorize::ColorRGB.new(@red,@blue,@green)
-
-                if !@reverseAnimation && @frameIndex == 0
-                    print "#{@text.colorize(:dark_gray)}"
-                    (0..(@text.size-1)).each do |index|
-                        print "\033[1D"
-                    end
-                end
-
-                if @frameIndex > @text.size-1
-                    @reverseAnimation = true
-                    @frameIndex = @text.size-1
-
-                    (0..(@text.size-1)).each do |index|
-                        print "\033[1D"
-                    end
-
-                    print "#{@text.colorize(:dark_gray)}"
-                end
-
-                if @reverseAnimation && @frameIndex >= 0
-
-                    print "\b "
-                    print "\033[1D"
-                    print "\b#{@text[@frameIndex-1].colorize(color)}"
-
-                    @frameIndex -= 1
-
-                    if @frameIndex < 0
-                        @reverseAnimation = false
-                        @frameIndex = 0
-                        print "#{@text.colorize(:dark_gray)}"
-                        (0..(@text.size-1)).each do |index|
-                            print "\033[1D"
-                        end
-                    end
-
-                end
-
-                if !@reverseAnimation && @frameIndex <= @text.size-1
-
-                    @frameIndex += 1
-
-                    print "\b "
-                    print "#{@text[@frameIndex-1].colorize(color)}"
-
-                end
-
-                @calculationStartingTime = Time.instant
+        # Refreshes the progress line at most once every 40 milliseconds.
+        # Example: dependency loops can call this after each software without flooding the terminal.
+        def playCalculationAnimation(text : String = Default::CalculationWaitingText)
+            if !@calculationTerminal
+                return
             end
+
+            currentTime = Time.instant
+            previousFrame = @calculationStartingTime
+
+            if previousFrame && currentTime - previousFrame < 40.milliseconds
+                return
+            end
+
+            Core::Notification.calculationProgress(title: @calculationTitle, text: text, frame: @frameIndex)
+            @calculationStartingTime = currentTime
+            @calculationFrameVisible = true
+            @frameIndex += 1
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1116,25 +1061,16 @@ module ISM
                                 exception: exception)
         end
 
+        # Clears the active frame and restores any heading that fits beside the result.
+        # Example: a second cleanup call leaves the result line in place.
         def cleanCalculationAnimation
-            loop do
-                if @frameIndex > 0 || @reverseAnimation && @frameIndex >= 0
-                    print "\033[1D"
-                    print " "
-                    print "\033[1D"
-                    @frameIndex -= 1
-                else
-                    break
-                end
+            if @calculationFrameVisible
+                Core::Notification.clearCalculationProgress(title: @calculationTitle)
             end
 
-            (0..@text.size-1).each do |index|
-                print " "
-            end
-
-            (0..(@text.size-1)).each do |index|
-                print "\033[1D"
-            end
+            @calculationFrameVisible = false
+            @calculationTitle = ""
+            resetCalculationAnimation
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
