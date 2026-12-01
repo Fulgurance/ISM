@@ -713,19 +713,20 @@ module ISM
                     return
                 end
 
-                frameText = calculationSweep(text: text, frame: frame)
-                STDOUT.print("\r\e[2K#{prefix}#{frameText}")
+                frameText, highlightedIndex = calculationSweep(text: text, frame: frame)
+                cursorColumn = prefix.size + highlightedIndex + 1
+                STDOUT.print("\r\e[2K#{prefix}#{frameText}\e[#{cursorColumn}G")
                 STDOUT.flush
             end
 
-            # Sweeps back to the first character before reversing direction.
-            # Example: after the final leftward frame on A, the next moving frame highlights B.
-            private def self.calculationSweep(text : String, frame : Int32) : String
+            # Returns the frame text and the zero-based index of its highlighted character.
+            # Example: the cursor can follow the first character when the sweep returns left.
+            private def self.calculationSweep(text : String, frame : Int32) : Tuple(String, Int32)
                 length = text.size
                 colour = calculationColour(frame: frame + 1)
 
                 if length == 1
-                    return text.colorize(colour).to_s
+                    return {text.colorize(colour).to_s, 0}
                 end
 
                 last = length - 1
@@ -735,20 +736,20 @@ module ISM
 
                 if step < hold
                     if frame < hold
-                        return "#{text[0].colorize(colour)}#{text[1..].colorize(:dark_gray)}"
+                        return {"#{text[0].colorize(colour)}#{text[1..].colorize(:dark_gray)}", 0}
                     end
 
-                    return "#{text[0].colorize(colour)}#{" " * last}"
+                    return {"#{text[0].colorize(colour)}#{" " * last}", 0}
                 end
 
                 distance = step - hold + 1
 
                 if distance <= last
-                    return "#{" " * distance}#{text[distance].colorize(colour)}#{text[(distance + 1)..].colorize(:dark_gray)}"
+                    return {"#{" " * distance}#{text[distance].colorize(colour)}#{text[(distance + 1)..].colorize(:dark_gray)}", distance}
                 end
 
                 position = cycle - step
-                return "#{text[0, position].colorize(:dark_gray)}#{text[position].colorize(colour)}#{" " * (last - position)}"
+                return {"#{text[0, position].colorize(:dark_gray)}#{text[position].colorize(colour)}#{" " * (last - position)}", position}
             end
 
             # Removes the current animation and leaves room for the caller's final status.
