@@ -12,7 +12,8 @@ module ISM
                     LongText = "open"
                     Description = "Open the specified port"
                     OpenText = "Opening port "
-                    AlreadyOpenText = " already open. Skipping."
+                    AlreadyOpenText = " already open."
+                    SkippingText = "Skipping."
 
                 end
 
@@ -45,7 +46,7 @@ module ISM
                         when .opened?
                             ISM::Core::Notification.runningProcess("#{Default::OpenText}#{portName}")
                         when .already_open?
-                            ISM::Core::Notification.runningProcess("Port #{portName}#{Default::AlreadyOpenText}")
+                            ISM::Core::Notification.runningProcess("Port #{portName}#{Default::AlreadyOpenText} #{Default::SkippingText.colorize(:green)}")
                         end
                     end
                 end
