@@ -92,6 +92,7 @@ module ISM
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation in process: "
                 CalculationDefaultColumns = 80
+                CalculationLeftEdgeFrames = 3
                 {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
                     TerminalWindowSizeRequest = 0x40087468_u64
                 {% else %}
@@ -717,28 +718,37 @@ module ISM
                 STDOUT.flush
             end
 
-            # Recreates the colour trail as the highlight sweeps in alternating directions.
-            # Example: on the return sweep, the rightmost character lights up first.
+            # Sweeps back to the first character before reversing direction.
+            # Example: after the final leftward frame on A, the next moving frame highlights B.
             private def self.calculationSweep(text : String, frame : Int32) : String
-                position = frame % text.size
-                reverse = (frame // text.size).odd?
+                length = text.size
+                colour = calculationColour(frame: frame + 1)
 
-                return String.build do |output|
-                    text.each_char_with_index do |character, index|
-                        distance = index
-
-                        if reverse
-                            distance = text.size - 1 - index
-                        end
-
-                        if distance <= position
-                            colour = calculationColour(frame: frame - position + distance)
-                            output << character.colorize(colour)
-                        else
-                            output << character.colorize(:dark_gray)
-                        end
-                    end
+                if length == 1
+                    return text.colorize(colour).to_s
                 end
+
+                last = length - 1
+                hold = Default::CalculationLeftEdgeFrames
+                cycle = last * 2 + hold - 1
+                step = frame % cycle
+
+                if step < hold
+                    if frame < hold
+                        return "#{text[0].colorize(colour)}#{text[1..].colorize(:dark_gray)}"
+                    end
+
+                    return "#{text[0].colorize(colour)}#{" " * last}"
+                end
+
+                distance = step - hold + 1
+
+                if distance <= last
+                    return "#{" " * distance}#{text[distance].colorize(colour)}#{text[(distance + 1)..].colorize(:dark_gray)}"
+                end
+
+                position = cycle - step
+                return "#{text[0, position].colorize(:dark_gray)}#{text[position].colorize(colour)}#{" " * (last - position)}"
             end
 
             # Removes the current animation and leaves room for the caller's final status.
