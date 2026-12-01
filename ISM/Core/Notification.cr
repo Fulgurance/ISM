@@ -119,8 +119,16 @@ module ISM
                         "#{Default::ErrorUnknowArgumentHelp3.colorize(:white)}"
             end
 
-            def self.runningProcess(message : String)
-                puts "#{Default::ProcessNotificationCharacters.colorize(:green)} #{message}"
+            # Prints a process notification with a green marker, or red for a failure.
+            # Example: a failed port open sets failed to true.
+            def self.runningProcess(message : String, failed : Bool = false)
+                markerColour = :green
+
+                if failed
+                    markerColour = :red
+                end
+
+                puts "#{Default::ProcessNotificationCharacters.colorize(markerColour)} #{message}"
             end
 
             def self.runningSubProcess(message : String)

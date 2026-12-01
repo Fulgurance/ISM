@@ -12,6 +12,7 @@ module ISM
                     LongText = "open"
                     Description = "Open the specified port"
                     OpenText = "Opening port "
+                    AlreadyOpenText = " already open. Skipping."
 
                 end
 
@@ -37,8 +38,14 @@ module ISM
                     else
                         port = convertUrlToPort(ARGV[2])
 
-                        if port.open
-                            ISM::Core::Notification.runningProcess(Default::OpenText+"#{("@#{port.name}").colorize(Colorize::ColorRGB.new(255,100,100))}")
+                        result = port.open
+                        portName = "@#{port.name}".colorize(Colorize::ColorRGB.new(255,100,100))
+
+                        case result
+                        when .opened?
+                            ISM::Core::Notification.runningProcess("#{Default::OpenText}#{portName}")
+                        when .already_open?
+                            ISM::Core::Notification.runningProcess("Port #{portName}#{Default::AlreadyOpenText}")
                         end
                     end
                 end

@@ -14,6 +14,14 @@ module ISM
 
         end
 
+        enum OpenResult
+
+            Opened
+            AlreadyOpen
+            Failed
+
+        end
+
         property name : String
         property url : String
 
@@ -152,13 +160,15 @@ module ISM
 
         # Fetches a new port into a staging directory and asks about its unfamiliar keys.
         # Example: declining a key leaves the port unregistered and the keyring untouched.
-        def open : Bool
+        def open : OpenResult
             if !@name.matches?(Default::PortNamePattern)
                 raise ArgumentError.new("Invalid port name #{@name.to_json}.")
             end
 
-            if openingDestinationExists?
-                raise IO::Error.new("A port registration or checkout already exists at this location.")
+            existing = checkExistingOpen
+
+            if existing
+                return existing
             end
 
             parent = File.dirname(directoryPath)
@@ -178,18 +188,60 @@ module ISM
                 end
 
                 if !publishOpenedPort(staging: staging, checkoutPath: checkoutPath, keyring: keyring, newEntries: newEntries)
+                    existing = checkExistingOpen
+
+                    if existing
+                        return existing
+                    end
+
                     raise IO::Error.new("A port registration or checkout was created while this port was opening.")
                 end
 
-                return true
+                return OpenResult::Opened
             ensure
                 FileUtils.rm_r(staging)
             end
 
             rescue exception
                 reason = exception.message || exception.class.name
-                Core::Notification.error("Failed to open port @#{@name.to_json[1...-1]}. Reason: #{reason}", nil)
-                return false
+                message = "Failed to open port @#{@name.to_json[1...-1]}. Reason: #{reason}"
+                Core::Notification.runningProcess(message: message, failed: true)
+                return OpenResult::Failed
+        end
+
+        # Distinguishes an already-open port from a conflicting registration or checkout.
+        # Example: the same port name registered for a different URL remains an error.
+        private def checkExistingOpen : OpenResult?
+            registration = File.info?(filePath, follow_symlinks: false)
+            checkout = File.info?(directoryPath, follow_symlinks: false)
+
+            if !registration
+                if checkout
+                    raise IO::Error.new("Checkout #{directoryPath.to_json} exists without a port registration at #{filePath.to_json}.")
+                end
+
+                return nil
+            end
+
+            if !registration.file?
+                raise IO::Error.new("The port registration at #{filePath.to_json} is not a regular file.")
+            end
+
+            registeredPort = self.class.from_json(File.read(filePath))
+
+            if registeredPort.name != @name
+                raise IO::Error.new("The name in the registration at #{filePath.to_json} does not match the requested port.")
+            end
+
+            if registeredPort.url != @url
+                raise IO::Error.new("The port name is already registered for a different URL at #{filePath.to_json}.")
+            end
+
+            if !checkout || !checkout.directory? || !checkedOut?
+                raise IO::Error.new("The port is registered, but there is no usable Git checkout at #{directoryPath.to_json}.")
+            end
+
+            return OpenResult::AlreadyOpen
         end
 
         # Stops port opening from replacing an existing registration or checkout.
