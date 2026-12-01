@@ -91,6 +91,12 @@ module ISM
                 SoftwareNotInstalled = "The following software is not installed: "
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation in process: "
+                TaskCompilationDefaultColumns = 80
+                {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
+                    TerminalWindowSizeRequest = 0x40087468_u64
+                {% else %}
+                    TerminalWindowSizeRequest = 0x5413_u64
+                {% end %}
                 UnavailableText1 = "#{CommandLine::Default::Name.capitalize} stopped due to some missing dependencies for the requested softwares:"
                 UnavailableText2 = " is missing for "
                 UnconfiguredSystemComponentText1 = "The system component "
@@ -684,13 +690,100 @@ module ISM
                 print "#{Default::CalculationDoneText.colorize(:green)}\n"
             end
 
-            def self.taskCompilationTitle
-                puts
-                print "#{Default::TaskCompilationText}"
+            # Draws and flushes a complete compiler progress frame on one terminal line.
+            # Example: narrowing the window shortens the waiting text on the next frame.
+            def self.taskCompilationProgress(frame : Int32)
+                if !STDOUT.tty?
+                    return
+                end
+
+                width = taskCompilationWidth
+                text = CommandLine::Default::CompilationWaitingText
+                prefix = taskCompilationPrefix(width: width, minimumTextWidth: 12)
+                text = fitTaskCompilationText(text: text, width: width - prefix.size)
+                sweep = (frame + 1) % (text.size * 2)
+                highlighted = Math.min(sweep, text.size * 2 - sweep)
+                colour = taskCompilationColour(frame: frame)
+
+                STDOUT.print("\r\e[2K#{prefix}#{text[0, highlighted].colorize(colour)}#{text[highlighted..].colorize(:dark_gray)}")
+                STDOUT.flush
             end
 
-            def self.taskCompilationFailed
-                print "#{Default::TaskCompilationFailedText.colorize(Colorize::ColorRGB.new(255,100,100))}\n"
+            # Cycles the highlight through red, blue and green as the calculation animation does.
+            # Example: the first 20 frames brighten the red channel.
+            private def self.taskCompilationColour(frame : Int32) : Colorize::ColorRGB
+                phase = frame % 120
+                step = phase % 60
+                red = step.clamp(0, 20) * 10
+                blue = (step - 20).clamp(0, 20) * 10
+                green = (step - 40).clamp(0, 20) * 10
+
+                if phase >= 60
+                    return Colorize::ColorRGB.new((255 - red).to_u8, (255 - green).to_u8, (255 - blue).to_u8)
+                end
+
+                return Colorize::ColorRGB.new((55 + red).to_u8, (55 + green).to_u8, (55 + blue).to_u8)
+            end
+
+            # Replaces the progress line with the compilation result.
+            # Example: redirected output receives one plain status line.
+            def self.taskCompilationResult(success : Bool)
+                text = success ? Default::CalculationDoneText : Default::TaskCompilationFailedText
+
+                if !STDOUT.tty?
+                    STDOUT.puts "#{Default::TaskCompilationText}#{text}"
+                    STDOUT.flush
+                    return
+                end
+
+                width = taskCompilationWidth
+                prefix = taskCompilationPrefix(width: width, minimumTextWidth: text.size)
+                text = fitTaskCompilationText(text: text, width: width - prefix.size)
+
+                if success
+                    STDOUT.puts "\r\e[2K#{prefix}#{text.colorize(:green)}"
+                else
+                    STDOUT.puts "\r\e[2K#{prefix}#{text.colorize(Colorize::ColorRGB.new(255,100,100))}"
+                end
+
+                STDOUT.flush
+            end
+
+            # Reads the current output terminal width without spawning a process.
+            # Example: an 18-column terminal leaves 17 columns available for text.
+            private def self.taskCompilationWidth : Int32
+                dimensions = LibC::TerminalWindowSize.new
+                result = LibC.terminal_ioctl(STDOUT.fd, LibC::ULong.new(Default::TerminalWindowSizeRequest), pointerof(dimensions))
+
+                if result == 0 && dimensions.columns > 0
+                    return Math.max(dimensions.columns.to_i - 1, 1)
+                end
+
+                return Default::TaskCompilationDefaultColumns - 1
+            end
+
+            # Uses the existing compilation heading when there is room for the status.
+            # Example: a narrow terminal displays the waiting text by itself.
+            private def self.taskCompilationPrefix(width : Int32, minimumTextWidth : Int32) : String
+                if width >= Default::TaskCompilationText.size + minimumTextWidth
+                    return Default::TaskCompilationText
+                end
+
+                return ""
+            end
+
+            # Fits the ASCII status text to the space available before adding colour.
+            # Example: a 12-character limit displays a shortened waiting message.
+            private def self.fitTaskCompilationText(text : String, width : Int32) : String
+                if text.size <= width
+                    return text
+                end
+
+                if width <= 3
+                    return text[0, width]
+                end
+
+                return text[0, width - 3] + "..."
             end
 
             def self.taskBuildError(error : String, path : String)

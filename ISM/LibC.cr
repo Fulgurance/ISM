@@ -16,4 +16,14 @@ lib LibC
     fun setresuid(realId : UidT, effectiveId : UidT, savedId : UidT): Int
     fun getresgid : UidT
     fun getresuid : UidT
+
+    #terminal window size
+    struct TerminalWindowSize
+        rows : UInt16
+        columns : UInt16
+        pixelWidth : UInt16
+        pixelHeight : UInt16
+    end
+
+    fun terminal_ioctl = ioctl(fd : Int, request : ULong, size : TerminalWindowSize*) : Int
 end

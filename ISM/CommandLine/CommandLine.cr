@@ -1625,10 +1625,7 @@ module ISM
 
             generateTasksFile(tasks)
 
-            ISM::Core::Notification.taskCompilationTitle
             buildTasksFile
-            cleanCalculationAnimation
-            ISM::Core::Notification.calculationDone
 
             runTasksFile(logEnabled: true, softwareList: neededSoftwares)
 
@@ -1651,28 +1648,13 @@ module ISM
                 }
             end
 
-            compilerOutput = IO::Memory.new
             taskDirectory = File.join(@settings.rootPath, Path::RuntimeDataDirectory)
             sourcePath = File.join(taskDirectory, "#{Filename::Task}.cr")
             binaryPath = File.join(taskDirectory, Filename::Task)
-            compiler = Process.new(command: "crystal",
-                                   args: ["build", sourcePath, "-o", binaryPath],
-                                   env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
-                                   error: compilerOutput,
-                                   chdir: taskDirectory)
-
-            until compiler.terminated?
-                playCalculationAnimation(Default::CompilationWaitingText)
-                sleep(50.milliseconds)
-            end
-
-            status = compiler.wait
-            diagnostics = compilerOutput.to_s
+            status, diagnostics = compileTask(taskDirectory: taskDirectory, sourcePath: sourcePath, binaryPath: binaryPath)
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
-                cleanCalculationAnimation
-                ISM::Core::Notification.taskCompilationFailed
                 ISM::Core::Notification.taskBuildError(error: diagnostics, path: sourcePath)
                 exitProgram(code: 1)
             end
@@ -1687,6 +1669,38 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Compiles the task while refreshing the terminal line until Crystal exits.
+        # Example: the first frame appears immediately, even for a short build.
+        private def compileTask(taskDirectory : String, sourcePath : String, binaryPath : String) : Tuple(Process::Status, String)
+            success = false
+
+            begin
+                Core::Notification.taskCompilationProgress(frame: 0)
+                compilerOutput = IO::Memory.new
+                compiler = Process.new(command: "crystal",
+                                       args: ["build", sourcePath, "-o", binaryPath],
+                                       env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
+                                       error: compilerOutput,
+                                       chdir: taskDirectory)
+                frame = 1
+
+                until compiler.terminated?
+                    sleep(50.milliseconds)
+
+                    if !compiler.terminated?
+                        Core::Notification.taskCompilationProgress(frame: frame)
+                        frame += 1
+                    end
+                end
+
+                status = compiler.wait
+                success = status.success?
+                return {status, compilerOutput.to_s}
+            ensure
+                Core::Notification.taskCompilationResult(success: success)
+            end
         end
 
         def runTasksFile(logEnabled = false, softwareList = Array(Software::Information).new)
