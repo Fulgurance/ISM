@@ -712,12 +712,33 @@ module ISM
                     return
                 end
 
-                sweep = (frame + 1) % (text.size * 2)
-                highlighted = Math.min(sweep, text.size * 2 - sweep)
-                colour = calculationColour(frame: frame)
-
-                STDOUT.print("\r\e[2K#{prefix}#{text[0, highlighted].colorize(colour)}#{text[highlighted..].colorize(:dark_gray)}")
+                frameText = calculationSweep(text: text, frame: frame)
+                STDOUT.print("\r\e[2K#{prefix}#{frameText}")
                 STDOUT.flush
+            end
+
+            # Recreates the colour trail as the highlight sweeps in alternating directions.
+            # Example: on the return sweep, the rightmost character lights up first.
+            private def self.calculationSweep(text : String, frame : Int32) : String
+                position = frame % text.size
+                reverse = (frame // text.size).odd?
+
+                return String.build do |output|
+                    text.each_char_with_index do |character, index|
+                        distance = index
+
+                        if reverse
+                            distance = text.size - 1 - index
+                        end
+
+                        if distance <= position
+                            colour = calculationColour(frame: frame - position + distance)
+                            output << character.colorize(colour)
+                        else
+                            output << character.colorize(:dark_gray)
+                        end
+                    end
+                end
             end
 
             # Removes the current animation and leaves room for the caller's final status.
