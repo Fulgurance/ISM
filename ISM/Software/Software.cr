@@ -1083,7 +1083,6 @@ module ISM
         def check
             ISM::Core::Notification.check(@information)
 
-            checkSourcesIntegrity
             checkSourcesAuthenticity
 
             rescue exception
@@ -1146,6 +1145,7 @@ module ISM
             ISM::Core::Notification.checkAuthenticityFile("#{Default::SourcesArchiveName}")
 
             checkAuthenticity(  archive:            "#{workDirectoryPathNoChroot}/#{Default::SourcesArchiveName}",
+                                archiveSha512:      "#{workDirectoryPathNoChroot}/#{Default::SourcesSha512ArchiveName}",
                                 archiveSignature:   "#{workDirectoryPathNoChroot}/#{Default::SourcesSignatureArchiveName}",
                                 publicSignature:    "#{workDirectoryPathNoChroot}/#{Default::SourcesPublicKeyFileName}")
 
@@ -1181,8 +1181,9 @@ module ISM
 
                 ISM::Core::Notification.checkAuthenticityFile("#{fileName}#{Default::ArchiveExtensionName}")
 
-                checkAuthenticity(  archive:            "#{workDirectoryPathNoChroot}/#{Default::SourcesArchiveName}",
-                                    archiveSignature:   "#{workDirectoryPathNoChroot}/#{Default::SourcesSignatureArchiveName}",
+                checkAuthenticity(  archive:            "#{workDirectoryPathNoChroot}/#{fileName}#{Default::ArchiveExtensionName}",
+                                    archiveSha512:      "#{workDirectoryPathNoChroot}/#{fileName}#{Default::ArchiveSha512ExtensionName}",
+                                    archiveSignature:   "#{workDirectoryPathNoChroot}/#{fileName}#{Default::ArchiveSignatureExtensionName}",
                                     publicSignature:    "#{workDirectoryPathNoChroot}/#{fileName}#{Default::PublicKeyExtensionName}")
             end
 
@@ -1214,19 +1215,43 @@ module ISM
                                 exception: exception)
         end
 
-        def checkAuthenticity(archive : String, archiveSignature : String, publicSignature : String)
-            requestedCommands = "openssl dgst -sha512 -verify #{publicSignature} -signature #{archiveSignature} #{archive} > /dev/null 2>&1"
+        def checkAuthenticity(archive : String, archiveSignature : String, publicSignature : String, archiveSha512 : String = archive+".sha512")
+            # Verify and compare the same checksum bytes even if the downloaded file is replaced.
+            checksum = File.open(archiveSha512) do |file|
+                content = file.read_string(129)
+                if !content.matches?(/\A[0-9a-f]{128}\n\z/) || !file.read_byte.nil?
+                    raise ArgumentError.new("Invalid SHA-512 checksum file: #{archiveSha512}")
+                end
+                content
+            end
 
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            viaChroot: false)
-
+            temporaryFile = File.tempfile("ism-checksum-", ".sha512")
+            begin
+                temporaryFile.print(checksum)
+                temporaryFile.close
+                requestedCommands = Process.quote(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin",
+                                                   "-inkey", publicSignature, "-sigfile", archiveSignature,
+                                                   "-in", temporaryFile.path])
+                process = Ism.runSystemCommand(command: requestedCommands,
+                                                quiet: true,
+                                                viaChroot: false)
+            ensure
+                begin
+                    temporaryFile.close
+                ensure
+                    File.delete?(temporaryFile.path)
+                end
+            end
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "checkAuthenticity",
                                 errorTitle: "Signature verification failed",
-                                error: "The file's signature could not be verified with the public key. The file may have been tampered with.")
+                                error: "The checksum signature could not be verified with the public key.")
             end
+
+            ISM::Core::Notification.checkIntegrityFile(File.basename(archive))
+            checkIntegrity(archive: archive, sha512: checksum.chomp)
         end
 
         def extract
