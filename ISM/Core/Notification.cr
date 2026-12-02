@@ -1098,7 +1098,7 @@ module ISM
             # Writes the complete stream to disk before preparing any display lines.
             # Example: a truncated configure line is retained in full in its log.
             private def writeOutput(text : String)
-                @log.try { |file| file.write(text.to_slice) }
+                writeSoftwareLog(text: text)
 
                 if @showingStageOutput && @terminal
                     text.each_line(chomp: false) do |fragment|
@@ -1128,6 +1128,17 @@ module ISM
                 end
             end
 
+            # Writes received task output and flushes it for readers following the live log.
+            # Example: tail -f can read a line while the configure command is still running.
+            private def writeSoftwareLog(text : String)
+                log = @log
+
+                if log
+                    log.write(text.to_slice)
+                    log.flush
+                end
+            end
+
             # Restores the terminal and closes the log even if the task stops halfway.
             # Example: a failed build keeps its final diagnostic lines visible.
             def finish(success : Bool)
@@ -1137,6 +1148,7 @@ module ISM
                     logPath = @logPaths[@index]?
 
                     if @index >= 0 && logPath
+                        STDOUT.puts
                         STDOUT.puts "Build log: #{logPath.colorize(:green)}"
                     end
                 end

@@ -178,7 +178,7 @@ module ISM
             begin
                 checkoutPath = File.join(staging, "checkout")
 
-                synchronizeCheckout(path: checkoutPath, opening: true)
+                cloneOpeningCheckout(staging: staging, checkoutPath: checkoutPath)
 
                 keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
                 newEntries = approvePublicKeys(checkoutPath: checkoutPath, keyring: keyring)
@@ -207,6 +207,23 @@ module ISM
                 message = "Failed to open port @#{@name.to_json[1...-1]}. Reason: #{reason}"
                 Core::Notification.runningProcess(message: message, failed: true)
                 return OpenResult::Failed
+        end
+
+        # Clones only the master branch into the private staging directory.
+        # Example: a local port URL uses the same shallow checkout as an HTTPS URL.
+        private def cloneOpeningCheckout(staging : String, checkoutPath : String)
+            arguments = ["clone", "--quiet", "--no-local", "--depth", "1", "--single-branch",
+                         "--no-tags", "--no-recurse-submodules", "--branch", "master", "--", @url, checkoutPath]
+            runSynchronizationGit(path: staging, arguments: arguments, failure: "could not clone master")
+
+            # Git also accepts a tag named master for --branch, which would leave detached HEAD.
+            branch = IO::Memory.new
+            runSynchronizationGit(path: checkoutPath, arguments: ["symbolic-ref", "--quiet", "HEAD"],
+                                  output: branch, failure: "could not verify the cloned master branch")
+
+            if branch.to_s.strip != "refs/heads/master"
+                raise IO::Error.new("The cloned port does not have a checked-out master branch.")
+            end
         end
 
         # Distinguishes an already-open port from a conflicting registration or checkout.
