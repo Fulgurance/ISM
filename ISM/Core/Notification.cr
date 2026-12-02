@@ -672,9 +672,15 @@ module ISM
                 end
 
                 columns, _ = outputTerminalSize
-                width = Math.max(columns - 1, 1)
+                gap = 0
+
+                if columns > 2
+                    gap = 1
+                end
+
+                width = Math.max(columns - gap * 2, 1)
                 label = fitCalculationText(text: text, width: width)
-                puts label.ljust(width).colorize(:white).back(Default::InstallationBandBackground)
+                puts "#{" " * gap}#{label.ljust(width).colorize(:white).back(Default::InstallationBandBackground)}"
             end
 
             # Displays measured build times, installation times, totals and the log directory.
@@ -792,20 +798,26 @@ module ISM
                     return
                 end
 
-                frameText, highlightedIndex = calculationSweep(text: text, frame: frame)
-                cursorColumn = prefix.size + highlightedIndex + 1
+                frameText, highlightedIndex, movingLeft = calculationSweep(text: text, frame: frame)
+                cursorOffset = 2
+
+                if movingLeft
+                    cursorOffset = 0
+                end
+
+                cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
                 STDOUT.print("\r\e[2K#{prefix}#{frameText}\e[#{cursorColumn}G")
                 STDOUT.flush
             end
 
-            # Returns the frame text and the zero-based index of its highlighted character.
-            # Example: the cursor can follow the first character when the sweep returns left.
-            private def self.calculationSweep(text : String, frame : Int32) : Tuple(String, Int32)
+            # Returns the rendered text, the highlighted character index and whether the sweep is moving left.
+            # Example: on a leftward pass, the trail is drawn to the right of the highlight.
+            private def self.calculationSweep(text : String, frame : Int32) : Tuple(String, Int32, Bool)
                 length = text.size
                 colour = calculationColour(frame: frame + 1)
 
                 if length == 1
-                    return {text.colorize(colour).to_s, 0}
+                    return {text.colorize(colour).to_s, 0, false}
                 end
 
                 last = length - 1
@@ -815,20 +827,38 @@ module ISM
 
                 if step < hold
                     if frame < hold
-                        return {"#{text[0].colorize(colour)}#{text[1..].colorize(:dark_gray)}", 0}
+                        return {"#{text[0].colorize(colour)}#{text[1..].colorize(:dark_gray)}", 0, false}
                     end
 
-                    return {"#{text[0].colorize(colour)}#{" " * last}", 0}
+                    return {"#{text[0].colorize(colour)}#{" " * last}", 0, false}
                 end
 
                 distance = step - hold + 1
 
                 if distance <= last
-                    return {"#{" " * distance}#{text[distance].colorize(colour)}#{text[(distance + 1)..].colorize(:dark_gray)}", distance}
+                    trailStart = Math.max(0, distance - 3)
+                    trail = calculationTrail(text: text, first: trailStart, last: distance - 1, head: distance, colour: colour)
+                    return {"#{" " * trailStart}#{trail}#{text[distance].colorize(colour)}#{text[(distance + 1)..].colorize(:dark_gray)}", distance, false}
                 end
 
                 position = cycle - step
-                return {"#{text[0, position].colorize(:dark_gray)}#{text[position].colorize(colour)}#{" " * (last - position)}", position}
+                trailEnd = Math.min(last, position + 3)
+                trail = calculationTrail(text: text, first: position + 1, last: trailEnd, head: position, colour: colour)
+                return {"#{text[0, position].colorize(:dark_gray)}#{text[position].colorize(colour)}#{trail}#{" " * (last - trailEnd)}", position, true}
+            end
+
+            # Draws up to three letters behind the highlight, fading with distance.
+            # Example: the nearest letter is brightest, and the third is faintest.
+            private def self.calculationTrail(text : String, first : Int32, last : Int32, head : Int32, colour : Colorize::ColorRGB) : String
+                return String.build do |output|
+                    (first..last).each do |index|
+                        weight = 4 - (index - head).abs
+                        red = (colour.red.to_i * weight + 40 * (4 - weight)) // 4
+                        green = (colour.green.to_i * weight + 40 * (4 - weight)) // 4
+                        blue = (colour.blue.to_i * weight + 40 * (4 - weight)) // 4
+                        output << text[index].colorize(Colorize::ColorRGB.new(red.to_u8, green.to_u8, blue.to_u8))
+                    end
+                end
             end
 
             # Removes the current animation and leaves room for the caller's final status.
