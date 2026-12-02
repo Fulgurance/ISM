@@ -3029,8 +3029,12 @@ module ISM
         # Example: /mnt/target/tmp/ism becomes /tmp/ism when running inside /mnt/target.
         private def kernelPathForCommand(path : String) : String
             if targetSystemInformation.handleChroot && @settings.rootPath != "/"
-                root = File.expand_path(@settings.rootPath)
+                root = ::Path[File.expand_path(@settings.rootPath)].normalize.to_s
                 absolutePath = File.expand_path(path)
+
+                if root == "/"
+                    return absolutePath
+                end
 
                 if !absolutePath.starts_with?("#{root}/")
                     raise ArgumentError.new("Kernel path is outside the target root: #{path}")
@@ -3109,11 +3113,11 @@ module ISM
         end
 
         def kernelSourcesPath : String
-            return "#{@settings.rootPath}/usr/src/#{mainKernelName}/"
+            return File.join(@settings.rootPath, "usr", "src", mainKernelName) + "/"
         end
 
         def kernelConfigPath : String
-            return "#{kernelSourcesPath}/.config"
+            return File.join(kernelSourcesPath, ".config")
         end
 
     end
