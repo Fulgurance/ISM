@@ -2713,6 +2713,15 @@ module ISM
                 raise IO::Error.new("Kernel sources are missing. Unmet requirements: #{unmet.join("; ")}")
             end
 
+            architecture = kernelConfigurationArchitecture
+            catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
+            targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
+                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+
+            if KernelConfiguration.unmetRequirements(config: installedConfiguration, targets: targets, exact: exact).empty?
+                return
+            end
+
             configPath = createTemporaryKernelConfig(baselinePath: installedConfigPath)
 
             begin
@@ -2720,7 +2729,8 @@ module ISM
                     configPath: configPath,
                     targets: targets,
                     exact: exact,
-                    preference: kernelBuildPreference
+                    preference: kernelBuildPreference,
+                    catalog: catalog
                 )
 
                 cleanKernelSources
@@ -2870,7 +2880,8 @@ module ISM
         private def resolveKernelConfiguration(configPath : String,
                                                targets : Hash(String, KernelConfiguration::State?),
                                                exact : Hash(String, String),
-                                               preference : KernelConfiguration::State) : String
+                                               preference : KernelConfiguration::State,
+                                               catalog : KernelOptionCatalog? = nil) : String
             if File.size(configPath) == 0
                 runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:initial])
             end
@@ -2882,14 +2893,12 @@ module ISM
             end
 
             architecture = kernelConfigurationArchitecture
-            catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
+            catalog ||= KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
+            targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
+                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions)
             changes = exact.dup
 
             (targets.keys | exact.keys).each do |name|
-                if !catalog.definitions.has_key?(name)
-                    raise ArgumentError.new("CONFIG_#{name} is absent from the selected kernel for #{architecture}")
-                end
-
                 if !changes.has_key?(name)
                     if preference.module? && catalog.modular?(name: name)
                         changes[name] = "m"
@@ -2995,7 +3004,13 @@ module ISM
         # Example: a chroot sees its candidate under /tmp/ism.
         private def runKernelConfigTarget(configPath : String, target : String)
             configArgument = quoteKernelCommandPath(path: kernelPathForCommand(path: configPath))
-            command = "umask 022 && #{kernelMakeCommand} KCONFIG_CONFIG=#{configArgument} #{target}"
+            diagnostics = ""
+
+            if target == Settings::Default::KernelConfigTargets[:normalize]
+                diagnostics = "KCONFIG_WARN_UNKNOWN_SYMBOLS=1 "
+            end
+
+            command = "umask 022 && #{kernelMakeCommand} #{diagnostics}KCONFIG_CONFIG=#{configArgument} #{target}"
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
             process = runSystemCommand(command: command, asRoot: true, path: path)
 

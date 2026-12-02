@@ -22,6 +22,8 @@ module ISM
                             :mainmenu => "mainmenu",
                             :source => "source",
                             :prompt => "prompt",
+                            :default => "default",
+                            :transitional => "transitional",
                             :help => "help"}
 
         module Patterns
@@ -45,6 +47,8 @@ module ISM
             getter conditions = Array(String).new
             getter prompts = Array(String).new
             property kind = ""
+            property transitional = false
+            getter defaults = Array(String).new
             getter help = Array(String).new
 
             # Records one declaration and the conditions enclosing it.
@@ -69,6 +73,51 @@ module ISM
         def modular?(name : String) : Bool
             if entries = @definitions[name]?
                 return entries.any? { |definition| definition.kind == KconfigKeywords[:tristate] || definition.kind == KconfigKeywords[:defTristate] }
+            end
+
+            return false
+        end
+
+        # Finds a same-type replacement with one unconditional default from the old symbol.
+        # Example: NEW uses "default OLD" and OLD is explicitly marked transitional.
+        def transitionalReplacement(name : String) : String?
+            entries = @definitions[name]?
+
+            if !entries || entries.size != 1 || !entries.first.transitional
+                return nil
+            end
+
+            old = entries.first
+            replacement = nil
+
+            @definitions.each do |candidateName, candidateEntries|
+                if candidateEntries.size != 1
+                    next
+                end
+
+                candidate = candidateEntries.first
+
+                if candidate.transitional || candidate.kind != old.kind || candidate.defaults != [name]
+                    next
+                end
+
+                if replacement
+                    return nil
+                end
+
+                replacement = candidateName
+            end
+
+            return replacement
+        end
+
+        # Identifies compatibility symbols omitted by olddefconfig when it writes the new configuration.
+        # Example: OLD remains readable in an old .config but is not a final solver target.
+        def transitional?(name : String) : Bool
+            entries = @definitions[name]?
+
+            if entries
+                return entries.any? { |entry| entry.transitional }
             end
 
             return false
@@ -363,9 +412,19 @@ module ISM
         private def readProperties(entry : Definition, text : String)
             prompt = nil
 
-            if match = Patterns::Type.match(text)
-                entry.kind = match[1]
-                prompt = match[2]?
+            type = Patterns::Type.match(text)
+
+            if type
+                entry.kind = type[1]
+                if entry.kind == KconfigKeywords[:defBool] || entry.kind == KconfigKeywords[:defTristate]
+                    entry.defaults << (type[2]? || "")
+                else
+                    prompt = type[2]?
+                end
+            elsif text == KconfigKeywords[:transitional]
+                entry.transitional = true
+            elsif text.starts_with?("#{KconfigKeywords[:default]} ")
+                entry.defaults << text.lchop("#{KconfigKeywords[:default]} ").strip
             elsif text.starts_with?("#{KconfigKeywords[:prompt]} ")
                 prompt = text.lchop("#{KconfigKeywords[:prompt]} ").strip
             end

@@ -50,6 +50,82 @@ module ISM
             return {targets, exact}
         end
 
+        # Resolves only explicit Kconfig migrations and merges requirements for the replacement.
+        # Example: an enabled OLD and an exact NEW=n are reported as a conflict.
+        def resolveRequirements(catalog : KernelOptionCatalog, targets : Hash(String, State?), exact : Hash(String, String),
+                                architecture : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption))
+            resolvedTargets = Hash(String, State?).new
+            resolvedExact = Hash(String, String).new
+
+            (targets.keys | exact.keys).each do |name|
+                resolvedName = name
+
+                if catalog.transitional?(name: name)
+                    replacement = catalog.transitionalReplacement(name: name)
+
+                    if !replacement
+                        origins = requirementOrigins(name: name, packages: packages, recorded: recorded)
+                        raise ArgumentError.new("CONFIG_#{name} has no unambiguous transitional replacement for #{architecture}#{origins}")
+                    end
+
+                    resolvedName = replacement
+                elsif !catalog.definitions.has_key?(name)
+                    origins = requirementOrigins(name: name, packages: packages, recorded: recorded)
+                    raise ArgumentError.new("CONFIG_#{name} is absent from the selected kernel for #{architecture}#{origins}")
+                end
+
+                if targets.has_key?(name) && targets[name].nil?
+                    resolvedTargets[resolvedName] = nil
+                end
+
+                value = exact[name]?
+
+                if value
+                    previous = resolvedExact[resolvedName]?
+
+                    if previous && previous != value
+                        raise ArgumentError.new("Conflicting kernel requirements for CONFIG_#{resolvedName}: #{previous} and #{value}")
+                    end
+
+                    resolvedExact[resolvedName] = value
+                end
+            end
+
+            resolvedExact.each do |name, value|
+                if resolvedTargets.has_key?(name) && !{"m", "y"}.includes?(value)
+                    raise ArgumentError.new("A software needs CONFIG_#{name} enabled, but ISM recorded #{value}")
+                end
+
+                if {"n", "m", "y"}.includes?(value)
+                    resolvedTargets[name] = State.fromConfig(value: value)
+                end
+            end
+
+            return {resolvedTargets, resolvedExact}
+        end
+
+        # Identifies the source of a missing requirement using the original symbol name.
+        # Example: an unknown symbol lists the software version or saved kernel option that requested it.
+        private def requirementOrigins(name : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption)) : String
+            origins = Array(String).new
+
+            packages.each do |software|
+                if software.kernelDependencies.any? { |symbol| symbolName(symbol: symbol) == name }
+                    origins << software.fullVersionName
+                end
+            end
+
+            if recorded.any? { |option| symbolName(symbol: option.name) == name }
+                origins << "saved kernel option"
+            end
+
+            if origins.empty?
+                return ""
+            end
+
+            return " (required by #{origins.uniq.join(", ")})"
+        end
+
         # Checks the symbol syntax used in both software metadata and .config files.
         # Example: CONFIG_USB and USB both refer to the symbol USB.
         private def symbolName(symbol : String) : String
