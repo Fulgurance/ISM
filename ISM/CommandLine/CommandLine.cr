@@ -33,7 +33,6 @@ module ISM
         property systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
         property neededKernelOptions : Array(ISM::NeededKernelOption)
-        # Package records in the current plan, including their selected build options.
         property softwarePlannedForInstallation : Array(Software::Information)
         property options : Array(CommandLine::Option)
         property settings : CommandLine::Settings
@@ -1351,6 +1350,7 @@ module ISM
         end
 
         def startInstallationProcess(neededSoftwares : Array(Software::Information))
+            outputToken = Random::Secure.hex(16)
             tasks = <<-CODE
                     puts
 
@@ -1358,6 +1358,7 @@ module ISM
                     #{getRequiredLibraries}
 
                     Colorize.enabled = true
+                    STDOUT.sync = true
 
                     #LOADING REQUESTED SOFTWARE VERSION NAMES
                     #{getRequestedSoftwareFullVersionNames}
@@ -1377,6 +1378,9 @@ module ISM
                     end
 
                     limit = targets.size
+                    installationStarted = Time.local
+                    installationClock = Time.instant
+                    installationResults = Array(ISM::Core::Notification::InstallationResult).new
 
                     targets.each_with_index do |target, index|
                         Ism.loadSystemInformationFile
@@ -1394,6 +1398,7 @@ module ISM
 
                         Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
 
+                        ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "software")
                         ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
 
                         Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
@@ -1469,8 +1474,16 @@ module ISM
                                             exception: exception)
                         end
 
+                        buildClock = Time.instant
+
                         begin
-                            target.build
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "build")
+
+                            begin
+                                target.build
+                            ensure
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-build")
+                            end
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "build",
@@ -1478,6 +1491,8 @@ module ISM
                                             error: "The #\{"build".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
                                             exception: exception)
                         end
+
+                        buildTime = Time.instant - buildClock
 
                         begin
                             target.prepareInstallation
@@ -1537,9 +1552,7 @@ module ISM
 
                         ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
 
-                        if index < limit-1
-                            ISM::Core::Notification.separator
-                        end
+                        installationResults << ISM::Core::Notification::InstallationResult.new(name: name, version: version, buildTime: buildTime)
 
                     end
 
@@ -1549,12 +1562,17 @@ module ISM
                         targets[index].showInformations
                     end
 
+                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "report")
                     ISM::Core::Notification.installationDetails(
-                        softwareNumber: limit.to_u32,
+                        results: installationResults,
+                        startedAt: installationStarted,
+                        finishedAt: Time.local,
+                        elapsed: Time.instant - installationClock,
                         directoryNumber: Ism.totalInstalledDirectoryNumber,
                         symlinkNumber: Ism.totalInstalledSymlinkNumber,
                         fileNumber: Ism.totalInstalledFileNumber,
-                        totalSize: Ism.totalInstalledSize
+                        totalSize: Ism.totalInstalledSize,
+                        logPath: File.join(Ism.settings.rootPath, ISM::Path::LogsDirectory)
                     )
 
                     CODE
@@ -1563,7 +1581,7 @@ module ISM
 
             buildTasksFile
 
-            runTasksFile(logEnabled: true, softwareList: neededSoftwares)
+            runTasksFile(softwareList: neededSoftwares, outputToken: outputToken)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1587,7 +1605,9 @@ module ISM
             taskDirectory = File.join(@settings.rootPath, Path::RuntimeDataDirectory)
             sourcePath = File.join(taskDirectory, "#{Filename::Task}.cr")
             binaryPath = File.join(taskDirectory, Filename::Task)
+            puts
             status, diagnostics = compileTask(taskDirectory: taskDirectory, sourcePath: sourcePath, binaryPath: binaryPath)
+            puts
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
@@ -1639,7 +1659,7 @@ module ISM
             end
         end
 
-        def runTasksFile(logEnabled = false, softwareList = Array(Software::Information).new)
+        def runTasksFile(softwareList : Array(Software::Information), outputToken : String)
             # We first set proper rights for the binary and task file:
             #   -owned by root (uid 0 and gid 0)
             #   -suid bit set
@@ -1661,29 +1681,13 @@ module ISM
                             shell: true)
             }
 
-            command = "./#{Filename::Task}"
-
-            logIOMemory = IO::Memory.new
-
-            logWriter = logEnabled ? IO::MultiWriter.new(STDOUT,logIOMemory) : Process::Redirect::Inherit
-
-            process = Process.run(  command: command,
-                                    output: logWriter,
-                                    error: logWriter,
-                                    shell: true,
-                                    chdir: "#{@settings.rootPath}#{Path::RuntimeDataDirectory}")
-
-            if logEnabled
-
-                logs = logIOMemory.to_s.split("#{Default::Separator.colorize(:green).toggle(true)}\n")
-
-                logs.each_with_index do |log, index|
-
-                    createSystemDirectory("#{@settings.rootPath}#{Path::LogsDirectory}#{softwareList[index].port}")
-                    File.write("#{@settings.rootPath}#{Path::LogsDirectory}#{softwareList[index].port}/#{softwareList[index].versionName}.log", log)
-
-                end
+            logPaths = softwareList.map do |software|
+                directory = File.join(@settings.rootPath, Path::LogsDirectory, software.port)
+                createSystemDirectory(directory)
+                File.join(directory, "#{software.versionName}.log")
             end
+
+            process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken)
 
             if !process.success?
                 exitProgram(code: 1)
@@ -1695,6 +1699,31 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Streams a generated task with stdout and stderr in a single ordered pipe.
+        # Example: a compiler diagnostic reaches the same log as the compiler's regular output.
+        private def streamInstallationTask(logPaths : Array(String), outputToken : String) : Process::Status
+            display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths)
+            success = false
+            process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
+                                  shell: true,
+                                  output: Process::Redirect::Pipe,
+                                  chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
+
+            begin
+                display.readTask(input: process.output)
+                status = process.wait
+                success = status.success?
+                return status
+            ensure
+                if !process.terminated?
+                    process.terminate
+                    process.wait
+                end
+
+                display.finish(success: success)
+            end
         end
 
         # Synchronizes distinct ports concurrently and returns successes in registration order.
@@ -2362,7 +2391,6 @@ module ISM
             cleanCalculationAnimation
             ISM::Core::Notification.calculationDone
 
-            #IF THERE IS ANY SKIPPED UPDATES, WE NOTICE THE USER
             if skippedUpdates
                 ISM::Core::Notification.skippedUpdates
 

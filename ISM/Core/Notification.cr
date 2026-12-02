@@ -91,6 +91,11 @@ module ISM
                 SoftwareNotInstalled = "The following software is not installed: "
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation in process: "
+                BuildOutputBackground = Colorize::ColorRGB.new(27,48,52)
+                InstallationBandBackground = Colorize::ColorRGB.new(36,64,60)
+                InstallationValueColour = Colorize::ColorRGB.new(255,170,0)
+                SoftwareVersionColour = Colorize::ColorRGB.new(255,100,100)
+                TerminalDefaultRows = 24
                 CalculationDefaultColumns = 80
                 CalculationLeftEdgeFrames = 3
                 {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
@@ -603,23 +608,38 @@ module ISM
                         "/" + "#{CommandLine::Default::NoReplyOption.colorize(:red)}" + "]"
             end
 
+            # Prints the installation counter before the software details.
+            # Example: [1 / 3] Installing @Port:Firefox /145.0.0/.
             def self.softwareInstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
-                puts    "#{"<<".colorize(:light_magenta)}" +
-                        " ["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
-                        " / #{limit.to_s.colorize(:light_red)}" +
-                        "] #{CommandLine::Default::InstallingText} " +
-                        "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{passNumber == 0 ? "" : " (Pass#{passNumber})".colorize(:yellow)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
-                        "\n\n"
+                counter = installationCounter(index: index, limit: limit)
+                label = installationSoftwareLabel(port: port, name: name, version: version, passNumber: passNumber)
+                puts "#{counter} #{CommandLine::Default::InstallingText} #{label}\n\n"
             end
 
+            # Prints the matching completion notification without arrow markers.
+            # Example: [1 / 3] @Port:Firefox /145.0.0/ is installed.
             def self.softwareInstallationCompleted(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
-                puts
-                puts    "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{passNumber == 0 ? "" : " (Pass#{passNumber})".colorize(:yellow)} /#{version.colorize(Colorize::ColorRGB.new(255,100,100))}/" +
-                        " #{Default::InstalledText} " +
-                        "["+"#{(index+1).to_s.colorize(Colorize::ColorRGB.new(255,170,0))}" +
-                        " / "+"#{limit.to_s.colorize(:light_red)}"+"] " +
-                        "#{">>".colorize(:light_magenta)}" +
-                        "\n"
+                counter = installationCounter(index: index, limit: limit)
+                label = installationSoftwareLabel(port: port, name: name, version: version, passNumber: passNumber)
+                puts "\n#{counter} #{label} #{Default::InstalledText}\n"
+            end
+
+            # Uses the established amber and light-red colours for the two numbers.
+            # Example: the first number in [1 / 3] stays amber throughout the installation.
+            private def self.installationCounter(index : Int32, limit : Int32) : String
+                return "[#{(index + 1).to_s.colorize(Default::InstallationValueColour)} / #{limit.to_s.colorize(:light_red)}]"
+            end
+
+            # Formats the port, name, optional pass and version using the existing colours.
+            # Example: an enabled build pass appears between the name and version.
+            private def self.installationSoftwareLabel(port : String, name : String, version : String, passNumber : Int32) : String
+                pass = ""
+
+                if passNumber != 0
+                    pass = " (Pass#{passNumber})"
+                end
+
+                return "#{"@#{port}".colorize(:red)}:#{name.colorize(:green)}#{pass.colorize(:yellow)} /#{version.colorize(Default::SoftwareVersionColour)}/"
             end
 
             def self.softwareUninstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String)
@@ -641,16 +661,75 @@ module ISM
                         "\n"
             end
 
-            def self.installationDetails(softwareNumber : UInt32, directoryNumber : UInt128,
-                                             symlinkNumber : UInt128, fileNumber : UInt128, totalSize : UInt128)
-                title = Default::InstallationDetailsText
+            record InstallationResult, name : String, version : String, buildTime : Time::Span
 
-                puts    "\n[ #{title.colorize(:green)} ]\n\n" +
-                        "#{Default::NewSoftwareNumberDetailText.colorize(:green)}: #{softwareNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                        "#{Default::NewDirectoryNumberDetailText.colorize(:green)}: #{directoryNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                        "#{Default::NewSymlinkNumberDetailText.colorize(:green)}: #{symlinkNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                        "#{Default::NewFileNumberDetailText.colorize(:green)}: #{fileNumber.colorize(Colorize::ColorRGB.new(255,100,100))}\n" +
-                        "#{Default::InstalledSizeDetailText.colorize(:green)}: #{totalSize.humanize_bytes.colorize(Colorize::ColorRGB.new(255,100,100))}\n\n"
+            # Prints the same one-row teal band for a separator or report heading.
+            # Example: Installation Complete appears in white on the teal band.
+            def self.installationBand(text : String, terminal : Bool)
+                if !terminal
+                    puts text
+                    return
+                end
+
+                columns, _ = outputTerminalSize
+                width = Math.max(columns - 1, 1)
+                label = fitCalculationText(text: text, width: width)
+                puts label.ljust(width).colorize(:white).back(Default::InstallationBandBackground)
+            end
+
+            # Displays measured build times, installation times, totals and the log directory.
+            # Example: each completed software gets its own row in the final report.
+            def self.installationDetails(results : Array(InstallationResult), startedAt : Time, finishedAt : Time,
+                                         elapsed : Time::Span, directoryNumber : UInt128, symlinkNumber : UInt128,
+                                         fileNumber : UInt128, totalSize : UInt128, logPath : String)
+                puts
+                nameWidth = 15
+                versionWidth = 16
+
+                results.each do |entry|
+                    nameWidth = Math.max(nameWidth, entry.name.size + 2)
+                    versionWidth = Math.max(versionWidth, entry.version.size + 2)
+                end
+
+                puts "#{"Software".ljust(nameWidth).colorize(:green)}#{"Version".ljust(versionWidth).colorize(:green)}#{"Build time".ljust(16).colorize(:green)}#{"Result".colorize(:green)}"
+                puts
+
+                results.each do |entry|
+                    duration = installationDuration(duration: entry.buildTime)
+                    puts "#{entry.name.ljust(nameWidth).colorize(:green)}#{entry.version.ljust(versionWidth).colorize(Default::SoftwareVersionColour)}#{duration.ljust(16)}#{"Installed".colorize(:green)}"
+                end
+
+                puts
+                valueColour = Default::InstallationValueColour
+                puts "Started               #{startedAt.to_s("%Y-%m-%d %H:%M:%S %Z").colorize(valueColour)}"
+                puts "Finished              #{finishedAt.to_s("%Y-%m-%d %H:%M:%S %Z").colorize(valueColour)}"
+                puts "Total elapsed time    #{installationDuration(duration: elapsed).colorize(valueColour)}"
+                puts "Installed size        #{totalSize.humanize_bytes(unit_separator: " ").colorize(valueColour)}"
+                countColour = Default::SoftwareVersionColour
+                puts "Files #{fileNumber.colorize(countColour)}    Directories #{directoryNumber.colorize(countColour)}    Symbolic links #{symlinkNumber.colorize(countColour)}"
+                puts "Build logs            #{logPath.colorize(:green)}"
+                puts
+                puts "All #{results.size} software installations succeeded.".colorize(:green)
+                puts
+            end
+
+            # Formats elapsed time with hours, minutes and seconds.
+            # Example: a 65-second build shows 1 min 05 s.
+            private def self.installationDuration(duration : Time::Span) : String
+                seconds = duration.total_seconds.to_i64
+                hours = seconds // 3600
+                minutes = (seconds // 60) % 60
+                remainder = seconds % 60
+
+                if hours > 0
+                    return "#{hours} h #{minutes.to_s.rjust(2, '0')} min #{remainder.to_s.rjust(2, '0')} s"
+                end
+
+                if minutes > 0
+                    return "#{minutes} min #{remainder.to_s.rjust(2, '0')} s"
+                end
+
+                return "#{remainder} s"
             end
 
             # Prints the key identity in the software search layout.
@@ -804,14 +883,21 @@ module ISM
             # Reads the current output terminal width without spawning a process.
             # Example: an 18-column terminal leaves 17 columns available for text.
             private def self.calculationWidth : Int32
+                columns, _ = outputTerminalSize
+                return Math.max(columns - 1, 1)
+            end
+
+            # Returns the output terminal's current dimensions for both live displays.
+            # Example: the software build view uses fewer rows on a short terminal.
+            def self.outputTerminalSize : Tuple(Int32, Int32)
                 dimensions = LibC::TerminalWindowSize.new
                 result = LibC.terminal_ioctl(STDOUT.fd, LibC::ULong.new(Default::TerminalWindowSizeRequest), pointerof(dimensions))
 
-                if result == 0 && dimensions.columns > 0
-                    return Math.max(dimensions.columns.to_i - 1, 1)
+                if result == 0 && dimensions.columns > 0 && dimensions.rows > 0
+                    return {dimensions.columns.to_i, dimensions.rows.to_i}
                 end
 
-                return Default::CalculationDefaultColumns - 1
+                return {Default::CalculationDefaultColumns, Default::TerminalDefaultRows}
             end
 
             # Keeps a heading when it fits beside the waiting text or final status.
@@ -852,6 +938,355 @@ module ISM
             # Example: a warning stays visible even though installation continues.
             def self.compilerDiagnostics(diagnostics : String)
                 STDERR.print(diagnostics)
+            end
+
+        end
+
+        class InstallationOutput
+
+            module Default
+
+                ViewRows = 10
+                RefreshInterval = 100.milliseconds
+                PreviewBytes = 4096
+                ReadSize = 32 * 1024
+                EventLimit = 128
+                EventStart = '\u001e'
+                EventEnd = '\u001f'
+                TerminalEscapePattern = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)/
+                NonAsciiPattern = /[^\x20-\x7e]/
+
+            end
+
+            # Streams an installation into per-software logs and a bounded terminal view.
+            # Example: each build adds its latest ten lines to the view while retaining the full log.
+            def initialize(@token : String, @logPaths : Array(String), @terminal : Bool = STDOUT.tty?)
+                @index = -1
+                @log = nil
+                @building = false
+                @rowsDrawn = 0
+                @lastDraw = nil
+                @viewSize = {0, 0}
+                @buildDirty = false
+                @recentLines = Deque(String).new
+                @event = nil
+                @partialLine = ""
+                @firstBuildLine = false
+            end
+
+            @log : File?
+            @lastDraw : Time::Instant?
+            @event : String?
+
+            # Sends a task event through the captured output stream.
+            # Example: build ends the normal output before the compiler starts writing.
+            def self.signal(token : String, event : String)
+                STDOUT.print "#{Default::EventStart}ISM-#{token}:#{event}#{Default::EventEnd}"
+                STDOUT.flush
+            end
+
+            # Routes task events, logs and terminal output in the order the task sends them.
+            # Example: a software event switches to that software's existing log filename.
+            def readTask(input : IO)
+                buffer = Bytes.new(Default::ReadSize)
+
+                if @terminal && input.is_a?(IO::FileDescriptor)
+                    input.read_timeout = Default::RefreshInterval
+                end
+
+                loop do
+                    begin
+                        size = input.read(buffer)
+                    rescue IO::TimeoutError
+                        refreshBuildView
+                        next
+                    end
+
+                    if size == 0
+                        break
+                    end
+
+                    routeChunk(chunk: String.new(buffer[0, size]))
+                    refreshBuildView
+                end
+
+                event = @event
+
+                if event
+                    writeOutput(text: "#{Default::EventStart}#{event}")
+                end
+            end
+
+            # Finds task events without delaying ordinary output until a newline.
+            # Example: download progress with carriage returns stays live.
+            private def routeChunk(chunk : String)
+                offset = 0
+
+                while offset < chunk.bytesize
+                    event = @event
+
+                    if event
+                        closing = chunk.byte_index(Default::EventEnd, offset)
+
+                        if closing
+                            event += chunk.byte_slice(offset, closing - offset)
+                            @event = nil
+
+                            if !dispatchEvent(message: event)
+                                writeOutput(text: "#{Default::EventStart}#{event}#{Default::EventEnd}")
+                            end
+
+                            offset = closing + 1
+                        else
+                            event += chunk.byte_slice(offset, chunk.bytesize - offset)
+
+                            if event.bytesize > Default::EventLimit
+                                writeOutput(text: "#{Default::EventStart}#{event}")
+                                @event = nil
+                            else
+                                @event = event
+                            end
+
+                            return
+                        end
+                    else
+                        opening = chunk.byte_index(Default::EventStart, offset)
+
+                        if !opening
+                            writeOutput(text: chunk.byte_slice(offset, chunk.bytesize - offset))
+                            return
+                        end
+
+                        writeOutput(text: chunk.byte_slice(offset, opening - offset))
+                        @event = ""
+                        offset = opening + 1
+                    end
+                end
+            end
+
+            # Writes the complete stream to disk before preparing any display lines.
+            # Example: a truncated compiler line is retained in full in its log.
+            private def writeOutput(text : String)
+                @log.try { |file| file.write(text.to_slice) }
+
+                if @building && @terminal
+                    text.each_line(chomp: false) do |fragment|
+                        remaining = Default::PreviewBytes - @partialLine.bytesize
+
+                        if remaining > 0
+                            @partialLine += fragment.byte_slice(0, Math.min(fragment.bytesize, remaining))
+                        end
+
+                        if fragment.ends_with?('\n')
+                            line = @partialLine.scrub.chomp
+                            @partialLine = ""
+
+                            if @firstBuildLine && buildHeading?(line: line)
+                                STDOUT.puts line
+                                STDOUT.flush
+                            else
+                                recordBuildLine(line: line)
+                            end
+
+                            @firstBuildLine = false
+                        end
+                    end
+                else
+                    STDOUT.write(text.to_slice)
+                    STDOUT.flush
+                end
+            end
+
+            # Restores the terminal and closes the log even if the task stops halfway.
+            # Example: a failed build keeps its final diagnostic lines visible.
+            def finish(success : Bool)
+                finishBuild(showTail: !success)
+
+                if !success
+                    logPath = @logPaths[@index]?
+
+                    if @index >= 0 && logPath
+                        STDOUT.puts "Build log: #{logPath.colorize(:green)}"
+                    end
+                end
+            ensure
+                closeLog
+                STDOUT.flush
+            end
+
+            # Handles only events belonging to the current generated task.
+            # Example: ordinary compiler output containing escape sequences stays in the log.
+            private def dispatchEvent(message : String) : Bool
+                prefix = "ISM-#{@token}:"
+
+                if !message.starts_with?(prefix)
+                    return false
+                end
+
+                event = message[prefix.size..]
+
+                case event
+                when "software"
+                    startSoftware
+                when "build"
+                    @building = true
+                    @firstBuildLine = true
+                when "end-build"
+                    finishBuild(showTail: false)
+                when "report"
+                    title = Notification::Default::InstallationDetailsText
+                    @log.try { |file| file.puts "", title }
+                    STDOUT.puts
+                    Notification.installationBand(text: title, terminal: @terminal)
+                else
+                    return false
+                end
+
+                return true
+            end
+
+            # Opens the next log before printing the software's first notification.
+            # Example: the second software starts after one blank teal separator row.
+            private def startSoftware
+                finishBuild(showTail: false)
+                nextIndex = @index + 1
+                path = @logPaths[nextIndex]?
+
+                if !path
+                    raise IO::Error.new("The installation task reported more software entries than planned.")
+                end
+
+                closeLog
+                @log = File.open(path, "w")
+                @index = nextIndex
+
+                if @index > 0
+                    Notification.installationBand(text: "", terminal: @terminal)
+                end
+            end
+
+            # Closes the current log before another software takes its place.
+            # Example: cleanup also closes the final log after the task exits.
+            private def closeLog
+                log = @log
+
+                if log
+                    log.close
+                    @log = nil
+                end
+            end
+
+            # Keeps the normal Building notification above the live compiler view.
+            # Example: the green square and software name remain visible during compilation.
+            private def buildHeading?(line : String) : Bool
+                plain = line.gsub(Default::TerminalEscapePattern, "")
+                return plain.starts_with?(Notification::Default::ProcessNotificationCharacters + " " + Notification::Default::BuildText)
+            end
+
+            # Retains only the latest lines for display and redraws at most ten times per second.
+            # Example: a build with thousands of lines keeps the same view size.
+            private def recordBuildLine(line : String)
+                if @recentLines.size == Default::ViewRows
+                    @recentLines.shift
+                end
+
+                @recentLines << line
+                @buildDirty = true
+            end
+
+            # Refreshes the view when output changes or the terminal has resized.
+            # Example: an idle compiler still reacts to a resize on the read timeout.
+            private def refreshBuildView
+                if !@terminal || !@building || @recentLines.empty?
+                    return
+                end
+
+                now = Time.instant
+                lastDraw = @lastDraw
+
+                if lastDraw && now - lastDraw < Default::RefreshInterval
+                    return
+                end
+
+                size = Notification.outputTerminalSize
+
+                if @buildDirty || size != @viewSize
+                    columns, height = size
+                    drawBuildView(columns: columns, height: height)
+                    @viewSize = size
+                    @buildDirty = false
+                end
+
+                @lastDraw = now
+            end
+
+            # Draws the latest build lines with the approved teal background.
+            # Example: a short terminal displays fewer than ten rows.
+            private def drawBuildView(columns : Int32, height : Int32)
+                clearBuildView(height: height)
+                rowCount = Math.min(Default::ViewRows, Math.max(height - 2, 0))
+                width = Math.max(columns - 1, 0)
+
+                if rowCount == 0 || width == 0
+                    return
+                end
+
+                rows = @recentLines.to_a.last(rowCount)
+                rows.each do |line|
+                    text = formatBuildLine(line: line, width: width)
+                    STDOUT.puts text.colorize(:white).back(Notification::Default::BuildOutputBackground)
+                end
+
+                @rowsDrawn = rows.size
+                STDOUT.flush
+            end
+
+            # Removes exactly the rows occupied by the previous build view.
+            # Example: the next installation status is printed where the view began.
+            private def clearBuildView(height : Int32)
+                count = Math.min(@rowsDrawn, Math.max(height - 1, 0))
+
+                if count > 0
+                    STDOUT.print("\r\e[#{count}A\e[J")
+                end
+
+                @rowsDrawn = 0
+            end
+
+            # Makes compiler lines safe to redraw without moving the terminal cursor.
+            # Example: tabs become spaces in the view while the original bytes stay in the log.
+            private def formatBuildLine(line : String, width : Int32) : String
+                text = line.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::NonAsciiPattern, "?")
+                return text[0, width].ljust(width)
+            end
+
+            # Clears the view and optionally prints the latest build lines as diagnostics.
+            # Example: a failed compiler leaves its last messages above the log location.
+            private def finishBuild(showTail : Bool)
+                if @rowsDrawn > 0
+                    _, height = Notification.outputTerminalSize
+                    clearBuildView(height: height)
+                end
+
+                if showTail
+                    if !@partialLine.empty?
+                        if @recentLines.size == Default::ViewRows
+                            @recentLines.shift
+                        end
+                        @recentLines << @partialLine.scrub
+                    end
+
+                    @recentLines.each do |line|
+                        plain = line.gsub(Default::TerminalEscapePattern, "").gsub(Default::NonAsciiPattern, "?")
+                        STDOUT.puts plain
+                    end
+                end
+
+                @recentLines.clear
+                @partialLine = ""
+                @building = false
+                @buildDirty = false
+                @lastDraw = nil
             end
 
         end
