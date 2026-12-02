@@ -978,6 +978,7 @@ module ISM
 
                 ViewRows = 10
                 RefreshInterval = 100.milliseconds
+                ClosingFrameInterval = 35.milliseconds
                 PreviewBytes = 4096
                 ReadSize = 32 * 1024
                 EventLimit = 128
@@ -993,15 +994,15 @@ module ISM
             def initialize(@token : String, @logPaths : Array(String), @terminal : Bool = STDOUT.tty?)
                 @index = -1
                 @log = nil
-                @building = false
+                @showingStageOutput = false
                 @rowsDrawn = 0
                 @lastDraw = nil
                 @viewSize = {0, 0}
-                @buildDirty = false
+                @stageViewDirty = false
                 @recentLines = Deque(String).new
                 @event = nil
                 @partialLine = ""
-                @firstBuildLine = false
+                @firstStageLine = false
             end
 
             @log : File?
@@ -1009,7 +1010,7 @@ module ISM
             @event : String?
 
             # Sends a task event through the captured output stream.
-            # Example: build ends the normal output before the compiler starts writing.
+            # Example: stage-output opens the pane before configure starts writing.
             def self.signal(token : String, event : String)
                 STDOUT.print "#{Default::EventStart}ISM-#{token}:#{event}#{Default::EventEnd}"
                 STDOUT.flush
@@ -1028,7 +1029,7 @@ module ISM
                     begin
                         size = input.read(buffer)
                     rescue IO::TimeoutError
-                        refreshBuildView
+                        refreshStageView
                         next
                     end
 
@@ -1037,7 +1038,7 @@ module ISM
                     end
 
                     routeChunk(chunk: String.new(buffer[0, size]))
-                    refreshBuildView
+                    refreshStageView
                 end
 
                 event = @event
@@ -1095,11 +1096,11 @@ module ISM
             end
 
             # Writes the complete stream to disk before preparing any display lines.
-            # Example: a truncated compiler line is retained in full in its log.
+            # Example: a truncated configure line is retained in full in its log.
             private def writeOutput(text : String)
                 @log.try { |file| file.write(text.to_slice) }
 
-                if @building && @terminal
+                if @showingStageOutput && @terminal
                     text.each_line(chomp: false) do |fragment|
                         remaining = Default::PreviewBytes - @partialLine.bytesize
 
@@ -1111,14 +1112,14 @@ module ISM
                             line = @partialLine.scrub.chomp
                             @partialLine = ""
 
-                            if @firstBuildLine && buildHeading?(line: line)
+                            if @firstStageLine && stageHeading?(line: line)
                                 STDOUT.puts line
                                 STDOUT.flush
                             else
-                                recordBuildLine(line: line)
+                                recordStageLine(line: line)
                             end
 
-                            @firstBuildLine = false
+                            @firstStageLine = false
                         end
                     end
                 else
@@ -1130,7 +1131,7 @@ module ISM
             # Restores the terminal and closes the log even if the task stops halfway.
             # Example: a failed build keeps its final diagnostic lines visible.
             def finish(success : Bool)
-                finishBuild(showTail: !success)
+                finishStageOutput(showTail: !success)
 
                 if !success
                     logPath = @logPaths[@index]?
@@ -1158,11 +1159,11 @@ module ISM
                 case event
                 when "software"
                     startSoftware
-                when "build"
-                    @building = true
-                    @firstBuildLine = true
-                when "end-build"
-                    finishBuild(showTail: false)
+                when "stage-output"
+                    @showingStageOutput = true
+                    @firstStageLine = true
+                when "end-stage-output"
+                    finishStageOutput(showTail: false, animate: true)
                 when "report"
                     title = Notification::Default::InstallationDetailsText
                     @log.try { |file| file.puts "", title }
@@ -1178,7 +1179,7 @@ module ISM
             # Opens the next log before printing the software's first notification.
             # Example: the second software starts after one blank teal separator row.
             private def startSoftware
-                finishBuild(showTail: false)
+                finishStageOutput(showTail: false)
                 nextIndex = @index + 1
                 path = @logPaths[nextIndex]?
 
@@ -1206,28 +1207,31 @@ module ISM
                 end
             end
 
-            # Keeps the normal Building notification above the live compiler view.
-            # Example: the green square and software name remain visible during compilation.
-            private def buildHeading?(line : String) : Bool
+            # Keeps the main stage notification above the shaded output pane.
+            # Example: the green Configuring notification stays above the latest configure output.
+            private def stageHeading?(line : String) : Bool
                 plain = line.gsub(Default::TerminalEscapePattern, "")
-                return plain.starts_with?(Notification::Default::ProcessNotificationCharacters + " " + Notification::Default::BuildText)
+                marker = Notification::Default::ProcessNotificationCharacters + " "
+                return plain.starts_with?(marker + Notification::Default::ConfigureText) ||
+                       plain.starts_with?(marker + Notification::Default::BuildText) ||
+                       plain.starts_with?(marker + Notification::Default::InstallText)
             end
 
             # Retains only the latest lines for display and redraws at most ten times per second.
-            # Example: a build with thousands of lines keeps the same view size.
-            private def recordBuildLine(line : String)
+            # Example: an install with thousands of lines keeps the same view size.
+            private def recordStageLine(line : String)
                 if @recentLines.size == Default::ViewRows
                     @recentLines.shift
                 end
 
                 @recentLines << line
-                @buildDirty = true
+                @stageViewDirty = true
             end
 
             # Refreshes the view when output changes or the terminal has resized.
             # Example: an idle compiler still reacts to a resize on the read timeout.
-            private def refreshBuildView
-                if !@terminal || !@building || @recentLines.empty?
+            private def refreshStageView
+                if !@terminal || !@showingStageOutput || @recentLines.empty?
                     return
                 end
 
@@ -1240,11 +1244,11 @@ module ISM
 
                 size = Notification.outputTerminalSize
 
-                if @buildDirty || size != @viewSize
+                if @stageViewDirty || size != @viewSize
                     columns, height = size
                     drawBuildView(columns: columns, height: height)
                     @viewSize = size
-                    @buildDirty = false
+                    @stageViewDirty = false
                 end
 
                 @lastDraw = now
@@ -1253,7 +1257,7 @@ module ISM
             # Draws the latest build lines with the approved teal background.
             # Example: a short terminal displays fewer than ten rows.
             private def drawBuildView(columns : Int32, height : Int32)
-                clearBuildView(height: height)
+                clearStageView(height: height)
                 rowCount = Math.min(Default::ViewRows, Math.max(height - 2, 0))
                 width = Math.max(columns - 1, 0)
 
@@ -1263,7 +1267,7 @@ module ISM
 
                 rows = @recentLines.to_a.last(rowCount)
                 rows.each do |line|
-                    text = formatBuildLine(line: line, width: width)
+                    text = formatStageLine(line: line, width: width)
                     STDOUT.puts text.colorize(:white).back(Notification::Default::BuildOutputBackground)
                 end
 
@@ -1273,7 +1277,7 @@ module ISM
 
             # Removes exactly the rows occupied by the previous build view.
             # Example: the next installation status is printed where the view began.
-            private def clearBuildView(height : Int32)
+            private def clearStageView(height : Int32)
                 count = Math.min(@rowsDrawn, Math.max(height - 1, 0))
 
                 if count > 0
@@ -1285,17 +1289,42 @@ module ISM
 
             # Makes compiler lines safe to redraw without moving the terminal cursor.
             # Example: tabs become spaces in the view while the original bytes stay in the log.
-            private def formatBuildLine(line : String, width : Int32) : String
+            private def formatStageLine(line : String, width : Int32) : String
                 text = line.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::NonAsciiPattern, "?")
                 return text[0, width].ljust(width)
             end
 
-            # Clears the view and optionally prints the latest build lines as diagnostics.
-            # Example: a failed compiler leaves its last messages above the log location.
-            private def finishBuild(showTail : Bool)
-                if @rowsDrawn > 0
+            # Closes the shaded pane from the bottom up and leaves the cursor at its first row.
+            # Example: ten visible rows disappear in at most 350 milliseconds.
+            private def animateStageClose
+                loop do
                     _, height = Notification.outputTerminalSize
-                    clearBuildView(height: height)
+                    @rowsDrawn = Math.min(@rowsDrawn, Math.max(height - 1, 0))
+
+                    if @rowsDrawn == 0
+                        break
+                    end
+
+                    STDOUT.print("\r\e[1A\e[2K")
+                    STDOUT.flush
+                    @rowsDrawn -= 1
+
+                    if @rowsDrawn > 0
+                        sleep(Default::ClosingFrameInterval)
+                    end
+                end
+            end
+
+            # Clears the view and optionally prints the latest stage output as diagnostics.
+            # Example: a failed compiler leaves its last messages above the log location.
+            private def finishStageOutput(showTail : Bool, animate : Bool = false)
+                if @rowsDrawn > 0
+                    if animate
+                        animateStageClose
+                    else
+                        _, height = Notification.outputTerminalSize
+                        clearStageView(height: height)
+                    end
                 end
 
                 if showTail
@@ -1314,8 +1343,8 @@ module ISM
 
                 @recentLines.clear
                 @partialLine = ""
-                @building = false
-                @buildDirty = false
+                @showingStageOutput = false
+                @stageViewDirty = false
                 @lastDraw = nil
             end
 

@@ -1465,7 +1465,13 @@ module ISM
                         end
 
                         begin
-                            target.configure
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+
+                            begin
+                                target.configure
+                            ensure
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                            end
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "configure",
@@ -1477,12 +1483,12 @@ module ISM
                         buildClock = Time.instant
 
                         begin
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "build")
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
                             begin
                                 target.build
                             ensure
-                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-build")
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                             end
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
@@ -1516,7 +1522,13 @@ module ISM
                         end
 
                         begin
-                            target.install
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+
+                            begin
+                                target.install
+                            ensure
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                            end
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "install",
