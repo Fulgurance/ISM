@@ -43,6 +43,7 @@ module ISM
             #{help.colorize(:red)}
             REPORT
 
+            Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
             puts "\n#{errorReport}\n"
 
             Ism.exitProgram(code: errorCode)

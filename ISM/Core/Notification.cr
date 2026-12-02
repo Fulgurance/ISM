@@ -134,27 +134,36 @@ module ISM
             # Prints a process notification with a green marker, or red for a failure.
             # Example: a failed port open sets failed to true.
             def self.runningProcess(message : String, failed : Bool = false)
-                markerColour = :green
-
                 if failed
-                    markerColour = :red
+                    marker = Default::ProcessNotificationCharacters.colorize(:red)
+                    printTaskNotification(message: "#{marker} #{message}")
+                else
+                    marker = Default::ProcessNotificationCharacters.colorize(:green)
+                    puts "#{marker} #{message}"
                 end
-
-                puts "#{Default::ProcessNotificationCharacters.colorize(markerColour)} #{message}"
             end
 
             def self.runningSubProcess(message : String)
-                puts "\t#{"|".colorize(:green)} #{message}"
+                printTaskNotification(message: "\t#{"|".colorize(:green)} #{message}")
             end
 
             def self.error(message : String, error)
-                puts
-                puts "[#{"!".colorize(:red)}] #{message.colorize(Colorize::ColorRGB.new(255,100,100))}"
+                report = "\n[#{"!".colorize(:red)}] #{message.colorize(Colorize::ColorRGB.new(255,100,100))}"
 
                 if typeof(error) == Exception
-                    puts "[#{"!".colorize(:red)}] "
-                    puts "#{error.colorize(Colorize::ColorRGB.new(255,100,100))}"
+                    report += "\n[#{"!".colorize(:red)}] \n#{error.colorize(Colorize::ColorRGB.new(255,100,100))}"
                 end
+
+                printTaskNotification(message: report)
+            end
+
+            # Prints a notification outside the installation pane while command output keeps its own view.
+            # Example: the Stripping files notification stays visible above the install output.
+            private def self.printTaskNotification(message : String)
+                InstallationOutput.signalTaskNotification(event: "notification")
+                puts message
+            ensure
+                InstallationOutput.signalTaskNotification(event: "end-notification")
             end
 
             def self.internalError(error : String, path : String)
@@ -173,7 +182,7 @@ module ISM
                 #{help}
                 REPORT
 
-                puts "\n#{errorReport}\n"
+                printTaskNotification(message: "\n#{errorReport}\n")
             end
 
             def self.informationsTitle(name : String, version : String)
@@ -1003,11 +1012,24 @@ module ISM
                 @event = nil
                 @partialLine = ""
                 @firstStageLine = false
+                @showingNotification = false
             end
 
             @log : File?
             @lastDraw : Time::Instant?
             @event : String?
+
+            class_property taskToken : String? = nil
+
+            # Marks a task notification only when a generated installation task is running.
+            # Example: ordinary ISM commands print without adding any stream markers.
+            def self.signalTaskNotification(event : String)
+                token = @@taskToken
+
+                if token
+                    signal(token: token, event: event)
+                end
+            end
 
             # Sends a task event through the captured output stream.
             # Example: stage-output opens the pane before configure starts writing.
@@ -1100,7 +1122,7 @@ module ISM
             private def writeOutput(text : String)
                 writeSoftwareLog(text: text)
 
-                if @showingStageOutput && @terminal
+                if @showingStageOutput && @terminal && !@showingNotification
                     text.each_line(chomp: false) do |fragment|
                         remaining = Default::PreviewBytes - @partialLine.bytesize
 
@@ -1140,9 +1162,9 @@ module ISM
             end
 
             # Restores the terminal and closes the log even if the task stops halfway.
-            # Example: a failed build keeps its final diagnostic lines visible.
+            # Example: an abrupt build failure leaves the last lines shaded above the log path.
             def finish(success : Bool)
-                finishStageOutput(showTail: !success)
+                finishStageOutput(keepPane: !success)
 
                 if !success
                     logPath = @logPaths[@index]?
@@ -1175,7 +1197,13 @@ module ISM
                     @showingStageOutput = true
                     @firstStageLine = true
                 when "end-stage-output"
-                    finishStageOutput(showTail: false, animate: true)
+                    finishStageOutput(animate: true)
+                when "notification"
+                    pauseStageView
+                when "end-notification"
+                    @showingNotification = false
+                when "stage-failure"
+                    finishStageOutput(keepPane: true)
                 when "report"
                     title = Notification::Default::InstallationDetailsText
                     @log.try { |file| file.puts "", title }
@@ -1191,7 +1219,7 @@ module ISM
             # Opens the next log before printing the software's first notification.
             # Example: the second software starts after one blank teal separator row.
             private def startSoftware
-                finishStageOutput(showTail: false)
+                finishStageOutput
                 nextIndex = @index + 1
                 path = @logPaths[nextIndex]?
 
@@ -1243,7 +1271,7 @@ module ISM
             # Refreshes the view when output changes or the terminal has resized.
             # Example: an idle compiler still reacts to a resize on the read timeout.
             private def refreshStageView
-                if !@terminal || !@showingStageOutput || @recentLines.empty?
+                if !@terminal || !@showingStageOutput || @showingNotification || @recentLines.empty?
                     return
                 end
 
@@ -1266,11 +1294,23 @@ module ISM
                 @lastDraw = now
             end
 
+            # Clears the pane temporarily so the next notification is printed permanently.
+            # Example: existing compiler lines can redraw below a subprocess notification.
+            private def pauseStageView
+                @showingNotification = true
+
+                if @rowsDrawn > 0
+                    _, height = Notification.outputTerminalSize
+                    clearStageView(height: height)
+                    @stageViewDirty = true
+                end
+            end
+
             # Draws the latest build lines with the approved teal background.
             # Example: a short terminal displays fewer than ten rows.
             private def drawBuildView(columns : Int32, height : Int32)
                 clearStageView(height: height)
-                rowCount = Math.min(Default::ViewRows, Math.max(height - 2, 0))
+                rowCount = Math.min(Default::ViewRows, Math.max(height - 3, 0))
                 width = Math.max(columns - 1, 0)
 
                 if rowCount == 0 || width == 0
@@ -1278,6 +1318,12 @@ module ISM
                 end
 
                 rows = @recentLines.to_a.last(rowCount)
+
+                if rows.empty?
+                    return
+                end
+
+                STDOUT.puts
                 rows.each do |line|
                     text = formatStageLine(line: line, width: width)
                     STDOUT.puts text.colorize(:white).back(Notification::Default::BuildOutputBackground)
@@ -1290,10 +1336,12 @@ module ISM
             # Removes exactly the rows occupied by the previous build view.
             # Example: the next installation status is printed where the view began.
             private def clearStageView(height : Int32)
-                count = Math.min(@rowsDrawn, Math.max(height - 1, 0))
+                if @rowsDrawn > 0
+                    count = Math.min(@rowsDrawn + 1, Math.max(height - 1, 0))
 
-                if count > 0
-                    STDOUT.print("\r\e[#{count}A\e[J")
+                    if count > 0
+                        STDOUT.print("\r\e[#{count}A\e[J")
+                    end
                 end
 
                 @rowsDrawn = 0
@@ -1311,7 +1359,7 @@ module ISM
             private def animateStageClose
                 loop do
                     _, height = Notification.outputTerminalSize
-                    @rowsDrawn = Math.min(@rowsDrawn, Math.max(height - 1, 0))
+                    @rowsDrawn = Math.min(@rowsDrawn, Math.max(height - 2, 0))
 
                     if @rowsDrawn == 0
                         break
@@ -1325,31 +1373,38 @@ module ISM
                         sleep(Default::ClosingFrameInterval)
                     end
                 end
+
+                _, height = Notification.outputTerminalSize
+
+                if height > 1
+                    STDOUT.print("\r\e[1A\e[2K")
+                    STDOUT.flush
+                end
             end
 
-            # Clears the view and optionally prints the latest stage output as diagnostics.
-            # Example: a failed compiler leaves its last messages above the log location.
-            private def finishStageOutput(showTail : Bool, animate : Bool = false)
-                if @rowsDrawn > 0
+            # Draws the final lines, including any unfinished line, once outside the live redraw cycle.
+            # Example: a command that exits before writing a newline still has its last text displayed.
+            private def freezeStageView
+                if !@partialLine.empty?
+                    recordStageLine(line: @partialLine.scrub)
+                end
+
+                columns, height = Notification.outputTerminalSize
+                drawBuildView(columns: columns, height: height)
+                @rowsDrawn = 0
+            end
+
+            # Retires a stage pane, leaving the final shaded lines visible on failure.
+            # Example: the error report follows the final pane and is printed on the normal background.
+            private def finishStageOutput(animate : Bool = false, keepPane : Bool = false)
+                if keepPane && @terminal && @showingStageOutput
+                    freezeStageView
+                elsif @rowsDrawn > 0
                     if animate
                         animateStageClose
                     else
                         _, height = Notification.outputTerminalSize
                         clearStageView(height: height)
-                    end
-                end
-
-                if showTail
-                    if !@partialLine.empty?
-                        if @recentLines.size == Default::ViewRows
-                            @recentLines.shift
-                        end
-                        @recentLines << @partialLine.scrub
-                    end
-
-                    @recentLines.each do |line|
-                        plain = line.gsub(Default::TerminalEscapePattern, "").gsub(Default::NonAsciiPattern, "?")
-                        STDOUT.puts plain
                     end
                 end
 
