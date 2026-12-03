@@ -114,7 +114,8 @@ module ISM
                 DoesntExistText = "Some requested software could not be found. Task cancelled."
                 InextricableText = "#{CommandLine::Default::Name.capitalize} stopped due to an inextricable problem of dependencies with these softwares:"
                 InstallQuestion = "Proceed with software installation ?"
-                InstallSummaryText = " software(s) will be installed."
+                InstallSingleSoftwareText = "%s software will be installed."
+                InstallMultipleSoftwaresText = "%s softwares will be installed."
                 InstallationDetailsText = "Installation Complete"
                 InstalledSizeDetailText = "Total size"
                 InstalledText = "is installed"
@@ -145,6 +146,7 @@ module ISM
                 TerminalDefaultRows = 24
                 CalculationDefaultColumns = 80
                 CalculationLeftEdgeFrames = 3
+                CalculationTextColourReset = "\e[39;49m"
                 {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
                     TerminalWindowSizeRequest = 0x40087468_u64
                 {% else %}
@@ -906,8 +908,13 @@ module ISM
             end
 
             def self.installationQuestion(softwareNumber : Int32)
-                summaryText = softwareNumber.to_s + Default::InstallSummaryText + "\n"
+                if softwareNumber == 1
+                    summary = Default::InstallSingleSoftwareText
+                else
+                    summary = Default::InstallMultipleSoftwaresText
+                end
 
+                summaryText = (summary % {softwareNumber}) + "\n"
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 print "#{Default::InstallQuestion}#{confirmationChoices}"
@@ -1137,7 +1144,7 @@ module ISM
                 text = fitCalculationText(text: text, width: width - prefix.size)
 
                 if text.empty?
-                    STDOUT.print("\r\e[2K#{prefix}")
+                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}")
                     STDOUT.flush
                     return
                 end
@@ -1150,7 +1157,7 @@ module ISM
                 end
 
                 cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
-                STDOUT.print("\r\e[2K#{prefix}#{frameText}\e[#{cursorColumn}G")
+                STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G")
                 STDOUT.flush
             end
 
@@ -1171,7 +1178,8 @@ module ISM
 
                 if step < hold
                     if frame < hold
-                        return {"#{text[0].colorize(colour)}#{text[1..].colorize(ISM::Core::Colour::Default::DarkGray)}", 0, false}
+                        remainder = calculationIdleText(text: text[1..], cursorAtStart: true)
+                        return {"#{text[0].colorize(colour)}#{remainder}", 0, false}
                     end
 
                     return {"#{text[0].colorize(colour)}#{" " * last}", 0, false}
@@ -1182,13 +1190,15 @@ module ISM
                 if distance <= last
                     trailStart = Math.max(0, distance - 3)
                     trail = calculationTrail(text: text, first: trailStart, last: distance - 1, head: distance, colour: colour)
-                    return {"#{" " * trailStart}#{trail}#{text[distance].colorize(colour)}#{text[(distance + 1)..].colorize(ISM::Core::Colour::Default::DarkGray)}", distance, false}
+                    remainder = calculationIdleText(text: text[(distance + 1)..], cursorAtStart: true)
+                    return {"#{" " * trailStart}#{trail}#{text[distance].colorize(colour)}#{remainder}", distance, false}
                 end
 
                 position = cycle - step
                 trailEnd = Math.min(last, position + 3)
                 trail = calculationTrail(text: text, first: position + 1, last: trailEnd, head: position, colour: colour)
-                return {"#{text[0, position].colorize(ISM::Core::Colour::Default::DarkGray)}#{text[position].colorize(colour)}#{trail}#{" " * (last - trailEnd)}", position, true}
+                remainder = calculationIdleText(text: text[0, position], cursorAtStart: false)
+                return {"#{remainder}#{text[position].colorize(colour)}#{trail}#{" " * (last - trailEnd)}", position, true}
             end
 
             # Draws up to three letters behind the highlight, fading with distance.
@@ -1200,6 +1210,21 @@ module ISM
                         output << text[index].colorize(trailColour)
                     end
                 end
+            end
+
+            # Leaves the character under the cursor in the terminal's default colours.
+            # The highlight and its trail remain coloured on either side of that character.
+            private def self.calculationIdleText(text : String, cursorAtStart : Bool) : String
+                if text.size <= 1
+                    return text
+                end
+
+                colour = ISM::Core::Colour::Default::DarkGray
+                if cursorAtStart
+                    return "#{text[0]}#{text[1..].colorize(colour)}"
+                end
+
+                return "#{text[0...-1].colorize(colour)}#{text[-1]}"
             end
 
             # Removes the current animation and leaves room for the caller's final status.
@@ -1248,7 +1273,7 @@ module ISM
             # Example: an 18-column terminal leaves 17 columns available for text.
             private def self.calculationWidth : Int32
                 columns, _ = outputTerminalSize
-                return Math.max(columns - 1, 1)
+                return Math.max(columns - 1, 0)
             end
 
             # Returns the output terminal's current dimensions for both live displays.
