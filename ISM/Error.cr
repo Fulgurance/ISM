@@ -24,7 +24,7 @@ module ISM
 
             title = (className == "Software" ? Default::InstallerTitle.colorize(ISM::Core::Colour::Default::Red) : Default::Title.colorize(ISM::Core::Colour::Default::Red))
 
-            errorText = ("#{fullLog}".empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Red)}" : "\n#{fullLog.colorize(ISM::Core::Colour::Default::Red)}")
+            errorText = ("#{fullLog}".empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Red)}" : "\n#{Core::Notification.colourReasonLabels(text: fullLog, textColour: ISM::Core::Colour::Default::Red)}")
             help = "#{Default::Help.colorize(ISM::Core::Colour::Default::Red)}"
 
             errorReport = <<-REPORT
@@ -34,7 +34,7 @@ module ISM
             Function: #{functionName.colorize(ISM::Core::Colour::Default::Red)}
 
             #{errorTitle}:
-            #{error.colorize(ISM::Core::Colour::Default::Red)}
+            #{Core::Notification.colourReasonLabels(text: error, textColour: ISM::Core::Colour::Default::Red)}
 
             Exception: #{errorText}
 

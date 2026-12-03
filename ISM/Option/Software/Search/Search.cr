@@ -16,6 +16,7 @@ module ISM
                     None = "None"
                     TypeField = "Type: "
                     PortField = "Port: "
+                    LocalPortPathField = "Local port path: "
                     NameField = "Name: "
                     DescriptionField = "Description: "
                     AvailablesArchitecturesField = "Available(s) architecture(s): "
@@ -61,8 +62,13 @@ module ISM
                                 puts    Default::TypeField +
                                             "#{(greatestVersion.type).colorize(ISM::Core::Colour::Default::Magenta)}"
                                 #PORT
+                                port = Ism.ports.find { |entry| entry.name == greatestVersion.port }
                                 puts    Default::PortField +
-                                            "#{("@"+greatestVersion.port).colorize(ISM::Core::Colour::Default::PortName)}"
+                                            "#{ISM::Port.colouredDisplayName(name: greatestVersion.port, remoteColour: ISM::Core::Colour::Default::PortName)}"
+
+                                if port && port.local?
+                                    puts Default::LocalPortPathField.colorize(ISM::Core::Colour::Default::White).to_s + port.colouredLocalPath
+                                end
                                 #NAME
                                 puts    Default::NameField +
                                             "#{greatestVersion.name.colorize(ISM::Core::Colour::Default::Green)}"

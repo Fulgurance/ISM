@@ -32,7 +32,22 @@ module ISM
             CouldNotCheckOutTheFetchedCommitBecauseText = "Could not check out the fetched commit because the staging checkout contains local changes."
             CouldNotCheckOutTheFetchedCommitText = "could not check out the fetched commit"
             GitFailureDetails = "Git %s. %s"
+            DirtySynchronizationCheckoutText = "The working tree contains local changes. The existing checkout was kept."
             GitExitedWithStatusText = "Git exited with status %s."
+
+            LocalPrefix = "[/]"
+            RemotePrefix = "@"
+            InvalidLocalSource = "The local port source must be outside ISM’s managed software directory: %s"
+            InvalidLocalEntry = "Expected a regular file or directory in the local port: %s"
+            InvalidLocalRecipe = "Invalid local port recipe at %s: %s"
+            MissingLocalRecipes = "No software recipes found in the local port: %s"
+            LocalOpeningFailureText = "Failed to open local port "
+            LocalPortSourceText = " from "
+            LocalFailureReasonText = ". Reason: "
+            LocalRefreshRollbackFailure = "Could not restore the previous local port. Its snapshot is still at %s. Reason: %s"
+            ChangedLocalRegistration = "The local port registration changed during synchronization."
+            LocalRecipeIdentityMismatch = "The port, name, or version in Information.inf does not match its directory."
+            MissingLocalInstaller = "Installer.cr is missing or is not a regular file."
 
             enum OpenResult
 
@@ -47,8 +62,78 @@ module ISM
         property name : String
         property url : String
 
+        property localDirectory : Bool = false
+
+        @[JSON::Field(ignore: true)]
+        getter synchronizationFailure : String? = nil
+
         def initialize( @name = String.new,
-                        @url = String.new)
+                        @url = String.new,
+                        @localDirectory = false)
+        end
+
+        # Identifies a port opened from a local Git or plain-directory source.
+        # Example: an absolute source path is displayed as a local port.
+        def local? : Bool
+            return @localDirectory || @url.starts_with?("/")
+        end
+
+        # Marks display labels without changing the software name used by the resolver.
+        # Example: a local port named Demo is displayed as [/]Demo.
+        def displayName : String
+            if local?
+                return Default::LocalPrefix + @name
+            end
+
+            return Default::RemotePrefix + @name
+        end
+
+        # Colours the local marker and name together wherever a port is displayed.
+        # Example: [/]Demo has the port-name colour, while its path is light purple.
+        def colouredDisplayName(remoteColour = ISM::Core::Colour::Default::PortName) : String
+            if local?
+                return displayName.colorize(ISM::Core::Colour::Default::PortName).to_s
+            end
+
+            return displayName.colorize(remoteColour).to_s
+        end
+
+        # Formats the absolute local source path for terminal notices and search.
+        # Example: a path with spaces stays quoted and appears in light purple.
+        def colouredLocalPath : String
+            return @url.inspect.colorize(ISM::Core::Colour::Default::BrightMagenta).to_s
+        end
+
+        # Resolves the display prefix of a port without changing its registered name.
+        # Example: an unknown port keeps the normal @ prefix.
+        def self.displayName(name : String) : String
+            port = Ism.ports.find { |entry| entry.name == name }
+
+            if port
+                return port.displayName
+            end
+
+            return Default::RemotePrefix + name
+        end
+
+        # Colours a registered port name and keeps the caller’s existing colour for remote ports.
+        # Example: dependency output retains the original remote colour.
+        def self.colouredDisplayName(name : String, remoteColour = ISM::Core::Colour::Default::Red) : String
+            port = Ism.ports.find { |entry| entry.name == name }
+
+            if port
+                return port.colouredDisplayName(remoteColour: remoteColour)
+            end
+
+            return (Default::RemotePrefix + name).colorize(remoteColour).to_s
+        end
+
+        # Colours each part of a local failure while keeping the full source path readable.
+        # Example: an opening failure uses white text and a light-purple path.
+        private def localFailureMessage(prefix : String, reason : String?, failureColour = ISM::Core::Colour::Default::Red) : String
+            return prefix.colorize(failureColour).to_s + colouredDisplayName +
+                   Default::LocalPortSourceText.colorize(failureColour).to_s + colouredLocalPath +
+                   Core::Notification.colourReasonLabels(text: Default::LocalFailureReasonText + reason.to_s, textColour: failureColour)
         end
 
         def self.filePathPrefix : String
@@ -63,7 +148,7 @@ module ISM
             Dir.glob("#{self.filePathPrefix}/*").each do |port|
                 filename = port.sub(self.filePathPrefix,"")[0..-6]
 
-                if filename.downcase == name.downcase || "@#{filename.downcase}" == name.downcase
+                if filename.downcase == name.downcase || "#{Default::RemotePrefix}#{filename.downcase}" == name.downcase || "#{Default::LocalPrefix}#{filename.downcase}" == name.downcase
                     return true
                 end
             end
@@ -79,13 +164,19 @@ module ISM
         end
 
         def self.delete(name : String)
-            Dir.glob("#{self.filePathPrefix}/*").each do |port|
-                filename = port.sub(self.filePathPrefix,"")[0..-6]
+            lockPath = File.join(Ism.settings.rootPath, Path::KeyringDirectory, ".port-open.lock")
 
-                if filename.downcase == name.downcase || "@#{filename.downcase}" == name.downcase
-                    File.delete(self.filePathPrefix+filename+".json")
-                    FileUtils.rm_r(self.directoryPathPrefix+filename)
-                    break
+            File.open(lockPath, "a") do |lock|
+                lock.flock_exclusive
+
+                Dir.glob("#{self.filePathPrefix}/*").each do |port|
+                    filename = port.sub(self.filePathPrefix,"")[0..-6]
+
+                    if filename.downcase == name.downcase || "#{Default::RemotePrefix}#{filename.downcase}" == name.downcase || "#{Default::LocalPrefix}#{filename.downcase}" == name.downcase
+                        File.delete(self.filePathPrefix+filename+".json")
+                        FileUtils.rm_r(self.directoryPathPrefix+filename)
+                        break
+                    end
                 end
             end
 
@@ -200,7 +291,11 @@ module ISM
             begin
                 checkoutPath = File.join(staging, "checkout")
 
-                cloneOpeningCheckout(staging: staging, checkoutPath: checkoutPath)
+                if @localDirectory
+                    stageLocalDirectory(checkoutPath: checkoutPath)
+                else
+                    cloneOpeningCheckout(staging: staging, checkoutPath: checkoutPath)
+                end
 
                 keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
                 newEntries = approvePublicKeys(checkoutPath: checkoutPath, keyring: keyring)
@@ -226,9 +321,109 @@ module ISM
 
             rescue exception
                 reason = exception.message || exception.class.name
-                message = (ISM::Port::Default::FailedToOpenPortReasonText % {@name.to_json[1...-1], reason})
+                if local?
+                    message = localFailureMessage(prefix: Default::LocalOpeningFailureText, reason: reason,
+                                                  failureColour: ISM::Core::Colour::Default::White)
+                else
+                    portName = @name.to_json[1...-1].colorize(ISM::Core::Colour::Default::PortName)
+                    message = Core::Notification.colourReasonLabels(text: Default::FailedToOpenPortReasonText % {portName, reason})
+                end
                 Core::Notification.runningProcess(message: message, failed: true)
                 return Default::OpenResult::Failed
+        end
+
+        # Copies valid recipes from the local source into an unpublished checkout.
+        # Example: documentation beside a recipe is not loaded as software metadata.
+        private def stageLocalDirectory(checkoutPath : String)
+            source = File.realpath(@url)
+            managed = File.realpath(self.class.directoryPathPrefix)
+
+            if source == managed || source.starts_with?(managed + "/") || managed.starts_with?(source.chomp('/') + "/")
+                raise ArgumentError.new(Default::InvalidLocalSource % {source})
+            end
+
+            Dir.mkdir(checkoutPath)
+            count = 0
+
+            Dir.children(source).sort.each do |softwareName|
+                softwarePath = File.join(source, softwareName)
+
+                if !localDirectoryEntry?(path: softwarePath)
+                    next
+                end
+
+                Dir.children(softwarePath).sort.each do |version|
+                    versionPath = File.join(softwarePath, version)
+
+                    if !localDirectoryEntry?(path: versionPath)
+                        next
+                    end
+
+                    informationPath = File.join(versionPath, Filename::Information)
+                    installerPath = File.join(versionPath, Filename::Installer)
+
+                    if !File.info?(informationPath, follow_symlinks: false) && !File.info?(installerPath, follow_symlinks: false)
+                        next
+                    end
+
+                    stagedVersion = File.join(checkoutPath, softwareName, version)
+                    copyLocalRecipe(source: versionPath, destination: stagedVersion)
+                    validateLocalRecipe(path: stagedVersion, softwareName: softwareName, version: version)
+                    count += 1
+                end
+            end
+
+            if count == 0
+                raise ArgumentError.new(Default::MissingLocalRecipes % {source})
+            end
+        end
+
+        # Identifies real directories without following links in the source tree.
+        # Example: a README alongside software directories is skipped.
+        private def localDirectoryEntry?(path : String) : Bool
+            return File.info?(path, follow_symlinks: false).try { |info| info.directory? } || false
+        end
+
+        # Copies recipe directories and regular files without importing links or special files.
+        # Example: a link to a file outside a recipe is rejected.
+        private def copyLocalRecipe(source : String, destination : String)
+            pending = [{source, destination}]
+
+            until pending.empty?
+                sourcePath, destinationPath = pending.pop
+                info = File.info(sourcePath, follow_symlinks: false)
+
+                if info.directory?
+                    Dir.mkdir_p(destinationPath)
+                    Dir.children(sourcePath).each do |entry|
+                        pending << {File.join(sourcePath, entry), File.join(destinationPath, entry)}
+                    end
+                elsif info.file?
+                    File.copy(sourcePath, destinationPath)
+                else
+                    raise ArgumentError.new(Default::InvalidLocalEntry % {sourcePath})
+                end
+            end
+        end
+
+        # Checks the staged recipe against the layout used by the installed software database.
+        # Example: Hello/1.0.0 must declare Hello and version 1.0.0.
+        private def validateLocalRecipe(path : String, softwareName : String, version : String)
+            information = Software::Information.loadConfiguration(File.join(path, Filename::Information))
+
+            if information.port != @name || information.name != softwareName || information.version != version
+                raise ArgumentError.new(Default::LocalRecipeIdentityMismatch)
+            end
+
+            SemanticVersion.parse(version)
+
+            installer = File.info?(File.join(path, Filename::Installer), follow_symlinks: false)
+
+            if !installer || !installer.file?
+                raise ArgumentError.new(Default::MissingLocalInstaller)
+            end
+        rescue exception
+            raise ArgumentError.new(Default::InvalidLocalRecipe % {path, exception.message})
         end
 
         # Clones only the master branch into the private staging directory.
@@ -272,7 +467,7 @@ module ISM
                 raise IO::Error.new((ISM::Port::Default::RegistrationNameMismatchMessage % {filePath.to_json}))
             end
 
-            if registeredPort.url != @url
+            if registeredPort.url != @url || registeredPort.localDirectory != @localDirectory
                 raise IO::Error.new((ISM::Port::Default::RegistrationUrlConflictMessage % {filePath.to_json}))
             end
 
@@ -302,7 +497,7 @@ module ISM
                     next
                 end
 
-                Core::Notification.acceptPortPublicKeyQuestion(portName: @name, entry: entry)
+                Core::Notification.acceptPortPublicKeyQuestion(port: self, entry: entry)
 
                 if !Ism.getUserAgreement
                     return nil
@@ -389,6 +584,10 @@ module ISM
         # Checks for a Git checkout with a commit, even if its working tree is empty.
         # Example: an opened port with only git init is not checked out yet.
         def checkedOut? : Bool
+            if @localDirectory
+                return Dir.exists?(directoryPath) && availableSoftwareCount > 0
+            end
+
             if !File.exists?(File.join(directoryPath, ".git"))
                 return false
             end
@@ -422,50 +621,107 @@ module ISM
         # Fetches the registered port and updates its checkout only when the revision changes.
         # Example: a failed fetch leaves the last usable checkout in place.
         def synchronize : Bool
-            return synchronizeCheckout(path: directoryPath)
+            @synchronizationFailure = nil
 
-            rescue exception : IO::Error | File::Error
-                return false
+            if @localDirectory
+                synchronizeLocalDirectory
+            else
+                synchronizeCheckout(path: directoryPath)
+            end
+
+            return true
+        rescue exception
+            reason = exception.message || exception.class.name
+            @synchronizationFailure = reason.gsub(Default::GitControlCharacterPattern, "")
+            return false
         end
 
-        # Fetches and updates a port checkout at the given path.
-        # Example: port open can inspect a checkout before publishing it.
-        private def synchronizeCheckout(path : String, opening : Bool = false) : Bool
-            if !prepareSynchronizationCheckout(path: path, opening: opening)
-                return false
-            end
+        # Refreshes a plain-directory port after validation and any new public key approvals.
+        # Example: an invalid refresh leaves the previous snapshot available.
+        private def synchronizeLocalDirectory : Bool
+            staging = File.join(File.dirname(directoryPath), "#{Default::OpeningDirectoryPrefix}#{Random::Secure.hex(12)}")
+            Dir.mkdir(staging, 0o700)
 
+            published = false
+            previous = File.join(staging, "previous")
+
+            begin
+                checkout = File.join(staging, "checkout")
+                stageLocalDirectory(checkoutPath: checkout)
+                keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
+                newEntries = approvePublicKeys(checkoutPath: checkout, keyring: keyring)
+
+                if !newEntries
+                    raise ArgumentError.new(Default::PublicKeyDeclined)
+                end
+
+                publishLocalRefresh(staging: staging, checkout: checkout, keyring: keyring, newEntries: newEntries)
+                published = true
+            ensure
+                if published || !File.info?(previous, follow_symlinks: false)
+                    FileUtils.rm_r(staging)
+                end
+            end
+        end
+
+        # Replaces the snapshot under the port lock and restores it if publication fails.
+        # Example: staging an update cannot replace a different port registration.
+        private def publishLocalRefresh(staging : String, checkout : String, keyring : Core::Security::Keyring, newEntries : Array(JSON::Any))
+            lockPath = File.join(Ism.settings.rootPath, Path::KeyringDirectory, ".port-open.lock")
+            File.open(lockPath, "a") do |lock|
+                lock.flock_exclusive
+                registered = self.class.from_json(File.read(filePath))
+
+                if registered.name != @name || registered.url != @url || !registered.localDirectory
+                    raise IO::Error.new(Default::ChangedLocalRegistration)
+                end
+
+                keyring.addEntries(newEntries: newEntries)
+                previous = File.join(staging, "previous")
+                if File.info?(directoryPath, follow_symlinks: false)
+                    File.rename(directoryPath, previous)
+                end
+
+                begin
+                    File.rename(checkout, directoryPath)
+                rescue exception
+                    if File.info?(previous, follow_symlinks: false)
+                        begin
+                            File.rename(previous, directoryPath)
+                        rescue rollbackError
+                            raise IO::Error.new(Default::LocalRefreshRollbackFailure % {previous, rollbackError.message})
+                        end
+                    end
+
+                    raise exception
+                end
+            end
+        end
+
+        # Fetches master and updates the registered checkout when the commit changes.
+        # Example: a failed fetch records Git’s reason and keeps the current checkout.
+        private def synchronizeCheckout(path : String)
+            prepareSynchronizationCheckout(path: path)
             previousRevision = synchronizationRevision(path: path, reference: "HEAD")
-            fetched = runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"], failure: opening ? ISM::Port::Default::CouldNotFetchMasterText : nil)
+            runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"],
+                                  failure: Default::CouldNotFetchMasterText)
 
-            if !fetched
-                return false
+            nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD", failure: Default::CouldNotResolveTheFetchedCommitText)
+            if !nextRevision || previousRevision == nextRevision
+                return
             end
 
-            failure = opening ? ISM::Port::Default::CouldNotResolveTheFetchedCommitText : nil
-            nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD", failure: failure)
-
-            if nextRevision.nil?
-                return false
-            end
-
-            if previousRevision == nextRevision
-                return true
-            end
-
-            return updateSynchronizationCheckout(path: path, revision: nextRevision, opening: opening)
+            updateSynchronizationCheckout(path: path, revision: nextRevision)
         end
 
         # Initializes a new port directory and reuses a checkout already opened by ISM.
         # Example: a registered port with no .git directory starts with git init.
-        private def prepareSynchronizationCheckout(path : String, opening : Bool) : Bool
+        private def prepareSynchronizationCheckout(path : String)
             Dir.mkdir_p(path)
 
-            if File.exists?(File.join(path, ".git"))
-                return true
+            if !File.exists?(File.join(path, ".git"))
+                runSynchronizationGit(path: path, arguments: ["init"], failure: Default::CouldNotInitializeTheGitCheckoutText)
             end
-
-            return runSynchronizationGit(path: path, arguments: ["init"], failure: opening ? ISM::Port::Default::CouldNotInitializeTheGitCheckoutText : nil)
         end
 
         # Returns the commit resolved by a Git reference, or nil if it is missing.
@@ -483,19 +739,17 @@ module ISM
 
         # Checks out the fetched commit and protects local edits and untracked files.
         # Example: a locally edited installer leaves the old checkout intact and reports a failed sync.
-        private def updateSynchronizationCheckout(path : String, revision : String, opening : Bool) : Bool
+        private def updateSynchronizationCheckout(path : String, revision : String)
             status = IO::Memory.new
-            clean = runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"], output: status, failure: opening ? ISM::Port::Default::CouldNotInspectTheWorkingTreeText : nil)
+            runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"],
+                                  output: status, failure: Default::CouldNotInspectTheWorkingTreeText)
 
-            if !clean || !status.to_s.empty?
-                if opening
-                    raise IO::Error.new(ISM::Port::Default::CouldNotCheckOutTheFetchedCommitBecauseText)
-                end
-
-                return false
+            if !status.to_s.empty?
+                raise IO::Error.new(Default::DirtySynchronizationCheckoutText)
             end
 
-            return runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision], failure: opening ? ISM::Port::Default::CouldNotCheckOutTheFetchedCommitText : nil)
+            runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision],
+                                  failure: Default::CouldNotCheckOutTheFetchedCommitText)
         end
 
         # Runs Git with separate arguments in the port directory.

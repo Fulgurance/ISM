@@ -6,6 +6,8 @@ module ISM
 
             module Default
 
+                ReasonLabel = "Reason:"
+
                 InstallationSoftwareHeading = "Software"
                 InstallationVersionHeading = "Version"
                 InstallationBuildTimeHeading = "Build time"
@@ -148,6 +150,24 @@ module ISM
                 puts    "#{Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}" +
                         "#{Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}" +
                         "#{Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
+            end
+
+            # Colours each Reason label while preserving the surrounding message colour.
+            # Example: an error can keep its red body and show its Reason labels in green.
+            def self.colourReasonLabels(text : String, textColour : Symbol? = nil) : String
+                label = Default::ReasonLabel.colorize(ISM::Core::Colour::Default::Green).to_s
+
+                if textColour
+                    parts = Array(String).new
+
+                    text.split(Default::ReasonLabel).each do |part|
+                        parts << part.colorize(textColour).to_s
+                    end
+
+                    return parts.join(label)
+                end
+
+                return text.gsub(Default::ReasonLabel, label)
             end
 
             # Prints a process notification with a green marker, or red for a failure.
@@ -543,7 +563,7 @@ module ISM
 
                 while index < neededSoftwares.size
                     software = neededSoftwares[index]
-                    softwareText = "#{"@#{software.port}".colorize(ISM::Core::Colour::Default::Red)}:#{software.name.colorize(ISM::Core::Colour::Default::Green)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+                    softwareText = "#{ISM::Port.colouredDisplayName(name: software.port)}:#{software.name.colorize(ISM::Core::Colour::Default::Green)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
                     optionsText = "{ "
 
                     if software.options.empty?
@@ -667,7 +687,7 @@ module ISM
                     pass = " (Pass#{passNumber})"
                 end
 
-                return "#{"@#{port}".colorize(ISM::Core::Colour::Default::Red)}:#{name.colorize(ISM::Core::Colour::Default::Green)}#{pass.colorize(ISM::Core::Colour::Default::Yellow)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+                return "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)}#{pass.colorize(ISM::Core::Colour::Default::Yellow)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
             end
 
             def self.softwareUninstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String)
@@ -675,13 +695,13 @@ module ISM
                         " ["+"#{(index+1).to_s.colorize(ISM::Core::Colour::Default::Amber)}" +
                         " / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}" +
                         "] #{CommandLine::Default::UninstallingText} " +
-                        "#{"@#{port}".colorize(ISM::Core::Colour::Default::Red)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/" +
+                        "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/" +
                         "\n\n"
             end
 
             def self.softwareUninstallationCompleted(index : Int32, limit : Int32, port : String, name : String, version : String)
                 puts
-                puts    "#{"@#{port}".colorize(ISM::Core::Colour::Default::Red)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/" +
+                puts    "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/" +
                         " #{Default::UninstalledText} " +
                         "["+"#{(index+1).to_s.colorize(ISM::Core::Colour::Default::Amber)}" +
                         " / "+"#{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}"+"] " +
@@ -793,19 +813,29 @@ module ISM
 
             # Displays a port key before asking the user to add it to the keyring.
             # Example: the prompt accepts the existing yes and no replies.
-            def self.acceptPortPublicKeyQuestion(portName : String, entry : JSON::Any)
+            def self.acceptPortPublicKeyQuestion(port : ISM::Port, entry : JSON::Any)
                 puts
-                portText = "@#{portName}".colorize(ISM::Core::Colour::Default::PortName)
-                puts (ISM::Core::Notification::Default::NewPublicKeyForText % {portText})
+                if port.local?
+                    colour = ISM::Core::Colour::Default::White
+                    heading = (Default::NewPublicKeyForText % {""}).colorize(colour).to_s
+                    puts heading + port.colouredDisplayName + ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s + port.colouredLocalPath
+                else
+                    puts (Default::NewPublicKeyForText % {port.colouredDisplayName})
+                end
                 keyringPublicKey(entry: entry)
                 print (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green), CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)})
                 STDOUT.flush
             end
 
-            def self.separator
-                puts "\n"
-                puts "#{CommandLine::Default::Separator.colorize(ISM::Core::Colour::Default::Green)}\n"
-                puts "\n"
+            # Separates entries with the teal band and one blank line on each side.
+            # Example: redirected searches use one blank line between entries.
+            def self.separator(terminal : Bool = STDOUT.tty?)
+                puts
+
+                if terminal
+                    installationBand(text: "", terminal: terminal)
+                    puts
+                end
             end
 
             def self.calculationTitle
@@ -912,16 +942,25 @@ module ISM
             # Example: redirected output receives one plain status line.
             def self.taskCompilationResult(success : Bool)
                 text = success ? Default::CalculationDoneText : Default::TaskCompilationFailedText
+                calculationResult(title: Default::TaskCompilationText, text: text, success: success)
+            end
 
+            # Prints the final calculation status using the current terminal width.
+            # Example: a synchronization failure uses the same status styling as a task compilation failure.
+            def self.calculationResult(title : String, text : String, success : Bool, fitToTerminal : Bool = true)
                 if !STDOUT.tty?
-                    STDOUT.puts "#{Default::TaskCompilationText}#{text}"
+                    STDOUT.puts "#{title}#{text}"
                     STDOUT.flush
                     return
                 end
 
-                width = calculationWidth
-                prefix = calculationPrefix(title: Default::TaskCompilationText, width: width, minimumTextWidth: text.size)
-                text = fitCalculationText(text: text, width: width - prefix.size)
+                prefix = title
+
+                if fitToTerminal
+                    width = calculationWidth
+                    prefix = calculationPrefix(title: title, width: width, minimumTextWidth: text.size)
+                    text = fitCalculationText(text: text, width: width - prefix.size)
+                end
 
                 if success
                     STDOUT.puts "\r\e[2K#{prefix}#{text.colorize(ISM::Core::Colour::Default::Green)}"
@@ -1248,7 +1287,7 @@ module ISM
                 @index = nextIndex
 
                 if @index > 0
-                    Notification.installationBand(text: "", terminal: @terminal)
+                    Notification.separator(terminal: @terminal)
                 end
             end
 

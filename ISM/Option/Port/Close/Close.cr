@@ -12,6 +12,7 @@ module ISM
                     LongText = "close"
                     Description = "Close the specified port"
                     CloseText = "Closing port "
+                    CloseLocalPortText = "Closing local port "
                     NoMatchFoundText1 = "The port "
                     NoMatchFoundText2 = " is not open"
 
@@ -28,7 +29,17 @@ module ISM
                         showHelp
                     else
                         if ISM::Port.exists(ARGV[2])
-                            ISM::Core::Notification.runningProcess(Default::CloseText+ARGV[2])
+                            name = ARGV[2].lchop(ISM::Port::Default::LocalPrefix).lchop(ISM::Port::Default::RemotePrefix)
+                            port = Ism.ports.find { |entry| entry.name.compare(name, case_insensitive: true) == 0 }
+
+                            if port && port.local?
+                                colour = ISM::Core::Colour::Default::Green
+                                message = Default::CloseLocalPortText.colorize(colour).to_s + port.colouredDisplayName +
+                                          ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s + port.colouredLocalPath
+                                ISM::Core::Notification.runningProcess(message)
+                            else
+                                ISM::Core::Notification.runningProcess(Default::CloseText + ARGV[2])
+                            end
                             ISM::Port.delete(ARGV[2])
                         else
                             ISM::Core::Notification.error(Default::NoMatchFoundText1+ARGV[2]+Default::NoMatchFoundText2,nil)

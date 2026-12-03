@@ -14,6 +14,13 @@ module ISM
                     LongText = "open"
                     Description = "Open the specified port"
                     OpenText = "Opening port "
+                    OpenLocalPortText = "Opening local port "
+                    LocalPortAlreadyOpenText = "Local port "
+                    LocalAlreadyOpenText = " is already open. "
+                    InvalidSourceText = "Could not open port source %s. Reason: %s"
+                    ExpectedLocalDirectoryText = "The local port path is not a directory: %s"
+                    RemoteSourcePattern = /\A(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|[^\/]+@[^\/:]+:)/
+                    SourceUsageText = "Usage: #{CommandLine::Default::Name} port open <URL or local path>"
                     AlreadyOpenText = " already open."
                     SkippingText = "Skipping."
 
@@ -25,32 +32,66 @@ module ISM
                             Default::Description)
                 end
 
-                def convertUrlToPort(url : String) : ISM::Port
-                    portName = url.lchop(url[0..url.rindex("/")])
-
-                    if portName[-4..-1] == ".git"
-                        portName = portName[0..-5]
+                # Converts a repository URL or a local directory to a port registration.
+                # Example: ./Demo becomes an absolute source path before staging starts.
+                private def portFromSource(source : String) : ISM::Port
+                    if Default::RemoteSourcePattern.matches?(source)
+                        name = File.basename(source.rstrip('/')).rchop(".git")
+                        return ISM::Port.new(name: name, url: source)
                     end
 
-                    return ISM::Port.new(portName,url)
+                    path = File.realpath(source)
+
+                    if !Dir.exists?(path)
+                        raise ArgumentError.new(Default::ExpectedLocalDirectoryText % {path})
+                    end
+
+                    name = File.basename(path).rchop(".git")
+                    gitDirectory = File.exists?(File.join(path, ".git"))
+                    bareRepository = File.file?(File.join(path, "HEAD")) && Dir.exists?(File.join(path, "objects"))
+                    return ISM::Port.new(name: name, url: path, localDirectory: !gitDirectory && !bareRepository)
                 end
 
+                # Prints local opening notices with a coloured name and full source path.
+                # Example: reopening a port uses the same colours as opening it.
+                private def localPortNotice(prefix : String, port : ISM::Port) : String
+                    colour = ISM::Core::Colour::Default::White
+                    return prefix.colorize(colour).to_s + port.colouredDisplayName +
+                           ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s + port.colouredLocalPath
+                end
+
+                # Opens the requested port and identifies local sources in the notification.
+                # Example: a local directory prints its absolute path after the port name.
                 def start
-                    if ARGV.size == 2
+                    if ARGV.size != 3
                         showHelp
-                    else
-                        port = convertUrlToPort(ARGV[2])
+                        puts Default::SourceUsageText
+                        return
+                    end
 
-                        result = port.open
-                        portName = "@#{port.name}".colorize(ISM::Core::Colour::Default::PortName)
+                    source = ARGV[2]
+                    port = portFromSource(source: source)
+                    result = port.open
+                    portName = port.colouredDisplayName
+                    skipping = Default::SkippingText.colorize(ISM::Core::Colour::Default::Green)
 
-                        case result
-                        when .opened?
-                            ISM::Core::Notification.runningProcess("#{Default::OpenText}#{portName}")
-                        when .already_open?
-                            ISM::Core::Notification.runningProcess((ISM::Option::Port::Open::Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText, Default::SkippingText.colorize(ISM::Core::Colour::Default::Green)}))
+                    case result
+                    when .opened?
+                        if port.local?
+                            ISM::Core::Notification.runningProcess(localPortNotice(prefix: Default::OpenLocalPortText, port: port))
+                        else
+                            ISM::Core::Notification.runningProcess("#{Default::OpenText.colorize(ISM::Core::Colour::Default::White)}#{portName}")
+                        end
+                    when .already_open?
+                        if port.local?
+                            ISM::Core::Notification.runningProcess(localPortNotice(prefix: Default::LocalPortAlreadyOpenText, port: port) + Default::LocalAlreadyOpenText.colorize(ISM::Core::Colour::Default::White).to_s + skipping.to_s)
+                        else
+                            ISM::Core::Notification.runningProcess(Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText.colorize(ISM::Core::Colour::Default::White), skipping})
                         end
                     end
+                rescue exception
+                    message = Default::InvalidSourceText % {source.inspect, exception.message}
+                    ISM::Core::Notification.runningProcess(message: ISM::Core::Notification.colourReasonLabels(text: message, textColour: ISM::Core::Colour::Default::White), failed: true)
                 end
 
             end

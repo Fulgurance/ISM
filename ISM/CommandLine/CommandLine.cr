@@ -1389,6 +1389,7 @@ module ISM
                     Ism = ISM::CommandLine.new
                     Ism.loadSettingsFiles
                     Ism.loadBaseDirectories
+                    Ism.loadPortsDatabase
                     Ism.loadSoftwareDatabase
                     Ism.loadInstalledSoftwareDatabase
                     Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
@@ -1754,14 +1755,33 @@ module ISM
             ports = @ports.uniq { |port| port.name }
             results = Channel(Tuple(Int32, Bool)).new
             successful = Array(Bool).new(ports.size, false)
+            if ports.any? { |port| port.localDirectory }
+                cleanCalculationAnimation
+
+                ports.each_with_index do |port, index|
+                    if port.localDirectory
+                        successful[index] = port.synchronize
+                    end
+                end
+            end
+
             nextPort = 0
             running = 0
 
             until nextPort == ports.size && running == 0
                 while nextPort < ports.size && running < Default::SynchronizationWorkerLimit
-                    startPortSynchronization(port: ports[nextPort], index: nextPort, results: results)
+                    port = ports[nextPort]
+
+                    if !port.localDirectory
+                        startPortSynchronization(port: port, index: nextPort, results: results)
+                        running += 1
+                    end
+
                     nextPort += 1
-                    running += 1
+                end
+
+                if running == 0
+                    break
                 end
 
                 playCalculationAnimation(Default::SynchronizationWaitingText)

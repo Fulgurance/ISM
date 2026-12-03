@@ -15,6 +15,9 @@ module ISM
                     NoMatchFoundAdvice = "Try synchronizing the port database."
                     NameText = "Name:"
                     UrlText = "Url:"
+                    TypeText = "Type:"
+                    LocalPortText = "Local port"
+                    LocalPathText = "Path:"
                     AvailableSoftwareText = "Available software:"
 
                 end
@@ -43,12 +46,23 @@ module ISM
                         else
                             matchingPortArray.each_with_index do |port, index|
 
-                                nameField = "#{Default::NameText.colorize(ISM::Core::Colour::Default::Green)} #{port.name.colorize(ISM::Core::Colour::Default::PortName)}"
-                                urlField = "#{Default::UrlText.colorize(ISM::Core::Colour::Default::Green)} #{port.url}"
-                                availableSoftwareField = "#{Default::AvailableSoftwareText.colorize(ISM::Core::Colour::Default::Green)} #{port.softwareNumber}"
+                                if port.local?
+                                    name = port.colouredDisplayName
+                                else
+                                    name = port.name.colorize(ISM::Core::Colour::Default::PortName).to_s
+                                end
+
+                                nameField = "#{Default::NameText.colorize(ISM::Core::Colour::Default::White)} #{name}"
+                                urlField = "#{Default::UrlText.colorize(ISM::Core::Colour::Default::White)} #{port.url.colorize(ISM::Core::Colour::Default::Green)}"
+                                availableSoftwareField = "#{Default::AvailableSoftwareText.colorize(ISM::Core::Colour::Default::White)} #{port.softwareNumber}"
 
                                 puts nameField
-                                puts urlField
+                                if port.local?
+                                    puts "#{Default::TypeText.colorize(ISM::Core::Colour::Default::White)} #{Default::LocalPortText.colorize(ISM::Core::Colour::Default::PortName)}"
+                                    puts "#{Default::LocalPathText.colorize(ISM::Core::Colour::Default::White)} #{port.colouredLocalPath}"
+                                else
+                                    puts urlField
+                                end
                                 puts availableSoftwareField
 
                                 if index < matchingPortArray.size-1

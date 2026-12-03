@@ -12,12 +12,18 @@ module ISM
                     LongText = "synchronize"
                     Description = "Synchronize the port database"
                     SynchronizationTitle = "#{CommandLine::Default::Name.capitalize} start to synchronizing: "
-                    SynchronizationDoneText = "Done !"
+                    SynchronizationDoneText = "Done!"
                     SynchronizedText = "The database is synchronized"
-                    SynchronizationFailedText = "Some ports could not be synchronized"
+                    SynchronizationFailedText = "Failed!"
+                    PortFailureReasonText = "%s\nReason: %s"
+                    LocalPortFailureReasonText = "%s from %s\nReason: %s"
+                    GitAccessAdvicePattern = /Please make sure you have the correct access rights(?:\r?\n| )and the repository exists\./
+                    UnknownSynchronizationFailureText = "No further details were reported."
                     NewPortsText = "New port checkouts:"
                     DeletedPortsText = "Removed port checkouts:"
                     OpenedPortsText = "Opened ports:"
+                    LocalPortsText = "Local ports:"
+                    RemotePortsText = "Remote ports:"
                     TotalSynchronizedPortsText = "Synchronized ports:"
                     FailedPortsText = "Failed ports:"
                     TotalAvailableSoftwaresText = "Available software:"
@@ -36,7 +42,9 @@ module ISM
                     ports = Ism.ports.uniq { |port| port.name }
                     previousCheckouts = checkedOutPorts(ports: ports)
 
-                    Ism.startCalculationAnimation(title: Default::SynchronizationTitle, text: CommandLine::Default::SynchronizationWaitingText)
+                    if STDOUT.tty?
+                        Ism.startCalculationAnimation(title: Default::SynchronizationTitle, text: CommandLine::Default::SynchronizationWaitingText)
+                    end
 
                     synchronizedPorts = Ism.synchronizePorts
                     currentCheckouts = checkedOutPorts(ports: ports)
@@ -70,29 +78,68 @@ module ISM
                                         currentCheckouts : Hash(String, ISM::Port),
                                         synchronizedPorts : Array(String))
                     successful = synchronizedPorts.to_set
+                    localCount = ports.count { |port| port.local? }
+                    remoteCount = ports.size - localCount
                     failed = ports.reject { |port| successful.includes?(port.name) }
                     addedCount = currentCheckouts.keys.count { |name| !previousCheckouts.has_key?(name) }
                     removedCount = previousCheckouts.keys.count { |name| !currentCheckouts.has_key?(name) }
                     softwareCount = currentCheckouts.values.sum { |port| port.availableSoftwareCount }
 
-                    if failed.empty?
-                        print "#{Default::SynchronizationDoneText.colorize(ISM::Core::Colour::Default::Green)}
-"
-                        puts Default::SynchronizedText.colorize(ISM::Core::Colour::Default::Green)
-                    else
-                        puts Default::SynchronizationFailedText.colorize(ISM::Core::Colour::Default::Red)
-                    end
+                    showSynchronizationResult(failed: failed)
 
                     puts
                     puts "#{Default::NewPortsText.colorize(ISM::Core::Colour::Default::Green)} #{addedCount}"
                     puts "#{Default::DeletedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{removedCount}"
                     puts "#{Default::OpenedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{ports.size}"
+                    puts "#{Default::LocalPortsText.colorize(ISM::Core::Colour::Default::Green)} #{localCount}"
+                    puts "#{Default::RemotePortsText.colorize(ISM::Core::Colour::Default::Green)} #{remoteCount}"
                     puts "#{Default::TotalSynchronizedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{successful.size}"
                     puts "#{Default::FailedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{failed.size}"
                     puts "#{Default::TotalAvailableSoftwaresText.colorize(ISM::Core::Colour::Default::Green)} #{softwareCount}"
 
-                    if !failed.empty?
-                        puts failed.map { |port| "@#{port.name}" }.join(", ")
+                end
+
+                # Prints the final status before any per-port diagnostic.
+                # Example: Failed! is followed by an empty line and the reasons in registration order.
+                private def showSynchronizationResult(failed : Array(ISM::Port))
+                    if failed.empty?
+                        Core::Notification.calculationResult(title: Default::SynchronizationTitle, text: Default::SynchronizationDoneText, success: true, fitToTerminal: false)
+                        puts
+                        puts Default::SynchronizedText.colorize(ISM::Core::Colour::Default::Green)
+                    else
+                        Core::Notification.calculationResult(title: Default::SynchronizationTitle, text: Default::SynchronizationFailedText, success: false, fitToTerminal: false)
+                        puts
+
+                        failed.each_with_index do |port, index|
+                            if index > 0
+                                Core::Notification.separator
+                            end
+
+                            showPortFailure(port: port)
+                        end
+                    end
+                end
+
+                # Shows the stored error next to its port and, for local ports, the full path.
+                # Example: a missing local source remains identifiable even when other ports succeeded.
+                private def showPortFailure(port : ISM::Port)
+                    name = port.colouredDisplayName
+                    reason = port.synchronizationFailure || Default::UnknownSynchronizationFailureText
+
+                    if port.local?
+                        message = Default::LocalPortFailureReasonText % {name, port.colouredLocalPath, reason}
+                    else
+                        message = Default::PortFailureReasonText % {name, reason}
+                    end
+
+                    puts Core::Notification.colourReasonLabels(text: colourGitAccessAdvice(text: message))
+                end
+
+                # Colours Git's access advice across both lines when it wraps the sentence.
+                # Example: "Please make sure you have the correct access rights" starts the orange text.
+                private def colourGitAccessAdvice(text : String) : String
+                    return text.gsub(Default::GitAccessAdvicePattern) do |advice|
+                        advice.colorize(ISM::Core::Colour::Default::Amber).to_s
                     end
                 end
 
