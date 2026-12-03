@@ -17,6 +17,7 @@ module ISM
         NeededKernelOptionsDirectory = "#{RuntimeDataDirectory}neededkerneloptions/"
         SoftwaresDirectory = "#{RuntimeDataDirectory}softwares/"
         InstalledSoftwaresDirectory = "#{RuntimeDataDirectory}installedsoftwares/"
+        PendingInstallationsDirectory = "#{RuntimeDataDirectory}pendinginstallations/"
         SettingsSoftwaresDirectory = "#{SettingsDirectory}softwares/"
         BuiltSoftwaresDirectory = "#{TemporaryDirectory}builtsoftwares/"
         MirrorsDirectory = "#{RuntimeDataDirectory}mirrors/"

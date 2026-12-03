@@ -225,6 +225,7 @@ module ISM
             # Example: ISM calls this after installing software.
             def self.lockSystemAccess(commandLine : CommandLine)
                 setSystemAccess(commandLine: commandLine, locked: true)
+                commandLine.systemAccessNeedsRestore = false
 
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",
@@ -237,6 +238,7 @@ module ISM
             # Unlocks the protected system directories under the configured root.
             # Example: ISM calls this before writing installed software.
             def self.unlockSystemAccess(commandLine : CommandLine)
+                commandLine.systemAccessNeedsRestore = true
                 setSystemAccess(commandLine: commandLine, locked: false)
 
                 rescue exception
@@ -245,6 +247,15 @@ module ISM
                                     errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
                                     error: ISM::Core::Security::Default::FunctionExecutionFailure,
                                     exception: exception)
+            end
+
+            # Relocks only if this process started temporarily unlocking the system.
+            # An explicit security unlock remains in effect until an explicit lock or an installation.
+            def self.restoreSystemAccess(commandLine : CommandLine)
+                if commandLine.systemAccessNeedsRestore
+                    commandLine.systemAccessNeedsRestore = false
+                    lockSystemAccess(commandLine: commandLine)
+                end
             end
 
             class Keyring

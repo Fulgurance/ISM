@@ -10,18 +10,42 @@ begin
         ISM::Core::Notification.notRanAsMemberOfIsmGroupError
         Ism.exitProgram(code: 3)
     else
-        #We set uid and gid bit to allow any time privilege escalations
-        LibC.setuid(id: 0)
-        #We ensure for now all will be run as ism user
-        #If superuser access is needed, call: runAsSuperUser (to avoid security issues)
-        LibC.setresuid( realId: ISM::Core::Security::Default::Id,
-                        effectiveId: ISM::Core::Security::Default::Id,
-                        savedId: 0)
-        LibC.setresgid( realId: ISM::Core::Security::Default::Id,
-                        effectiveId: ISM::Core::Security::Default::Id,
-                        savedId: 0)
+        command = ARGV.first?
+        if !command || command == ISM::Option::Help::Default::ShortText || command == ISM::Option::Help::Default::LongText
+            ISM::Option::Help.new.start
+        else
+            if LibC.setuid(id: 0).negative?
+                raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
+            end
 
-        Ism.start
+            operation = ISM::Core::OperationGuard.acquire
+            if !operation
+                ISM::Core::Notification.operationBusy
+                exit ISM::Core::OperationGuard::Default::BusyExitCode
+            end
+
+            at_exit do
+                begin
+                    ISM::Core::Security.restoreSystemAccess(commandLine: Ism)
+                ensure
+                    # Closing rather than unlocking leaves the guard held by any surviving task.
+                    operation.close
+                end
+            end
+
+            gidResult = LibC.setresgid(realId: ISM::Core::Security::Default::Id,
+                                       effectiveId: ISM::Core::Security::Default::Id,
+                                       savedId: 0)
+            uidResult = LibC.setresuid(realId: ISM::Core::Security::Default::Id,
+                                      effectiveId: ISM::Core::Security::Default::Id,
+                                      savedId: 0)
+
+            if gidResult.negative? || uidResult.negative?
+                raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
+            end
+
+            Ism.start
+        end
     end
 rescue error
     ISM::Error.show(className: "None",
@@ -29,15 +53,6 @@ rescue error
                     errorTitle: "Unexpected error occured",
                     error: "The program stopped due to an unknown error",
                     information: "This error occur when #{ISM::CommandLine::Default::Name.upcase} is unable to catch the error",
+                    exception: error,
                     errorCode: 1)
-ensure
-    #We ensure even we are facing an issue:
-    #   -the system is locked
-    #   -the terminal title is restored
-    #   -uid and gid bit are unset
-    ISM::Core::Security.lockSystemAccess(commandLine: Ism)
-    Ism.resetTerminalTitle
-    LibC.setuid(id: ISM::Core::Security::Default::Id)
-    LibC.setgid(id: ISM::Core::Security::Default::Id)
-    Ism.exitProgram(code: 1)
 end

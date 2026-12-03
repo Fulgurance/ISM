@@ -64,6 +64,11 @@ module ISM
                             Ism.exitProgram
                         end
 
+                        Ism.requestedSoftwares = confirmReinstallations(softwares: Ism.requestedSoftwares)
+                        if Ism.requestedSoftwares.empty?
+                            return
+                        end
+
                         ISM::Core::Notification.calculationTitle
 
                         neededSoftwares = Ism.getNeededSoftwares
@@ -78,6 +83,18 @@ module ISM
 
                         if userAgreement
                             Ism.startInstallationProcess(neededSoftwares)
+                        end
+                    end
+                end
+
+                # Skips an identical installed selection unless the user explicitly confirms reinstalling it.
+                private def confirmReinstallations(softwares : Array(ISM::Software::Information)) : Array(ISM::Software::Information)
+                    return softwares.select do |software|
+                        if Ism.sameInstalledSoftwareSelection?(software: software)
+                            ISM::Core::Notification.reinstallQuestion(software: software)
+                            Ism.getUserAgreement
+                        else
+                            true
                         end
                     end
                 end

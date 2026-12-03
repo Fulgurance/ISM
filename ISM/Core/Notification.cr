@@ -6,6 +6,9 @@ module ISM
 
             module Default
 
+                OperationBusyText = "#{CommandLine::Default::Name.capitalize} could not start this command."
+                OperationBusyReason = "Another #{CommandLine::Default::Name} instance is using shared files."
+                OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
                 KernelExploreQuestion = "Explore solutions?"
                 KernelApplyQuestion = "Use this verified kernel configuration?"
@@ -113,6 +116,7 @@ module ISM
                 CalculationTitle = "#{CommandLine::Default::Name.capitalize} start to calculate dependencies: "
                 DoesntExistText = "Some requested software could not be found. Task cancelled."
                 InextricableText = "#{CommandLine::Default::Name.capitalize} stopped due to an inextricable problem of dependencies with these softwares:"
+                ReinstallQuestion = "%s is already installed. Reinstall it?"
                 InstallQuestion = "Proceed with software installation ?"
                 InstallSingleSoftwareText = "%s software will be installed."
                 InstallMultipleSoftwaresText = "%s softwares will be installed."
@@ -178,6 +182,17 @@ module ISM
                 puts    "#{Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}" +
                         "#{Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}" +
                         "#{Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
+            end
+
+            # Reports contention without touching logs, the terminal title or target state.
+            def self.operationBusy
+                red = ISM::Core::Colour::Default::Red
+                white = ISM::Core::Colour::Default::White
+
+                STDERR.puts Default::OperationBusyText.colorize(red)
+                STDERR.puts "#{Default::ReasonLabel.colorize(white)} #{Default::OperationBusyReason.colorize(red)}"
+                STDERR.puts
+                STDERR.puts Default::OperationBusyAdvice.colorize(ISM::Core::Colour::Default::Green)
             end
 
             # Colours each Reason label while preserving the surrounding message colour.
@@ -905,6 +920,12 @@ module ISM
 
                 STDOUT.print("#{question.colorize(ISM::Core::Colour::Default::Green)} #{replies} ")
                 STDOUT.flush
+            end
+
+            # Identifies an existing installation before asking for an explicit reinstall.
+            def self.reinstallQuestion(software : Software::Information)
+                question = Default::ReinstallQuestion % {software.fullVersionName}
+                printQuestion(question: question)
             end
 
             def self.installationQuestion(softwareNumber : Int32)

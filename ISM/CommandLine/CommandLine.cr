@@ -51,6 +51,9 @@ module ISM
             InstallationStepFailureMessage = "The %s step failed for %s"
             InstallationTaskFailureTitle = "Installation task failed"
 
+            PendingInstallationFilename = /\A[0-9a-f]{64}\z/
+            PendingInstallationTemporaryPrefix = ".installation-"
+
             Title = "Ingenius System Manager"
             Name = "ism"
             SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
@@ -82,6 +85,7 @@ module ISM
         property neededKernelOptions : Array(ISM::NeededKernelOption)
         property softwarePlannedForInstallation : Array(Software::Information)
         property options : Array(CommandLine::Option)
+        property systemAccessNeedsRestore : Bool = false
         property settings : CommandLine::Settings
         property components : Array(Software::Information)
         property availableKernels : Array(ISM::AvailableKernel)
@@ -98,6 +102,7 @@ module ISM
 
         @calculationStartingTime : Time::Instant?
         @calculationTerminal : Bool
+        @pendingSoftwareInstallations = Set(String).new
 
         def initialize
             @systemInformation = CommandLine::SystemInformation.new
@@ -135,6 +140,7 @@ module ISM
             loadNeededKernelOptions
             loadSoftwareDatabase
             loadInstalledSoftwareDatabase
+            loadPendingSoftwareInstallations
             loadPortsDatabase
             loadMirrorsDatabase
             loadFavouriteGroupsDatabase
@@ -483,6 +489,58 @@ module ISM
                                 exception: exception)
         end
 
+        # Loads markers left by interrupted installs before dependency calculation.
+        def loadPendingSoftwareInstallations
+            @pendingSoftwareInstallations.clear
+            directory = pendingSoftwareInstallationsDirectory
+
+            if Dir.exists?(directory)
+                Dir.each_child(directory) do |filename|
+                    if Default::PendingInstallationFilename.matches?(filename)
+                        @pendingSoftwareInstallations << File.read(File.join(directory, filename))
+                    end
+                end
+            end
+        end
+
+        # Publishes the marker before writing installed files or metadata.
+        # A retry still treats the software as incomplete if the process stops after writing its record.
+        def beginSoftwareInstallation(software : Software::Information)
+            identity = software.fullVersionName
+            if @pendingSoftwareInstallations.includes?(identity)
+                return
+            end
+
+            directory = pendingSoftwareInstallationsDirectory
+            createSystemDirectory(directory)
+            temporary = File.tempfile(Default::PendingInstallationTemporaryPrefix, nil, dir: directory)
+
+            begin
+                temporary.print(identity)
+                temporary.close
+                File.rename(temporary.path, pendingSoftwareInstallationPath(identity: identity))
+                @pendingSoftwareInstallations << identity
+            ensure
+                temporary.close
+                File.delete?(temporary.path)
+            end
+        end
+
+        # Clears the marker only after install, kernel requirement recording and cleanup succeed.
+        def finishSoftwareInstallation(software : Software::Information)
+            identity = software.fullVersionName
+            File.delete(pendingSoftwareInstallationPath(identity: identity))
+            @pendingSoftwareInstallations.delete(identity)
+        end
+
+        private def pendingSoftwareInstallationsDirectory : String
+            return File.join(@settings.rootPath, Path::PendingInstallationsDirectory)
+        end
+
+        private def pendingSoftwareInstallationPath(identity : String) : String
+            return File.join(pendingSoftwareInstallationsDirectory, Digest::SHA256.hexdigest(identity))
+        end
+
         def selectedKernel : Software::Information
             if File.exists?("#{Ism.settings.rootPath}#{Path::SettingsDirectory}#{Filename::SelectedKernel}")
                 return Software::Information.loadConfiguration("#{Ism.settings.rootPath}#{Path::SettingsDirectory}#{Filename::SelectedKernel}")
@@ -760,7 +818,27 @@ module ISM
                                 exception: exception)
         end
 
+        # True only when this version and its active options match the installed selection.
+        # A different pass or option set stays eligible for the existing installation workflow.
+        def sameInstalledSoftwareSelection?(software : Software::Information) : Bool
+            if !softwareIsInstalled(software)
+                return false
+            end
+
+            installed = loadInstalledSoftware(software.port, software.name, software.version)
+            if !installed.isValid
+                return false
+            end
+
+            installedOptions = installed.options.select { |option| option.active }.map { |option| option.name }.sort
+            requestedOptions = software.options.select { |option| option.active }.map { |option| option.name }.sort
+            return installedOptions == requestedOptions
+        end
+
         def softwareIsInstalled(software : Software::Information) : Bool
+            if !@pendingSoftwareInstallations.empty? && @pendingSoftwareInstallations.includes?(software.fullVersionName)
+                return false
+            end
 
             installedOne = Software::Information.new
 
@@ -1423,11 +1501,13 @@ module ISM
 
                     #LOADING DATABASE
                     Ism = ISM::CommandLine.new
+                    at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
                     Ism.loadSettingsFiles
                     Ism.loadBaseDirectories
                     Ism.loadPortsDatabase
                     Ism.loadSoftwareDatabase
                     Ism.loadInstalledSoftwareDatabase
+                    Ism.loadPendingSoftwareInstallations
                     Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
                     Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
                         targetSoftware.information
@@ -1574,6 +1654,7 @@ module ISM
                         begin
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
+                            Ism.beginSoftwareInstallation(software: information)
                             target.install
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                         rescue exception
@@ -1608,6 +1689,7 @@ module ISM
                         Ism.installedSoftwares.push(target.information)
 
                         Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
+                        Ism.finishSoftwareInstallation(software: information)
 
                         ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
 
