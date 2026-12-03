@@ -3675,7 +3675,7 @@ module ISM
                                                             message: message, details: details)
         end
 
-        # Reports a parser or dependency solver limitation with the original exception message.
+        # Reports unresolved cyclic constraints and parser limitations with the original message.
         private def searchKernelCandidate(configPath : String, baseline : String, baselineSettings : Hash(String, KernelConfiguration::State),
                                           catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
                                           preference : KernelConfiguration::State) : String?
@@ -3688,6 +3688,8 @@ module ISM
             writeKernelConfiguration(configPath: configPath, configuration: baseline)
             return KernelDependencySolver.solveKernelConfig(features: features, requested: solverTargets,
                 buildPreference: preference, configPath: configPath, fixedSettings: fixed)
+        rescue exception : KernelDependencySolver::Default::UnsatisfiedCycle
+            raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements, message: exception.message.to_s)
         rescue exception : ArgumentError
             message = Default::KernelSolverLimitationText % {exception.message}
             raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::SolverLimitation, message: message)

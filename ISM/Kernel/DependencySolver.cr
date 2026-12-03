@@ -6,6 +6,11 @@ module ISM
 
         module Default
 
+            UnsatisfiedCycleText = "No configuration satisfies the kernel requirements. The dependency graph contains this cycle: %s"
+
+            class UnsatisfiedCycle < Exception
+            end
+
             EmptyConditionText = "Empty condition"
             InvalidConditionText = "Invalid condition: %s"
             UnexpectedParenthesisText = "Unexpected parenthesis"
@@ -313,6 +318,34 @@ module ISM
                 end
             end
 
+            # Bounds the possible tristate values while some symbols are still unassigned.
+            # Example: GATE && HIDDEN can only be n when HIDDEN=n, regardless of GATE.
+            def possibleValues(settings : Hash(String, Default::KconfigTristate)) : Tuple(Default::KconfigTristate, Default::KconfigTristate)
+                case operator
+                when "VALUE"
+                    known = tristateConstant || settings[value]?
+                    if known
+                        return {known, known}
+                    end
+                when "!"
+                    minimum, maximum = children[0].possibleValues(settings: settings)
+                    return {maximum.negate, minimum.negate}
+                when "&&", "||"
+                    leftMinimum, leftMaximum = children[0].possibleValues(settings: settings)
+                    rightMinimum, rightMaximum = children[1].possibleValues(settings: settings)
+
+                    if operator == "&&"
+                        return { {leftMinimum, rightMinimum}.min_by { |state| state.rank },
+                                {leftMaximum, rightMaximum}.min_by { |state| state.rank }}
+                    end
+
+                    return { {leftMinimum, rightMinimum}.max_by { |state| state.rank },
+                            {leftMaximum, rightMaximum}.max_by { |state| state.rank }}
+                end
+
+                {Default::KconfigTristate::No, Default::KconfigTristate::Yes}
+            end
+
             # Converts a literal n, m, or y. Symbol names return nil.
             # Example: the leaf "y" returns Yes, while the leaf "USB" returns nil.
             private def tristateConstant : Default::KconfigTristate?
@@ -389,12 +422,15 @@ module ISM
             startingSettings = readKconfigTristates(configText: baseline).merge(preferred)
             targets = kernelTargets(requested: requested)
             dependencies = checkKernelCatalog(features: features, requested: targets, preferred: startingSettings.merge(fixedSettings))
-            # Checking fixed symbols first usually exposes conflicts sooner.
+            cycle = findKernelDependencyCycle(dependencies: dependencies)
+            cycleNames = cycle.to_set
             ordered = features.sort_by do |feature|
-                if targets.has_key?(feature.name)
+                if cycleNames.includes?(feature.name)
                     0
-                else
+                elsif targets.has_key?(feature.name)
                     1
+                else
+                    2
                 end
             end
 
@@ -409,6 +445,11 @@ module ISM
                 settings: settings,
                 index: 0
             )
+                unless cycle.empty?
+                    message = Default::UnsatisfiedCycleText % {cycle.join(" -> ")}
+                    raise Default::UnsatisfiedCycle.new(message)
+                end
+
                 return nil
             end
 
@@ -472,6 +513,74 @@ module ISM
                 feature.dependency.evaluate(settings: preferred)
                 {feature, refs}
             end
+        end
+
+        # Finds a cycle among symbols the solver can change, using the current traversal path.
+        # Example: A depends on B and B depends on A returns ["A", "B", "A"].
+        private def self.findKernelDependencyCycle(dependencies : Array(Tuple(KernelFeature, Array(String)))) : Array(String)
+            references = Hash(String, Array(String)).new
+
+            dependencies.each do |feature, symbols|
+                references[feature.name] = symbols
+            end
+
+            finished = Set(String).new
+
+            references.each_key do |name|
+                if finished.includes?(name)
+                    next
+                end
+
+                cycle = traceKernelDependencyCycle(name: name, references: references, finished: finished)
+
+                unless cycle.empty?
+                    return cycle
+                end
+            end
+
+            Array(String).new
+        end
+
+        # Visits one branch at a time and records each symbol's position on the active path.
+        # Example: if C reaches a completed B, the shared reference does not form a cycle.
+        private def self.traceKernelDependencyCycle(name : String, references : Hash(String, Array(String)),
+                                                    finished : Set(String)) : Array(String)
+            active = {name => 0}
+            path = [name]
+            offsets = [0]
+
+            until path.empty?
+                current = path.last
+                symbols = references[current]
+                offset = offsets.last
+
+                if offset == symbols.size
+                    finished.add(current)
+                    active.delete(current)
+                    path.pop
+                    offsets.pop
+                    next
+                end
+
+                offsets[-1] = offset + 1
+                symbol = symbols[offset]
+
+                if finished.includes?(symbol) || !references.has_key?(symbol)
+                    next
+                end
+
+                position = active[symbol]?
+
+                if position
+                    return path[position..] + [symbol]
+                end
+
+                active[symbol] = path.size
+                path << symbol
+                offsets << 0
+            end
+
+            Array(String).new
         end
 
         # Keeps baseline lines outside the catalog and writes solved settings once.
@@ -615,8 +724,8 @@ module ISM
             state.rank + 1
         end
 
-        # Rejects assignments that violate any dependency ready to be checked.
-        # Example: USB_CAMERA=y fails when all its dependencies are assigned and USB=m.
+        # Rejects assignments when even the best possible dependency value is too low.
+        # Example: USB_CAMERA=y fails if USB=m limits its dependency to m.
         private def self.dependenciesFit(dependencies : Array(Tuple(KernelFeature, Array(String))),
                                     settings : Hash(String, Default::KconfigTristate), complete : Bool) : Bool
             modules = settings["MODULES"]?
@@ -631,11 +740,12 @@ module ISM
                     next false
                 end
 
-                unless refs.all? { |symbol| settings.has_key?(symbol) }
-                    next true
+                if refs.all? { |symbol| settings.has_key?(symbol) }
+                    limit = entry.dependency.evaluate(settings: settings)
+                else
+                    limit = entry.dependency.possibleValues(settings: settings)[1]
                 end
 
-                limit = entry.dependency.evaluate(settings: settings)
                 # Boolean options can be visible when the dependency evaluates to m.
                 if entry.modular
                     assigned.rank <= limit.rank
