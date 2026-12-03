@@ -264,6 +264,7 @@ module ISM
                     printQuestion(question: Default::KernelOptionEnableQuestion, choices: Default::KernelOptionEnableChoices)
                     answer = STDIN.gets
                     if !answer
+                        puts
                         return nil
                     end
 
@@ -282,7 +283,12 @@ module ISM
             def self.readKernelOptionValue(prompt : String) : String?
                 STDOUT.print(prompt.colorize(ISM::Core::Colour::Default::Amber))
                 STDOUT.flush
-                return STDIN.gets(chomp: true)
+                answer = STDIN.gets(chomp: true)
+                if !answer
+                    puts
+                end
+
+                return answer
             end
 
             # Gives kernel symbols the same red as software versions.

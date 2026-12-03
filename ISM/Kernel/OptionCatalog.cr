@@ -42,7 +42,7 @@ module ISM
                 Comment = /"(?:\\.|[^"\\])*"|#.*$/
                 SymbolDefinition = /\A(?:#{Default::KconfigKeywords[:config]}|#{Default::KconfigKeywords[:menuconfig]})\s+([A-Za-z0-9_]+)\z/
                 Type = /\A(#{Default::KconfigKeywords[:bool]}|#{Default::KconfigKeywords[:tristate]}|#{Default::KconfigKeywords[:defBool]}|#{Default::KconfigKeywords[:defTristate]}|#{Default::KconfigKeywords[:string]}|#{Default::KconfigKeywords[:hex]}|#{Default::KconfigKeywords[:int]})(?:\s+(.*))?\z/
-                Prompt = /\A"(?:\\.|[^"\\])*"(?:\s+#{Default::KconfigKeywords[:if]}\s+(.+))?\z/
+                Prompt = /\A"((?:\\.|[^"\\])*)"(?:\s+#{Default::KconfigKeywords[:if]}\s+(.+))?\z/
                 Source = /\A#{Default::KconfigKeywords[:source]}\s+"([^"]+)"\z/
 
             end
@@ -85,6 +85,7 @@ module ISM
             getter inherited : Array(String)
             getter conditions = Array(String).new
             getter prompts = Array(String).new
+            getter promptLabels = Array(String).new
             property kind = ""
             property transitional = false
             getter defaults = Array(String).new
@@ -116,13 +117,23 @@ module ISM
         # Excludes hidden, transitional and non-Boolean values from the enable/disable editor.
         def editableSymbol?(name : String) : Bool
             entries = @definitions[name]?
-            if !entries || transitional?(name: name)
+            if !entries || transitional?(name: name) || !entries.any? { |entry| !entry.prompts.empty? }
                 return false
             end
 
-            return entries.any? do |entry|
-                {Default::KconfigKeywords[:bool], Default::KconfigKeywords[:tristate]}.includes?(entry.kind) && !entry.prompts.empty?
+            return booleanOrTristate?(name: name)
+        end
+
+        # Reads the declared Boolean or tristate type even for symbols without a prompt.
+        def booleanOrTristate?(name : String) : Bool
+            entries = @definitions[name]?
+            if !entries
+                return false
             end
+
+            kinds = {Default::KconfigKeywords[:bool], Default::KconfigKeywords[:tristate],
+                     Default::KconfigKeywords[:defBool], Default::KconfigKeywords[:defTristate]}
+            return entries.any? { |entry| kinds.includes?(entry.kind) }
         end
 
         # Finds the type of a prompted value. Hidden and transitional symbols stay read-only.
@@ -130,15 +141,11 @@ module ISM
         def editableValueKind(name : String) : Default::ValueKind?
             entries = @definitions[name]?
 
-            if !entries || transitional?(name: name)
+            if !entries || transitional?(name: name) || !entries.any? { |entry| !entry.prompts.empty? }
                 return nil
             end
 
             entries.each do |entry|
-                if entry.prompts.empty?
-                    next
-                end
-
                 case entry.kind
                 when Default::KconfigKeywords[:int]
                     return Default::ValueKind::Integer
@@ -209,14 +216,50 @@ module ISM
             return false
         end
 
-        # Returns the first description supplied by a symbol declaration.
+        # Lists exact matches first, then prefixes and other case-insensitive matches.
+        # Example: USB appears before USB_STORAGE and MY_USB_DRIVER.
+        def searchSymbols(query : String) : Array(String)
+            wanted = query.upcase
+            matches = @definitions.keys.select { |name| name.upcase.includes?(wanted) }
+            return matches.sort_by do |name|
+                normalized = name.upcase
+                if normalized == wanted
+                    {0, name}
+                elsif normalized.starts_with?(wanted)
+                    {1, name}
+                else
+                    {2, name}
+                end
+            end
+        end
+
+        # Returns the first help description supplied by Kconfig.
         # Example: the database keeps the explanatory help text for USB.
         def description(name : String) : String
             entries = @definitions[name]?
 
             if entries
-                if entry = entries.find { |definition| !definition.help.empty? }
+                entry = entries.find { |definition| !definition.help.empty? }
+                if entry
                     return entry.help.join("\n")
+                end
+            end
+
+            return ""
+        end
+
+        # Gives searches a readable label when the symbol has no help block.
+        def searchDescription(name : String) : String
+            help = description(name: name)
+            if !help.empty?
+                return help
+            end
+
+            entries = @definitions[name]?
+            if entries
+                label = entries.find { |definition| !definition.promptLabels.empty? }
+                if label
+                    return label.promptLabels.first
                 end
             end
 
@@ -516,7 +559,8 @@ module ISM
             end
 
             if prompt && (match = Default::Patterns::Prompt.match(prompt))
-                entry.prompts << (match[1]? || "y")
+                entry.promptLabels << match[1].gsub(/\\(["\\])/, "\\1")
+                entry.prompts << (match[2]? || "y")
             end
         end
 

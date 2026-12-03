@@ -13,7 +13,8 @@ module ISM
                     Description = "Manage the selected kernel configuration"
                     Options = Array(CommandLine::Option){
                         Kernel::Enable.new,
-                        Kernel::Disable.new
+                        Kernel::Disable.new,
+                        Kernel::Search.new
                     }
                     UnknownOptionText = "Unknown kernel option command: %s"
 

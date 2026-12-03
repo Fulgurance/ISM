@@ -2895,16 +2895,16 @@ module ISM
             Core::Notification.kernelOptionChangeStatus(symbol: name, value: value, enabled: enabled, saved: true)
             return true
         rescue failure : KernelConfiguration::ResolutionFailure
+            Core::Notification.kernelOptionChangeStatus(symbol: symbol, value: value, enabled: enabled, saved: false)
             showKernelResolutionReason(failure: failure)
             failure.details.each do |detail|
                 Core::Notification.kernelResolutionMessage(message: detail)
             end
-            Core::Notification.kernelOptionChangeStatus(symbol: symbol, value: value, enabled: enabled, saved: false)
             return false
         rescue exception
+            Core::Notification.kernelOptionChangeStatus(symbol: symbol, value: value, enabled: enabled, saved: false)
             reason = Default::KernelResolutionReasonText % {exception.message}
             Core::Notification.kernelResolutionMessage(message: Core::Notification.colourReasonLabels(text: reason))
-            Core::Notification.kernelOptionChangeStatus(symbol: symbol, value: value, enabled: enabled, saved: false)
             return false
         end
 
@@ -2981,13 +2981,8 @@ module ISM
                 raise ArgumentError.new(Default::KernelOptionChangeNoKernelText)
             end
 
-            sourceKconfigPath = File.join(kernelSourcesPath, "Kconfig")
-            if !File.file?(sourceKconfigPath)
-                raise IO::Error.new(Default::KernelConfigurationSourcesMissingText % {sourceKconfigPath})
-            end
-
+            catalog = selectedKernelOptionCatalog
             architecture = kernelConfigurationArchitecture
-            catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
 
             if !catalog.definitions.has_key?(name)
                 raise ArgumentError.new(Default::KernelOptionChangeMissingSymbolText % {name, architecture})
@@ -2998,6 +2993,26 @@ module ISM
             end
 
             return catalog
+        end
+
+        # Loads the selected architecture's Kconfig declarations without reading or writing .config.
+        def selectedKernelOptionCatalog : KernelOptionCatalog
+            path = File.join(kernelSourcesPath, "Kconfig")
+            if !File.file?(path)
+                raise IO::Error.new(Default::KernelConfigurationSourcesMissingText % {path})
+            end
+
+            return KernelOptionCatalog.new(root: kernelSourcesPath, architecture: kernelConfigurationArchitecture)
+        end
+
+        # Reads the values of the selected source or installed configuration without creating one.
+        def savedKernelOptionValues : Hash(String, String)?
+            path = kernelOptionChangeBaselinePath
+            if !File.file?(path) || File.size(path) == 0
+                return nil
+            end
+
+            return KernelConfiguration.configValues(config: KernelDependencySolver.readKernelConfiguration(configPath: path))
         end
 
         # Uses the source configuration first, then the configuration of the installed kernel.
