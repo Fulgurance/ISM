@@ -101,6 +101,24 @@ module ISM
             readSource(relative: "Kconfig")
         end
 
+        # Lists Boolean and tristate names that have a prompt in the selected kernel.
+        # A prompt can have prerequisites that Kconfig checks when the user tries a change.
+        def editableSymbols : Array(String)
+            return @definitions.keys.select { |name| editableSymbol?(name: name) }.sort
+        end
+
+        # Excludes hidden, transitional and non-Boolean values from the enable/disable editor.
+        def editableSymbol?(name : String) : Bool
+            entries = @definitions[name]?
+            if !entries || transitional?(name: name)
+                return false
+            end
+
+            return entries.any? do |entry|
+                {Default::KconfigKeywords[:bool], Default::KconfigKeywords[:tristate]}.includes?(entry.kind) && !entry.prompts.empty?
+            end
+        end
+
         # Reports whether Kconfig declares a symbol tristate.
         # Example: a Boolean EXPERT returns false even with a module preference.
         def modular?(name : String) : Bool
@@ -114,34 +132,36 @@ module ISM
         # Finds a same-type replacement with one unconditional default from the old symbol.
         # Example: NEW uses "default OLD" and OLD is explicitly marked transitional.
         def transitionalReplacement(name : String) : String?
+            candidates = transitionalCandidates(name: name)
+            if candidates.size == 1
+                return candidates.first
+            end
+            return nil
+        end
+
+        # Lists declarations that directly read the old value as their only default.
+        # Example: NEW defaults to OLD. An ambiguous list is only shown as evidence.
+        def transitionalCandidates(name : String) : Array(String)
             entries = @definitions[name]?
+            candidates = Array(String).new
 
             if !entries || entries.size != 1 || !entries.first.transitional
-                return nil
+                return candidates
             end
 
             old = entries.first
-            replacement = nil
-
             @definitions.each do |candidateName, candidateEntries|
                 if candidateEntries.size != 1
                     next
                 end
 
                 candidate = candidateEntries.first
-
-                if candidate.transitional || candidate.kind != old.kind || candidate.defaults != [name]
-                    next
+                if !candidate.transitional && candidate.kind == old.kind && candidate.defaults == [name]
+                    candidates << candidateName
                 end
-
-                if replacement
-                    return nil
-                end
-
-                replacement = candidateName
             end
 
-            return replacement
+            return candidates.sort
         end
 
         # Identifies compatibility symbols omitted by olddefconfig when it writes the new configuration.

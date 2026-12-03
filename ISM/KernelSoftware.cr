@@ -6,9 +6,9 @@ module ISM
             super
 
             if autoBuildKernel
-                cleanKernelSources
                 loadNeededKernelOptions
                 generateKernelConfiguration
+                cleanKernelSources
                 buildKernel
                 installKernel
             end

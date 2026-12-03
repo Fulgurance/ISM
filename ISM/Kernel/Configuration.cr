@@ -5,17 +5,25 @@ module ISM
         module Default
 
             ConflictingKernelRequirementsForConfigAndText = "Conflicting kernel requirements for CONFIG_%s: %s and %s"
-            APackageNeedsConfigEnabledButRecordedText = "A package needs CONFIG_%s enabled, but %s recorded %s"
+            SoftwareNeedsConfigEnabledButRecordedText = "CONFIG_%s must be enabled, but ISM recorded %s"
             AmbiguousKernelMigration = "CONFIG_%s has no unambiguous transitional replacement for %s%s"
             MissingKernelSymbol = "CONFIG_%s is absent from the selected kernel for %s%s"
-            ASoftwareNeedsConfigEnabledButIsmRecordedText = "A software needs CONFIG_%s enabled, but ISM recorded %s"
             SavedKernelOptionText = "saved kernel option"
             KernelRequirementOriginSuffix = " (required by %s)"
             InvalidKernelSymbolText = "Invalid kernel symbol: %s"
             InvalidStringValueForText = "Invalid string value for %s"
             InvalidKernelSettingForText = "Invalid kernel setting %s for %s"
             KernelSymbolMustBeEnabled = "CONFIG_%s must be enabled"
-            KernelValueMismatch = "CONFIG_%s=%s (Kconfig produced %s)"
+            KernelValueMismatch = "CONFIG_%s could not be set to %s"
+            KernelSymbolReference = "CONFIG_%s"
+
+            enum FailureKind
+                Conflict
+                MissingSymbol
+                AmbiguousMigration
+                UnmetRequirements
+                SolverLimitation
+            end
 
             module Patterns
 
@@ -28,6 +36,39 @@ module ISM
         end
 
         alias State = KernelDependencySolver::Default::KconfigTristate
+
+        # Carries a resolution problem that the user can explore.
+        # Example: a missing symbol keeps the name from the original recipe.
+        class ResolutionFailure < ArgumentError
+
+            getter kind : Default::FailureKind
+            getter details : Array(String)
+            getter unresolvedSymbol : String?
+            getter replacementCandidates : Array(String)
+
+            def initialize(@kind : Default::FailureKind, message : String,
+                           @details = Array(String).new, @unresolvedSymbol : String? = nil,
+                           @replacementCandidates = Array(String).new)
+                super(message)
+            end
+
+            # Returns true when it is worth trying another valid starting configuration.
+            def canRetry? : Bool
+                return @kind.unmet_requirements? || @kind.solver_limitation?
+            end
+
+        end
+
+        # Adds the software version or saved option to the original requirement diagnostic.
+        def self.requirementFailure(kind : Default::FailureKind, name : String, message : String,
+                                    packages : Array(Software::Information), recorded : Array(NeededKernelOption),
+                                    relatedName : String? = nil) : ResolutionFailure
+            details = [requirementReference(name: name, packages: packages, recorded: recorded)]
+            if relatedName && relatedName != name
+                details << requirementReference(name: relatedName, packages: packages, recorded: recorded)
+            end
+            return ResolutionFailure.new(kind: kind, message: message, details: details)
+        end
 
         # Combines package requirements with exact values recorded by ISM.
         # Example: CONFIG_USB from a package means enabled; a recorded module pins m.
@@ -47,12 +88,14 @@ module ISM
 
                 if existing = exact[name]?
                     if existing != value
-                        raise ArgumentError.new((ISM::KernelConfiguration::Default::ConflictingKernelRequirementsForConfigAndText % {name, existing, value}))
+                        message = Default::ConflictingKernelRequirementsForConfigAndText % {name, existing, value}
+                        raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages, recorded: recorded)
                     end
                 end
 
                 if targets.has_key?(name) && !{"m", "y"}.includes?(value)
-                    raise ArgumentError.new((ISM::KernelConfiguration::Default::APackageNeedsConfigEnabledButRecordedText % {name, CommandLine::Default::Name, value}))
+                    message = Default::SoftwareNeedsConfigEnabledButRecordedText % {name, value}
+                    raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages, recorded: recorded)
                 end
 
                 exact[name] = value
@@ -68,29 +111,33 @@ module ISM
         # Resolves only explicit Kconfig migrations and merges requirements for the replacement.
         # Example: an enabled OLD and an exact NEW=n are reported as a conflict.
         def self.resolveRequirements(catalog : KernelOptionCatalog, targets : Hash(String, State?), exact : Hash(String, String),
-                                architecture : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption))
+                                architecture : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption),
+                                replacements = Hash(String, String).new)
             resolvedTargets = Hash(String, State?).new
             resolvedExact = Hash(String, String).new
+            targetOrigins = Hash(String, String).new
+            exactOrigins = Hash(String, String).new
 
             (targets.keys | exact.keys).each do |name|
                 resolvedName = name
 
-                if catalog.transitional?(name: name)
-                    replacement = catalog.transitionalReplacement(name: name)
+                if catalog.transitional?(name: name) || !catalog.definitions.has_key?(name)
+                    explicit = catalog.transitionalReplacement(name: name)
+                    saved = replacements[name]?
 
-                    if !replacement
-                        origins = requirementOrigins(name: name, packages: packages, recorded: recorded)
-                        raise ArgumentError.new((ISM::KernelConfiguration::Default::AmbiguousKernelMigration % {name, architecture, origins}))
+                    if explicit
+                        resolvedName = explicit
+                    elsif saved && catalog.editableSymbol?(name: saved)
+                        resolvedName = saved
+                    else
+                        raise unresolvedRequirement(catalog: catalog, name: name, architecture: architecture,
+                                                    packages: packages, recorded: recorded)
                     end
-
-                    resolvedName = replacement
-                elsif !catalog.definitions.has_key?(name)
-                    origins = requirementOrigins(name: name, packages: packages, recorded: recorded)
-                    raise ArgumentError.new((ISM::KernelConfiguration::Default::MissingKernelSymbol % {name, architecture, origins}))
                 end
 
                 if targets.has_key?(name) && targets[name].nil?
                     resolvedTargets[resolvedName] = nil
+                    targetOrigins[resolvedName] = name
                 end
 
                 value = exact[name]?
@@ -99,16 +146,21 @@ module ISM
                     previous = resolvedExact[resolvedName]?
 
                     if previous && previous != value
-                        raise ArgumentError.new((ISM::KernelConfiguration::Default::ConflictingKernelRequirementsForConfigAndText % {resolvedName, previous, value}))
+                        message = Default::ConflictingKernelRequirementsForConfigAndText % {resolvedName, previous, value}
+                        raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages,
+                                                 recorded: recorded, relatedName: exactOrigins[resolvedName])
                     end
 
                     resolvedExact[resolvedName] = value
+                    exactOrigins[resolvedName] = name
                 end
             end
 
             resolvedExact.each do |name, value|
                 if resolvedTargets.has_key?(name) && !{"m", "y"}.includes?(value)
-                    raise ArgumentError.new((ISM::KernelConfiguration::Default::ASoftwareNeedsConfigEnabledButIsmRecordedText % {name, value}))
+                    message = Default::SoftwareNeedsConfigEnabledButRecordedText % {name, value}
+                    raise requirementFailure(kind: Default::FailureKind::Conflict, name: targetOrigins[name], message: message, packages: packages,
+                                             recorded: recorded, relatedName: exactOrigins[name])
                 end
 
                 if {"n", "m", "y"}.includes?(value)
@@ -119,6 +171,27 @@ module ISM
             return {resolvedTargets, resolvedExact}
         end
 
+        # Reports a missing or ambiguous name and keeps it available for manual replacement.
+        private def self.unresolvedRequirement(catalog : KernelOptionCatalog, name : String, architecture : String,
+                                               packages : Array(Software::Information), recorded : Array(NeededKernelOption)) : ResolutionFailure
+            origins = requirementOrigins(name: name, packages: packages, recorded: recorded)
+
+            if catalog.transitional?(name: name)
+                message = Default::AmbiguousKernelMigration % {name, architecture, origins}
+                candidates = catalog.transitionalCandidates(name: name)
+                details = candidates.map { |candidate| Default::KernelSymbolReference % {candidate} }
+                return ResolutionFailure.new(kind: Default::FailureKind::AmbiguousMigration, message: message, unresolvedSymbol: name, replacementCandidates: details)
+            end
+
+            message = Default::MissingKernelSymbol % {name, architecture, origins}
+            return ResolutionFailure.new(kind: Default::FailureKind::MissingSymbol, message: message, unresolvedSymbol: name)
+        end
+
+        # Formats a symbol reference with the software versions and saved option that request it.
+        def self.requirementReference(name : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption)) : String
+            return (Default::KernelSymbolReference % {name}) + requirementOrigins(name: name, packages: packages, recorded: recorded)
+        end
+
         # Identifies the source of a missing requirement using the original symbol name.
         # Example: an unknown symbol lists the software version or saved kernel option that requested it.
         private def self.requirementOrigins(name : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption)) : String
@@ -126,7 +199,10 @@ module ISM
 
             packages.each do |software|
                 if software.kernelDependencies.any? { |symbol| symbolName(symbol: symbol) == name }
-                    origins << software.fullVersionName
+                    port = ISM::Port.colouredDisplayName(name: software.port)
+                    nameText = software.name.colorize(ISM::Core::Colour::Default::Green)
+                    versionText = software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)
+                    origins << "#{port}:#{nameText} /#{versionText}/"
                 end
             end
 
@@ -201,22 +277,40 @@ module ISM
             end
         end
 
-        # Lists requirements the kernel dropped or changed during normalization.
-        # Example: an exact m requirement fails if Kconfig changes it to y.
-        def self.unmetRequirements(config : String, targets : Hash(String, State?), exact : Hash(String, String)) : Array(String)
-            actual = Hash(String, String).new
+        # Reads explicit values from a .config, including disabled options.
+        # Example: a disabled USB line has the value n.
+        def self.configValues(config : String) : Hash(String, String)
+            values = Hash(String, String).new
 
             config.each_line do |line|
-                if match = Default::Patterns::ConfigValue.match(line)
-                    actual[match[1]] = match[2]
+                match = Default::Patterns::ConfigValue.match(line)
+                if match
+                    values[match[1]] = match[2]
+                else
+                    disabled = KernelDependencySolver::Default::KconfigPatterns::DisabledSetting.match(line)
+                    if disabled
+                        values[disabled[1]] = "n"
+                    end
                 end
             end
 
-            result = Array(String).new
+            return values
+        end
+
+        # Lists requirements the kernel dropped or changed during normalization.
+        # Example: an exact m requirement fails if Kconfig changes it to y.
+        def self.unmetRequirements(config : String, targets : Hash(String, State?), exact : Hash(String, String)) : Array(String)
+            return unmetSettings(config: config, targets: targets, exact: exact).values
+        end
+
+        # Keeps the symbol alongside its diagnostic so the explorer can locate its declaration.
+        def self.unmetSettings(config : String, targets : Hash(String, State?), exact : Hash(String, String)) : Hash(String, String)
+            actual = configValues(config: config)
+            result = Hash(String, String).new
 
             targets.each do |name, target|
                 if !target && !{"m", "y"}.includes?(actual[name]? || "n")
-                    result << (ISM::KernelConfiguration::Default::KernelSymbolMustBeEnabled % {name})
+                    result[name] = (ISM::KernelConfiguration::Default::KernelSymbolMustBeEnabled % {name})
                 end
             end
 
@@ -224,7 +318,7 @@ module ISM
                 observed = actual[name]? || "n"
 
                 if observed != expected
-                    result << (ISM::KernelConfiguration::Default::KernelValueMismatch % {name, expected, observed})
+                    result[name] = (ISM::KernelConfiguration::Default::KernelValueMismatch % {name, expected})
                 end
             end
 

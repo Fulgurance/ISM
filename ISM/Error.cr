@@ -18,7 +18,8 @@ module ISM
                         error : String,
                         exception = Exception.new,
                         information = String.new,
-                        errorCode = 1)
+                        errorCode = 1,
+                        kernelSymbols = false)
 
             fullLog = "#{exception.message}\n#{exception.backtrace? ? exception.backtrace.join("\n") : ""}"
 
@@ -42,6 +43,10 @@ module ISM
 
             #{help.colorize(ISM::Core::Colour::Default::Red)}
             REPORT
+
+            if kernelSymbols
+                errorReport = Core::Notification.colourKernelSymbols(text: errorReport)
+            end
 
             Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
             puts "\n#{errorReport}\n"

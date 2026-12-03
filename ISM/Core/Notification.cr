@@ -7,6 +7,22 @@ module ISM
             module Default
 
                 ReasonLabel = "Reason:"
+                KernelExploreQuestion = "Explore solutions?"
+                KernelApplyQuestion = "Use this verified kernel configuration?"
+                KernelReplaceQuestion = "Choose a replacement symbol?"
+                KernelEditQuestion = "Enable, disable or quit?"
+                KernelEditChoices = "e/d/q"
+                KernelEnablePrompt = "Symbol to enable (Tab to complete): "
+                KernelDisablePrompt = "Symbol to disable (Tab to complete): "
+                KernelReplacementPrompt = "Replacement symbol (Tab to complete): "
+                KernelReplacementNumberPrompt = "Type the replacement number (Enter to cancel): "
+                KernelReplacementNumberFormat = "[%s] %s"
+                KernelFailed = "Failed to solve the kernel configuration. Failed!"
+                KernelSolved = "Kernel configuration saved. Solved!"
+                ForegroundColourReset = "\e[39m"
+                KernelSymbolPattern = /\bCONFIG_[A-Za-z0-9_]+\b/
+                KernelCompletionLimit = 24
+                KernelSymbolInputLimit = 256
 
                 InstallationSoftwareHeading = "Software"
                 InstallationVersionHeading = "Version"
@@ -203,6 +219,180 @@ module ISM
                 puts message
             ensure
                 InstallationOutput.signalTaskNotification(event: "end-notification")
+            end
+
+            # Prints kernel diagnostics above the installation output pane.
+            def self.kernelResolutionMessage(message : String)
+                text = colourKernelSymbols(text: message)
+                white = Colorize.with.fore(ISM::Core::Colour::Default::White)
+                text = text.gsub(Default::ForegroundColourReset, Default::ForegroundColourReset + white.ansi_escape)
+                printTaskNotification(message: text.colorize(ISM::Core::Colour::Default::White).to_s)
+            end
+
+            # Accepts explicit approval and defaults to no on EOF or redirected input.
+            def self.kernelResolutionAgreement(question : String, terminal : Bool = STDOUT.tty? && STDIN.tty?) : Bool
+                if !terminal
+                    return false
+                end
+
+                printQuestion(question: question)
+                answer = STDIN.gets
+                if answer
+                    answer = answer.strip.downcase
+                end
+                return answer == "y" || answer == "yes"
+            end
+
+            # Gives kernel symbols the same red as software versions.
+            def self.colourKernelSymbols(text : String) : String
+                return text.gsub(Default::KernelSymbolPattern) do |symbol|
+                    symbol.colorize(ISM::Core::Colour::Default::SoftwareVersion).to_s
+                end
+            end
+
+            # Leaves a blank line before the result outside the installation pane.
+            def self.kernelResolutionStatus(solved : Bool)
+                if solved
+                    text = Default::KernelSolved.colorize(ISM::Core::Colour::Default::Green)
+                else
+                    text = Default::KernelFailed.colorize(ISM::Core::Colour::Default::Red)
+                end
+
+                printTaskNotification(message: "\n#{text}")
+            end
+
+            # Asks for a Boolean change and returns only the chosen action and symbol.
+            def self.readKernelEdit(symbols : Array(String)) : String?
+                loop do
+                    printQuestion(question: Default::KernelEditQuestion, choices: Default::KernelEditChoices)
+                    action = STDIN.gets
+                    if !action
+                        return nil
+                    end
+
+                    case action.strip.downcase
+                    when "e", "enable"
+                        symbol = readKernelSymbol(prompt: Default::KernelEnablePrompt, symbols: symbols)
+                        if symbol
+                            return "e #{symbol}"
+                        end
+                        return nil
+                    when "d", "disable"
+                        symbol = readKernelSymbol(prompt: Default::KernelDisablePrompt, symbols: symbols)
+                        if symbol
+                            return "d #{symbol}"
+                        end
+                        return nil
+                    when "", "q", "quit"
+                        return nil
+                    end
+                end
+            end
+
+            # Shows the candidates in the same order used by the number prompt.
+            def self.kernelReplacementList(symbols : Array(String))
+                symbols.each_with_index do |symbol, index|
+                    number = (index + 1).to_s.colorize(ISM::Core::Colour::Default::Green)
+                    kernelResolutionMessage(message: Default::KernelReplacementNumberFormat % {number, symbol})
+                end
+            end
+
+            # Reads a numbered choice on the terminal. An empty answer cancels.
+            def self.readKernelReplacementNumber : String?
+                STDOUT.print(Default::KernelReplacementNumberPrompt.colorize(ISM::Core::Colour::Default::Amber))
+                STDOUT.flush
+                return STDIN.gets(chomp: true)
+            end
+
+            # Reads a single symbol with Tab completion and restores normal input on exit.
+            def self.readKernelSymbol(prompt : String, symbols : Array(String)) : String?
+                entry = ""
+                listMatches = false
+                STDIN.raw do |input|
+                    drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
+                    loop do
+                        key = input.read_byte
+                        case key
+                        when 9
+                            entry, listMatches = completeKernelSymbol(entry: entry, symbols: symbols, listMatches: listMatches)
+                        when 10, 13
+                            STDOUT.print("\r\n")
+                            STDOUT.flush
+                            return entry
+                        when nil, 3, 4, 27
+                            STDOUT.print("\r\n")
+                            STDOUT.flush
+                            return nil
+                        when 8, 127
+                            if !entry.empty?
+                                entry = entry[0...-1]
+                            end
+                            listMatches = false
+                        when 21
+                            entry = ""
+                            listMatches = false
+                        else
+                            if kernelSymbolKey?(key: key) && entry.bytesize < Default::KernelSymbolInputLimit
+                                entry += key.chr
+                                listMatches = false
+                            end
+                        end
+                        drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
+                    end
+                end
+            end
+
+            # Accepts the characters that can occur in a Kconfig symbol.
+            private def self.kernelSymbolKey?(key : UInt8) : Bool
+                return (48..57).includes?(key) || (65..90).includes?(key) || (97..122).includes?(key) || key == 95
+            end
+
+            # Completes a unique name or common prefix, then lists matches on a second Tab.
+            private def self.completeKernelSymbol(entry : String, symbols : Array(String), listMatches : Bool) : Tuple(String, Bool)
+                matches = symbols.select { |symbol| symbol.starts_with?(entry) }
+                if matches.empty?
+                    STDOUT.print("\a")
+                    return {entry, false}
+                end
+
+                prefix = commonKernelSymbolPrefix(first: matches.first, last: matches.last)
+                if prefix.bytesize > entry.bytesize || matches.size == 1
+                    return {prefix, false}
+                end
+
+                if listMatches
+                    STDOUT.print("\r\n")
+                    matches.first(Default::KernelCompletionLimit).each do |symbol|
+                        STDOUT.print("#{colourKernelSymbols(text: symbol)}\r\n")
+                    end
+                    if matches.size > Default::KernelCompletionLimit
+                        STDOUT.print("…\r\n")
+                    end
+                end
+
+                return {entry, true}
+            end
+
+            # Sorted names place all differences between the first and last match.
+            private def self.commonKernelSymbolPrefix(first : String, last : String) : String
+                length = 0
+                while length < first.bytesize && length < last.bytesize && first.byte_at(length) == last.byte_at(length)
+                    length += 1
+                end
+                return first.byte_slice(0, length)
+            end
+
+            # Marks complete editable names green and all other input red.
+            # Example: CONFIG_US stays red until the input matches CONFIG_USB.
+            private def self.drawKernelSymbol(prompt : String, entry : String, symbols : Array(String))
+                if symbols.includes?(entry)
+                    colour = ISM::Core::Colour::Default::Green
+                else
+                    colour = ISM::Core::Colour::Default::Red
+                end
+
+                STDOUT.print("\r\e[2K#{prompt.colorize(ISM::Core::Colour::Default::Amber)}#{entry.colorize(colour)}")
+                STDOUT.flush
             end
 
             def self.internalError(error : String, path : String)
@@ -626,14 +816,31 @@ module ISM
                 end
             end
 
+            # Shares the CLI's green yes and red no across confirmation prompts.
+            private def self.confirmationChoices : String
+                yes = CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green)
+                no = CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)
+                return "[#{yes}/#{no}]"
+            end
+
+            # Prints a green question. Custom choices use green for the entire bracket contents.
+            def self.printQuestion(question : String, choices : String? = nil)
+                if choices
+                    replies = "[#{choices.colorize(ISM::Core::Colour::Default::Green)}]"
+                else
+                    replies = confirmationChoices
+                end
+
+                STDOUT.print("#{question.colorize(ISM::Core::Colour::Default::Green)} #{replies} ")
+                STDOUT.flush
+            end
+
             def self.installationQuestion(softwareNumber : Int32)
                 summaryText = softwareNumber.to_s + Default::InstallSummaryText + "\n"
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
-                print   "#{Default::InstallQuestion}" +
-                        "[" + "#{CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green)}" +
-                        "/" + "#{CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)}" + "]"
+                print "#{Default::InstallQuestion}#{confirmationChoices}"
             end
 
             def self.uninstallationQuestion(softwareNumber : Int32)
@@ -641,9 +848,7 @@ module ISM
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
-                print   "#{Default::UninstallQuestion.colorize}" +
-                        "[" + "#{CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green)}" +
-                        "/" + "#{CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)}" + "]"
+                print "#{Default::UninstallQuestion.colorize}#{confirmationChoices}"
             end
 
             def self.updateQuestion(softwareNumber : Int32)
@@ -651,9 +856,7 @@ module ISM
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
-                print   "#{Default::UpdateQuestion.colorize.mode(:underline)}" +
-                        "[" + "#{CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green)}" +
-                        "/" + "#{CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)}" + "]"
+                print "#{Default::UpdateQuestion.colorize.mode(:underline)}#{confirmationChoices}"
             end
 
             # Prints the installation counter before the software details.
@@ -1045,7 +1248,18 @@ module ISM
                 ClosingFrameInterval = 35.milliseconds
                 PreviewBytes = 4096
                 ReadSize = 32 * 1024
-                EventLimit = 128
+                EventLimit = 384
+                KernelExploreEvent = "kernel-explore"
+                KernelApplyEvent = "kernel-apply"
+                KernelReplaceEvent = "kernel-replace"
+                KernelEditEvent = "kernel-edit"
+                KernelReplacementEvent = "kernel-replacement"
+                KernelReplacementNumberEvent = "kernel-replacement-number"
+                KernelSymbolsStartEvent = "kernel-symbols-start"
+                KernelSymbolEventPrefix = "kernel-symbol:"
+                KernelNoInputReply = "-"
+                KernelAcceptedReply = "yes"
+                KernelDeclinedReply = "no"
                 EventStart = '\u001e'
                 EventEnd = '\u001f'
                 TerminalEscapePattern = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)/
@@ -1068,6 +1282,7 @@ module ISM
                 @partialLine = ""
                 @firstStageLine = false
                 @showingNotification = false
+                @kernelSymbols = Array(String).new
             end
 
             @log : File?
@@ -1093,9 +1308,21 @@ module ISM
                 STDOUT.flush
             end
 
+            # Sends completion names to the parent without writing them to the terminal or log.
+            def self.sendKernelSymbols(token : String, symbols : Array(String))
+                signal(token: token, event: Default::KernelSymbolsStartEvent)
+                events = String.build do |output|
+                    symbols.each do |symbol|
+                        output << Default::EventStart << "ISM-" << token << ":" << Default::KernelSymbolEventPrefix << symbol << Default::EventEnd
+                    end
+                end
+                STDOUT.print(events)
+                STDOUT.flush
+            end
+
             # Routes task events, logs and terminal output in the order the task sends them.
             # Example: a software event switches to that software's existing log filename.
-            def readTask(input : IO)
+            def readTask(input : IO, replies : IO? = nil)
                 buffer = Bytes.new(Default::ReadSize)
 
                 if @terminal && input.is_a?(IO::FileDescriptor)
@@ -1114,7 +1341,7 @@ module ISM
                         break
                     end
 
-                    routeChunk(chunk: String.new(buffer[0, size]))
+                    routeChunk(chunk: String.new(buffer[0, size]), replies: replies)
                     refreshStageView
                 end
 
@@ -1127,7 +1354,7 @@ module ISM
 
             # Finds task events without delaying ordinary output until a newline.
             # Example: download progress with carriage returns stays live.
-            private def routeChunk(chunk : String)
+            private def routeChunk(chunk : String, replies : IO?)
                 offset = 0
 
                 while offset < chunk.bytesize
@@ -1140,7 +1367,7 @@ module ISM
                             event += chunk.byte_slice(offset, closing - offset)
                             @event = nil
 
-                            if !dispatchEvent(message: event)
+                            if !dispatchEvent(message: event, replies: replies)
                                 writeOutput(text: "#{Default::EventStart}#{event}#{Default::EventEnd}")
                             end
 
@@ -1236,7 +1463,7 @@ module ISM
 
             # Handles only events belonging to the current generated task.
             # Example: ordinary compiler output containing escape sequences stays in the log.
-            private def dispatchEvent(message : String) : Bool
+            private def dispatchEvent(message : String, replies : IO?) : Bool
                 prefix = "ISM-#{@token}:"
 
                 if !message.starts_with?(prefix)
@@ -1259,6 +1486,22 @@ module ISM
                     @showingNotification = false
                 when "stage-failure"
                     finishStageOutput(keepPane: true)
+                when Default::KernelExploreEvent
+                    replyToKernelQuestion(question: Notification::Default::KernelExploreQuestion, replies: replies)
+                when Default::KernelApplyEvent
+                    replyToKernelQuestion(question: Notification::Default::KernelApplyQuestion, replies: replies)
+                when Default::KernelReplaceEvent
+                    replyToKernelQuestion(question: Notification::Default::KernelReplaceQuestion, replies: replies)
+                when Default::KernelSymbolsStartEvent
+                    @kernelSymbols.clear
+                when .starts_with?(Default::KernelSymbolEventPrefix)
+                    @kernelSymbols << event.lchop(Default::KernelSymbolEventPrefix)
+                when Default::KernelEditEvent
+                    replyToKernelSymbolPrompt(replies: replies, replacement: false)
+                when Default::KernelReplacementEvent
+                    replyToKernelSymbolPrompt(replies: replies, replacement: true)
+                when Default::KernelReplacementNumberEvent
+                    replyToKernelReplacementNumber(replies: replies)
                 when "report"
                     title = Notification::Default::InstallationDetailsText
                     @log.try { |file| file.puts "", title }
@@ -1269,6 +1512,61 @@ module ISM
                 end
 
                 return true
+            end
+
+            # Asks in the parent terminal and sends only a yes/no reply to the task.
+            private def replyToKernelQuestion(question : String, replies : IO?)
+                if !replies
+                    return
+                end
+
+                pauseStageView
+                accepted = Notification.kernelResolutionAgreement(question: question, terminal: @terminal && STDIN.tty?)
+                replies.puts(accepted ? Default::KernelAcceptedReply : Default::KernelDeclinedReply)
+                replies.flush
+            ensure
+                @showingNotification = false
+            end
+
+            # Reads symbol input on the parent terminal while the generated task waits.
+            private def replyToKernelSymbolPrompt(replies : IO?, replacement : Bool)
+                if !replies
+                    return
+                end
+
+                pauseStageView
+                answer : String? = nil
+                if @terminal && STDIN.tty?
+                    if replacement
+                        answer = Notification.readKernelSymbol(prompt: Notification::Default::KernelReplacementPrompt, symbols: @kernelSymbols)
+                    else
+                        answer = Notification.readKernelEdit(symbols: @kernelSymbols)
+                    end
+                end
+
+                replies.puts(answer || Default::KernelNoInputReply)
+                replies.flush
+            ensure
+                @showingNotification = false
+            end
+
+            # Keeps the numbered selection outside the output pane.
+            private def replyToKernelReplacementNumber(replies : IO?)
+                if !replies
+                    return
+                end
+
+                pauseStageView
+                answer : String? = nil
+
+                if @terminal && STDIN.tty?
+                    answer = Notification.readKernelReplacementNumber
+                end
+
+                replies.puts(answer || Default::KernelNoInputReply)
+                replies.flush
+            ensure
+                @showingNotification = false
             end
 
             # Opens the next log before printing the software's first notification.

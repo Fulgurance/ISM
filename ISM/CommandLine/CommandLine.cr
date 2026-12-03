@@ -14,9 +14,27 @@ module ISM
             KernelSourcesAreMissingUnmetRequirementsText = "Kernel sources are missing. Unmet requirements: %s"
             KernelRebuildFailedText = "Kernel rebuild failed"
             InstalledKernelRequirementsFailure = "Could not apply kernel options required by the installed packages"
-            FailedToResolveTheKernelConfigurationText = "Failed to resolve the kernel configuration"
+            KernelConfigurationOperationFailedText = "Could not complete kernel configuration"
             SelectedKconfigCouldNotSatisfyText = "Selected Kconfig could not satisfy: %s"
-            KernelConfigurationTargetFailedText = "Kernel configuration target %s failed"
+            KernelResolutionReasonText = "Reason: %s"
+            KernelConflictAdviceText = "Review the listed software requirements and saved options. Choose compatible values before retrying. ISM kept every requirement."
+            KernelMissingSymbolAdviceText = "Check the recipe and the selected kernel version and architecture. Use a kernel that defines the symbol, or update the recipe once you have confirmed a replacement."
+            KernelMigrationAdviceText = "Check the kernel's migration rules and update the requesting recipe or saved option once you have confirmed the replacement."
+            KernelKconfigConstraintText = "CONFIG_%s prompt conditions: %s"
+            KernelKconfigCannotModuleText = "CONFIG_%s does not accept module mode in the selected Kconfig. Review the saved m requirement."
+            KernelKconfigHiddenText = "CONFIG_%s has no writable Boolean or tristate prompt in the ISM catalog. Inspect its Kconfig defaults, selectors, or value constraints."
+            KernelSolverLimitationText = "ISM could not evaluate the Kconfig dependency search: %s"
+            KernelSymbolNotEditableText = "Enter a Boolean or tristate CONFIG_ symbol from the selected kernel."
+            KernelEditConflictsText = "The requested change to CONFIG_%s conflicts with a required setting."
+            KernelInvalidReplacementNumberText = "Type one of the numbers in the list."
+            KernelReplacementForText = "Choose a replacement for CONFIG_%s in the selected kernel."
+            KernelReplacementRecordedText = "Recorded CONFIG_%s as the replacement for CONFIG_%s."
+            KernelReplacementSettingsFilename = "kernel-symbol-replacements.json"
+            KernelReplacementSettingsFailureText = "Could not access kernel symbol replacements at %s: %s"
+            KernelConfigurationPublishFailedText = "Could not write the validated kernel configuration to %s: %s"
+            KernelConfigurationSourcesMissingText = "The kernel source tree is missing Kconfig: %s"
+            KernelOptionFileReadFailureText = "Could not read saved kernel option %s: %s"
+            KernelConfigurationTargetFailedText = "Kernel configuration target %s failed (exit status %s)"
             InvalidKernelTargetArchitectureText = "Invalid kernel target architecture: %s"
             KernelPathIsOutsideTheTargetRootText = "Kernel path is outside the target root: %s"
             InstallationStepFailureMessage = "The %s step failed for %s"
@@ -213,7 +231,7 @@ module ISM
 
             neededKernelOptions.each do |option|
 
-                @neededKernelOptions << ISM::NeededKernelOption.loadConfiguration("#{path}/#{option}")
+                @neededKernelOptions << readSavedKernelOption(path: File.join(path, option))
 
             end
 
@@ -223,6 +241,13 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to load needed kernel option files from #{path}",
                                 exception: exception)
+        end
+
+        # Reports malformed saved options with their file path instead of using an empty option.
+        private def readSavedKernelOption(path : String) : NeededKernelOption
+            return NeededKernelOption.from_json(File.read(path))
+        rescue exception
+            raise IO::Error.new(Default::KernelOptionFileReadFailureText % {path, exception.message})
         end
 
         def loadKernelOptionDatabase
@@ -1731,11 +1756,12 @@ module ISM
             success = false
             process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
                                   shell: true,
+                                  input: Process::Redirect::Pipe,
                                   output: Process::Redirect::Pipe,
                                   chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
 
             begin
-                display.readTask(input: process.output)
+                display.readTask(input: process.output, replies: process.input)
                 status = process.wait
                 success = status.success?
                 return status
@@ -2739,7 +2765,7 @@ module ISM
             end
 
             loadNeededKernelOptions
-            targets, exact = KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+            targets, exact = kernelRequirements
             installedConfiguration = KernelDependencySolver.readKernelConfiguration(configPath: installedConfigPath)
             unmet = KernelConfiguration.unmetRequirements(config: installedConfiguration, targets: targets, exact: exact)
 
@@ -2753,17 +2779,15 @@ module ISM
 
             architecture = kernelConfigurationArchitecture
             catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
-            targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
-                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions)
-
-            if KernelConfiguration.unmetRequirements(config: installedConfiguration, targets: targets, exact: exact).empty?
+            if installedKernelRequirementsMet?(catalog: catalog, targets: targets, exact: exact, architecture: architecture,
+                                               configuration: installedConfiguration)
                 return
             end
 
             configPath = createTemporaryKernelConfig(baselinePath: installedConfigPath)
 
             begin
-                configuration = resolveKernelConfiguration(
+                configuration, replacements = resolveKernelConfigurationWithExploration(
                     configPath: configPath,
                     targets: targets,
                     exact: exact,
@@ -2773,18 +2797,24 @@ module ISM
 
                 cleanKernelSources
                 installKernelConfiguration(configuration: configuration)
+                saveKernelReplacements(replacements: replacements)
+                Core::Notification.kernelResolutionStatus(solved: true)
                 buildKernel
                 installKernel
             ensure
                 removeTemporaryKernelConfig(configPath: configPath)
             end
 
+            rescue failure : KernelConfiguration::ResolutionFailure
+                Core::Notification.kernelResolutionStatus(solved: false)
+                exitProgram(code: 1)
             rescue exception
+                Core::Notification.kernelResolutionStatus(solved: false)
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "rebuildKernelForInstalledRequirements",
                                 errorTitle: ISM::CommandLine::Default::KernelRebuildFailedText,
                                 error: ISM::CommandLine::Default::InstalledKernelRequirementsFailure,
-                                exception: exception)
+                                exception: exception, kernelSymbols: true)
         end
 
         # Locates the saved configuration of the kernel that ISM last installed.
@@ -2796,29 +2826,40 @@ module ISM
         # Generates a kernel .config and installs it only after Kconfig accepts the requirements.
         # Example: USB_CAMERA can pull in USB while an explicitly disabled EXPERT stays off.
         def generateKernelConfiguration
-            targets, exact = KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+            targets, exact = kernelRequirements
             preference = kernelBuildPreference
+            sourceKconfigPath = File.join(kernelSourcesPath, "Kconfig")
+
+            if !File.file?(sourceKconfigPath)
+                raise IO::Error.new(Default::KernelConfigurationSourcesMissingText % {sourceKconfigPath})
+            end
 
             configPath = createTemporaryKernelConfig
 
             begin
-                configuration = resolveKernelConfiguration(
+                configuration, replacements = resolveKernelConfigurationWithExploration(
                     configPath: configPath,
                     targets: targets,
                     exact: exact,
                     preference: preference
                 )
                 installKernelConfiguration(configuration: configuration)
+                saveKernelReplacements(replacements: replacements)
+                Core::Notification.kernelResolutionStatus(solved: true)
             ensure
                 removeTemporaryKernelConfig(configPath: configPath)
             end
 
+            rescue failure : KernelConfiguration::ResolutionFailure
+                Core::Notification.kernelResolutionStatus(solved: false)
+                exitProgram(code: 1)
             rescue exception
+                Core::Notification.kernelResolutionStatus(solved: false)
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "generateKernelConfiguration",
                                 errorTitle: "Execution failure",
-                                error: ISM::CommandLine::Default::FailedToResolveTheKernelConfigurationText,
-                                exception: exception)
+                                error: ISM::CommandLine::Default::KernelConfigurationOperationFailedText,
+                                exception: exception, kernelSymbols: true)
         end
 
         # Reads the selected build mode from the target's ISM settings.
@@ -2884,18 +2925,33 @@ module ISM
         # Publishes a validated configuration with a same-directory rename.
         # Example: a root-owned source tree needs permission only for the final replacement.
         private def installKernelConfiguration(configuration : String)
-            ISM::Core::Security.runAsSuperUser(validCondition: !File::Info.writable?(kernelSourcesPath)) do
-                stagingFile = File.tempfile(".#{Default::Name}-kconfig-", nil, dir: kernelSourcesPath)
+            failure : Exception? = nil
 
+            ISM::Core::Security.runAsSuperUser(validCondition: !File::Info.writable?(kernelSourcesPath)) do
                 begin
-                    stagingFile << configuration
-                    stagingFile.chmod(0o644)
-                    stagingFile.close
-                    File.rename(stagingFile.path, kernelConfigPath)
-                ensure
-                    stagingFile.close
-                    File.delete?(stagingFile.path)
+                    publishKernelConfiguration(configuration: configuration)
+                rescue exception
+                    failure = exception
                 end
+            end
+
+            if failure
+                raise IO::Error.new(Default::KernelConfigurationPublishFailedText % {kernelConfigPath, failure.message})
+            end
+        end
+
+        # Keeps the existing .config if writing or replacing the staging file fails.
+        private def publishKernelConfiguration(configuration : String)
+            stagingFile = File.tempfile(".#{Default::Name}-kconfig-", nil, dir: kernelSourcesPath)
+
+            begin
+                stagingFile << configuration
+                stagingFile.chmod(0o644)
+                stagingFile.close
+                File.rename(stagingFile.path, kernelConfigPath)
+            ensure
+                stagingFile.close
+                File.delete?(stagingFile.path)
             end
         end
 
@@ -2913,27 +2969,353 @@ module ISM
             return packages.values
         end
 
+        # Collects requirements and offers to explain conflicts before searching for a config.
+        private def kernelRequirements
+            return KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+        rescue failure : KernelConfiguration::ResolutionFailure
+            explainKernelResolutionFailure(failure: failure)
+            raise failure
+        end
+
+        # Checks migrated names before rebuilding. Unresolved names are handled by the explorer.
+        private def installedKernelRequirementsMet?(catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
+                                                     exact : Hash(String, String), architecture : String, configuration : String) : Bool
+            resolvedTargets, resolvedExact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
+                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: loadKernelReplacements)
+            return KernelConfiguration.unmetRequirements(config: configuration, targets: resolvedTargets, exact: resolvedExact).empty?
+        rescue failure : KernelConfiguration::ResolutionFailure
+            return false
+        end
+
+        # Resolves the original requirements before offering to edit a temporary configuration.
+        private def resolveKernelConfigurationWithExploration(configPath : String, targets : Hash(String, KernelConfiguration::State?),
+                                                              exact : Hash(String, String), preference : KernelConfiguration::State,
+                                                              catalog : KernelOptionCatalog? = nil) : Tuple(String, Hash(String, String))
+            baseline = readKernelBaseline(configPath: configPath)
+            replacements = loadKernelReplacements
+
+            begin
+                configuration = resolveKernelConfiguration(configPath: configPath, targets: targets, exact: exact,
+                    preference: preference, catalog: catalog, replacements: replacements)
+                return {configuration, Hash(String, String).new}
+            rescue failure : KernelConfiguration::ResolutionFailure
+                if explainKernelResolutionFailure(failure: failure) && (failure.canRetry? || failure.unresolvedSymbol)
+                    catalog ||= KernelOptionCatalog.new(root: kernelSourcesPath, architecture: kernelConfigurationArchitecture)
+                    result = editKernelConfiguration(configPath: configPath, baseline: baseline, targets: targets, exact: exact,
+                        preference: preference, catalog: catalog, replacements: replacements, failure: failure)
+                    if result
+                        return result
+                    end
+                end
+
+                raise failure
+            end
+        end
+
+        # Shows the reason before offering more detail outside the installation output pane.
+        private def explainKernelResolutionFailure(failure : KernelConfiguration::ResolutionFailure) : Bool
+            showKernelResolutionReason(failure: failure)
+            if !kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelExploreEvent,
+                                          question: Core::Notification::Default::KernelExploreQuestion)
+                return false
+            end
+
+            showKernelResolutionDetails(failure: failure)
+            return true
+        end
+
+        # Highlights the reason label and any symbols in the underlying diagnostic.
+        private def showKernelResolutionReason(failure : KernelConfiguration::ResolutionFailure)
+            reason = Default::KernelResolutionReasonText % {failure.message}
+            Core::Notification.kernelResolutionMessage(message: Core::Notification.colourReasonLabels(text: reason))
+        end
+
+        # Gives the user context without printing the configuration or its values.
+        private def showKernelResolutionDetails(failure : KernelConfiguration::ResolutionFailure)
+            case failure.kind
+            when KernelConfiguration::Default::FailureKind::Conflict
+                Core::Notification.kernelResolutionMessage(message: Default::KernelConflictAdviceText)
+            when KernelConfiguration::Default::FailureKind::MissingSymbol
+                Core::Notification.kernelResolutionMessage(message: Default::KernelMissingSymbolAdviceText)
+            when KernelConfiguration::Default::FailureKind::AmbiguousMigration
+                Core::Notification.kernelResolutionMessage(message: Default::KernelMigrationAdviceText)
+            else
+                # Unmet requirements and solver limitations carry their own diagnostic details.
+            end
+
+            failure.details.each do |detail|
+                Core::Notification.kernelResolutionMessage(message: detail)
+            end
+        end
+
+        # Sends questions to the parent terminal when running in a generated task.
+        private def kernelResolutionAgreement(event : String, question : String) : Bool
+            token = Core::InstallationOutput.taskToken
+            if token
+                Core::InstallationOutput.signal(token: token, event: event)
+                return STDIN.gets(chomp: true) == Core::InstallationOutput::Default::KernelAcceptedReply
+            end
+
+            return Core::Notification.kernelResolutionAgreement(question: question)
+        end
+
+        # Keeps edits and replacements in memory until Kconfig verifies them and the user approves.
+        private def editKernelConfiguration(configPath : String, baseline : String, targets : Hash(String, KernelConfiguration::State?),
+                                            exact : Hash(String, String), preference : KernelConfiguration::State,
+                                            catalog : KernelOptionCatalog, replacements : Hash(String, String),
+                                            failure : KernelConfiguration::ResolutionFailure) : Tuple(String, Hash(String, String))?
+            symbols = catalog.editableSymbols.map { |name| KernelConfiguration::Default::KernelSymbolReference % {name} }.sort
+            token = Core::InstallationOutput.taskToken
+            if token
+                Core::InstallationOutput.sendKernelSymbols(token: token, symbols: symbols)
+            end
+
+            edits = Hash(String, String).new
+            pending = Hash(String, String).new
+
+            loop do
+                previousEdits = edits.dup
+                changed = editKernelRequest(failure: failure, symbols: symbols, edits: edits, replacements: pending)
+                if !changed
+                    return nil
+                end
+
+                writeKernelConfiguration(configPath: configPath, configuration: baseline)
+                begin
+                    candidate = resolveKernelConfiguration(configPath: configPath, targets: targets, exact: exact, preference: preference,
+                        catalog: catalog, replacements: replacements.merge(pending), edits: edits)
+                    if kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelApplyEvent,
+                                                 question: Core::Notification::Default::KernelApplyQuestion)
+                        return {candidate, pending}
+                    end
+                    return nil
+                rescue nextFailure : KernelConfiguration::ResolutionFailure
+                    showKernelResolutionReason(failure: nextFailure)
+                    showKernelResolutionDetails(failure: nextFailure)
+
+                    if nextFailure.kind.conflict?
+                        oldSymbol = failure.unresolvedSymbol
+                        if oldSymbol
+                            pending.delete(oldSymbol)
+                        end
+                        edits = previousEdits
+                    else
+                        failure = nextFailure
+                    end
+                end
+            end
+        end
+
+        # Collects either an obsolete symbol's replacement or a Boolean settings change.
+        private def editKernelRequest(failure : KernelConfiguration::ResolutionFailure, symbols : Array(String),
+                                      edits : Hash(String, String), replacements : Hash(String, String)) : Bool
+            oldSymbol = failure.unresolvedSymbol
+            if oldSymbol
+                replacement = chooseKernelReplacement(oldSymbol: oldSymbol, symbols: symbols, candidates: failure.replacementCandidates)
+                if !replacement
+                    return false
+                end
+                replacements[oldSymbol] = replacement
+                return true
+            end
+
+            loop do
+                answer = readKernelEditInput(symbols: symbols, replacement: false)
+                if !answer
+                    return false
+                end
+
+                action, _, label = answer.partition(" ")
+                if symbols.includes?(label) && {"e", "d"}.includes?(action)
+                    edits[label.lchop("CONFIG_")] = action == "e" ? "y" : "n"
+                    return true
+                end
+
+                Core::Notification.kernelResolutionMessage(message: Default::KernelSymbolNotEditableText)
+            end
+        end
+
+        # Asks for an explicit replacement. The flagged recipe symbol itself cannot be reused.
+        private def chooseKernelReplacement(oldSymbol : String, symbols : Array(String), candidates : Array(String)) : String?
+            if !kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelReplaceEvent,
+                                          question: Core::Notification::Default::KernelReplaceQuestion)
+                return nil
+            end
+
+            Core::Notification.kernelResolutionMessage(message: Default::KernelReplacementForText % {oldSymbol})
+            eligible = candidates.select { |candidate| symbols.includes?(candidate) }
+            if !eligible.empty?
+                label = chooseNumberedKernelReplacement(symbols: eligible)
+                return label.try { |selected| selected.lchop("CONFIG_") }
+            end
+
+            loop do
+                answer = readKernelEditInput(symbols: symbols, replacement: true)
+                if !answer || answer.empty?
+                    return nil
+                end
+
+                if symbols.includes?(answer) && answer != "CONFIG_#{oldSymbol}"
+                    return answer.lchop("CONFIG_")
+                end
+
+                Core::Notification.kernelResolutionMessage(message: Default::KernelSymbolNotEditableText)
+            end
+        end
+
+        # Validates a one-based index and returns the corresponding symbol.
+        private def chooseNumberedKernelReplacement(symbols : Array(String)) : String?
+            Core::Notification.kernelReplacementList(symbols: symbols)
+
+            loop do
+                answer = readKernelReplacementNumber
+                if !answer || answer.strip.empty? || answer == Core::InstallationOutput::Default::KernelNoInputReply
+                    return nil
+                end
+
+                index = answer.strip.to_i?
+                if index && 1 <= index <= symbols.size
+                    return symbols[index - 1]
+                end
+
+                Core::Notification.kernelResolutionMessage(message: Default::KernelInvalidReplacementNumberText)
+            end
+        end
+
+        # Uses the same numbered prompt for direct runs and generated installation tasks.
+        private def readKernelReplacementNumber : String?
+            token = Core::InstallationOutput.taskToken
+            if token
+                Core::InstallationOutput.signal(token: token, event: Core::InstallationOutput::Default::KernelReplacementNumberEvent)
+                return STDIN.gets(chomp: true)
+            end
+
+            return Core::Notification.readKernelReplacementNumber
+        end
+
+        # Uses the CLI's symbol editor directly or asks the parent to run it.
+        private def readKernelEditInput(symbols : Array(String), replacement : Bool) : String?
+            token = Core::InstallationOutput.taskToken
+            if token
+                event = replacement ? Core::InstallationOutput::Default::KernelReplacementEvent : Core::InstallationOutput::Default::KernelEditEvent
+                Core::InstallationOutput.signal(token: token, event: event)
+                answer = STDIN.gets(chomp: true)
+                if answer == Core::InstallationOutput::Default::KernelNoInputReply
+                    return nil
+                end
+                return answer
+            end
+
+            if replacement
+                return Core::Notification.readKernelSymbol(prompt: Core::Notification::Default::KernelReplacementPrompt, symbols: symbols)
+            end
+
+            return Core::Notification.readKernelEdit(symbols: symbols)
+        end
+
+        # Reads approved replacements for the current kernel version and architecture.
+        private def loadKernelReplacements : Hash(String, String)
+            path = kernelReplacementSettingsPath
+            settings = readKernelReplacementSettings(path: path)
+            if settings.empty?
+                return Hash(String, String).new
+            end
+            return settings[kernelReplacementScope]? || Hash(String, String).new
+        end
+
+        # Publishes approved replacements as one atomic update, preserving other kernel versions.
+        private def saveKernelReplacements(replacements : Hash(String, String))
+            if replacements.empty?
+                return
+            end
+
+            path = kernelReplacementSettingsPath
+            Dir.mkdir_p(File.dirname(path))
+            File.open("#{path}.lock", "a") do |lock|
+                lock.flock_exclusive
+                settings = readKernelReplacementSettings(path: path)
+                scope = kernelReplacementScope
+                settings[scope] = (settings[scope]? || Hash(String, String).new).merge(replacements)
+                temporary = File.tempfile(".kernel-symbols-", ".json", dir: File.dirname(path))
+                begin
+                    temporary.print(settings.to_json)
+                    temporary.close
+                    File.rename(temporary.path, path)
+                ensure
+                    temporary.close
+                    File.delete?(temporary.path)
+                end
+            end
+
+            replacements.each do |obsolete, replacement|
+                Core::Notification.kernelResolutionMessage(message: Default::KernelReplacementRecordedText % {replacement, obsolete})
+            end
+        rescue exception
+            raise IO::Error.new(Default::KernelReplacementSettingsFailureText % {path, exception.message})
+        end
+
+        # Returns the target system's replacement database, independent of the active .config.
+        private def kernelReplacementSettingsPath : String
+            return File.join(@settings.rootPath, Path::SettingsDirectory, Default::KernelReplacementSettingsFilename)
+        end
+
+        # Distinguishes kernels with different versions or Kconfig architectures.
+        private def kernelReplacementScope : String
+            return "#{selectedKernel.fullVersionName}:#{kernelConfigurationArchitecture}"
+        end
+
+        # Reports corrupt replacement records instead of silently ignoring prior approvals.
+        private def readKernelReplacementSettings(path : String) : Hash(String, Hash(String, String))
+            if !File.exists?(path)
+                return Hash(String, Hash(String, String)).new
+            end
+            return Hash(String, Hash(String, String)).from_json(File.read(path))
+        rescue exception
+            raise IO::Error.new(Default::KernelReplacementSettingsFailureText % {path, exception.message})
+        end
+
+        # Applies the user's changes without overriding an existing software or recorded requirement.
+        private def applyKernelEdits(targets : Hash(String, KernelConfiguration::State?), exact : Hash(String, String), edits : Hash(String, String))
+            edits.each do |name, value|
+                required = exact[name]?
+                if (required && required != value) || (targets.has_key?(name) && targets[name].nil? && value == "n")
+                    message = Default::KernelEditConflictsText % {name}
+                    raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::Conflict, message: message)
+                end
+
+                exact[name] = value
+                targets[name] = KernelConfiguration::State.fromConfig(value: value)
+            end
+        end
+
+        # Seeds an empty temporary configuration with the kernel's defaults.
+        private def readKernelBaseline(configPath : String) : String
+            if File.size(configPath) == 0
+                runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:initial])
+            end
+
+            return KernelDependencySolver.readKernelConfiguration(configPath: configPath)
+        end
+
         # Tries the requested values, then computes missing direct dependencies if needed.
         # Example: if a direct USB_CAMERA request is removed, solve for the USB prerequisites.
         private def resolveKernelConfiguration(configPath : String,
                                                targets : Hash(String, KernelConfiguration::State?),
                                                exact : Hash(String, String),
                                                preference : KernelConfiguration::State,
-                                               catalog : KernelOptionCatalog? = nil) : String
-            if File.size(configPath) == 0
-                runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:initial])
-            end
-
+                                               catalog : KernelOptionCatalog? = nil, replacements = Hash(String, String).new,
+                                               edits = Hash(String, String).new) : String
             baseline = KernelDependencySolver.readKernelConfiguration(configPath: configPath)
 
-            if targets.empty? && exact.empty?
+            if targets.empty? && exact.empty? && edits.empty?
                 return normalizeKernelConfiguration(configPath: configPath, configuration: baseline)
             end
 
             architecture = kernelConfigurationArchitecture
             catalog ||= KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
             targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
-                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: replacements)
+            applyKernelEdits(targets: targets, exact: exact, edits: edits)
             changes = exact.dup
 
             (targets.keys | exact.keys).each do |name|
@@ -2952,7 +3334,7 @@ module ISM
 
             configuration = KernelConfiguration.applySettings(config: baseline, changes: changes)
             config = normalizeKernelConfiguration(configPath: configPath, configuration: configuration)
-            missing = KernelConfiguration.unmetRequirements(config: config, targets: targets, exact: exact)
+            missing = KernelConfiguration.unmetSettings(config: config, targets: targets, exact: exact)
 
             if missing.empty?
                 return config
@@ -2976,33 +3358,64 @@ module ISM
                                                     targets : Hash(String, KernelConfiguration::State?),
                                                     exact : Hash(String, String),
                                                     preference : KernelConfiguration::State,
-                                                    missing : Array(String)) : String
+                                                    missing : Hash(String, String)) : String
             baselineWithExact = KernelConfiguration.applySettings(config: baseline, changes: exact)
             baselineSettings = KernelDependencySolver.readKconfigTristates(configText: baselineWithExact)
-            features, fixed = catalog.solverInputs(names: targets.keys, baseline: baselineSettings)
-            solverTargets = kernelSolverTargets(features: features, targets: targets)
 
-            if !solverTargets.empty?
-                writeKernelConfiguration(configPath: configPath, configuration: baselineWithExact)
-                solution = KernelDependencySolver.solveKernelConfig(
-                    features: features,
-                    requested: solverTargets,
-                    buildPreference: preference,
-                    configPath: configPath,
-                    fixedSettings: fixed
-                )
+            solution = searchKernelCandidate(configPath: configPath, baseline: baselineWithExact, baselineSettings: baselineSettings,
+                                             catalog: catalog, targets: targets, preference: preference)
 
-                if solution
-                    normalized = normalizeKernelConfiguration(configPath: configPath, configuration: solution)
-                    missing = KernelConfiguration.unmetRequirements(config: normalized, targets: targets, exact: exact)
+            if solution
+                normalized = normalizeKernelConfiguration(configPath: configPath, configuration: solution)
+                missing = KernelConfiguration.unmetSettings(config: normalized, targets: targets, exact: exact)
 
-                    if missing.empty?
-                        return normalized
-                    end
+                if missing.empty?
+                    return normalized
                 end
             end
 
-            raise ArgumentError.new((ISM::CommandLine::Default::SelectedKconfigCouldNotSatisfyText % {missing.join("; ")}))
+            details = kernelConstraintDetails(catalog: catalog, symbols: missing.keys, exact: exact)
+            message = Default::SelectedKconfigCouldNotSatisfyText % {missing.values.join("; ")}
+            raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements,
+                                                            message: message, details: details)
+        end
+
+        # Reports a parser or dependency solver limitation with the original exception message.
+        private def searchKernelCandidate(configPath : String, baseline : String, baselineSettings : Hash(String, KernelConfiguration::State),
+                                          catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
+                                          preference : KernelConfiguration::State) : String?
+            features, fixed = catalog.solverInputs(names: targets.keys, baseline: baselineSettings)
+            solverTargets = kernelSolverTargets(features: features, targets: targets)
+            if solverTargets.empty?
+                return nil
+            end
+
+            writeKernelConfiguration(configPath: configPath, configuration: baseline)
+            return KernelDependencySolver.solveKernelConfig(features: features, requested: solverTargets,
+                buildPreference: preference, configPath: configPath, fixedSettings: fixed)
+        rescue exception : ArgumentError
+            message = Default::KernelSolverLimitationText % {exception.message}
+            raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::SolverLimitation, message: message)
+        end
+
+        # Shows the visibility condition for each unmet symbol that has a writable prompt.
+        private def kernelConstraintDetails(catalog : KernelOptionCatalog, symbols : Array(String), exact : Hash(String, String)) : Array(String)
+            packages = kernelRequirementPackages
+            details = Array(String).new
+
+            symbols.each do |name|
+                details << KernelConfiguration.requirementReference(name: name, packages: packages, recorded: @neededKernelOptions)
+                conditions = catalog.promptConditions(name: name)
+                if exact[name]? == "m" && !catalog.modular?(name: name)
+                    details << (Default::KernelKconfigCannotModuleText % {name})
+                elsif conditions
+                    details << (Default::KernelKconfigConstraintText % {name, conditions})
+                else
+                    details << (Default::KernelKconfigHiddenText % {name})
+                end
+            end
+
+            return details
         end
 
         # Selects requirements that have a writable feature in the solver catalog.
@@ -3038,7 +3451,7 @@ module ISM
             return @settings.systemTargetArchitecture
         end
 
-        # Runs a Kconfig target with a scratch path visible from the build environment.
+        # Runs a Kconfig target quietly while retaining warnings and errors from stderr.
         # Example: a chroot sees its candidate under /tmp/ism.
         private def runKernelConfigTarget(configPath : String, target : String)
             configArgument = quoteKernelCommandPath(path: kernelPathForCommand(path: configPath))
@@ -3050,10 +3463,11 @@ module ISM
 
             command = "umask 022 && #{kernelMakeCommand} #{diagnostics}KCONFIG_CONFIG=#{configArgument} #{target}"
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
-            process = runSystemCommand(command: command, asRoot: true, path: path)
+            process = runSystemCommand(command: command, asRoot: true, path: path,
+                                       input: Process::Redirect::Close, output: Process::Redirect::Close)
 
             if !process.success?
-                raise (ISM::CommandLine::Default::KernelConfigurationTargetFailedText % {target})
+                raise (ISM::CommandLine::Default::KernelConfigurationTargetFailedText % {target, process.exit_code})
             end
         end
 

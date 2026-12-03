@@ -133,7 +133,7 @@ module ISM
             conditions = conditions.strip
 
             if conditions.empty?
-                raise ISM::KernelDependencySolver::Default::EmptyConditionText
+                raise ArgumentError.new(ISM::KernelDependencySolver::Default::EmptyConditionText)
             end
 
             if condition = parseKconfigBinary(conditions: conditions, operators: ["||", "&&"])
@@ -165,7 +165,7 @@ module ISM
 
             # Validate a terminal symbol or literal.
             unless conditions.matches?(Default::KconfigPatterns::ConditionValue)
-                raise (ISM::KernelDependencySolver::Default::InvalidConditionText % {conditions})
+                raise ArgumentError.new(ISM::KernelDependencySolver::Default::InvalidConditionText % {conditions})
             end
 
             # No operator remains: this is a symbol or constant.
@@ -214,7 +214,7 @@ module ISM
                     depth -= 1
 
                     if depth < 0
-                        raise ISM::KernelDependencySolver::Default::UnexpectedParenthesisText
+                        raise ArgumentError.new(ISM::KernelDependencySolver::Default::UnexpectedParenthesisText)
                     end
                 elsif depth == 0
                     if matchesKconfigOperator(conditions: conditions, operator: operator, index: index)
@@ -226,11 +226,11 @@ module ISM
             end
 
             unless depth == 0
-                raise ISM::KernelDependencySolver::Default::UnbalancedParenthesesText
+                raise ArgumentError.new(ISM::KernelDependencySolver::Default::UnbalancedParenthesesText)
             end
 
             if quoted
-                raise ISM::KernelDependencySolver::Default::UnterminatedStringText
+                raise ArgumentError.new(ISM::KernelDependencySolver::Default::UnterminatedStringText)
             end
 
             nil
