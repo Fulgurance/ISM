@@ -9,7 +9,11 @@ module ISM
                 ShortText = "-sc"
                 LongText = "security"
                 Description = "Manage system security"
-                Options = [ Security::Keyring.new] of CommandLine::Option
+                Options = Array(CommandLine::Option){
+                    Security::Keyring.new,
+                    Security::LockSystem.new,
+                    Security::UnlockSystem.new
+                }
 
             end
 

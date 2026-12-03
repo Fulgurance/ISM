@@ -9,9 +9,9 @@ module ISM
                 ShortText = "-sy"
                 LongText = "system"
                 Description = "Manage the system"
-                Options = [ Option::System::Component.new,
-                            Option::System::Lock.new,
-                            Option::System::Unlock.new]
+                Options = Array(CommandLine::Option){
+                    Option::System::Component.new
+                }
 
             end
 
