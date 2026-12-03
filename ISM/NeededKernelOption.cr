@@ -28,7 +28,7 @@ module ISM
                 puts    "#{Default::FileLoadProcessSyntaxErrorText1 +
                         path +
                         Default::FileLoadProcessSyntaxErrorText2 +
-                        error.line_number.to_s}".colorize(:yellow)
+                        error.line_number.to_s}".colorize(ISM::Core::Colour::Default::Yellow)
                 return self.new
             end
 

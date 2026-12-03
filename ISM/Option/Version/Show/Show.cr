@@ -55,7 +55,7 @@ module ISM
                         currentVersion = currentVersion+"-"+processResult.to_s.strip
                     end
 
-                    version = versionPrefix + "#{currentVersion.colorize(:green)}"
+                    version = versionPrefix + "#{currentVersion.colorize(ISM::Core::Colour::Default::Green)}"
 
                     puts version
 

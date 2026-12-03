@@ -917,7 +917,7 @@ module ISM
             end
 
             if detailsWidth + 3 >= width
-                return truncateDownloadLabel(text: progress, width: width).colorize(:green).toggle(true).to_s
+                return truncateDownloadLabel(text: progress, width: width).colorize(ISM::Core::Colour::Default::Green).toggle(true).to_s
             end
 
             labelWidth = width - detailsWidth - 3
@@ -929,19 +929,19 @@ module ISM
             nameWidth = downloadLabelWidth(text: name) + downloadLabelWidth(text: extension)
             addressWidth = labelWidth - nameWidth - 3
             paintedName = formatDownloadName(name: name, extension: extension, width: labelWidth)
-            marker = "| ".colorize(:green).toggle(true)
-            status = progress.colorize(:green).toggle(true)
+            marker = "| ".colorize(ISM::Core::Colour::Default::Green).toggle(true)
+            status = progress.colorize(ISM::Core::Colour::Default::Green).toggle(true)
             text = "#{indentation}#{marker}#{paintedName} [#{size}, #{status}]"
 
             if !rate.empty?
-                openingBrace = "{".colorize(:green).toggle(true)
-                closingBrace = "}".colorize(:green).toggle(true)
+                openingBrace = "{".colorize(ISM::Core::Colour::Default::Green).toggle(true)
+                closingBrace = "}".colorize(ISM::Core::Colour::Default::Green).toggle(true)
                 text += " #{openingBrace}#{rate}#{closingBrace}"
             end
 
             if addressWidth >= 8 && !address.empty?
                 shownAddress = truncateDownloadLabel(text: address, width: addressWidth)
-                text += " (#{shownAddress.colorize(:magenta).toggle(true)})"
+                text += " (#{shownAddress.colorize(ISM::Core::Colour::Default::Magenta).toggle(true)})"
             end
 
             return text
@@ -954,7 +954,7 @@ module ISM
 
             if extensionWidth + 2 <= width
                 shownName = truncateDownloadLabel(text: name, width: width - extensionWidth)
-                return "#{shownName}#{extension.colorize(Colorize::ColorRGB.new(255,100,100)).toggle(true)}"
+                return "#{shownName}#{extension.colorize(ISM::Core::Colour::Default::FileExtension).toggle(true)}"
             end
 
             return truncateDownloadLabel(text: name + extension, width: width)

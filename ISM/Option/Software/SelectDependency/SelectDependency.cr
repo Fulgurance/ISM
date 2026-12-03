@@ -36,15 +36,15 @@ module ISM
                         matchingSoftware = Ism.getSoftwareInformation(ARGV[1].downcase, allowSearchByNameOnly: true)
 
                         if matchingSoftware.fullName == ""
-                            puts Default::NoMatchFound + "#{ARGV[1].colorize(:green)}"
+                            puts Default::NoMatchFound + "#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             if ARGV[2] == @shortText || ARGV[2] == @longText
 
                                 dependency = Ism.getSoftwareInformation(ARGV[3].downcase, allowSearchByNameOnly: true)
 
-                                dependencyText = "#{("@"+dependency.port).colorize(:red)}:#{dependency.name.colorize(:green)}"
-                                matchingSoftwareText = "#{("@"+matchingSoftware.port).colorize(:red)}:#{matchingSoftware.name.colorize(:green)}"
+                                dependencyText = "#{("@"+dependency.port).colorize(ISM::Core::Colour::Default::Red)}:#{dependency.name.colorize(ISM::Core::Colour::Default::Green)}"
+                                matchingSoftwareText = "#{("@"+matchingSoftware.port).colorize(ISM::Core::Colour::Default::Red)}:#{matchingSoftware.name.colorize(ISM::Core::Colour::Default::Green)}"
 
                                 if matchingSoftware.selectUniqueDependency(dependency.fullName)
                                     matchingSoftware.writeConfiguration(matchingSoftware.settingsFilePath)
@@ -70,7 +70,7 @@ module ISM
                 def showHelp
                     puts    Default::ShowHelpDescription +
                             "\n\n\t" + Default::ShowHelpExampleText1 +
-                            "\n\t" + "#{Default::ShowHelpExampleText2.colorize(:green)}"
+                            "\n\t" + "#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
                 end
 
             end

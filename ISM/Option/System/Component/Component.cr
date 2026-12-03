@@ -53,10 +53,10 @@ module ISM
                         end
 
                         if !matchingOption
-                            puts "#{ISM::Core::Notification::Default::ErrorUnknowArgument.colorize(:yellow)}" + "#{ARGV[1].colorize(:white)}"
-                            puts    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp1.colorize(:white)}" +
-                                    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp2.colorize(:green)}" +
-                                    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp3.colorize(:white)}"
+                            puts "#{ISM::Core::Notification::Default::ErrorUnknowArgument.colorize(ISM::Core::Colour::Default::Yellow)}" + "#{ARGV[1].colorize(ISM::Core::Colour::Default::White)}"
+                            puts    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}" +
+                                    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}" +
+                                    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
                         end
                     end
                 end

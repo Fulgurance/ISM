@@ -38,14 +38,14 @@ module ISM
                         end
 
                         if matchingPortArray.empty?
-                            puts Default::NoMatchFound + "#{ARGV[2].colorize(:green)}"
+                            puts Default::NoMatchFound + "#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             matchingPortArray.each_with_index do |port, index|
 
-                                nameField = "#{Default::NameText.colorize(:green)} #{port.name.colorize(Colorize::ColorRGB.new(255,100,100))}"
-                                urlField = "#{Default::UrlText.colorize(:green)} #{port.url}"
-                                availableSoftwareField = "#{Default::AvailableSoftwareText.colorize(:green)} #{port.softwareNumber}"
+                                nameField = "#{Default::NameText.colorize(ISM::Core::Colour::Default::Green)} #{port.name.colorize(ISM::Core::Colour::Default::PortName)}"
+                                urlField = "#{Default::UrlText.colorize(ISM::Core::Colour::Default::Green)} #{port.url}"
+                                availableSoftwareField = "#{Default::AvailableSoftwareText.colorize(ISM::Core::Colour::Default::Green)} #{port.softwareNumber}"
 
                                 puts nameField
                                 puts urlField

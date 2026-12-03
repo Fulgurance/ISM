@@ -42,13 +42,13 @@ module ISM
                         port = convertUrlToPort(ARGV[2])
 
                         result = port.open
-                        portName = "@#{port.name}".colorize(Colorize::ColorRGB.new(255,100,100))
+                        portName = "@#{port.name}".colorize(ISM::Core::Colour::Default::PortName)
 
                         case result
                         when .opened?
                             ISM::Core::Notification.runningProcess("#{Default::OpenText}#{portName}")
                         when .already_open?
-                            ISM::Core::Notification.runningProcess((ISM::Option::Port::Open::Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText, Default::SkippingText.colorize(:green)}))
+                            ISM::Core::Notification.runningProcess((ISM::Option::Port::Open::Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText, Default::SkippingText.colorize(ISM::Core::Colour::Default::Green)}))
                         end
                     end
                 end

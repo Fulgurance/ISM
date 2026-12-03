@@ -29,15 +29,15 @@ module ISM
 
                     def start
                         if Ism.components.empty?
-                            puts Default::NoMatchFound + "#{ARGV[2].colorize(:green)}"
+                            puts Default::NoMatchFound + "#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             puts "\n"
-                            puts "#{Default::Title.colorize(:green)}"
+                            puts "#{Default::Title.colorize(ISM::Core::Colour::Default::Green)}"
                             puts
 
                             Ism.components.each_with_index do |component, index|
-                                status = (Ism.softwareIsInstalled(component) ? Default::EnabledText.colorize(:green) : Default::DisabledText.colorize(:red))
+                                status = (Ism.softwareIsInstalled(component) ? Default::EnabledText.colorize(ISM::Core::Colour::Default::Green) : Default::DisabledText.colorize(ISM::Core::Colour::Default::Red))
                                 enabledOptions = String.new
 
                                 component.options.each_with_index do |option, index|
@@ -59,7 +59,7 @@ module ISM
 
                                 #For each component, show if it is enabled and there is anything set
                                 entry = <<-ENTRY
-                                #{component.name}: #{enabledOptions.colorize(:green)}
+                                #{component.name}: #{enabledOptions.colorize(ISM::Core::Colour::Default::Green)}
                                 ENTRY
 
                                 puts entry

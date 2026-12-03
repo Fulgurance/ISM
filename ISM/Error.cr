@@ -22,25 +22,25 @@ module ISM
 
             fullLog = "#{exception.message}\n#{exception.backtrace? ? exception.backtrace.join("\n") : ""}"
 
-            title = (className == "Software" ? Default::InstallerTitle.colorize(:red) : Default::Title.colorize(:red))
+            title = (className == "Software" ? Default::InstallerTitle.colorize(ISM::Core::Colour::Default::Red) : Default::Title.colorize(ISM::Core::Colour::Default::Red))
 
-            errorText = ("#{fullLog}".empty? ? "#{Default::None.colorize(:red)}" : "\n#{fullLog.colorize(:red)}")
-            help = "#{Default::Help.colorize(:red)}"
+            errorText = ("#{fullLog}".empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Red)}" : "\n#{fullLog.colorize(ISM::Core::Colour::Default::Red)}")
+            help = "#{Default::Help.colorize(ISM::Core::Colour::Default::Red)}"
 
             errorReport = <<-REPORT
             [ #{title} ]
 
-            Class: #{className.colorize(:red)}
-            Function: #{functionName.colorize(:red)}
+            Class: #{className.colorize(ISM::Core::Colour::Default::Red)}
+            Function: #{functionName.colorize(ISM::Core::Colour::Default::Red)}
 
             #{errorTitle}:
-            #{error.colorize(:red)}
+            #{error.colorize(ISM::Core::Colour::Default::Red)}
 
             Exception: #{errorText}
 
-            Exit code: #{errorCode.colorize(:red)}
+            Exit code: #{errorCode.colorize(ISM::Core::Colour::Default::Red)}
 
-            #{help.colorize(:red)}
+            #{help.colorize(ISM::Core::Colour::Default::Red)}
             REPORT
 
             Core::InstallationOutput.signalTaskNotification(event: "stage-failure")

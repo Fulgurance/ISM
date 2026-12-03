@@ -1411,7 +1411,7 @@ module ISM
                         passNumber = information.getEnabledPassNumber
                         fullVersionName = information.fullVersionName
                         builtSoftwareDirectoryPath = \"#\{Ism.settings.rootPath\}#\{ISM::Path::BuiltSoftwaresDirectory\}#\{information.port\}/#\{information.name\}/\"
-                        colouredFullVersionName = \"#\{information.fullName.colorize(:magenta)} /#\{version.colorize(Colorize::ColorRGB.new(255,100,100))}/\"
+                        colouredFullVersionName = \"#\{information.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#\{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/\"
 
                         #START INSTALLATION PROCESS
 
@@ -1429,7 +1429,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "setup",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"setup".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"setup".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1439,7 +1439,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "download",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"download".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"download".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1449,7 +1449,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "check",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"check".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"check".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1459,7 +1459,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "extract",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"extract".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"extract".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1469,7 +1469,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "patch",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"patch".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"patch".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1479,7 +1479,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepare",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1492,7 +1492,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "configure",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1507,7 +1507,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "build",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1519,7 +1519,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepareInstallation",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1530,7 +1530,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordInstallationInformation",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordInstallationInformation".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordInstallationInformation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1543,7 +1543,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "install",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"install".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"install".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1553,7 +1553,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordNeededKernelOptions",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordNeededKernelOptions".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordNeededKernelOptions".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1563,7 +1563,7 @@ module ISM
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "clean",
                                             errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"clean".colorize(:magenta), colouredFullVersionName}),
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"clean".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 

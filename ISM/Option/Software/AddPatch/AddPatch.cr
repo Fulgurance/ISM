@@ -36,7 +36,7 @@ module ISM
                         matchingSoftware = Ism.getSoftwareInformation(ARGV[1].downcase, allowSearchByNameOnly: true)
 
                         if matchingSoftware.name == ""
-                            puts Default::NoMatchFound + "#{ARGV[1].colorize(:green)}"
+                            puts Default::NoMatchFound + "#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             if ARGV[2] == @shortText || ARGV[2] == @longText
@@ -64,7 +64,7 @@ module ISM
                 def showHelp
                     puts    Default::ShowHelpDescription +
                             "\n\n\t" + Default::ShowHelpExampleText1 +
-                            "\n\t" + "#{Default::ShowHelpExampleText2.colorize(:green)}"
+                            "\n\t" + "#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
                 end
 
             end

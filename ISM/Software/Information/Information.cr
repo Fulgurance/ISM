@@ -246,7 +246,7 @@ module ISM
             end
 
             def colouredFullVersionName : String
-                return "#{"@#{@port}".colorize(:red)}:#{@name.colorize(:green)} /#{@version.colorize(Colorize::ColorRGB.new(255,100,100))}/"
+                return "#{"@#{@port}".colorize(ISM::Core::Colour::Default::Red)}:#{@name.colorize(ISM::Core::Colour::Default::Green)} /#{@version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
             end
 
             def builtSoftwareDirectoryPath

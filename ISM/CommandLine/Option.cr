@@ -48,9 +48,9 @@ module ISM
                             longTextPadding += " "
                         end
 
-                        puts    " #{option.shortText.colorize(:white)}#{shortTextPadding}" +
-                                "#{option.longText.colorize(:white)}#{longTextPadding}" +
-                                "#{option.description.colorize(:green)}"
+                        puts    " #{option.shortText.colorize(ISM::Core::Colour::Default::White)}#{shortTextPadding}" +
+                                "#{option.longText.colorize(ISM::Core::Colour::Default::White)}#{longTextPadding}" +
+                                "#{option.description.colorize(ISM::Core::Colour::Default::Green)}"
                     end
                 end
 

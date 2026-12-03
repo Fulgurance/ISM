@@ -76,20 +76,20 @@ module ISM
                     softwareCount = currentCheckouts.values.sum { |port| port.availableSoftwareCount }
 
                     if failed.empty?
-                        print "#{Default::SynchronizationDoneText.colorize(:green)}
+                        print "#{Default::SynchronizationDoneText.colorize(ISM::Core::Colour::Default::Green)}
 "
-                        puts Default::SynchronizedText.colorize(:green)
+                        puts Default::SynchronizedText.colorize(ISM::Core::Colour::Default::Green)
                     else
-                        puts Default::SynchronizationFailedText.colorize(:red)
+                        puts Default::SynchronizationFailedText.colorize(ISM::Core::Colour::Default::Red)
                     end
 
                     puts
-                    puts "#{Default::NewPortsText.colorize(:green)} #{addedCount}"
-                    puts "#{Default::DeletedPortsText.colorize(:green)} #{removedCount}"
-                    puts "#{Default::OpenedPortsText.colorize(:green)} #{ports.size}"
-                    puts "#{Default::TotalSynchronizedPortsText.colorize(:green)} #{successful.size}"
-                    puts "#{Default::FailedPortsText.colorize(:green)} #{failed.size}"
-                    puts "#{Default::TotalAvailableSoftwaresText.colorize(:green)} #{softwareCount}"
+                    puts "#{Default::NewPortsText.colorize(ISM::Core::Colour::Default::Green)} #{addedCount}"
+                    puts "#{Default::DeletedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{removedCount}"
+                    puts "#{Default::OpenedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{ports.size}"
+                    puts "#{Default::TotalSynchronizedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{successful.size}"
+                    puts "#{Default::FailedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{failed.size}"
+                    puts "#{Default::TotalAvailableSoftwaresText.colorize(ISM::Core::Colour::Default::Green)} #{softwareCount}"
 
                     if !failed.empty?
                         puts failed.map { |port| "@#{port.name}" }.join(", ")
