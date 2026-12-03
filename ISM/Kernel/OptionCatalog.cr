@@ -7,6 +7,12 @@ module ISM
             RecursiveKconfigSourceText = "Recursive Kconfig source: %s"
             UnmatchedInText = "Unmatched %s in %s"
 
+            enum ValueKind
+                Integer
+                Hexadecimal
+                Text
+            end
+
             KconfigKeywords = { :config => "config",
                                 :menuconfig => "menuconfig",
                                 :bool => "bool",
@@ -117,6 +123,33 @@ module ISM
             return entries.any? do |entry|
                 {Default::KconfigKeywords[:bool], Default::KconfigKeywords[:tristate]}.includes?(entry.kind) && !entry.prompts.empty?
             end
+        end
+
+        # Finds the type of a prompted value. Hidden and transitional symbols stay read-only.
+        # Example: a prompted int option accepts a decimal integer.
+        def editableValueKind(name : String) : Default::ValueKind?
+            entries = @definitions[name]?
+
+            if !entries || transitional?(name: name)
+                return nil
+            end
+
+            entries.each do |entry|
+                if entry.prompts.empty?
+                    next
+                end
+
+                case entry.kind
+                when Default::KconfigKeywords[:int]
+                    return Default::ValueKind::Integer
+                when Default::KconfigKeywords[:hex]
+                    return Default::ValueKind::Hexadecimal
+                when Default::KconfigKeywords[:string]
+                    return Default::ValueKind::Text
+                end
+            end
+
+            return nil
         end
 
         # Reports whether Kconfig declares a symbol tristate.

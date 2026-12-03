@@ -10,7 +10,8 @@ module ISM
                 LongText = "system"
                 Description = "Manage the system"
                 Options = Array(CommandLine::Option){
-                    Option::System::Component.new
+                    Option::System::Component.new,
+                    Option::System::Kernel.new
                 }
 
             end

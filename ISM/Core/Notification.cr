@@ -10,6 +10,12 @@ module ISM
                 KernelExploreQuestion = "Explore solutions?"
                 KernelApplyQuestion = "Use this verified kernel configuration?"
                 KernelReplaceQuestion = "Choose a replacement symbol?"
+                KernelIntegerValuePrompt = "Type the decimal integer: "
+                KernelHexadecimalValuePrompt = "Type the hexadecimal value (0x prefix optional): "
+                KernelStringValuePrompt = "Type the string value (Enter for an empty string): "
+                KernelOptionEnableQuestion = "How should this kernel option be enabled?"
+                KernelOptionEnableChoices = "module/built-in"
+                KernelOptionEnableChoiceHelpText = "Type module or built-in, or press Enter for built-in."
                 KernelEditQuestion = "Enable, disable or quit?"
                 KernelEditChoices = "e/d/q"
                 KernelEnablePrompt = "Symbol to enable (Tab to complete): "
@@ -18,6 +24,10 @@ module ISM
                 KernelReplacementNumberPrompt = "Type the replacement number (Enter to cancel): "
                 KernelReplacementNumberFormat = "[%s] %s"
                 KernelFailed = "Failed to solve the kernel configuration. Failed!"
+                KernelOptionEnabledText = "Enabled %s with value %s."
+                KernelOptionDisabledText = "Disabled %s with value %s."
+                KernelOptionResultFailureText = "Failed to set %s to %s."
+                KernelOptionResultNoValueText = "Failed to set %s."
                 KernelSolved = "Kernel configuration saved. Solved!"
                 ForegroundColourReset = "\e[39m"
                 KernelSymbolPattern = /\bCONFIG_[A-Za-z0-9_]+\b/
@@ -243,6 +253,38 @@ module ISM
                 return answer == "y" || answer == "yes"
             end
 
+            # Reads a tristate build mode. Redirected runs and an empty reply use built-in.
+            # Example: a reply of module requests m; EOF cancels without applying a change.
+            def self.kernelOptionEnableMode(terminal : Bool = STDOUT.tty? && STDIN.tty?) : String?
+                if !terminal
+                    return "y"
+                end
+
+                loop do
+                    printQuestion(question: Default::KernelOptionEnableQuestion, choices: Default::KernelOptionEnableChoices)
+                    answer = STDIN.gets
+                    if !answer
+                        return nil
+                    end
+
+                    case answer.strip.downcase
+                    when "m", "module"
+                        return "m"
+                    when "", "b", "y", "built-in", "builtin"
+                        return "y"
+                    else
+                        kernelResolutionMessage(message: Default::KernelOptionEnableChoiceHelpText)
+                    end
+                end
+            end
+
+            # Reads a value without trimming any string content.
+            def self.readKernelOptionValue(prompt : String) : String?
+                STDOUT.print(prompt.colorize(ISM::Core::Colour::Default::Amber))
+                STDOUT.flush
+                return STDIN.gets(chomp: true)
+            end
+
             # Gives kernel symbols the same red as software versions.
             def self.colourKernelSymbols(text : String) : String
                 return text.gsub(Default::KernelSymbolPattern) do |symbol|
@@ -259,6 +301,28 @@ module ISM
                 end
 
                 printTaskNotification(message: "\n#{text}")
+            end
+
+            # Reports the selected symbol and value using the standard setting notification.
+            # Example: a green square precedes Enabled CONFIG_USB with value m.
+            def self.kernelOptionChangeStatus(symbol : String, value : String?, enabled : Bool, saved : Bool)
+                colour = ISM::Core::Colour::Default::SoftwareVersion
+                label = ("CONFIG_" + symbol.lchop("CONFIG_")).colorize(colour)
+
+                if value
+                    setting = value.colorize(colour)
+                    if saved
+                        result = enabled ? Default::KernelOptionEnabledText : Default::KernelOptionDisabledText
+                    else
+                        result = Default::KernelOptionResultFailureText
+                    end
+                    message = result % {label, setting}
+                else
+                    message = Default::KernelOptionResultNoValueText % {label}
+                end
+
+                puts
+                runningProcess(message: message, failed: !saved)
             end
 
             # Asks for a Boolean change and returns only the chosen action and symbol.

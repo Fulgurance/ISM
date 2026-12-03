@@ -33,6 +33,17 @@ module ISM
             KernelReplacementSettingsFailureText = "Could not access kernel symbol replacements at %s: %s"
             KernelConfigurationPublishFailedText = "Could not write the validated kernel configuration to %s: %s"
             KernelConfigurationSourcesMissingText = "The kernel source tree is missing Kconfig: %s"
+            KernelOptionChangeNoKernelText = "Select a kernel before changing its configuration."
+            KernelOptionChangeMissingSymbolText = "CONFIG_%s is absent from the selected kernel for %s."
+            KernelOptionChangeNotEditableText = "CONFIG_%s is not an editable option."
+            KernelOptionChangeCannotDisableValueText = "CONFIG_%s takes a value. Use the enable command to set it."
+            KernelOptionChangeValueRequiresTerminalText = "Setting a value for CONFIG_%s requires an interactive terminal."
+            KernelOptionChangeValueCancelledText = "No value was entered for CONFIG_%s."
+            KernelOptionChangeInvalidIntegerText = "Enter a valid decimal integer for CONFIG_%s."
+            KernelOptionChangeInvalidHexadecimalText = "Enter a valid hexadecimal value for CONFIG_%s."
+            KernelOptionChangeCancelledText = "No kernel build mode was selected."
+            KernelOptionChangeModulesDisabledText = "Enable CONFIG_MODULES before setting CONFIG_%s to module."
+            KernelOptionChangeBlocksRequirementsText = "Changing CONFIG_%s would leave kernel requirements unsatisfied."
             KernelOptionFileReadFailureText = "Could not read saved kernel option %s: %s"
             KernelConfigurationTargetFailedText = "Kernel configuration target %s failed (exit status %s)"
             InvalidKernelTargetArchitectureText = "Invalid kernel target architecture: %s"
@@ -2860,6 +2871,193 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: ISM::CommandLine::Default::KernelConfigurationOperationFailedText,
                                 exception: exception, kernelSymbols: true)
+        end
+
+        # Applies a single user choice only after Kconfig verifies all required settings.
+        # Example: disabling USB is refused when an installed software needs a USB driver.
+        def changeKernelConfigurationOption(symbol : String, enabled : Bool) : Bool
+            value : String? = enabled ? nil : "n"
+            name = KernelConfiguration.symbolName(symbol: symbol)
+            catalog = kernelOptionChangeCatalog(name: name)
+            value = kernelOptionChangeValue(catalog: catalog, name: name, enabled: enabled)
+            path = createTemporaryKernelConfig(baselinePath: kernelOptionChangeBaselinePath)
+
+            begin
+                baseline = readKernelBaseline(configPath: path)
+                candidate = KernelConfiguration.applySettings(config: baseline, changes: {name => value})
+                configuration = normalizeKernelConfiguration(configPath: path, configuration: candidate)
+                checkKernelOptionChange(catalog: catalog, configuration: configuration, name: name, value: value)
+                installKernelConfiguration(configuration: configuration)
+            ensure
+                removeTemporaryKernelConfig(configPath: path)
+            end
+
+            Core::Notification.kernelOptionChangeStatus(symbol: name, value: value, enabled: enabled, saved: true)
+            return true
+        rescue failure : KernelConfiguration::ResolutionFailure
+            showKernelResolutionReason(failure: failure)
+            failure.details.each do |detail|
+                Core::Notification.kernelResolutionMessage(message: detail)
+            end
+            Core::Notification.kernelOptionChangeStatus(symbol: symbol, value: value, enabled: enabled, saved: false)
+            return false
+        rescue exception
+            reason = Default::KernelResolutionReasonText % {exception.message}
+            Core::Notification.kernelResolutionMessage(message: Core::Notification.colourReasonLabels(text: reason))
+            Core::Notification.kernelOptionChangeStatus(symbol: symbol, value: value, enabled: enabled, saved: false)
+            return false
+        end
+
+        # Prompts for a build mode or value when the option requires a user choice.
+        # Example: enabling a Boolean always requests y, while disabling always requests n.
+        private def kernelOptionChangeValue(catalog : KernelOptionCatalog, name : String, enabled : Bool) : String
+            valueKind = catalog.editableValueKind(name: name)
+            if valueKind
+                if !enabled
+                    raise ArgumentError.new(Default::KernelOptionChangeCannotDisableValueText % {name})
+                end
+                return readKernelOptionValue(name: name, kind: valueKind)
+            end
+
+            if !enabled
+                return "n"
+            end
+
+            if !catalog.modular?(name: name)
+                return "y"
+            end
+
+            value = Core::Notification.kernelOptionEnableMode
+            if !value
+                raise ArgumentError.new(Default::KernelOptionChangeCancelledText)
+            end
+
+            return value
+        end
+
+        # Re-prompts on invalid numeric input. Kconfig checks the allowed range later.
+        private def readKernelOptionValue(name : String, kind : KernelOptionCatalog::Default::ValueKind) : String
+            if !STDIN.tty? || !STDOUT.tty?
+                raise ArgumentError.new(Default::KernelOptionChangeValueRequiresTerminalText % {name})
+            end
+
+            prompt = case kind
+                     when .integer?
+                         Core::Notification::Default::KernelIntegerValuePrompt
+                     when .hexadecimal?
+                         Core::Notification::Default::KernelHexadecimalValuePrompt
+                     else
+                         Core::Notification::Default::KernelStringValuePrompt
+                     end
+
+            loop do
+                answer = Core::Notification.readKernelOptionValue(prompt: prompt)
+                if !answer
+                    raise ArgumentError.new(Default::KernelOptionChangeValueCancelledText % {name})
+                end
+
+                case kind
+                when .integer?
+                    value = KernelConfiguration.kernelInteger(value: answer.strip)
+                    guidance = Default::KernelOptionChangeInvalidIntegerText
+                when .hexadecimal?
+                    value = KernelConfiguration.kernelHexadecimal(value: answer.strip)
+                    guidance = Default::KernelOptionChangeInvalidHexadecimalText
+                else
+                    return KernelConfiguration.quoteKernelString(name: name, value: answer)
+                end
+
+                if value
+                    return value
+                end
+
+                Core::Notification.kernelResolutionMessage(message: guidance % {name})
+            end
+        end
+
+        # Checks that the selected kernel exposes the requested option.
+        private def kernelOptionChangeCatalog(name : String) : KernelOptionCatalog
+            if !kernelIsSelected
+                raise ArgumentError.new(Default::KernelOptionChangeNoKernelText)
+            end
+
+            sourceKconfigPath = File.join(kernelSourcesPath, "Kconfig")
+            if !File.file?(sourceKconfigPath)
+                raise IO::Error.new(Default::KernelConfigurationSourcesMissingText % {sourceKconfigPath})
+            end
+
+            architecture = kernelConfigurationArchitecture
+            catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
+
+            if !catalog.definitions.has_key?(name)
+                raise ArgumentError.new(Default::KernelOptionChangeMissingSymbolText % {name, architecture})
+            end
+
+            if !catalog.editableSymbol?(name: name) && !catalog.editableValueKind(name: name)
+                raise ArgumentError.new(Default::KernelOptionChangeNotEditableText % {name})
+            end
+
+            return catalog
+        end
+
+        # Uses the source configuration first, then the configuration of the installed kernel.
+        # When neither exists the temporary configuration is seeded by defconfig.
+        private def kernelOptionChangeBaselinePath : String
+            path = kernelConfigPath
+            if File.file?(path) && File.size(path) > 0
+                return path
+            end
+
+            return installedKernelConfigPath
+        end
+
+        # Checks the normalized candidate, including changes Kconfig made to dependent symbols.
+        private def checkKernelOptionChange(catalog : KernelOptionCatalog, configuration : String, name : String, value : String)
+            softwares = kernelRequirementPackages
+            targets, exact = KernelConfiguration.requirements(packages: softwares, recorded: @neededKernelOptions)
+            replacements = loadKernelReplacements
+            originalNames = targets.keys | exact.keys
+            targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
+                architecture: kernelConfigurationArchitecture, packages: softwares, recorded: @neededKernelOptions, replacements: replacements)
+
+            unmet = KernelConfiguration.unmetSettings(config: configuration, targets: targets, exact: exact)
+
+            if !unmet.empty?
+                details = kernelOptionBlockedRequirements(catalog: catalog, unmet: unmet, originalNames: originalNames,
+                                                          replacements: replacements, softwares: softwares)
+                raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements,
+                    message: Default::KernelOptionChangeBlocksRequirementsText % {name}, details: details)
+            end
+
+            values = KernelConfiguration.configValues(config: configuration)
+            actual = values[name]? || "n"
+            if value == "m" && actual != "m" && catalog.definitions.has_key?("MODULES") && values["MODULES"]? != "y"
+                raise ArgumentError.new(Default::KernelOptionChangeModulesDisabledText % {name})
+            end
+
+            if !KernelConfiguration.sameConfigValue?(expected: value, observed: actual)
+                message = KernelConfiguration::Default::KernelValueMismatch % {name, value}
+                details = kernelConstraintDetails(catalog: catalog, symbols: [name], exact: exact)
+                raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements,
+                    message: message, details: details)
+            end
+        end
+
+        # Includes the original requirement so the diagnostic can identify its software after migration.
+        private def kernelOptionBlockedRequirements(catalog : KernelOptionCatalog, unmet : Hash(String, String), originalNames : Array(String),
+                                                    replacements : Hash(String, String), softwares : Array(Software::Information)) : Array(String)
+            details = Array(String).new
+
+            unmet.each do |symbol, reason|
+                details << reason
+                originalNames.each do |original|
+                    if original == symbol || KernelConfiguration.replacementFor(catalog: catalog, name: original, replacements: replacements) == symbol
+                        details << KernelConfiguration.requirementReference(name: original, packages: softwares, recorded: @neededKernelOptions)
+                    end
+                end
+            end
+
+            return details
         end
 
         # Reads the selected build mode from the target's ISM settings.

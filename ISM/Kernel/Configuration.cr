@@ -28,6 +28,9 @@ module ISM
             module Patterns
 
                 Number = /\A(?:-?[0-9]+|0[xX][0-9a-fA-F]+)\z/
+                IntegerValue = /\A-?[0-9]+\z/
+                HexadecimalValue = /\A(?:0[xX])?[0-9a-fA-F]+\z/
+                ConfigHexadecimalValue = /\A0[xX][0-9a-fA-F]+\z/
                 InvalidString = /[\x00\r\n]/
                 ConfigValue = /\ACONFIG_([A-Za-z0-9_]+)=(.*)\z/
 
@@ -122,13 +125,10 @@ module ISM
                 resolvedName = name
 
                 if catalog.transitional?(name: name) || !catalog.definitions.has_key?(name)
-                    explicit = catalog.transitionalReplacement(name: name)
-                    saved = replacements[name]?
+                    replacement = replacementFor(catalog: catalog, name: name, replacements: replacements)
 
-                    if explicit
-                        resolvedName = explicit
-                    elsif saved && catalog.editableSymbol?(name: saved)
-                        resolvedName = saved
+                    if replacement
+                        resolvedName = replacement
                     else
                         raise unresolvedRequirement(catalog: catalog, name: name, architecture: architecture,
                                                     packages: packages, recorded: recorded)
@@ -169,6 +169,26 @@ module ISM
             end
 
             return {resolvedTargets, resolvedExact}
+        end
+
+        # Finds the replacement of an obsolete name, favouring an explicit Kconfig migration.
+        # Existing symbols keep their own identity even if a saved replacement exists.
+        def self.replacementFor(catalog : KernelOptionCatalog, name : String, replacements : Hash(String, String)) : String?
+            if catalog.transitional?(name: name)
+                explicit = catalog.transitionalReplacement(name: name)
+                if explicit
+                    return explicit
+                end
+            elsif catalog.definitions.has_key?(name)
+                return nil
+            end
+
+            saved = replacements[name]?
+            if saved && catalog.editableSymbol?(name: saved)
+                return saved
+            end
+
+            return nil
         end
 
         # Reports a missing or ambiguous name and keeps it available for manual replacement.
@@ -219,7 +239,7 @@ module ISM
 
         # Checks the symbol syntax used in both software metadata and .config files.
         # Example: CONFIG_USB and USB both refer to the symbol USB.
-        private def self.symbolName(symbol : String) : String
+        def self.symbolName(symbol : String) : String
             name = symbol.strip.lchop("CONFIG_")
 
             if !KernelDependencySolver::Default::KconfigPatterns::SymbolName.matches?(name)
@@ -240,12 +260,7 @@ module ISM
             when "disable", "n"
                 return "n"
             when "string"
-                if Default::Patterns::InvalidString.matches?(option.value)
-                    raise ArgumentError.new((ISM::KernelConfiguration::Default::InvalidStringValueForText % {option.name}))
-                end
-
-                escaped = option.value.gsub("\\") { "\\\\" }.gsub("\"") { "\\\"" }
-                return "\"#{escaped}\""
+                return quoteKernelString(name: option.name, value: option.value)
             when "value"
                 if Default::Patterns::Number.matches?(option.value)
                     return option.value
@@ -253,6 +268,54 @@ module ISM
             end
 
             raise ArgumentError.new((ISM::KernelConfiguration::Default::InvalidKernelSettingForText % {option.state, option.name}))
+        end
+
+        # Quotes string input for Kconfig, preserving spaces, quotes and backslashes.
+        # The value stays on one .config line.
+        def self.quoteKernelString(name : String, value : String) : String
+            if Default::Patterns::InvalidString.matches?(value)
+                raise ArgumentError.new(Default::InvalidStringValueForText % {name})
+            end
+
+            escaped = value.gsub("\\") { "\\\\" }.gsub("\"") { "\\\"" }
+            return "\"#{escaped}\""
+        end
+
+        # Accepts only a signed decimal integer and drops insignificant leading zeros.
+        def self.kernelInteger(value : String) : String?
+            if Default::Patterns::IntegerValue.matches?(value)
+                return value.to_i64?.try { |number| number.to_s }
+            end
+
+            return nil
+        end
+
+        # Accepts hex digits with an optional 0x prefix and formats them for Kconfig.
+        def self.kernelHexadecimal(value : String) : String?
+            if Default::Patterns::HexadecimalValue.matches?(value)
+                number = value.downcase.lchop("0x").to_u64?(base: 16)
+                if number
+                    return "0x#{number.to_s(base: 16)}"
+                end
+            end
+
+            return nil
+        end
+
+        # Exact numeric requirements compare by value because Kconfig may normalize the spelling.
+        # Example: 0x00FF and 0xff are equivalent; quoted strings still match exactly.
+        def self.sameConfigValue?(expected : String, observed : String) : Bool
+            if expected == observed
+                return true
+            end
+
+            if Default::Patterns::ConfigHexadecimalValue.matches?(expected) && Default::Patterns::ConfigHexadecimalValue.matches?(observed)
+                expectedNumber = kernelHexadecimal(value: expected)
+                return !!expectedNumber && expectedNumber == kernelHexadecimal(value: observed)
+            end
+
+            expectedNumber = kernelInteger(value: expected)
+            return !!expectedNumber && expectedNumber == kernelInteger(value: observed)
         end
 
         # Replaces settings by name while preserving unrelated .config lines.
@@ -317,7 +380,7 @@ module ISM
             exact.each do |name, expected|
                 observed = actual[name]? || "n"
 
-                if observed != expected
+                if !sameConfigValue?(expected: expected, observed: observed)
                     result[name] = (ISM::KernelConfiguration::Default::KernelValueMismatch % {name, expected})
                 end
             end
