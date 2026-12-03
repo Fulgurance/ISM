@@ -17,6 +17,13 @@ module ISM
 
             class InstalledFile
 
+                module Default
+
+                    CannotOpenInstalledFileForChecksumText = "Cannot open installed file for checksum"
+                    InstalledFileChangedTypeWhileRecordingItsChecksumText = "Installed file changed type while recording its checksum: %s"
+
+                end
+
                 include JSON::Serializable
                 def_clone
 
@@ -56,14 +63,14 @@ module ISM
                     descriptor = LibC.open(installedPath, flags)
 
                     if descriptor < 0
-                        raise File::Error.from_os_error("Cannot open installed file for checksum", Errno.value, file: installedPath)
+                        raise File::Error.from_os_error(ISM::Software::Information::InstalledFile::Default::CannotOpenInstalledFileForChecksumText, Errno.value, file: installedPath)
                     end
 
                     input = IO::FileDescriptor.new(descriptor)
 
                     begin
                         if !input.info.file?
-                            raise IO::Error.new("Installed file changed type while recording its checksum: #{installedPath}")
+                            raise IO::Error.new((ISM::Software::Information::InstalledFile::Default::InstalledFileChangedTypeWhileRecordingItsChecksumText % {installedPath}))
                         end
 
                         digest = Digest::SHA512.new

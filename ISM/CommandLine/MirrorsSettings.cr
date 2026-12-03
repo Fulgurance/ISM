@@ -6,6 +6,8 @@ module ISM
 
             module Default
 
+                FailedToGenerateTheConfigurationFileAtText = "Failed to generate the configuration file at %s"
+
                 DefaultMirror = "Uk"
                 MirrorsSettingsFilePath = "#{Path::SettingsDirectory}#{Filename::MirrorsSettings}"
 
@@ -37,7 +39,7 @@ module ISM
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to generate the configuration file at #{path}",
+                                    error: (ISM::CommandLine::MirrorsSettings::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
                                     exception: exception)
             end
 

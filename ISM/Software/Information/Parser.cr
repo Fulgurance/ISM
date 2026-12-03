@@ -107,6 +107,30 @@ module ISM
 
             module Parser
 
+                module Default
+
+                    InvalidInitialSectionMessage = "Line %s\nFile: %s\nInvalid section: %s\nThe file must begin with a valid section heading."
+                    InvalidPortMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared port contains an invalid character."
+                    InvalidNameMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared name contains an invalid character."
+                    InvalidVersionMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared version contains an invalid character."
+                    InvalidArchitectureListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared architecture list contains an invalid character or is incorrectly formatted."
+                    InvalidDescriptionMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared description contains an invalid character."
+                    InvalidWebsiteMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared website contains an invalid character."
+                    UnmatchedConditionalEndMessage = "Line %s\nFile: %s\nUnexpected end: %s\nThere is no matching conditional block."
+                    InvalidDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared dependency list contains an invalid character or is incorrectly formatted."
+                    InvalidKernelDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency list contains an invalid character or is incorrectly formatted."
+                    InvalidKernelDependencyMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency contains an invalid character or is incorrectly formatted."
+                    InvalidOptionListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared option list contains an invalid character or is incorrectly formatted."
+                    InvalidUniqueDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared unique dependency list contains an invalid character, references an invalid dependency, or is incorrectly formatted."
+                    InvalidUniqueOptionListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared unique option list contains an invalid character, references an unknown option, or is incorrectly formatted."
+                    InvalidSelectedDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared selected dependency list contains an invalid character, references an unknown dependency, or is incorrectly formatted."
+                    InvalidAllowedCodependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared allowed codependency list contains an invalid character or is incorrectly formatted."
+                    AmbiguousComparisonValueMessage = "Ambiguous value: %s\n for comparison: %s"
+                    UnknownKeywordForComparisonText = "Unknown keyword: %s\nfor comparison: %s"
+                    UnknownComparatorForComparisonText = "Unknown comparator: %s\nfor comparison: %s"
+
+                end
+
                 SectionKeywords = { :port => "PORT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -247,7 +271,7 @@ module ISM
 
                             #Error if the first line is not a section
                             if currentSection.empty?
-                                raise("Line #{index+1}\nFile: #{path}\nInvalid section: #{line}\nThe file must begin with a valid section heading.")
+                                raise((ISM::Software::Information::Parser::Default::InvalidInitialSectionMessage % {index + 1, path, line}))
                             end
 
                             #When we are not declaring a section (under a section)
@@ -260,7 +284,7 @@ module ISM
                                         if Parser::PortFilter.matches?(strippedLine)
                                             port = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared port contains an invalid character.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidPortMessage % {index + 1, path, line}))
                                         end
                                     else
                                         #Port already defined
@@ -273,7 +297,7 @@ module ISM
                                         if Parser::NameFilter.matches?(strippedLine)
                                             name = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared name contains an invalid character.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidNameMessage % {index + 1, path, line}))
                                         end
                                     else
                                         #Name already defined
@@ -286,7 +310,7 @@ module ISM
                                         if Parser::VersionFilter.matches?(strippedLine)
                                             version = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared version contains an invalid character.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidVersionMessage % {index + 1, path, line}))
                                         end
                                     else
                                         #Version already defined
@@ -298,7 +322,7 @@ module ISM
                                     if Parser::ArchitecturesFilter.matches?(strippedLine)
                                         architectures.push(strippedLine)
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared architecture list contains an invalid character or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidArchitectureListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:description]
                                     #It is the line declaration for description
@@ -307,7 +331,7 @@ module ISM
                                         if Parser::DescriptionFilter.matches?(strippedLine)
                                             description = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared description contains an invalid character.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidDescriptionMessage % {index + 1, path, line}))
                                         end
                                     else
                                         #Description already defined
@@ -320,7 +344,7 @@ module ISM
                                         if Parser::WebsiteFilter.matches?(strippedLine)
                                             website = strippedLine
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared website contains an invalid character.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidWebsiteMessage % {index + 1, path, line}))
                                         end
                                     else
                                         #Website already defined
@@ -347,12 +371,12 @@ module ISM
 
                                     elsif Parser::EndFilter.matches?(strippedLine)
                                         if ifArray.size == 0
-                                            raise("Line #{index+1}\nFile: #{path}\nUnexpected end: #{line}\nThere is no matching conditional block.")
+                                            raise((ISM::Software::Information::Parser::Default::UnmatchedConditionalEndMessage % {index + 1, path, line}))
                                         else
                                             ifArray = ifArray[0..-2]
                                         end
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared dependency list contains an invalid character or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:kernelDependencies]
                                     #It is the line declaration for kernelDependencies
@@ -360,7 +384,7 @@ module ISM
                                     if Parser::KernelDependenciesFilter.matches?(strippedLine)
                                         kernelDependencies.push(strippedLine)
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared kernel dependency list contains an invalid character or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidKernelDependencyListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:options]
                                     if currentOption.has_key?(Parser::OptionFieldKeywords[:name]) && currentOption.has_key?(Parser::OptionFieldKeywords[:description]) && currentOption.has_key?(Parser::OptionFieldKeywords[:active]) && Parser::OptionNameFilter.matches?(strippedLine)
@@ -400,17 +424,17 @@ module ISM
                                         if Parser::DependencyVersionFilter.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
                                             currentOptionDependencies.push(parseDependencyDescriptor(strippedLine))
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared dependency list contains an invalid character or is incorrectly formatted.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
                                         end
                                     elsif underOptionKernelDependenciesSubSection
                                         if Parser::KernelDependenciesFilter.matches?(strippedLine)
                                             currentOptionKernelDependencies.push(strippedLine)
                                         else
-                                            raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared kernel dependency contains an invalid character or is incorrectly formatted.")
+                                            raise((ISM::Software::Information::Parser::Default::InvalidKernelDependencyMessage % {index + 1, path, line}))
                                         end
                                     else
 
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared option list contains an invalid character or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidOptionListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:uniqueDependencies]
                                     #We first ensure the last previous option from the previous section is added if there is any
@@ -429,7 +453,7 @@ module ISM
                                     if filter.matches?(strippedLine)
                                         uniqueDependencies.push(strippedLine.split(","))
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared unique dependency list contains an invalid character, references an invalid dependency, or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidUniqueDependencyListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:uniqueOptions]
                                     #Special case: filter generated dynamically to check if we pass a valid option
@@ -439,7 +463,7 @@ module ISM
                                     if filter.matches?(strippedLine)
                                         uniqueOptions.push(strippedLine.split(","))
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared unique option list contains an invalid character, references an unknown option, or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidUniqueOptionListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:selectedDependencies]
                                     #Special case: filter generated dynamically to check if we pass a valid unique dependency
@@ -451,13 +475,13 @@ module ISM
                                             selectedDependencies.push(selectedDependency)
                                         end
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared selected dependency list contains an invalid character, references an unknown dependency, or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidSelectedDependencyListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:allowCodependencies]
                                     if Parser::AllowCodependenciesFilter.matches?(strippedLine)
                                         allowCodependencies.push(strippedLine)
                                     else
-                                        raise("Line #{index+1}\nFile: #{path}\nIllegal character: #{line}\nThe declared allowed codependency list contains an invalid character or is incorrectly formatted.")
+                                        raise((ISM::Software::Information::Parser::Default::InvalidAllowedCodependencyListMessage % {index + 1, path, line}))
                                     end
                                 else
 
@@ -524,7 +548,7 @@ module ISM
                             results = Dir.glob("#{CommandLine::Settings.loadConfiguration.rootPath}#{Path::SettingsSoftwaresDirectory}/**/#{subPath}/**/#{Filename::SoftwareSettings}")
 
                             if results.size > 1
-                                raise "Ambiguous value: #{string1}\n for comparison: #{comparison}"
+                                raise (ISM::Software::Information::Parser::Default::AmbiguousComparisonValueMessage % {string1, comparison})
                             elsif results.size == 0
                                 return false
                                 #raise "Unvalid value: #{string1}\n for comparison: #{comparison}"
@@ -536,7 +560,7 @@ module ISM
                             results = Dir.glob("#{CommandLine::Settings.loadConfiguration.rootPath}#{Path::SettingsSoftwaresDirectory}/**/#{subPath}/**/#{Filename::SoftwareSettings}")
 
                             if results.size > 1
-                                raise "Ambiguous value: #{string1}\n for comparison: #{comparison}"
+                                raise (ISM::Software::Information::Parser::Default::AmbiguousComparisonValueMessage % {string1, comparison})
                             elsif results.size == 0
                                 return false
                                 #raise "Unvalid value: #{string1}\n for comparison: #{comparison}"
@@ -544,10 +568,10 @@ module ISM
                                 return fromInformationFile(results[0]).uniqueDependencyIsEnabled(values[1][1..-2])
                             end
                         else
-                            raise "Unknown keyword: #{keyword1}\nfor comparison: #{comparison}"
+                            raise (ISM::Software::Information::Parser::Default::UnknownKeywordForComparisonText % {keyword1, comparison})
                         end
                     else
-                        raise "Unknown comparator: #{comparator}\nfor comparison: #{comparison}"
+                        raise (ISM::Software::Information::Parser::Default::UnknownComparatorForComparisonText % {comparator, comparison})
                     end
                 end
 

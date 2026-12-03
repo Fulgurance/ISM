@@ -6,6 +6,8 @@ module ISM
 
             module Default
 
+                UnknownSecurityOptionText = "Unknown security option %s"
+
                 ShortText = "-sc"
                 LongText = "security"
                 Description = "Manage system security"
@@ -41,7 +43,7 @@ module ISM
                     end
                 end
 
-                ISM::Core::Notification.error("Unknown security option #{argument.to_json}", nil)
+                ISM::Core::Notification.error((ISM::Option::Security::Default::UnknownSecurityOptionText % {argument.to_json}), nil)
                 showHelp
             end
 

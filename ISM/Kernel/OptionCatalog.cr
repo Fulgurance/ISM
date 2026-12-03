@@ -2,43 +2,76 @@ module ISM
 
     class KernelOptionCatalog
 
-        KconfigKeywords = { :config => "config",
-                            :menuconfig => "menuconfig",
-                            :bool => "bool",
-                            :tristate => "tristate",
-                            :defBool => "def_bool",
-                            :defTristate => "def_tristate",
-                            :string => "string",
-                            :hex => "hex",
-                            :int => "int",
-                            :dependsOn => "depends on",
-                            :if => "if",
-                            :endif => "endif",
-                            :menu => "menu",
-                            :endmenu => "endmenu",
-                            :choice => "choice",
-                            :endchoice => "endchoice",
-                            :comment => "comment",
-                            :mainmenu => "mainmenu",
-                            :source => "source",
-                            :prompt => "prompt",
-                            :default => "default",
-                            :transitional => "transitional",
-                            :help => "help"}
+        module Default
 
-        module Patterns
+            RecursiveKconfigSourceText = "Recursive Kconfig source: %s"
+            UnmatchedInText = "Unmatched %s in %s"
 
-            Comment = /"(?:\\.|[^"\\])*"|#.*$/
-            SymbolDefinition = /\A(?:#{KconfigKeywords[:config]}|#{KconfigKeywords[:menuconfig]})\s+([A-Za-z0-9_]+)\z/
-            Type = /\A(#{KconfigKeywords[:bool]}|#{KconfigKeywords[:tristate]}|#{KconfigKeywords[:defBool]}|#{KconfigKeywords[:defTristate]}|#{KconfigKeywords[:string]}|#{KconfigKeywords[:hex]}|#{KconfigKeywords[:int]})(?:\s+(.*))?\z/
-            Prompt = /\A"(?:\\.|[^"\\])*"(?:\s+#{KconfigKeywords[:if]}\s+(.+))?\z/
-            Source = /\A#{KconfigKeywords[:source]}\s+"([^"]+)"\z/
+            KconfigKeywords = { :config => "config",
+                                :menuconfig => "menuconfig",
+                                :bool => "bool",
+                                :tristate => "tristate",
+                                :defBool => "def_bool",
+                                :defTristate => "def_tristate",
+                                :string => "string",
+                                :hex => "hex",
+                                :int => "int",
+                                :dependsOn => "depends on",
+                                :if => "if",
+                                :endif => "endif",
+                                :menu => "menu",
+                                :endmenu => "endmenu",
+                                :choice => "choice",
+                                :endchoice => "endchoice",
+                                :comment => "comment",
+                                :mainmenu => "mainmenu",
+                                :source => "source",
+                                :prompt => "prompt",
+                                :default => "default",
+                                :transitional => "transitional",
+                                :help => "help"}
+
+            module Patterns
+
+                Comment = /"(?:\\.|[^"\\])*"|#.*$/
+                SymbolDefinition = /\A(?:#{Default::KconfigKeywords[:config]}|#{Default::KconfigKeywords[:menuconfig]})\s+([A-Za-z0-9_]+)\z/
+                Type = /\A(#{Default::KconfigKeywords[:bool]}|#{Default::KconfigKeywords[:tristate]}|#{Default::KconfigKeywords[:defBool]}|#{Default::KconfigKeywords[:defTristate]}|#{Default::KconfigKeywords[:string]}|#{Default::KconfigKeywords[:hex]}|#{Default::KconfigKeywords[:int]})(?:\s+(.*))?\z/
+                Prompt = /\A"(?:\\.|[^"\\])*"(?:\s+#{Default::KconfigKeywords[:if]}\s+(.+))?\z/
+                Source = /\A#{Default::KconfigKeywords[:source]}\s+"([^"]+)"\z/
+
+            end
 
         end
 
-        record Scope, kind : String, conditions : Array(String)
+        struct Scope
 
-        private record SourceFile, file : File, path : String, scopes : Array(Scope), inheritedScopeCount : Int32
+            getter kind : String
+            getter conditions : Array(String)
+
+            def initialize(@kind : String, @conditions : Array(String))
+            end
+
+            def copy_with(kind _kind = @kind, conditions _conditions = @conditions)
+                return self.class.new(kind: _kind, conditions: _conditions)
+            end
+
+        end
+
+        private struct SourceFile
+
+            getter file : File
+            getter path : String
+            getter scopes : Array(Scope)
+            getter inheritedScopeCount : Int32
+
+            def initialize(@file : File, @path : String, @scopes : Array(Scope), @inheritedScopeCount : Int32)
+            end
+
+            def copy_with(file _file = @file, path _path = @path, scopes _scopes = @scopes, inheritedScopeCount _inheritedScopeCount = @inheritedScopeCount)
+                return self.class.new(file: _file, path: _path, scopes: _scopes, inheritedScopeCount: _inheritedScopeCount)
+            end
+
+        end
 
         class Definition
 
@@ -72,7 +105,7 @@ module ISM
         # Example: a Boolean EXPERT returns false even with a module preference.
         def modular?(name : String) : Bool
             if entries = @definitions[name]?
-                return entries.any? { |definition| definition.kind == KconfigKeywords[:tristate] || definition.kind == KconfigKeywords[:defTristate] }
+                return entries.any? { |definition| definition.kind == Default::KconfigKeywords[:tristate] || definition.kind == Default::KconfigKeywords[:defTristate] }
             end
 
             return false
@@ -139,9 +172,9 @@ module ISM
 
         # Builds a solver catalog for the reachable symbols with prompts.
         # Example: if USB_CAMERA needs USB, include USB and its dependencies.
-        def solverInputs(names : Array(String), baseline : Hash(String, KernelDependencySolver::KconfigTristate))
+        def solverInputs(names : Array(String), baseline : Hash(String, KernelDependencySolver::Default::KconfigTristate))
             features = Array(KernelDependencySolver::KernelFeature).new
-            fixed = Hash(String, KernelDependencySolver::KconfigTristate).new
+            fixed = Hash(String, KernelDependencySolver::Default::KconfigTristate).new
             pending = names.dup
             seen = Set(String).new
 
@@ -161,7 +194,7 @@ module ISM
                     features << feature
                     pending.concat(feature.dependency.referencedSymbols)
                 else
-                    fixed[name] = baseline.fetch(name, KernelDependencySolver::KconfigTristate::No)
+                    fixed[name] = baseline.fetch(name, KernelDependencySolver::Default::KconfigTristate::No)
                 end
             end
 
@@ -268,7 +301,7 @@ module ISM
             path = File.expand_path(relative, @root)
 
             if !activePaths.add?(path)
-                raise ArgumentError.new("Recursive Kconfig source: #{path}")
+                raise ArgumentError.new((ISM::KernelOptionCatalog::Default::RecursiveKconfigSourceText % {path}))
             end
 
             return SourceFile.new(File.open(path), path, inherited.dup, inherited.size)
@@ -314,7 +347,7 @@ module ISM
 
                     helpIndent = nil
                 end
-                text = stripped.gsub(Patterns::Comment) do |part|
+                text = stripped.gsub(Default::Patterns::Comment) do |part|
                     if part.starts_with?("#")
                         ""
                     else
@@ -327,47 +360,47 @@ module ISM
                 end
 
                 case text
-                when KconfigKeywords[:help]
+                when Default::KconfigKeywords[:help]
                     helpIndent = -1
-                when .starts_with?("#{KconfigKeywords[:dependsOn]} ")
-                    conditions = text.lchop("#{KconfigKeywords[:dependsOn]} ").strip
+                when .starts_with?("#{Default::KconfigKeywords[:dependsOn]} ")
+                    conditions = text.lchop("#{Default::KconfigKeywords[:dependsOn]} ").strip
 
                     if current
                         current.conditions << conditions
                     elsif scopeHeader
                         scopes.last.conditions << conditions
                     end
-                when .starts_with?("#{KconfigKeywords[:if]} ")
-                    scopes << Scope.new(KconfigKeywords[:if], [text.lchop("#{KconfigKeywords[:if]} ").strip])
+                when .starts_with?("#{Default::KconfigKeywords[:if]} ")
+                    scopes << Scope.new(Default::KconfigKeywords[:if], [text.lchop("#{Default::KconfigKeywords[:if]} ").strip])
                     current = nil
                     scopeHeader = false
-                when .starts_with?("#{KconfigKeywords[:menu]} ")
-                    scopes << Scope.new(KconfigKeywords[:menu], [] of String)
+                when .starts_with?("#{Default::KconfigKeywords[:menu]} ")
+                    scopes << Scope.new(Default::KconfigKeywords[:menu], [] of String)
                     current = nil
                     scopeHeader = true
-                when KconfigKeywords[:choice], .starts_with?("#{KconfigKeywords[:choice]} ")
-                    scopes << Scope.new(KconfigKeywords[:choice], [] of String)
+                when Default::KconfigKeywords[:choice], .starts_with?("#{Default::KconfigKeywords[:choice]} ")
+                    scopes << Scope.new(Default::KconfigKeywords[:choice], [] of String)
                     current = nil
                     scopeHeader = true
-                when .starts_with?("#{KconfigKeywords[:comment]} "), .starts_with?("#{KconfigKeywords[:mainmenu]} ")
+                when .starts_with?("#{Default::KconfigKeywords[:comment]} "), .starts_with?("#{Default::KconfigKeywords[:mainmenu]} ")
                     current = nil
                     scopeHeader = false
-                when KconfigKeywords[:endif], KconfigKeywords[:endmenu], KconfigKeywords[:endchoice]
+                when Default::KconfigKeywords[:endif], Default::KconfigKeywords[:endmenu], Default::KconfigKeywords[:endchoice]
                     if scopes.size <= source.inheritedScopeCount || scopes.last.kind != text.lchop("end")
-                        raise ArgumentError.new("Unmatched #{text} in #{source.path}")
+                        raise ArgumentError.new((ISM::KernelOptionCatalog::Default::UnmatchedInText % {text, source.path}))
                     end
 
                     scopes.pop
                     current = nil
                     scopeHeader = false
                 else
-                    includeMatch = Patterns::Source.match(text)
+                    includeMatch = Default::Patterns::Source.match(text)
 
                     if includeMatch
                         return includeMatch[1].gsub("$(SRCARCH)", @sourceArchitecture).gsub("$(HEADER_ARCH)", @sourceArchitecture)
                     end
 
-                    match = Patterns::SymbolDefinition.match(text)
+                    match = Default::Patterns::SymbolDefinition.match(text)
 
                     if match
                         current = Definition.new(match[1], scopes.flat_map { |scope| scope.conditions })
@@ -412,24 +445,24 @@ module ISM
         private def readProperties(entry : Definition, text : String)
             prompt = nil
 
-            type = Patterns::Type.match(text)
+            type = Default::Patterns::Type.match(text)
 
             if type
                 entry.kind = type[1]
-                if entry.kind == KconfigKeywords[:defBool] || entry.kind == KconfigKeywords[:defTristate]
+                if entry.kind == Default::KconfigKeywords[:defBool] || entry.kind == Default::KconfigKeywords[:defTristate]
                     entry.defaults << (type[2]? || "")
                 else
                     prompt = type[2]?
                 end
-            elsif text == KconfigKeywords[:transitional]
+            elsif text == Default::KconfigKeywords[:transitional]
                 entry.transitional = true
-            elsif text.starts_with?("#{KconfigKeywords[:default]} ")
-                entry.defaults << text.lchop("#{KconfigKeywords[:default]} ").strip
-            elsif text.starts_with?("#{KconfigKeywords[:prompt]} ")
-                prompt = text.lchop("#{KconfigKeywords[:prompt]} ").strip
+            elsif text.starts_with?("#{Default::KconfigKeywords[:default]} ")
+                entry.defaults << text.lchop("#{Default::KconfigKeywords[:default]} ").strip
+            elsif text.starts_with?("#{Default::KconfigKeywords[:prompt]} ")
+                prompt = text.lchop("#{Default::KconfigKeywords[:prompt]} ").strip
             end
 
-            if prompt && (match = Patterns::Prompt.match(prompt))
+            if prompt && (match = Default::Patterns::Prompt.match(prompt))
                 entry.prompts << (match[1]? || "y")
             end
         end

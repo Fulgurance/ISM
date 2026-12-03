@@ -4,6 +4,27 @@ module ISM
 
         module Default
 
+            CouldNotLoadTheAcceptedSourcePublicKeyText = "Could not load the accepted source public key"
+            DownloadFailedText = "Download failed"
+            CouldNotDownloadReasonText = "Could not download %s%s. Reason: %s"
+            ExpectedAnHttpOrHttpsDownloadUrlText = "Expected an HTTP or HTTPS download URL"
+            DownloadFailedAfterAttemptsText = "Download failed after %s attempts: %s"
+            DownloadRetryNotice = "\r\u001b[2KDownload attempt %s/%s failed: %s. Retrying in %s seconds."
+            DownloadRedirectLoopAtText = "Download redirect loop at %s"
+            DownloadExceededRedirectsText = "Download exceeded %s redirects"
+            TlsCertificateVerificationFailedAtText = "TLS certificate verification failed at %s: %s"
+            TlsErrorAtText = "TLS error at %s: %s"
+            NetworkErrorAtText = "Network error at %s: %s"
+            HttpAtSentNoRedirectLocationText = "HTTP %s at %s sent no redirect location"
+            IncompleteResponseFromReceivedOfBytesText = "Incomplete response from %s: received %s of %s bytes"
+            CannotWriteText = "Cannot write %s: %s"
+            SizeUnknownText = "size unknown"
+            ChecksumVerificationFailedText = "Checksum verification failed"
+            Sha512ChecksumMismatchForThisFileText = "SHA-512 checksum mismatch for this file."
+            InvalidSha512ChecksumFileText = "Invalid SHA-512 checksum file: %s"
+            SignatureVerificationFailedText = "Signature verification failed"
+            TheChecksumSignatureCouldNotBeVerifiedWithText = "The checksum signature could not be verified with the public key."
+
             SourcesArchiveBaseName = "Sources"
             SourcesPublicKeyBaseFileName = "PublicKey"
             PatchesArchiveBaseName = "Patches"
@@ -37,6 +58,15 @@ module ISM
 
         end
 
+        delegate autoBuildKernel, autoDeployServices, to: Ism.settings
+
+        delegate version, name, versionName, passEnabled, to: @information
+
+        delegate mainKernelHeadersName, mainKernelName, mainKernelVersion,
+                 selectedKernel, kernelIsSelected, cleanKernelSources,
+                 loadNeededKernelOptions, generateKernelConfiguration, buildKernel,
+                 installKernel, kernelSourcesPath, to: Ism
+
         private class RetryableDownloadError < Exception
 
             getter retryAfter : Time::Span
@@ -49,7 +79,19 @@ module ISM
 
         end
 
-        private record DownloadDisplayName, name : String, extension : String
+        private struct DownloadDisplayName
+
+            getter name : String
+            getter extension : String
+
+            def initialize(@name : String, @extension : String)
+            end
+
+            def copy_with(name _name = @name, extension _extension = @extension)
+                return self.class.new(name: _name, extension: _extension)
+            end
+
+        end
 
         private class DownloadWriteError < Exception
         end
@@ -80,14 +122,6 @@ module ISM
             Core::Security.changeFileOwner(path,user,group)
         end
 
-        def autoBuildKernel
-            return Ism.settings.autoBuildKernel
-        end
-
-        def autoDeployServices
-            return Ism.settings.autoDeployServices
-        end
-
         def systemId : String
             return Core::Security::Default::Id.to_s
         end
@@ -98,22 +132,6 @@ module ISM
 
         def recordHandleChroot
             Ism.systemInformation.setHandleChroot(true)
-        end
-
-        def version : String
-            return @information.version
-        end
-
-        def name : String
-            return @information.name
-        end
-
-        def versionName : String
-            return @information.versionName
-        end
-
-        def passEnabled : Bool
-            return @information.passEnabled
         end
 
         #Special function to improve performance (Internal use only)
@@ -211,18 +229,6 @@ module ISM
                                 exception: exception)
         end
 
-        def mainKernelHeadersName : String
-            return Ism.mainKernelHeadersName
-        end
-
-        def mainKernelName : String
-            return Ism.mainKernelName
-        end
-
-        def mainKernelVersion : String
-            return Ism.mainKernelVersion
-        end
-
         def updateKernelSymlinks
 
             #Create/Update symlinks if needed
@@ -291,36 +297,8 @@ module ISM
                                 exception: exception)
         end
 
-        def selectedKernel
-            return Ism.selectedKernel
-        end
-
-        def kernelIsSelected
-            return Ism.kernelIsSelected
-        end
-
-        def cleanKernelSources
-            return Ism.cleanKernelSources
-        end
-
         # Loads the recorded requirements before the kernel is configured.
         # Example: read an explicit CONFIG_EXPERT=n saved by a package installer.
-        def loadNeededKernelOptions
-            return Ism.loadNeededKernelOptions
-        end
-
-        def generateKernelConfiguration
-            return Ism.generateKernelConfiguration
-        end
-
-        def buildKernel
-            return Ism.buildKernel
-        end
-
-        def installKernel
-            return Ism.installKernel
-        end
-
         def setupChrootPermissions
             ISM::Core::Notification.setupChrootPermissions
 
@@ -624,7 +602,7 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "downloadSourcesPublicKey",
                                 errorTitle: "Execution failure",
-                                error: exception.message || "Could not load the accepted source public key",
+                                error: exception.message || ISM::Software::Default::CouldNotLoadTheAcceptedSourcePublicKeyText,
                                 exception: exception)
         end
 
@@ -659,8 +637,8 @@ module ISM
 
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "downloadFile",
-                                errorTitle: "Download failed",
-                                error: "Could not download #{filename}#{fileExtensionName}. Reason: #{reason}",
+                                errorTitle: ISM::Software::Default::DownloadFailedText,
+                                error: (ISM::Software::Default::CouldNotDownloadReasonText % {filename, fileExtensionName, reason}),
                                 exception: exception)
         end
 
@@ -683,7 +661,7 @@ module ISM
             host = uri.host
 
             if !host || host.empty? || !{"http", "https"}.includes?(uri.scheme)
-                raise ArgumentError.new("Expected an HTTP or HTTPS download URL")
+                raise ArgumentError.new(ISM::Software::Default::ExpectedAnHttpOrHttpsDownloadUrlText)
             end
         end
 
@@ -700,11 +678,11 @@ module ISM
                     return followDownloadRedirects(source: source, destination: destination, displayName: displayName)
                 rescue exception : RetryableDownloadError
                     if attempt == Default::DownloadAttempts
-                        raise IO::Error.new("Download failed after #{attempt} attempts: #{exception.message}", cause: exception)
+                        raise IO::Error.new((ISM::Software::Default::DownloadFailedAfterAttemptsText % {attempt, exception.message}), cause: exception)
                     end
 
                     delay = Math.max(attempt.seconds, exception.retryAfter)
-                    puts "\r\e[2KDownload attempt #{attempt}/#{Default::DownloadAttempts} failed: #{exception.message}. Retrying in #{delay.total_seconds.to_i} seconds."
+                    puts (ISM::Software::Default::DownloadRetryNotice % {attempt, Default::DownloadAttempts, exception.message, delay.total_seconds.to_i})
                     sleep(delay)
                     attempt += 1
                 end
@@ -723,7 +701,7 @@ module ISM
                 visitKey = {uri.scheme, uri.host, uri.port, uri.request_target}
 
                 if !visited.add?(visitKey)
-                    raise ArgumentError.new("Download redirect loop at #{downloadLocation(uri: uri)}")
+                    raise ArgumentError.new((ISM::Software::Default::DownloadRedirectLoopAtText % {downloadLocation(uri: uri)}))
                 end
 
                 redirected = fetchDownloadResponse(uri: uri, destination: destination, displayName: displayName)
@@ -733,7 +711,7 @@ module ISM
                 end
 
                 if redirectCount == Default::DownloadRedirectLimit
-                    raise ArgumentError.new("Download exceeded #{Default::DownloadRedirectLimit} redirects")
+                    raise ArgumentError.new((ISM::Software::Default::DownloadExceededRedirectsText % {Default::DownloadRedirectLimit}))
                 end
 
                 uri = redirected
@@ -771,12 +749,12 @@ module ISM
             rescue exception : OpenSSL::SSL::Error
                 if verificationCode && verificationCode.value != 0
                     reason = String.new(LibCrypto.x509_verify_cert_error_string(LibC::Long.new(verificationCode.value)))
-                    raise IO::Error.new("TLS certificate verification failed at #{downloadLocation(uri: uri)}: #{reason}", cause: exception)
+                    raise IO::Error.new((ISM::Software::Default::TlsCertificateVerificationFailedAtText % {downloadLocation(uri: uri), reason}), cause: exception)
                 end
 
-                raise IO::Error.new("TLS error at #{downloadLocation(uri: uri)}: #{exception.message}", cause: exception)
+                raise IO::Error.new((ISM::Software::Default::TlsErrorAtText % {downloadLocation(uri: uri), exception.message}), cause: exception)
             rescue exception : IO::Error
-                raise RetryableDownloadError.new("Network error at #{downloadLocation(uri: uri)}: #{exception.message}", cause: exception)
+                raise RetryableDownloadError.new((ISM::Software::Default::NetworkErrorAtText % {downloadLocation(uri: uri), exception.message}), cause: exception)
         end
 
         # Records the result of OpenSSL's normal verification for this download.
@@ -804,7 +782,7 @@ module ISM
                 location = response.headers["Location"]?.try { |value| value.strip }
 
                 if !location || location.empty?
-                    raise ArgumentError.new("HTTP #{statusCode} at #{downloadLocation(uri: uri)} sent no redirect location")
+                    raise ArgumentError.new((ISM::Software::Default::HttpAtSentNoRedirectLocationText % {statusCode, downloadLocation(uri: uri)}))
                 end
 
                 redirected = uri.resolve(location)
@@ -847,7 +825,7 @@ module ISM
             end
 
             if length && total != length
-                raise RetryableDownloadError.new("Incomplete response from #{downloadLocation(uri: uri)}: received #{total} of #{length} bytes")
+                raise RetryableDownloadError.new((ISM::Software::Default::IncompleteResponseFromReceivedOfBytesText % {downloadLocation(uri: uri), total, length}))
             end
         end
 
@@ -857,7 +835,7 @@ module ISM
             destination.write(chunk)
 
             rescue exception : IO::Error
-                raise DownloadWriteError.new("Cannot write #{destination.path}: #{exception.message}", cause: exception)
+                raise DownloadWriteError.new((ISM::Software::Default::CannotWriteText % {destination.path, exception.message}), cause: exception)
         end
 
         # Reads Content-Length only when it describes the body delivered by the client.
@@ -1058,7 +1036,7 @@ module ISM
                 return "#{percentage}%"
             end
 
-            return "size unknown"
+            return ISM::Software::Default::SizeUnknownText
         end
 
         # Shows the remote host and path without URL credentials or query parameters.
@@ -1203,8 +1181,8 @@ module ISM
             if archiveSha512 != sha512
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "checkIntegrity",
-                                errorTitle: "Checksum verification failed",
-                                error: "SHA-512 checksum mismatch for this file.")
+                                errorTitle: ISM::Software::Default::ChecksumVerificationFailedText,
+                                error: ISM::Software::Default::Sha512ChecksumMismatchForThisFileText)
             end
 
             rescue exception
@@ -1220,7 +1198,7 @@ module ISM
             checksum = File.open(archiveSha512) do |file|
                 content = file.read_string(129)
                 if !content.matches?(/\A[0-9a-f]{128}\n\z/) || !file.read_byte.nil?
-                    raise ArgumentError.new("Invalid SHA-512 checksum file: #{archiveSha512}")
+                    raise ArgumentError.new((ISM::Software::Default::InvalidSha512ChecksumFileText % {archiveSha512}))
                 end
                 content
             end
@@ -1246,8 +1224,8 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "checkAuthenticity",
-                                errorTitle: "Signature verification failed",
-                                error: "The checksum signature could not be verified with the public key.")
+                                errorTitle: ISM::Software::Default::SignatureVerificationFailedText,
+                                error: ISM::Software::Default::TheChecksumSignatureCouldNotBeVerifiedWithText)
             end
 
             ISM::Core::Notification.checkIntegrityFile(File.basename(archive))
@@ -2735,10 +2713,6 @@ module ISM
             return records
         end
 
-        def kernelSourcesPath : String
-            return Ism.kernelSourcesPath
-        end
-
         def kernelSourcesArchitecturePath : String
             return "#{kernelSourcesPath}arch/"
         end
@@ -2938,10 +2912,6 @@ module ISM
 
         def architecture(architecture : String) : Bool
             return Ism.settings.systemTargetArchitecture == architecture
-        end
-
-        def selectedKernel : Software::Information
-            return Ism.selectedKernel
         end
 
         def kernelSelected : Bool

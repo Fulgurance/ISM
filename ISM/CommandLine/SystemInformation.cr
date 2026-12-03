@@ -6,6 +6,9 @@ module ISM
 
             module Default
 
+                FailedToGenerateTheConfigurationFileAtText = "Failed to generate the configuration file at %s"
+                FailedToWriteTheConfigurationFileToText = "Failed to write the configuration file to %s"
+
                 SystemInformationFilePath = "#{Path::SettingsDirectory}#{Filename::SystemInformation}"
 
             end
@@ -38,7 +41,7 @@ module ISM
                     ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to generate the configuration file at #{path}",
+                                    error: (ISM::CommandLine::SystemInformation::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
                                     exception: exception)
             end
 
@@ -66,7 +69,7 @@ module ISM
                     ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "writeConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to write the configuration file to #{path}",
+                                    error: (ISM::CommandLine::SystemInformation::Default::FailedToWriteTheConfigurationFileToText % {path}),
                                     exception: exception)
             end
 

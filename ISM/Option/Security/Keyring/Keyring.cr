@@ -8,6 +8,8 @@ module ISM
 
                 module Default
 
+                    UnknownKeyringOptionText = "Unknown keyring option %s"
+
                     ShortText = "-k"
                     LongText = "keyring"
                     Description = "Manage accepted software public keys"
@@ -41,7 +43,7 @@ module ISM
                         end
                     end
 
-                    ISM::Core::Notification.error("Unknown keyring option #{argument.to_json}", nil)
+                    ISM::Core::Notification.error((ISM::Option::Security::Keyring::Default::UnknownKeyringOptionText % {argument.to_json}), nil)
                     showHelp
                 end
 

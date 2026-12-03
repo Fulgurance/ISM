@@ -6,6 +6,8 @@ module ISM
 
             module Default
 
+                FailedToGenerateTheConfigurationFileAtText = "Failed to generate the configuration file at %s"
+
                 ErrorInvalidValueText = "Invalid value detected: "
                 ErrorMakeOptionsInvalidValueAdviceText = "Use -jX, where X is the number of jobs to run in parallel."
                 ErrorChrootMakeOptionsInvalidValueAdviceText = "Use -jX, where X is the number of jobs to run in parallel."
@@ -140,7 +142,7 @@ module ISM
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "generateConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to generate the configuration file at #{path}",
+                                    error: (ISM::CommandLine::Settings::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
                                     exception: exception)
             end
 

@@ -12,13 +12,35 @@ module ISM
             GitUrlQueryPattern = /([A-Za-z][A-Za-z0-9+.-]*:\/\/[^\s'"?]+)\?[^\s'"]+/
             GitControlCharacterPattern = /[\x00-\x08\x0B-\x1F\x7F]/
 
-        end
+            InvalidPortNameText = "Invalid port name %s."
+            PublicKeyDeclined = "A public key was declined."
+            PortOpeningRaceMessage = "A port registration or checkout was created while this port was opening."
+            FailedToOpenPortReasonText = "Failed to open port @%s. Reason: %s"
+            CouldNotCloneMasterText = "could not clone master"
+            CouldNotVerifyTheClonedMasterBranchText = "could not verify the cloned master branch"
+            MissingClonedMasterBranchMessage = "The cloned port does not have a checked-out master branch."
+            CheckoutExistsWithoutAPortRegistrationAtText = "Checkout %s exists without a port registration at %s."
+            InvalidRegistrationFileMessage = "The port registration at %s is not a regular file."
+            RegistrationNameMismatchMessage = "The name in the registration at %s does not match the requested port."
+            RegistrationUrlConflictMessage = "The port name is already registered for a different URL at %s."
+            MissingRegisteredCheckoutMessage = "The port is registered, but there is no usable Git checkout at %s."
+            ExpectedARegularPublicKeyFileAtText = "Expected a regular public key file at %s"
+            CouldNotFetchMasterText = "could not fetch master"
+            CouldNotResolveTheFetchedCommitText = "could not resolve the fetched commit"
+            CouldNotInitializeTheGitCheckoutText = "could not initialize the Git checkout"
+            CouldNotInspectTheWorkingTreeText = "could not inspect the working tree"
+            CouldNotCheckOutTheFetchedCommitBecauseText = "Could not check out the fetched commit because the staging checkout contains local changes."
+            CouldNotCheckOutTheFetchedCommitText = "could not check out the fetched commit"
+            GitFailureDetails = "Git %s. %s"
+            GitExitedWithStatusText = "Git exited with status %s."
 
-        enum OpenResult
+            enum OpenResult
 
-            Opened
-            AlreadyOpen
-            Failed
+                Opened
+                AlreadyOpen
+                Failed
+
+            end
 
         end
 
@@ -160,9 +182,9 @@ module ISM
 
         # Fetches a new port into a staging directory and asks about its unfamiliar keys.
         # Example: declining a key leaves the port unregistered and the keyring untouched.
-        def open : OpenResult
+        def open : Default::OpenResult
             if !@name.matches?(Default::PortNamePattern)
-                raise ArgumentError.new("Invalid port name #{@name.to_json}.")
+                raise ArgumentError.new((ISM::Port::Default::InvalidPortNameText % {@name.to_json}))
             end
 
             existing = checkExistingOpen
@@ -184,7 +206,7 @@ module ISM
                 newEntries = approvePublicKeys(checkoutPath: checkoutPath, keyring: keyring)
 
                 if !newEntries
-                    raise ArgumentError.new("A public key was declined.")
+                    raise ArgumentError.new(ISM::Port::Default::PublicKeyDeclined)
                 end
 
                 if !publishOpenedPort(staging: staging, checkoutPath: checkoutPath, keyring: keyring, newEntries: newEntries)
@@ -194,19 +216,19 @@ module ISM
                         return existing
                     end
 
-                    raise IO::Error.new("A port registration or checkout was created while this port was opening.")
+                    raise IO::Error.new(ISM::Port::Default::PortOpeningRaceMessage)
                 end
 
-                return OpenResult::Opened
+                return Default::OpenResult::Opened
             ensure
                 FileUtils.rm_r(staging)
             end
 
             rescue exception
                 reason = exception.message || exception.class.name
-                message = "Failed to open port @#{@name.to_json[1...-1]}. Reason: #{reason}"
+                message = (ISM::Port::Default::FailedToOpenPortReasonText % {@name.to_json[1...-1], reason})
                 Core::Notification.runningProcess(message: message, failed: true)
-                return OpenResult::Failed
+                return Default::OpenResult::Failed
         end
 
         # Clones only the master branch into the private staging directory.
@@ -214,51 +236,51 @@ module ISM
         private def cloneOpeningCheckout(staging : String, checkoutPath : String)
             arguments = ["clone", "--quiet", "--no-local", "--depth", "1", "--single-branch",
                          "--no-tags", "--no-recurse-submodules", "--branch", "master", "--", @url, checkoutPath]
-            runSynchronizationGit(path: staging, arguments: arguments, failure: "could not clone master")
+            runSynchronizationGit(path: staging, arguments: arguments, failure: ISM::Port::Default::CouldNotCloneMasterText)
 
             # Git also accepts a tag named master for --branch, which would leave detached HEAD.
             branch = IO::Memory.new
             runSynchronizationGit(path: checkoutPath, arguments: ["symbolic-ref", "--quiet", "HEAD"],
-                                  output: branch, failure: "could not verify the cloned master branch")
+                                  output: branch, failure: ISM::Port::Default::CouldNotVerifyTheClonedMasterBranchText)
 
             if branch.to_s.strip != "refs/heads/master"
-                raise IO::Error.new("The cloned port does not have a checked-out master branch.")
+                raise IO::Error.new(ISM::Port::Default::MissingClonedMasterBranchMessage)
             end
         end
 
         # Distinguishes an already-open port from a conflicting registration or checkout.
         # Example: the same port name registered for a different URL remains an error.
-        private def checkExistingOpen : OpenResult?
+        private def checkExistingOpen : Default::OpenResult?
             registration = File.info?(filePath, follow_symlinks: false)
             checkout = File.info?(directoryPath, follow_symlinks: false)
 
             if !registration
                 if checkout
-                    raise IO::Error.new("Checkout #{directoryPath.to_json} exists without a port registration at #{filePath.to_json}.")
+                    raise IO::Error.new((ISM::Port::Default::CheckoutExistsWithoutAPortRegistrationAtText % {directoryPath.to_json, filePath.to_json}))
                 end
 
                 return nil
             end
 
             if !registration.file?
-                raise IO::Error.new("The port registration at #{filePath.to_json} is not a regular file.")
+                raise IO::Error.new((ISM::Port::Default::InvalidRegistrationFileMessage % {filePath.to_json}))
             end
 
             registeredPort = self.class.from_json(File.read(filePath))
 
             if registeredPort.name != @name
-                raise IO::Error.new("The name in the registration at #{filePath.to_json} does not match the requested port.")
+                raise IO::Error.new((ISM::Port::Default::RegistrationNameMismatchMessage % {filePath.to_json}))
             end
 
             if registeredPort.url != @url
-                raise IO::Error.new("The port name is already registered for a different URL at #{filePath.to_json}.")
+                raise IO::Error.new((ISM::Port::Default::RegistrationUrlConflictMessage % {filePath.to_json}))
             end
 
             if !checkout || !checkout.directory? || !checkedOut?
-                raise IO::Error.new("The port is registered, but there is no usable Git checkout at #{directoryPath.to_json}.")
+                raise IO::Error.new((ISM::Port::Default::MissingRegisteredCheckoutMessage % {directoryPath.to_json}))
             end
 
-            return OpenResult::AlreadyOpen
+            return Default::OpenResult::AlreadyOpen
         end
 
         # Stops port opening from replacing an existing registration or checkout.
@@ -322,7 +344,7 @@ module ISM
                     end
 
                     if !keyInfo.file?
-                        raise ArgumentError.new("Expected a regular public key file at #{keyPath.to_json}")
+                        raise ArgumentError.new((ISM::Port::Default::ExpectedARegularPublicKeyFileAtText % {keyPath.to_json}))
                     end
 
                     paths << keyPath
@@ -414,13 +436,13 @@ module ISM
             end
 
             previousRevision = synchronizationRevision(path: path, reference: "HEAD")
-            fetched = runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"], failure: opening ? "could not fetch master" : nil)
+            fetched = runSynchronizationGit(path: path, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "refs/heads/master"], failure: opening ? ISM::Port::Default::CouldNotFetchMasterText : nil)
 
             if !fetched
                 return false
             end
 
-            failure = opening ? "could not resolve the fetched commit" : nil
+            failure = opening ? ISM::Port::Default::CouldNotResolveTheFetchedCommitText : nil
             nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD", failure: failure)
 
             if nextRevision.nil?
@@ -443,7 +465,7 @@ module ISM
                 return true
             end
 
-            return runSynchronizationGit(path: path, arguments: ["init"], failure: opening ? "could not initialize the Git checkout" : nil)
+            return runSynchronizationGit(path: path, arguments: ["init"], failure: opening ? ISM::Port::Default::CouldNotInitializeTheGitCheckoutText : nil)
         end
 
         # Returns the commit resolved by a Git reference, or nil if it is missing.
@@ -463,17 +485,17 @@ module ISM
         # Example: a locally edited installer leaves the old checkout intact and reports a failed sync.
         private def updateSynchronizationCheckout(path : String, revision : String, opening : Bool) : Bool
             status = IO::Memory.new
-            clean = runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"], output: status, failure: opening ? "could not inspect the working tree" : nil)
+            clean = runSynchronizationGit(path: path, arguments: ["status", "--porcelain", "--untracked-files=all"], output: status, failure: opening ? ISM::Port::Default::CouldNotInspectTheWorkingTreeText : nil)
 
             if !clean || !status.to_s.empty?
                 if opening
-                    raise IO::Error.new("Could not check out the fetched commit because the staging checkout contains local changes.")
+                    raise IO::Error.new(ISM::Port::Default::CouldNotCheckOutTheFetchedCommitBecauseText)
                 end
 
                 return false
             end
 
-            return runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision], failure: opening ? "could not check out the fetched commit" : nil)
+            return runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision], failure: opening ? ISM::Port::Default::CouldNotCheckOutTheFetchedCommitText : nil)
         end
 
         # Runs Git with separate arguments in the port directory.
@@ -484,7 +506,7 @@ module ISM
 
             if failure && diagnostics && !result.success?
                 detail = gitFailureDetail(diagnostics: diagnostics.to_s, exitCode: result.exit_code)
-                raise IO::Error.new("Git #{failure}. #{detail}")
+                raise IO::Error.new((ISM::Port::Default::GitFailureDetails % {failure, detail}))
             end
 
             return result.success?
@@ -498,7 +520,7 @@ module ISM
             detail = detail.gsub(Default::GitControlCharacterPattern, "").strip
 
             if detail.empty?
-                return "Git exited with status #{exitCode}."
+                return (ISM::Port::Default::GitExitedWithStatusText % {exitCode})
             end
 
             return detail

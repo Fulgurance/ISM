@@ -8,6 +8,8 @@ module ISM
 
                 module Default
 
+                    PortAlreadyOpenMessage = "Port %s%s %s"
+
                     ShortText = "-o"
                     LongText = "open"
                     Description = "Open the specified port"
@@ -46,7 +48,7 @@ module ISM
                         when .opened?
                             ISM::Core::Notification.runningProcess("#{Default::OpenText}#{portName}")
                         when .already_open?
-                            ISM::Core::Notification.runningProcess("Port #{portName}#{Default::AlreadyOpenText} #{Default::SkippingText.colorize(:green)}")
+                            ISM::Core::Notification.runningProcess((ISM::Option::Port::Open::Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText, Default::SkippingText.colorize(:green)}))
                         end
                     end
                 end

@@ -4,14 +4,95 @@ module ISM
 
     module KernelDependencySolver
 
-        extend self
+        module Default
 
-        module KconfigPatterns
-            ConditionValue = /\A(?:[A-Za-z0-9_]+|-?[0-9]+|"(?:\\.|[^"\\])*")\z/
-            EnabledSetting = /\ACONFIG_([A-Za-z0-9_]+)=([nmy])\z/
-            ConfigAssignment = /\ACONFIG_([A-Za-z0-9_]+)=/
-            DisabledSetting = /\A# CONFIG_([A-Za-z0-9_]+) is not set\z/
-            SymbolName = /\A[A-Za-z0-9_]*[A-Za-z_][A-Za-z0-9_]*\z/
+            EmptyConditionText = "Empty condition"
+            InvalidConditionText = "Invalid condition: %s"
+            UnexpectedParenthesisText = "Unexpected parenthesis"
+            UnbalancedParenthesesText = "Unbalanced parentheses"
+            UnterminatedStringText = "Unterminated string"
+            InvalidTristateValueText = "Invalid tristate value: %s"
+            ExpectedABooleanOrTristateSymbolText = "Expected a Boolean or tristate symbol: %s"
+            UnsupportedKconfigComparisonText = "Unsupported Kconfig comparison: %s"
+            BuildPreferenceMustBeModuleOrYesText = "Build preference must be Module or Yes"
+            DuplicateFeatureInCatalogText = "Duplicate feature in catalog"
+            InvalidFeatureNameText = "Invalid feature name: %s"
+            ModulesMustBeBooleanText = "MODULES must be Boolean"
+            UnknownRequestedFeatureText = "Unknown requested feature: %s"
+            UnknownDependenciesForText = "Unknown dependencies for %s: %s"
+
+            enum KconfigTristate : UInt8
+                No = 0
+                Yes = 1
+                Module = 2
+
+                # Converts a .config value to the enum or raises for invalid input.
+                # Example: Default::KconfigTristate.fromConfig("m") returns Module.
+                def self.fromConfig(value : String) : self
+                    case value
+                    when "n"
+                        No
+                    when "m"
+                        Module
+                    when "y"
+                        Yes
+                    else
+                        raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidTristateValueText % {value}))
+                    end
+                end
+
+                # Returns the lowercase setting used in .config files.
+                # Example: Default::KconfigTristate::Module.toConfig returns "m".
+                def toConfig : String
+                    case self
+                    when No
+                        "n"
+                    when Module
+                        "m"
+                    when Yes
+                        "y"
+                    else
+                        raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidTristateValueText % {value}))
+                    end
+                end
+
+                # Returns the Kconfig strength used to compare settings.
+                # Example: Module ranks below Yes, even though its stored value is higher.
+                def rank : Int32
+                    case self
+                    when No
+                        0
+                    when Module
+                        1
+                    when Yes
+                        2
+                    else
+                        raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidTristateValueText % {value}))
+                    end
+                end
+
+                # Applies tristate negation.
+                # Example: Yes becomes No, and Module stays Module.
+                def negate : self
+                    case self
+                    when No
+                        Yes
+                    when Yes
+                        No
+                    else
+                        Module
+                    end
+                end
+            end
+
+            module KconfigPatterns
+                ConditionValue = /\A(?:[A-Za-z0-9_]+|-?[0-9]+|"(?:\\.|[^"\\])*")\z/
+                EnabledSetting = /\ACONFIG_([A-Za-z0-9_]+)=([nmy])\z/
+                ConfigAssignment = /\ACONFIG_([A-Za-z0-9_]+)=/
+                DisabledSetting = /\A# CONFIG_([A-Za-z0-9_]+) is not set\z/
+                SymbolName = /\A[A-Za-z0-9_]*[A-Za-z_][A-Za-z0-9_]*\z/
+            end
+
         end
 
         # Represents a condition or a group of conditions.
@@ -48,11 +129,11 @@ module ISM
 
         # Builds a condition tree by recursively splitting an expression.
         # Example: parseKconfigConditions("USB && !EXPERT") returns an AND node.
-        def parseKconfigConditions(conditions : String) : KconfigCondition
+        def self.parseKconfigConditions(conditions : String) : KconfigCondition
             conditions = conditions.strip
 
             if conditions.empty?
-                raise "Empty condition"
+                raise ISM::KernelDependencySolver::Default::EmptyConditionText
             end
 
             if condition = parseKconfigBinary(conditions: conditions, operators: ["||", "&&"])
@@ -83,8 +164,8 @@ module ISM
             end
 
             # Validate a terminal symbol or literal.
-            unless conditions.matches?(KconfigPatterns::ConditionValue)
-                raise "Invalid condition: #{conditions}"
+            unless conditions.matches?(Default::KconfigPatterns::ConditionValue)
+                raise (ISM::KernelDependencySolver::Default::InvalidConditionText % {conditions})
             end
 
             # No operator remains: this is a symbol or constant.
@@ -93,7 +174,7 @@ module ISM
 
         # Splits at the first matching precedence level and parses both operands.
         # Example: A && (B || C) splits at &&, outside the parentheses.
-        private def parseKconfigBinary(conditions : String, operators : Array(String)) : KconfigCondition?
+        private def self.parseKconfigBinary(conditions : String, operators : Array(String)) : KconfigCondition?
             operators.each do |operator|
                 if index = findKconfigOperator(conditions: conditions, operator: operator)
                     left = parseKconfigConditions(conditions: conditions[0, index])
@@ -107,7 +188,7 @@ module ISM
 
         # Finds the first occurrence outside parentheses and quoted strings.
         # Example: findKconfigOperator("A && (B || C)", "||") returns nil.
-        private def findKconfigOperator(conditions : String, operator : String) : Int32?
+        private def self.findKconfigOperator(conditions : String, operator : String) : Int32?
             depth = 0
             index = 0
             quoted = false
@@ -133,7 +214,7 @@ module ISM
                     depth -= 1
 
                     if depth < 0
-                        raise "Unexpected parenthesis"
+                        raise ISM::KernelDependencySolver::Default::UnexpectedParenthesisText
                     end
                 elsif depth == 0
                     if matchesKconfigOperator(conditions: conditions, operator: operator, index: index)
@@ -145,11 +226,11 @@ module ISM
             end
 
             unless depth == 0
-                raise "Unbalanced parentheses"
+                raise ISM::KernelDependencySolver::Default::UnbalancedParenthesesText
             end
 
             if quoted
-                raise "Unterminated string"
+                raise ISM::KernelDependencySolver::Default::UnterminatedStringText
             end
 
             nil
@@ -157,7 +238,7 @@ module ISM
 
         # Checks for the exact operator at the given character position.
         # Example: matchesKconfigOperator("A >= B", ">", 2) returns false.
-        private def matchesKconfigOperator(conditions : String, operator : String, index : Int32) : Bool
+        private def self.matchesKconfigOperator(conditions : String, operator : String, index : Int32) : Bool
             unless conditions[index, operator.size] == operator
                 return false
             end
@@ -172,85 +253,21 @@ module ISM
             end
         end
 
-        enum KconfigTristate : UInt8
-            No = 0
-            Yes = 1
-            Module = 2
-
-            # Converts a .config value to the enum or raises for invalid input.
-            # Example: KconfigTristate.fromConfig("m") returns Module.
-            def self.fromConfig(value : String) : self
-                case value
-                when "n"
-                    No
-                when "m"
-                    Module
-                when "y"
-                    Yes
-                else
-                    raise ArgumentError.new("Invalid tristate value: #{value}")
-                end
-            end
-
-            # Returns the lowercase setting used in .config files.
-            # Example: KconfigTristate::Module.toConfig returns "m".
-            def toConfig : String
-                case self
-                when No
-                    "n"
-                when Module
-                    "m"
-                when Yes
-                    "y"
-                else
-                    raise ArgumentError.new("Invalid tristate value: #{value}")
-                end
-            end
-
-            # Returns the Kconfig strength used to compare settings.
-            # Example: Module ranks below Yes, even though its stored value is higher.
-            def rank : Int32
-                case self
-                when No
-                    0
-                when Module
-                    1
-                when Yes
-                    2
-                else
-                    raise ArgumentError.new("Invalid tristate value: #{value}")
-                end
-            end
-
-            # Applies tristate negation.
-            # Example: Yes becomes No, and Module stays Module.
-            def negate : self
-                case self
-                when No
-                    Yes
-                when Yes
-                    No
-                else
-                    Module
-                end
-            end
-        end
-
         # Reads .config text from the supplied path.
         # Example: readKernelConfiguration(configPath: ".config") loads the current file.
-        def readKernelConfiguration(configPath : String) : String
+        def self.readKernelConfiguration(configPath : String) : String
             return File.read(configPath)
         end
 
         # Reads Boolean and tristate settings from .config text.
         # Example: "CONFIG_USB=m" becomes a setting named USB with value Module.
-        def readKconfigTristates(configText : String) : Hash(String, KconfigTristate)
-            settings = Hash(String, KconfigTristate).new
+        def self.readKconfigTristates(configText : String) : Hash(String, Default::KconfigTristate)
+            settings = Hash(String, Default::KconfigTristate).new
             configText.each_line do |line|
-                if match = KconfigPatterns::EnabledSetting.match(line.strip)
-                    settings[match[1]] = KconfigTristate.fromConfig(value: match[2])
-                elsif match = KconfigPatterns::DisabledSetting.match(line.strip)
-                    settings[match[1]] = KconfigTristate::No
+                if match = Default::KconfigPatterns::EnabledSetting.match(line.strip)
+                    settings[match[1]] = Default::KconfigTristate.fromConfig(value: match[2])
+                elsif match = Default::KconfigPatterns::DisabledSetting.match(line.strip)
+                    settings[match[1]] = Default::KconfigTristate::No
                 end
             end
 
@@ -260,17 +277,17 @@ module ISM
         class KconfigCondition
             # Computes the dependency value from the current settings.
             # Example: USB=m and PCI=y make USB && PCI evaluate to Module.
-            def evaluate(settings : Hash(String, KconfigTristate)) : KconfigTristate
+            def evaluate(settings : Hash(String, Default::KconfigTristate)) : Default::KconfigTristate
                 case operator
                 when "VALUE"
                     if constant = tristateConstant
                         constant
                     else
-                        unless value.matches?(KconfigPatterns::SymbolName)
-                            raise ArgumentError.new("Expected a Boolean or tristate symbol: #{value}")
+                        unless value.matches?(Default::KconfigPatterns::SymbolName)
+                            raise ArgumentError.new((ISM::KernelDependencySolver::Default::ExpectedABooleanOrTristateSymbolText % {value}))
                         end
 
-                        settings.fetch(value, KconfigTristate::No)
+                        settings.fetch(value, Default::KconfigTristate::No)
                     end
                 when "!"
                     children[0].evaluate(settings: settings).negate
@@ -287,20 +304,20 @@ module ISM
                     equal = children[0].evaluate(settings: settings) == children[1].evaluate(settings: settings)
 
                     if equal == (operator == "=")
-                        return KconfigTristate::Yes
+                        return Default::KconfigTristate::Yes
                     end
 
-                    return KconfigTristate::No
+                    return Default::KconfigTristate::No
                 else
-                    raise ArgumentError.new("Unsupported Kconfig comparison: #{self}")
+                    raise ArgumentError.new((ISM::KernelDependencySolver::Default::UnsupportedKconfigComparisonText % {self}))
                 end
             end
 
             # Converts a literal n, m, or y. Symbol names return nil.
             # Example: the leaf "y" returns Yes, while the leaf "USB" returns nil.
-            private def tristateConstant : KconfigTristate?
+            private def tristateConstant : Default::KconfigTristate?
                 if {"n", "m", "y"}.includes?(value)
-                    KconfigTristate.fromConfig(value: value)
+                    Default::KconfigTristate.fromConfig(value: value)
                 end
             end
 
@@ -308,12 +325,25 @@ module ISM
         end
 
         # A small catalog entry. A setting of n is allowed even if its dependency fails.
-        record KernelFeature, name : String, modular : Bool, dependency : KconfigCondition do
+        struct KernelFeature
+
+            getter name : String
+            getter modular : Bool
+            getter dependency : KconfigCondition
+
+            def initialize(@name : String, @modular : Bool, @dependency : KconfigCondition)
+            end
+
             # Parses a dependency and creates a feature catalog entry.
             # Example: KernelFeature.define("CAMERA", modular: true, dependsOn: "USB").
             def self.define(name : String, modular : Bool = false, dependsOn : String = "y") : self
                 new(name: name, modular: modular, dependency: KernelDependencySolver.parseKconfigConditions(conditions: dependsOn))
             end
+
+            def copy_with(name _name = @name, modular _modular = @modular, dependency _dependency = @dependency)
+                return self.class.new(name: _name, modular: _modular, dependency: _dependency)
+            end
+
         end
 
         class KconfigCondition
@@ -336,18 +366,18 @@ module ISM
         # A request pins a feature to exactly n, m, or y. Existing settings guide the
         # search, and unrequested features default to n when possible.
         # A hash pins exact settings. A list requires each named feature to be enabled.
-        # Example: solveKernelConfig(features, ["USB_CAMERA"], buildPreference: KconfigTristate::Module)
+        # Example: solveKernelConfig(features, ["USB_CAMERA"], buildPreference: Default::KconfigTristate::Module)
         # tries USB_CAMERA=m before USB_CAMERA=y.
         # Example: pass configPath: ".config" to start from a generated kernel config.
         # Explicit preferred settings override the settings read from the file.
-        def solveKernelConfig(features : Array(KernelFeature),
-                              requested : Hash(String, KconfigTristate) | Hash(String, KconfigTristate?) | Array(String),
-                              preferred : Hash(String, KconfigTristate) = {} of String => KconfigTristate,
-                              buildPreference : KconfigTristate? = nil,
+        def self.solveKernelConfig(features : Array(KernelFeature),
+                              requested : Hash(String, Default::KconfigTristate) | Hash(String, Default::KconfigTristate?) | Array(String),
+                              preferred : Hash(String, Default::KconfigTristate) = {} of String => Default::KconfigTristate,
+                              buildPreference : Default::KconfigTristate? = nil,
                               configPath : String? = nil,
-                              fixedSettings : Hash(String, KconfigTristate) = {} of String => KconfigTristate) : String?
+                              fixedSettings : Hash(String, Default::KconfigTristate) = {} of String => Default::KconfigTristate) : String?
             if buildPreference && buildPreference.no?
-                raise ArgumentError.new("Build preference must be Module or Yes")
+                raise ArgumentError.new(ISM::KernelDependencySolver::Default::BuildPreferenceMustBeModuleOrYesText)
             end
 
             baseline = ""
@@ -387,8 +417,8 @@ module ISM
 
         # Converts requests to target settings. A nil target means either m or y.
         # Example: ["USB"] becomes a request to enable USB in either available form.
-        private def kernelTargets(requested : Hash(String, KconfigTristate) | Hash(String, KconfigTristate?) | Array(String)) : Hash(String, KconfigTristate?)
-            targets = {} of String => KconfigTristate?
+        private def self.kernelTargets(requested : Hash(String, Default::KconfigTristate) | Hash(String, Default::KconfigTristate?) | Array(String)) : Hash(String, Default::KconfigTristate?)
+            targets = {} of String => Default::KconfigTristate?
 
             if requested.is_a?(Array)
                 requested.each do |name|
@@ -405,28 +435,28 @@ module ISM
 
         # Checks catalog names, requests, and dependency expressions before searching.
         # Example: a feature depending on missing USB raises an argument error.
-        private def checkKernelCatalog(features : Array(KernelFeature),
-                                       requested : Hash(String, KconfigTristate?),
-                                       preferred : Hash(String, KconfigTristate)) : Array(Tuple(KernelFeature, Array(String)))
+        private def self.checkKernelCatalog(features : Array(KernelFeature),
+                                       requested : Hash(String, Default::KconfigTristate?),
+                                       preferred : Hash(String, Default::KconfigTristate)) : Array(Tuple(KernelFeature, Array(String)))
             names = features.map { |feature| feature.name }
 
             unless names.uniq == names
-                raise ArgumentError.new("Duplicate feature in catalog")
+                raise ArgumentError.new(ISM::KernelDependencySolver::Default::DuplicateFeatureInCatalogText)
             end
 
             features.each do |feature|
-                unless feature.name.matches?(KconfigPatterns::SymbolName) && !{"n", "m", "y"}.includes?(feature.name)
-                    raise ArgumentError.new("Invalid feature name: #{feature.name}")
+                unless feature.name.matches?(Default::KconfigPatterns::SymbolName) && !{"n", "m", "y"}.includes?(feature.name)
+                    raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidFeatureNameText % {feature.name}))
                 end
 
                 if feature.name == "MODULES" && feature.modular
-                    raise ArgumentError.new("MODULES must be Boolean")
+                    raise ArgumentError.new(ISM::KernelDependencySolver::Default::ModulesMustBeBooleanText)
                 end
             end
 
             requested.each_key do |name|
                 unless names.includes?(name)
-                    raise ArgumentError.new("Unknown requested feature: #{name}")
+                    raise ArgumentError.new((ISM::KernelDependencySolver::Default::UnknownRequestedFeatureText % {name}))
                 end
             end
 
@@ -435,7 +465,7 @@ module ISM
                 unknown = refs.reject { |symbol| names.includes?(symbol) || preferred.has_key?(symbol) }
 
                 unless unknown.empty?
-                    raise ArgumentError.new("Unknown dependencies for #{feature.name}: #{unknown.join(", ")}")
+                    raise ArgumentError.new((ISM::KernelDependencySolver::Default::UnknownDependenciesForText % {feature.name, unknown.join(", ")}))
                 end
 
                 # Check the supported expression syntax even for features left disabled.
@@ -446,8 +476,8 @@ module ISM
 
         # Keeps baseline lines outside the catalog and writes solved settings once.
         # Example: an existing CONFIG_LOCALVERSION string survives a PCI change.
-        private def renderKernelConfig(features : Array(KernelFeature),
-                                       settings : Hash(String, KconfigTristate),
+        private def self.renderKernelConfig(features : Array(KernelFeature),
+                                       settings : Hash(String, Default::KconfigTristate),
                                        baseline : String) : String
             managed = features.map { |feature| feature.name }.to_set
 
@@ -472,9 +502,9 @@ module ISM
 
         # Drops baseline entries that the solver will write, including unset entries.
         # Example: "# CONFIG_PCI is not set" is dropped when the solver manages PCI.
-        private def keepBaselineLine(line : String, managed : Set(String)) : Bool
+        private def self.keepBaselineLine(line : String, managed : Set(String)) : Bool
             text = line.strip
-            match = KconfigPatterns::ConfigAssignment.match(text) || KconfigPatterns::DisabledSetting.match(text)
+            match = Default::KconfigPatterns::ConfigAssignment.match(text) || Default::KconfigPatterns::DisabledSetting.match(text)
 
             if match
                 return !managed.includes?(match[1])
@@ -485,13 +515,13 @@ module ISM
 
         # Tries each candidate for one feature, then recurses to the next feature.
         # Example: if PCI=y causes a conflict, the search can retry with PCI=n.
-        private def assignKernelFeatures(
+        private def self.assignKernelFeatures(
             ordered : Array(KernelFeature),
             dependencies : Array(Tuple(KernelFeature, Array(String))),
-            requested : Hash(String, KconfigTristate?),
-            preferred : Hash(String, KconfigTristate),
-            buildPreference : KconfigTristate?,
-            settings : Hash(String, KconfigTristate),
+            requested : Hash(String, Default::KconfigTristate?),
+            preferred : Hash(String, Default::KconfigTristate),
+            buildPreference : Default::KconfigTristate?,
+            settings : Hash(String, Default::KconfigTristate),
             index : Int32
         ) : Bool
             if index == ordered.size
@@ -503,7 +533,7 @@ module ISM
                 feature: feature,
                 fixed: requested[feature.name]?,
                 required: requested.has_key?(feature.name),
-                preferred: preferred.fetch(feature.name, KconfigTristate::No),
+                preferred: preferred.fetch(feature.name, Default::KconfigTristate::No),
                 buildPreference: buildPreference
             )
 
@@ -532,13 +562,13 @@ module ISM
 
         # Lists settings to try, with the preferred setting first when available.
         # Example: a Boolean pinned to Module has no candidates.
-        private def featureCandidates(feature : KernelFeature, fixed : KconfigTristate?,
-                                      required : Bool, preferred : KconfigTristate,
-                                      buildPreference : KconfigTristate?) : Array(KconfigTristate)
-            allowed = [KconfigTristate::No, KconfigTristate::Yes]
+        private def self.featureCandidates(feature : KernelFeature, fixed : Default::KconfigTristate?,
+                                      required : Bool, preferred : Default::KconfigTristate,
+                                      buildPreference : Default::KconfigTristate?) : Array(Default::KconfigTristate)
+            allowed = [Default::KconfigTristate::No, Default::KconfigTristate::Yes]
 
             if feature.modular
-                allowed << KconfigTristate::Module
+                allowed << Default::KconfigTristate::Module
             end
 
             if fixed
@@ -546,11 +576,11 @@ module ISM
                     return [fixed]
                 end
 
-                return [] of KconfigTristate
+                return [] of Default::KconfigTristate
             end
 
             if required
-                allowed.delete(KconfigTristate::No)
+                allowed.delete(Default::KconfigTristate::No)
             end
 
             allowed.sort_by do |state|
@@ -560,8 +590,8 @@ module ISM
 
         # Orders candidates by the saved on/off setting and the preferred build mode.
         # Example: for a disabled tristate with a module preference, try n, m, then y.
-        private def candidatePriority(state : KconfigTristate, preferred : KconfigTristate,
-                                      buildPreference : KconfigTristate?) : Int32
+        private def self.candidatePriority(state : Default::KconfigTristate, preferred : Default::KconfigTristate,
+                                      buildPreference : Default::KconfigTristate?) : Int32
             if buildPreference
                 if state.no?
                     if preferred.no?
@@ -587,8 +617,8 @@ module ISM
 
         # Rejects assignments that violate any dependency ready to be checked.
         # Example: USB_CAMERA=y fails when all its dependencies are assigned and USB=m.
-        private def dependenciesFit(dependencies : Array(Tuple(KernelFeature, Array(String))),
-                                    settings : Hash(String, KconfigTristate), complete : Bool) : Bool
+        private def self.dependenciesFit(dependencies : Array(Tuple(KernelFeature, Array(String))),
+                                    settings : Hash(String, Default::KconfigTristate), complete : Bool) : Bool
             modules = settings["MODULES"]?
             dependencies.all? do |entry, refs|
                 assigned = settings[entry.name]?

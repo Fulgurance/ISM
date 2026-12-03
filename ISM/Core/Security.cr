@@ -6,6 +6,13 @@ module ISM
 
             module Default
 
+                CheckWhetherTheUidAndGidBitsAreText = "Check whether the uid and gid bits are set."
+                FailedToSetPermissionsOnText = "Failed to set permissions %s on %s"
+                FailedToSetTheSystemAccessForText = "Failed to set the system access for /%s"
+                CouldNotChangeSystemAccessText = "Could not change system access"
+                ExecutionFailureTitle = "Execution failure"
+                FunctionExecutionFailure = "Failed to execute the function"
+
                 Id = 250
 
             end
@@ -23,7 +30,7 @@ module ISM
                         ISM::Error.show(className: "ISM::Core::Security",
                                         functionName: "runAsSuperUser",
                                         errorTitle: "Privilege escalation failure",
-                                        error: "Check whether the uid and gid bits are set.")
+                                        error: ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
                     end
                 end
 
@@ -90,7 +97,7 @@ module ISM
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "changeFileMode",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to set permissions #{mode} on #{path}",
+                                    error: (ISM::Core::Security::Default::FailedToSetPermissionsOnText % {mode, path}),
                                     exception: exception)
             end
 
@@ -127,8 +134,8 @@ module ISM
                 if !process.success? && process.exit_code != 1
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "setLibSystemAccess",
-                                    errorTitle: "Failed to set the system access for /#{target}",
-                                    error: "Could not change system access")
+                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
+                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
                 end
             end
 
@@ -149,8 +156,8 @@ module ISM
                 if !process.success? && process.exit_code != 1
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "setBinSystemAccess",
-                                    errorTitle: "Failed to set the system access for /#{target}",
-                                    error: "Could not change system access")
+                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
+                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
                 end
             end
 
@@ -171,8 +178,8 @@ module ISM
                 if !process.success? && process.exit_code != 1
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "setSbinSystemAccess",
-                                    errorTitle: "Failed to set the system access for /#{target}",
-                                    error: "Could not change system access")
+                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
+                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
                 end
             end
 
@@ -193,8 +200,8 @@ module ISM
                 if !process.success? && process.exit_code != 1
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "setLibexecSystemAccess",
-                                    errorTitle: "Failed to set the system access for /#{target}",
-                                    error: "Could not change system access")
+                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
+                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
                 end
             end
 
@@ -209,8 +216,8 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "setSystemAccess",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
+                                    errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
+                                    error: ISM::Core::Security::Default::FunctionExecutionFailure,
                                     exception: exception)
             end
 
@@ -222,8 +229,8 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "lockSystemAccess",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
+                                    errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
+                                    error: ISM::Core::Security::Default::FunctionExecutionFailure,
                                     exception: exception)
             end
 
@@ -235,14 +242,25 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "unlockSystemAccess",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
+                                    errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
+                                    error: ISM::Core::Security::Default::FunctionExecutionFailure,
                                     exception: exception)
             end
 
             class Keyring
 
                 module Default
+
+                    ExpectedAPublicKeyJsonFileAtText = "Expected a public key JSON file at %s"
+                    RemotePublicKeyJsonSource = "the remote JSON"
+                    MissingOrInvalidInText = "Missing or invalid %s in %s"
+                    ExpectedAnHttpOrHttpsPublicKeyUrlText = "Expected an HTTP or HTTPS public key URL without credentials in %s"
+                    PublicKeyJsonImportFailedWithHttpText = "Public key JSON import failed with HTTP %s."
+                    CouldNotFollowThePublicKeyJsonRedirectText = "Could not follow the public key JSON redirect."
+                    AnHttpsPublicKeyImportCannotRedirectToText = "An HTTPS public key import cannot redirect to an insecure URL."
+                    ExpectedAnHttpOrHttpsImportUrlWithoutText = "Expected an HTTP or HTTPS import URL without credentials."
+                    PublicKeyJsonExceedsTheImportSizeLimitText = "Public key JSON exceeds the import size limit."
+                    PublicKeyIsNotAcceptedReviewAndUseText = "Public key %s is not accepted. Review %s and use %s security keyring add <PublicKey.json>."
 
                     ImportUrlPattern = /\Ahttps?:\/\//i
                     ImportSizeLimit = 64 * 1024
@@ -274,7 +292,7 @@ module ISM
                     information = File.info?(path)
 
                     if !information || !information.file?
-                        raise ArgumentError.new("Expected a public key JSON file at #{path.to_json}")
+                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::ExpectedAPublicKeyJsonFileAtText % {path.to_json}))
                     end
 
                     return parsePublicKey(content: File.read(path), source: path)
@@ -288,7 +306,7 @@ module ISM
                     end
 
                     content = fetchPublicKeyDescription(uri: URI.parse(source))
-                    return parsePublicKey(content: content, source: "the remote JSON")
+                    return parsePublicKey(content: content, source: ISM::Core::Security::Keyring::Default::RemotePublicKeyJsonSource)
                 end
 
                 # Parses both local and remote key descriptions with the same checks.
@@ -301,14 +319,14 @@ module ISM
                         value = fields[field]?.try { |item| item.as_s? }
 
                         if !value || value.strip.empty?
-                            raise ArgumentError.new("Missing or invalid #{field} in #{source}")
+                            raise ArgumentError.new((ISM::Core::Security::Keyring::Default::MissingOrInvalidInText % {field, source}))
                         end
                     end
 
                     url = URI.parse(publicKeyUrl(entry: entry))
 
                     if !url.host || url.host.to_s.empty? || (url.scheme != "http" && url.scheme != "https") || url.user || url.password
-                        raise ArgumentError.new("Expected an HTTP or HTTPS public key URL without credentials in #{source}")
+                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::ExpectedAnHttpOrHttpsPublicKeyUrlText % {source}))
                     end
 
                     return entry
@@ -339,19 +357,19 @@ module ISM
                                      HTTP::Status::PERMANENT_REDIRECT
                                     location = response.headers["Location"]?
                                 else
-                                    raise IO::Error.new("Public key JSON import failed with HTTP #{response.status_code}.")
+                                    raise IO::Error.new((ISM::Core::Security::Keyring::Default::PublicKeyJsonImportFailedWithHttpText % {response.status_code}))
                                 end
                             end
                         end
 
                         if !location || location.empty? || redirects == Default::ImportRedirectLimit
-                            raise IO::Error.new("Could not follow the public key JSON redirect.")
+                            raise IO::Error.new(ISM::Core::Security::Keyring::Default::CouldNotFollowThePublicKeyJsonRedirectText)
                         end
 
                         destination = uri.resolve(location)
 
                         if uri.scheme == "https" && destination.scheme != "https"
-                            raise ArgumentError.new("An HTTPS public key import cannot redirect to an insecure URL.")
+                            raise ArgumentError.new(ISM::Core::Security::Keyring::Default::AnHttpsPublicKeyImportCannotRedirectToText)
                         end
 
                         uri = destination
@@ -363,7 +381,7 @@ module ISM
                 # Example: a redirect to file:///tmp/PublicKey.json is rejected.
                 private def self.validateImportUri(uri : URI)
                     if uri.host.to_s.empty? || (uri.scheme != "http" && uri.scheme != "https") || uri.user || uri.password
-                        raise ArgumentError.new("Expected an HTTP or HTTPS import URL without credentials.")
+                        raise ArgumentError.new(ISM::Core::Security::Keyring::Default::ExpectedAnHttpOrHttpsImportUrlWithoutText)
                     end
                 end
 
@@ -374,7 +392,7 @@ module ISM
                     size = IO.copy(body, content, Default::ImportSizeLimit + 1)
 
                     if size > Default::ImportSizeLimit
-                        raise IO::Error.new("Public key JSON exceeds the import size limit.")
+                        raise IO::Error.new(ISM::Core::Security::Keyring::Default::PublicKeyJsonExceedsTheImportSizeLimitText)
                     end
 
                     return content.to_s
@@ -441,7 +459,7 @@ module ISM
 
                     if !entries.includes?(entry)
                         command = CommandLine::Default::Name
-                        raise ArgumentError.new("Public key #{url.to_json} is not accepted. Review #{path.to_json} and use #{command} security keyring add <PublicKey.json>.")
+                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::PublicKeyIsNotAcceptedReviewAndUseText % {url.to_json, path.to_json, command}))
                     end
 
                     return url

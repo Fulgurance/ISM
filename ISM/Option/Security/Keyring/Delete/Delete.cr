@@ -10,6 +10,9 @@ module ISM
 
                     module Default
 
+                        EnterAPositiveEntryNumberText = "Enter a positive entry number. %s"
+                        KeyringOperationFailedText = "Keyring operation failed"
+
                         ShortText = "-d"
                         LongText = "delete"
                         Description = "Delete a public key by its number from keyring list"
@@ -40,7 +43,7 @@ module ISM
                         number = ARGV[3].to_i?
 
                         if !number || number < 1
-                            ISM::Core::Notification.error("Enter a positive entry number. #{Default::IndexInstructions}", nil)
+                            ISM::Core::Notification.error((ISM::Option::Security::Keyring::Delete::Default::EnterAPositiveEntryNumberText % {Default::IndexInstructions}), nil)
                             Ism.exitProgram(code: 1)
                         end
 
@@ -57,7 +60,7 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Option::Security::Keyring::Delete",
                                             functionName: "start",
-                                            errorTitle: "Keyring operation failed",
+                                            errorTitle: ISM::Option::Security::Keyring::Delete::Default::KeyringOperationFailedText,
                                             error: exception.message || Default::Description,
                                             exception: exception)
                     end

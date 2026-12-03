@@ -4,6 +4,12 @@ module ISM
 
     module PackageChoices
 
+        module Default
+
+            ExclusiveDependenciesConflictPrefix = "%s declares mutually exclusive dependencies: %s"
+
+        end
+
         alias ProviderGroup = Tuple(String, Array(String))
 
         # Finds mutually exclusive options requested for one build.
@@ -86,7 +92,7 @@ module ISM
                 choices = group.uniq.select { |provider| present.includes?(provider) }
 
                 if choices.size > 1 && (planned.includes?(owner) || choices.any? { |provider| planned.includes?(provider) })
-                    return "#{owner} declares mutually exclusive dependencies: #{choices.join(" and ")}"
+                    return (ISM::PackageChoices::Default::ExclusiveDependenciesConflictPrefix % {owner, choices.join(" and ")})
                 end
             end
 

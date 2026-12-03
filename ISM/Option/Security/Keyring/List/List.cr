@@ -10,6 +10,8 @@ module ISM
 
                     module Default
 
+                        KeyringOperationFailedText = "Keyring operation failed"
+
                         ShortText = "-l"
                         LongText = "list"
                         Description = "List accepted public keys"
@@ -54,7 +56,7 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Option::Security::Keyring::List",
                                             functionName: "start",
-                                            errorTitle: "Keyring operation failed",
+                                            errorTitle: ISM::Option::Security::Keyring::List::Default::KeyringOperationFailedText,
                                             error: exception.message || Default::Description,
                                             exception: exception)
                     end

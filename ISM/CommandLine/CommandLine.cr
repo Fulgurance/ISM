@@ -4,6 +4,24 @@ module ISM
 
         module Default
 
+            FailedToLoadSettingsFilesFromText = "Failed to load settings files from %s"
+            ExecutionFailureTitle = "Execution failure"
+            FunctionExecutionFailure = "Failed to execute the function"
+            InvalidInstalledPathText = "Invalid installed path: %s"
+            InstalledPathIsOutsideTheTargetRootText = "Installed path is outside the target root: %s"
+            ExclusiveOptionsConflictPrefix = "%s requires mutually exclusive options: %s"
+            InstalledSoftwareRequirementSuffix = "%s (required by installed %s)"
+            KernelSourcesAreMissingUnmetRequirementsText = "Kernel sources are missing. Unmet requirements: %s"
+            KernelRebuildFailedText = "Kernel rebuild failed"
+            InstalledKernelRequirementsFailure = "Could not apply kernel options required by the installed packages"
+            FailedToResolveTheKernelConfigurationText = "Failed to resolve the kernel configuration"
+            SelectedKconfigCouldNotSatisfyText = "Selected Kconfig could not satisfy: %s"
+            KernelConfigurationTargetFailedText = "Kernel configuration target %s failed"
+            InvalidKernelTargetArchitectureText = "Invalid kernel target architecture: %s"
+            KernelPathIsOutsideTheTargetRootText = "Kernel path is outside the target root: %s"
+            InstallationStepFailureMessage = "The %s step failed for %s"
+            InstallationTaskFailureTitle = "Installation task failed"
+
             Title = "Ingenius System Manager"
             Name = "ism"
             SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
@@ -148,7 +166,7 @@ module ISM
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSettingsFiles",
                                 errorTitle: "Execution failure",
-                                error: "Failed to load settings files from #{settingsPath}",
+                                error: (ISM::CommandLine::Default::FailedToLoadSettingsFilesFromText % {settingsPath}),
                                 exception: exception)
         end
 
@@ -555,8 +573,8 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "uninstallSoftwares",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::CommandLine::Default::ExecutionFailureTitle,
+                                error: ISM::CommandLine::Default::FunctionExecutionFailure,
                                 exception: exception)
         end
 
@@ -611,7 +629,7 @@ module ISM
         # Example: a dangling symlink can be removed without opening its target.
         private def resolveUninstallPath(root : String, recordedPath : String) : String?
             if !recordedPath.starts_with?('/') || recordedPath.split('/').includes?("..")
-                raise ArgumentError.new("Invalid installed path: #{recordedPath}")
+                raise ArgumentError.new((ISM::CommandLine::Default::InvalidInstalledPathText % {recordedPath}))
             end
 
             path = File.expand_path(recordedPath.lchop('/'), root)
@@ -624,7 +642,7 @@ module ISM
             prefix = root.rstrip('/') + "/"
 
             if parent != root && !parent.starts_with?(prefix)
-                raise ArgumentError.new("Installed path is outside the target root: #{recordedPath}")
+                raise ArgumentError.new((ISM::CommandLine::Default::InstalledPathIsOutsideTheTargetRootText % {recordedPath}))
             end
 
             return File.join(parent, File.basename(path))
@@ -1410,8 +1428,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "setup",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"setup".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"setup".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1420,8 +1438,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "download",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"download".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"download".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1430,8 +1448,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "check",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"check".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"check".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1440,8 +1458,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "extract",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"extract".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"extract".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1450,8 +1468,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "patch",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"patch".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"patch".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1460,8 +1478,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepare",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"prepare".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1473,8 +1491,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "configure",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"configure".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1488,8 +1506,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "build",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"build".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1500,8 +1518,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "prepareInstallation",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"prepareInstallation".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1511,8 +1529,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordInstallationInformation",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"recordInstallationInformation".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordInstallationInformation".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1524,8 +1542,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "install",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"install".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"install".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1534,8 +1552,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "recordNeededKernelOptions",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"recordNeededKernelOptions".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordNeededKernelOptions".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1544,8 +1562,8 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "clean",
-                                            errorTitle: "Installation task failed",
-                                            error: "The #\{"clean".colorize(:magenta)} step failed for #\{colouredFullVersionName}",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"clean".colorize(:magenta), colouredFullVersionName}),
                                             exception: exception)
                         end
 
@@ -1961,7 +1979,7 @@ module ISM
             options.concat(dependency.options)
 
             if conflict = PackageChoices.optionConflict(software.uniqueOptions, options)
-                return "#{key} requires mutually exclusive options: #{conflict.join(" and ")}"
+                return (ISM::CommandLine::Default::ExclusiveOptionsConflictPrefix % {key, conflict.join(" and ")})
             end
 
             return nil
@@ -1998,7 +2016,7 @@ module ISM
                         options.concat(target.toSoftwareDependency.options)
 
                         if conflict = recordPackageOptions(requests, key, dependency, target)
-                            return "#{conflict} (required by installed #{software.fullVersionName})"
+                            return (ISM::CommandLine::Default::InstalledSoftwareRequirementSuffix % {conflict, software.fullVersionName})
                         end
                     end
                 end
@@ -2710,7 +2728,7 @@ module ISM
             end
 
             if !File.file?(File.join(kernelSourcesPath, "Kconfig"))
-                raise IO::Error.new("Kernel sources are missing. Unmet requirements: #{unmet.join("; ")}")
+                raise IO::Error.new((ISM::CommandLine::Default::KernelSourcesAreMissingUnmetRequirementsText % {unmet.join("; ")}))
             end
 
             architecture = kernelConfigurationArchitecture
@@ -2744,8 +2762,8 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "rebuildKernelForInstalledRequirements",
-                                errorTitle: "Kernel rebuild failed",
-                                error: "Could not apply kernel options required by the installed packages",
+                                errorTitle: ISM::CommandLine::Default::KernelRebuildFailedText,
+                                error: ISM::CommandLine::Default::InstalledKernelRequirementsFailure,
                                 exception: exception)
         end
 
@@ -2779,7 +2797,7 @@ module ISM
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "generateKernelConfiguration",
                                 errorTitle: "Execution failure",
-                                error: "Failed to resolve the kernel configuration",
+                                error: ISM::CommandLine::Default::FailedToResolveTheKernelConfigurationText,
                                 exception: exception)
         end
 
@@ -2964,7 +2982,7 @@ module ISM
                 end
             end
 
-            raise ArgumentError.new("Selected Kconfig could not satisfy: #{missing.join("; ")}")
+            raise ArgumentError.new((ISM::CommandLine::Default::SelectedKconfigCouldNotSatisfyText % {missing.join("; ")}))
         end
 
         # Selects requirements that have a writable feature in the solver catalog.
@@ -3015,7 +3033,7 @@ module ISM
             process = runSystemCommand(command: command, asRoot: true, path: path)
 
             if !process.success?
-                raise "Kernel configuration target #{target} failed"
+                raise (ISM::CommandLine::Default::KernelConfigurationTargetFailedText % {target})
             end
         end
 
@@ -3024,8 +3042,8 @@ module ISM
         private def kernelMakeCommand : String
             architecture = kernelConfigurationArchitecture
 
-            if !KernelDependencySolver::KconfigPatterns::SymbolName.matches?(architecture)
-                raise ArgumentError.new("Invalid kernel target architecture: #{architecture}")
+            if !KernelDependencySolver::Default::KconfigPatterns::SymbolName.matches?(architecture)
+                raise ArgumentError.new((ISM::CommandLine::Default::InvalidKernelTargetArchitectureText % {architecture}))
             end
 
             makeArchitecture = KernelOptionCatalog.makeArchitecture(architecture: architecture)
@@ -3044,7 +3062,7 @@ module ISM
                 end
 
                 if !absolutePath.starts_with?("#{root}/")
-                    raise ArgumentError.new("Kernel path is outside the target root: #{path}")
+                    raise ArgumentError.new((ISM::CommandLine::Default::KernelPathIsOutsideTheTargetRootText % {path}))
                 end
 
                 return absolutePath.lchop(root)

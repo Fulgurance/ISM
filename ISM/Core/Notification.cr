@@ -6,6 +6,28 @@ module ISM
 
             module Default
 
+                InstallationSoftwareHeading = "Software"
+                InstallationVersionHeading = "Version"
+                InstallationBuildTimeHeading = "Build time"
+                InstallationResultHeading = "Result"
+                InstallationInstalledResult = "Installed"
+                StartedLabel = "Started               %s"
+                FinishedLabel = "Finished              %s"
+                TotalElapsedTimeLabel = "Total elapsed time    %s"
+                InstalledSizeLabel = "Installed size        %s"
+                InstallationFileCountSummary = "Files %s    Directories %s    Symbolic links %s"
+                BuildLogsLabel = "Build logs            %s"
+                InstallationSuccessSummary = "All %s software installations succeeded."
+                HoursMinutesSecondsFormat = "%s h %s min %s s"
+                MinutesSecondsFormat = "%s min %s s"
+                SecondsFormat = "%s s"
+                KeyAuthorLabel = "Author: %s"
+                KeyEmailLabel = "Email: %s"
+                KeyUrlLabel = "URL: %s"
+                NewPublicKeyForText = "New public key for %s"
+                AcceptThisPublicKeyText = "Accept this public key? [%s/%s] "
+                PackageDependencyConflictText = "Package dependency conflict: %s"
+
                 RanAsSuperUserText = "#{CommandLine::Default::Name.capitalize} can't be run as root. Operation aborted."
                 NotRanAsMemberOfIsmGroupText = "The current user is not in the #{CommandLine::Default::Name} group (id: #{Core::Security::Default::Id.to_s}). Operation aborted."
                 ErrorUnknowArgument = "#{CommandLine::Default::Name.capitalize} error: unknow argument "
@@ -670,7 +692,20 @@ module ISM
                         "\n"
             end
 
-            record InstallationResult, name : String, version : String, buildTime : Time::Span
+            struct InstallationResult
+
+                getter name : String
+                getter version : String
+                getter buildTime : Time::Span
+
+                def initialize(@name : String, @version : String, @buildTime : Time::Span)
+                end
+
+                def copy_with(name _name = @name, version _version = @version, buildTime _buildTime = @buildTime)
+                    return self.class.new(name: _name, version: _version, buildTime: _buildTime)
+                end
+
+            end
 
             # Prints the same one-row teal band for a separator or report heading.
             # Example: Installation Complete appears in white on the teal band.
@@ -706,25 +741,25 @@ module ISM
                     versionWidth = Math.max(versionWidth, entry.version.size + 2)
                 end
 
-                puts "#{"Software".ljust(nameWidth).colorize(:green)}#{"Version".ljust(versionWidth).colorize(:green)}#{"Build time".ljust(16).colorize(:green)}#{"Result".colorize(:green)}"
+                puts "#{ISM::Core::Notification::Default::InstallationSoftwareHeading.ljust(nameWidth).colorize(:green)}#{ISM::Core::Notification::Default::InstallationVersionHeading.ljust(versionWidth).colorize(:green)}#{ISM::Core::Notification::Default::InstallationBuildTimeHeading.ljust(16).colorize(:green)}#{ISM::Core::Notification::Default::InstallationResultHeading.colorize(:green)}"
                 puts
 
                 results.each do |entry|
                     duration = installationDuration(duration: entry.buildTime)
-                    puts "#{entry.name.ljust(nameWidth).colorize(:green)}#{entry.version.ljust(versionWidth).colorize(Default::SoftwareVersionColour)}#{duration.ljust(16)}#{"Installed".colorize(:green)}"
+                    puts "#{entry.name.ljust(nameWidth).colorize(:green)}#{entry.version.ljust(versionWidth).colorize(Default::SoftwareVersionColour)}#{duration.ljust(16)}#{ISM::Core::Notification::Default::InstallationInstalledResult.colorize(:green)}"
                 end
 
                 puts
                 valueColour = Default::InstallationValueColour
-                puts "Started               #{startedAt.to_s("%Y-%m-%d %H:%M:%S %Z").colorize(valueColour)}"
-                puts "Finished              #{finishedAt.to_s("%Y-%m-%d %H:%M:%S %Z").colorize(valueColour)}"
-                puts "Total elapsed time    #{installationDuration(duration: elapsed).colorize(valueColour)}"
-                puts "Installed size        #{totalSize.humanize_bytes(unit_separator: " ").colorize(valueColour)}"
+                puts (ISM::Core::Notification::Default::StartedLabel % {(startedAt.to_s("%Y-%m-%d %H:%M:%S %Z")).colorize(valueColour)})
+                puts (ISM::Core::Notification::Default::FinishedLabel % {(finishedAt.to_s("%Y-%m-%d %H:%M:%S %Z")).colorize(valueColour)})
+                puts (ISM::Core::Notification::Default::TotalElapsedTimeLabel % {installationDuration(duration: elapsed).colorize(valueColour)})
+                puts (ISM::Core::Notification::Default::InstalledSizeLabel % {totalSize.humanize_bytes(unit_separator: " ").colorize(valueColour)})
                 countColour = Default::SoftwareVersionColour
-                puts "Files #{fileNumber.colorize(countColour)}    Directories #{directoryNumber.colorize(countColour)}    Symbolic links #{symlinkNumber.colorize(countColour)}"
-                puts "Build logs            #{logPath.colorize(:green)}"
+                puts (ISM::Core::Notification::Default::InstallationFileCountSummary % {fileNumber.colorize(countColour), directoryNumber.colorize(countColour), symlinkNumber.colorize(countColour)})
+                puts (ISM::Core::Notification::Default::BuildLogsLabel % {logPath.colorize(:green)})
                 puts
-                puts "All #{results.size} software installations succeeded.".colorize(:green)
+                puts (ISM::Core::Notification::Default::InstallationSuccessSummary % {results.size}).colorize(:green)
                 puts
             end
 
@@ -737,14 +772,14 @@ module ISM
                 remainder = seconds % 60
 
                 if hours > 0
-                    return "#{hours} h #{minutes.to_s.rjust(2, '0')} min #{remainder.to_s.rjust(2, '0')} s"
+                    return (ISM::Core::Notification::Default::HoursMinutesSecondsFormat % {hours, minutes.to_s.rjust(2, '0'), remainder.to_s.rjust(2, '0')})
                 end
 
                 if minutes > 0
-                    return "#{minutes} min #{remainder.to_s.rjust(2, '0')} s"
+                    return (ISM::Core::Notification::Default::MinutesSecondsFormat % {minutes, remainder.to_s.rjust(2, '0')})
                 end
 
-                return "#{remainder} s"
+                return (ISM::Core::Notification::Default::SecondsFormat % {remainder})
             end
 
             # Prints the key identity in the software search layout.
@@ -754,9 +789,9 @@ module ISM
                     puts "[#{number.colorize(:green)}]"
                 end
 
-                puts "Author: #{entry["author"].to_json[1...-1].colorize(:green)}"
-                puts "Email: #{entry["email"].to_json[1...-1].colorize(:green)}"
-                puts "URL: #{entry["url"].to_json[1...-1].colorize(:green)}"
+                puts (ISM::Core::Notification::Default::KeyAuthorLabel % {entry["author"].to_json[1...-1].colorize(:green)})
+                puts (ISM::Core::Notification::Default::KeyEmailLabel % {entry["email"].to_json[1...-1].colorize(:green)})
+                puts (ISM::Core::Notification::Default::KeyUrlLabel % {entry["url"].to_json[1...-1].colorize(:green)})
             end
 
             # Displays a port key before asking the user to add it to the keyring.
@@ -764,9 +799,9 @@ module ISM
             def self.acceptPortPublicKeyQuestion(portName : String, entry : JSON::Any)
                 puts
                 portText = "@#{portName}".colorize(Colorize::ColorRGB.new(255,100,100))
-                puts "New public key for #{portText}"
+                puts (ISM::Core::Notification::Default::NewPublicKeyForText % {portText})
                 keyringPublicKey(entry: entry)
-                print "Accept this public key? [#{CommandLine::Default::YesReplyOption.colorize(:green)}/#{CommandLine::Default::NoReplyOption.colorize(:red)}] "
+                print (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(:green), CommandLine::Default::NoReplyOption.colorize(:red)})
                 STDOUT.flush
             end
 
@@ -970,7 +1005,7 @@ module ISM
             # Prints the reason why an install plan was rejected.
             # Example: the plan requests two mutually exclusive providers.
             def self.packageChoiceConflict(conflict : String)
-                STDERR.puts "Package dependency conflict: #{conflict}"
+                STDERR.puts (ISM::Core::Notification::Default::PackageDependencyConflictText % {conflict})
             end
 
             # Prints compiler diagnostics from a successful task build.
@@ -984,6 +1019,9 @@ module ISM
         class InstallationOutput
 
             module Default
+
+                BuildLogPathPrefix = "Build log: %s"
+                UnexpectedInstallationEntryMessage = "The installation task reported more software entries than planned."
 
                 ViewRows = 10
                 RefreshInterval = 100.milliseconds
@@ -1171,7 +1209,7 @@ module ISM
 
                     if @index >= 0 && logPath
                         STDOUT.puts
-                        STDOUT.puts "Build log: #{logPath.colorize(:green)}"
+                        STDOUT.puts (ISM::Core::InstallationOutput::Default::BuildLogPathPrefix % {logPath.colorize(:green)})
                     end
                 end
             ensure
@@ -1224,7 +1262,7 @@ module ISM
                 path = @logPaths[nextIndex]?
 
                 if !path
-                    raise IO::Error.new("The installation task reported more software entries than planned.")
+                    raise IO::Error.new(ISM::Core::InstallationOutput::Default::UnexpectedInstallationEntryMessage)
                 end
 
                 closeLog

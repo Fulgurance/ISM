@@ -10,6 +10,8 @@ module ISM
 
                     module Default
 
+                        KeyringOperationFailedText = "Keyring operation failed"
+
                         ShortText = "-a"
                         LongText = "add"
                         Description = "Add a public key from a JSON file or URL"
@@ -49,7 +51,7 @@ module ISM
                         rescue exception
                             ISM::Error.show(className: "ISM::Option::Security::Keyring::Add",
                                             functionName: "start",
-                                            errorTitle: "Keyring operation failed",
+                                            errorTitle: ISM::Option::Security::Keyring::Add::Default::KeyringOperationFailedText,
                                             error: exception.message || Default::Description,
                                             exception: exception)
                     end
