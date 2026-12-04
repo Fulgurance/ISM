@@ -1429,7 +1429,7 @@ module ISM
             grep -q '#{data}' '#{path}' || echo "#{data}" >> '#{path}'
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1444,7 +1444,7 @@ module ISM
             sed -i 's/#{text.gsub(/([\.\/])/, %q(\\\1))}/#{newText.gsub(/([\.\/])/, %q(\\\1))}/g' #{path}
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1459,7 +1459,7 @@ module ISM
             sed -i '/#{text.gsub(/([\.\/])/, %q(\\\1))}/c\#{newText.gsub(/([\.\/])/, %q(\\\1))}' #{path}
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1474,7 +1474,7 @@ module ISM
             sed -i '#{lineNumber.to_s}s/#{text.gsub(/([\.\/])/, %q(\\\1))}/#{newText.gsub(/([\.\/])/, %q(\\\1))}/' #{path}
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1489,7 +1489,7 @@ module ISM
             sed -i '#{lineNumber.to_s}d' #{path}
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1506,7 +1506,7 @@ module ISM
             EOF
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1521,7 +1521,7 @@ module ISM
             echo "#{data}" > "#{path}"
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1536,7 +1536,7 @@ module ISM
             cat "#{fromPath}" >> "#{path}"
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1551,7 +1551,7 @@ module ISM
             find -name #{filename} -exec sed -i 's/#{text.gsub(/([\.\/])/, %q(\\\1))}/#{newText.gsub(/([\.\/])/, %q(\\\1))}/' {} \\;
             CMD
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1573,7 +1573,7 @@ module ISM
                                 find #{path} #{extensionCommands} -delete
                                 CMD
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1608,7 +1608,7 @@ module ISM
 
             requestedCommands = "#{command} '#{target}' #{path}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1621,7 +1621,7 @@ module ISM
         def generateEmptyFile(path : String)
             requestedCommands = "touch #{path}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1634,7 +1634,7 @@ module ISM
         def copyFile(path : String, targetPath : String)
             requestedCommands = "cp #{path} #{targetPath}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1647,7 +1647,7 @@ module ISM
         def copyDirectory(path : String, targetPath : String)
             requestedCommands = "cp -r #{path} #{targetPath}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1660,7 +1660,7 @@ module ISM
         def moveFile(path : String, newPath : String)
             requestedCommands = "mv #{path} #{newPath}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1673,7 +1673,7 @@ module ISM
         def makeDirectory(path : String)
             requestedCommands = "mkdir -p #{path}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1686,7 +1686,7 @@ module ISM
         def deleteDirectory(path : String)
             requestedCommands = "rm -r #{path}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1699,7 +1699,7 @@ module ISM
         def deleteFile(path : String)
             requestedCommands = "rm #{path}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1713,6 +1713,7 @@ module ISM
             requestedCommands = "chmod #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -1727,6 +1728,7 @@ module ISM
             requestedCommands = "chown #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -1741,6 +1743,7 @@ module ISM
             requestedCommands = "useradd -R #{Ism.settings.rootPath} #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true,
                                             viaChroot: false)
 
@@ -1756,6 +1759,7 @@ module ISM
             requestedCommands = "userdel -R #{Ism.settings.rootPath} #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true,
                                             viaChroot: false)
 
@@ -1771,6 +1775,7 @@ module ISM
             requestedCommands = "groupadd -R #{Ism.settings.rootPath} #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true,
                                             viaChroot: false)
 
@@ -1786,6 +1791,7 @@ module ISM
             requestedCommands = "groupdel -R #{Ism.settings.rootPath} #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true,
                                             viaChroot: false)
 
@@ -1798,13 +1804,13 @@ module ISM
         end
 
         def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
-            Ism.runFile(file, arguments, path, environment, environmentFilePath)
+            Ism.runFile(file: file, arguments: arguments, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
         end
 
         def runTarCommand(arguments = String.new, path = String.new)
             requestedCommands = "tar #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1817,7 +1823,7 @@ module ISM
         def runPythonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
             requestedCommands = "python#{version} #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1830,7 +1836,7 @@ module ISM
         def runPipCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
             requestedCommands = "pip#{version} #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1843,7 +1849,7 @@ module ISM
         def runCrystalCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
             requestedCommands = "CRYSTAL_WORKERS=#{Ism.settings.makeOptions[2..-1]} crystal #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1877,7 +1883,7 @@ module ISM
 
             requestedCommands = "cmake #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1890,7 +1896,7 @@ module ISM
         def runQmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
             requestedCommands = "qmake #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1903,7 +1909,7 @@ module ISM
         def runMesonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
             requestedCommands = "meson #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1939,7 +1945,7 @@ module ISM
 
             requestedCommands = "ninja #{prefix} #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1953,6 +1959,7 @@ module ISM
             requestedCommands = "pwconv #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -1967,6 +1974,7 @@ module ISM
             requestedCommands = "grpconv #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -1981,6 +1989,7 @@ module ISM
             requestedCommands = "udevadm #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -1995,6 +2004,7 @@ module ISM
             requestedCommands = "dbus-uuidgen #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2008,7 +2018,7 @@ module ISM
         def runMakeinfoCommand(arguments : String, path = String.new)
             requestedCommands = "makeinfo #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2022,6 +2032,7 @@ module ISM
             requestedCommands = "install-info #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2035,7 +2046,7 @@ module ISM
         def runAutoconfCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
             requestedCommands = "autoconf #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2048,7 +2059,7 @@ module ISM
         def runAutoreconfCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
             requestedCommands = "autoreconf #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2062,6 +2073,7 @@ module ISM
             requestedCommands = "localedef #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2075,7 +2087,7 @@ module ISM
         def runGunzipCommand(arguments : String, path = String.new)
             requestedCommands = "gunzip #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2089,6 +2101,7 @@ module ISM
             requestedCommands = "make-ca #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2103,6 +2116,7 @@ module ISM
             requestedCommands = "install-catalog #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2117,6 +2131,7 @@ module ISM
             requestedCommands = "xmlcatalog #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2131,6 +2146,7 @@ module ISM
             requestedCommands = "gtk-query-immodules-2.0 #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2145,6 +2161,7 @@ module ISM
             requestedCommands = "gtk-query-immodules-3.0 #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2159,6 +2176,7 @@ module ISM
             requestedCommands = "glib-compile-schemas #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2172,7 +2190,7 @@ module ISM
         def runGdkPixbufQueryLoadersCommand(arguments = String.new)
             requestedCommands = "gdk-pixbuf-query-loaders #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2185,7 +2203,7 @@ module ISM
         def runUpdateMimeDatabaseCommand(arguments = String.new)
             requestedCommands = "update-mime-database #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2198,7 +2216,7 @@ module ISM
         def runCargoCommand(arguments : String, path = String.new, environment = Hash(String, String).new)
             requestedCommands = "cargo #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2211,7 +2229,7 @@ module ISM
         def runXargoCommand(arguments : String, path = String.new)
             requestedCommands = "xargo #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2224,7 +2242,7 @@ module ISM
         def runGccCommand(arguments = String.new, path = String.new)
             requestedCommands = "gcc #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2238,6 +2256,7 @@ module ISM
             requestedCommands = "rc-update #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2252,6 +2271,7 @@ module ISM
             requestedCommands = "alsactl #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2266,6 +2286,7 @@ module ISM
             requestedCommands = "gtk-update-icon-cache #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2280,6 +2301,7 @@ module ISM
             requestedCommands = "update-desktop-database #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2294,6 +2316,7 @@ module ISM
             requestedCommands = "zic #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true,
                                             path: path)
 
@@ -2329,7 +2352,7 @@ module ISM
 
             requestedCommands = "#{configureCommand} #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2346,7 +2369,7 @@ module ISM
         def makePerlSource(path = String.new)
             requestedCommands = "perl Makefile.PL"
 
-            process = Ism.runSystemCommand(requestedCommands, path)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2360,6 +2383,7 @@ module ISM
             requestedCommands = "cpan #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2374,6 +2398,7 @@ module ISM
             requestedCommands = "dircolors #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2388,6 +2413,7 @@ module ISM
             requestedCommands = "depmod #{arguments}"
 
             process = Ism.runSystemCommand( command: requestedCommands,
+                                            installerOutput: true,
                                             asRoot: true)
 
             if !process.success?
@@ -2401,7 +2427,7 @@ module ISM
         def runSshKeygenCommand(arguments = String.new)
             requestedCommands = "ssh-keygen #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands)
+            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2437,7 +2463,7 @@ module ISM
 
             requestedCommands = "make #{prefix} #{arguments}"
 
-            process = Ism.runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",

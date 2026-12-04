@@ -2729,7 +2729,8 @@ module ISM
                                 viaChroot = true,
                                 input = Process::Redirect::Inherit,
                                 output = Process::Redirect::Inherit,
-                                error = Process::Redirect::Inherit) : Process::Status
+                                error = Process::Redirect::Inherit,
+                                installerOutput : Bool = false) : Process::Status
 
             rootMode = false
 
@@ -2775,6 +2776,13 @@ module ISM
             #{requestedCommands}
             TASKS
 
+            # A recipe helper opens the pane only when its command is allowed to emit output.
+            showInstallerOutput = installerOutput && !quiet
+
+            if showInstallerOutput
+                Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::InstallerCommandStartEvent)
+            end
+
             process = runTasks( tasks: tasks,
                                 asRoot: rootMode,
                                 viaChroot: targetSystemInformation.handleChroot && viaChroot && @settings.rootPath != "/",
@@ -2782,6 +2790,16 @@ module ISM
                                 input: (quiet ? Process::Redirect::Close : input),
                                 output: (quiet ? Process::Redirect::Close : output),
                                 error: (quiet ? Process::Redirect::Close : error))
+
+            if showInstallerOutput
+                outputEvent = Core::InstallationOutput::Default::InstallerCommandEndEvent
+
+                if !process.success?
+                    outputEvent = Core::InstallationOutput::Default::InstallerCommandFailureEvent
+                end
+
+                Core::InstallationOutput.signalTaskNotification(event: outputEvent)
+            end
 
             #TRACELOG-------------------------------------------------------------
             ISM::TraceLog.record(   accessor:   "CommandLine",
@@ -2805,10 +2823,11 @@ module ISM
                                 exception: exception)
         end
 
-        def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
+        def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, installerOutput : Bool = false)
             requestedCommands = "./#{file} #{arguments}"
 
-            process = runSystemCommand(requestedCommands, path, environment, environmentFilePath)
+            process = runSystemCommand(command: requestedCommands, path: path, environment: environment,
+                                       environmentFilePath: environmentFilePath, installerOutput: installerOutput)
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path, environment, environmentFilePath)

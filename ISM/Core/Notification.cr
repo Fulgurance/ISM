@@ -1630,6 +1630,9 @@ module ISM
                 PreviewBytes = 4096
                 ReadSize = 32 * 1024
                 EventLimit = 384
+                InstallerCommandStartEvent = "installer-command-output"
+                InstallerCommandEndEvent = "end-installer-command-output"
+                InstallerCommandFailureEvent = "installer-command-output-failure"
                 KernelExploreEvent = "kernel-explore"
                 KernelApplyEvent = "kernel-apply"
                 KernelReplaceEvent = "kernel-replace"
@@ -1654,6 +1657,7 @@ module ISM
                 @index = -1
                 @log = nil
                 @showingStageOutput = false
+                @installerCommandOwnsPane = false
                 @rowsDrawn = 0
                 @lastDraw = nil
                 @viewSize = {0, 0}
@@ -1863,6 +1867,12 @@ module ISM
                     @firstStageLine = true
                 when "end-stage-output"
                     finishStageOutput(animate: true)
+                when Default::InstallerCommandStartEvent
+                    startInstallerCommandOutput
+                when Default::InstallerCommandEndEvent
+                    finishInstallerCommandOutput(success: true)
+                when Default::InstallerCommandFailureEvent
+                    finishInstallerCommandOutput(success: false)
                 when "notification"
                     pauseStageView
                 when "end-notification"
@@ -2155,9 +2165,52 @@ module ISM
                 @rowsDrawn = 0
             end
 
+            # Gives a helper its own pane only if a lifecycle step is not already displaying one.
+            # Example: makeSource inside build keeps using the pane opened by the generated task.
+            private def startInstallerCommandOutput
+                if @showingStageOutput
+                    return
+                end
+
+                @showingStageOutput = true
+                @installerCommandOwnsPane = true
+                @firstStageLine = false
+            end
+
+            # Flushes fast command output before closing a helper-owned pane.
+            # Example: a one-line diagnostic stays visible when a command returns a failure.
+            private def finishInstallerCommandOutput(success : Bool)
+                unless @installerCommandOwnsPane
+                    return
+                end
+
+                finishStageOutput(animate: success, keepPane: !success)
+            end
+
+            # Draws pending output before closing, including commands that finish within one pipe read.
+            private def drawCompletedStageOutput
+                if !@terminal || !@showingStageOutput || @showingNotification
+                    return
+                end
+
+                if !@partialLine.empty?
+                    recordStageLine(line: @partialLine.scrub)
+                    @partialLine = ""
+                end
+
+                if @stageViewDirty && !@recentLines.empty?
+                    columns, height = Notification.outputTerminalSize
+                    drawBuildView(columns: columns, height: height)
+                end
+            end
+
             # Retires a stage pane, leaving the final shaded lines visible on failure.
             # Example: the error report follows the final pane and is printed on the normal background.
             private def finishStageOutput(animate : Bool = false, keepPane : Bool = false)
+                if animate
+                    drawCompletedStageOutput
+                end
+
                 if keepPane && @terminal && @showingStageOutput
                     freezeStageView
                 elsif @rowsDrawn > 0
@@ -2172,6 +2225,7 @@ module ISM
                 @recentLines.clear
                 @partialLine = ""
                 @showingStageOutput = false
+                @installerCommandOwnsPane = false
                 @stageViewDirty = false
                 @lastDraw = nil
             end
