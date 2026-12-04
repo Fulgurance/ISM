@@ -1625,6 +1625,7 @@ module ISM
                 UnexpectedInstallationEntryMessage = "The installation task reported more software entries than planned."
 
                 ViewRows = 10
+                ViewSideMargin = 1
                 RefreshInterval = 100.milliseconds
                 ClosingFrameInterval = 35.milliseconds
                 PreviewBytes = 4096
@@ -2077,14 +2078,15 @@ module ISM
                 end
             end
 
-            # Draws the latest build lines with the approved teal background.
-            # Example: a short terminal displays fewer than ten rows.
+            # Draws the latest build lines with equal space on both sides of the pane.
+            # Example: an 80-column terminal shows a 78-column pane.
             private def drawBuildView(columns : Int32, height : Int32)
                 clearStageView(height: height)
                 rowCount = Math.min(Default::ViewRows, Math.max(height - 3, 0))
-                width = Math.max(columns - 1, 0)
+                margin = " " * Default::ViewSideMargin
+                width = columns - Default::ViewSideMargin * 2
 
-                if rowCount == 0 || width == 0
+                if rowCount == 0 || width <= 0
                     return
                 end
 
@@ -2097,7 +2099,8 @@ module ISM
                 STDOUT.puts
                 rows.each do |line|
                     text = formatStageLine(line: line, width: width)
-                    STDOUT.puts text.colorize(ISM::Core::Colour::Default::White).back(ISM::Core::Colour::Default::BuildOutputBackground)
+                    paneText = text.colorize(ISM::Core::Colour::Default::White).back(ISM::Core::Colour::Default::BuildOutputBackground)
+                    STDOUT.puts "#{margin}#{paneText}"
                 end
 
                 @rowsDrawn = rows.size
