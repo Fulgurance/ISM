@@ -6,11 +6,6 @@ module ISM
 
         module Default
 
-            UnsatisfiedCycleText = "No configuration satisfies the kernel requirements. The dependency graph contains this cycle: %s"
-
-            class UnsatisfiedCycle < Exception
-            end
-
             EmptyConditionText = "Empty condition"
             InvalidConditionText = "Invalid condition: %s"
             UnexpectedParenthesisText = "Unexpected parenthesis"
@@ -330,6 +325,19 @@ module ISM
                 when "!"
                     minimum, maximum = children[0].possibleValues(settings: settings)
                     return {maximum.negate, minimum.negate}
+                when "=", "!="
+                    leftMinimum, leftMaximum = children[0].possibleValues(settings: settings)
+                    rightMinimum, rightMaximum = children[1].possibleValues(settings: settings)
+                    same = leftMinimum == leftMaximum && rightMinimum == rightMaximum && leftMinimum == rightMinimum
+                    disjoint = leftMaximum.rank < rightMinimum.rank || rightMaximum.rank < leftMinimum.rank
+
+                    if same || disjoint
+                        if same == (operator == "=")
+                            return {Default::KconfigTristate::Yes, Default::KconfigTristate::Yes}
+                        end
+
+                        return {Default::KconfigTristate::No, Default::KconfigTristate::No}
+                    end
                 when "&&", "||"
                     leftMinimum, leftMaximum = children[0].possibleValues(settings: settings)
                     rightMinimum, rightMaximum = children[1].possibleValues(settings: settings)
@@ -408,7 +416,10 @@ module ISM
                               preferred : Hash(String, Default::KconfigTristate) = {} of String => Default::KconfigTristate,
                               buildPreference : Default::KconfigTristate? = nil,
                               configPath : String? = nil,
-                              fixedSettings : Hash(String, Default::KconfigTristate) = {} of String => Default::KconfigTristate) : String?
+                              fixedSettings : Hash(String, Default::KconfigTristate) = {} of String => Default::KconfigTristate,
+                              deferredSettings : Set(String) = Set(String).new,
+                              progress : Proc(String, Default::KconfigTristate, Nil)? = nil,
+                              accept : Proc(String, Bool)? = nil) : String?
             if buildPreference && buildPreference.no?
                 raise ArgumentError.new(ISM::KernelDependencySolver::Default::BuildPreferenceMustBeModuleOrYesText)
             end
@@ -422,38 +433,20 @@ module ISM
             startingSettings = readKconfigTristates(configText: baseline).merge(preferred)
             targets = kernelTargets(requested: requested)
             dependencies = checkKernelCatalog(features: features, requested: targets, preferred: startingSettings.merge(fixedSettings))
-            cycle = findKernelDependencyCycle(dependencies: dependencies)
-            cycleNames = cycle.to_set
-            ordered = features.sort_by do |feature|
-                if cycleNames.includes?(feature.name)
-                    0
-                elsif targets.has_key?(feature.name)
-                    1
-                else
-                    2
-                end
+            domains = Hash(String, Array(Default::KconfigTristate)).new
+
+            features.each do |feature|
+                domains[feature.name] = featureCandidates(
+                    feature: feature,
+                    fixed: targets[feature.name]?,
+                    required: targets.has_key?(feature.name),
+                    preferred: startingSettings.fetch(feature.name, Default::KconfigTristate::No),
+                    buildPreference: buildPreference)
             end
 
-            settings = fixedSettings.dup
-
-            unless assignKernelFeatures(
-                ordered: ordered,
-                dependencies: dependencies,
-                requested: targets,
-                preferred: startingSettings,
-                buildPreference: buildPreference,
-                settings: settings,
-                index: 0
-            )
-                unless cycle.empty?
-                    message = Default::UnsatisfiedCycleText % {cycle.join(" -> ")}
-                    raise Default::UnsatisfiedCycle.new(message)
-                end
-
-                return nil
-            end
-
-            renderKernelConfig(features: features, settings: settings, baseline: baseline)
+            known = fixedSettings.reject { |name, state| deferredSettings.includes?(name) }
+            return searchKernelAssignments(domains: domains, dependencies: dependencies, fixed: known,
+                                           features: features, baseline: baseline, progress: progress, accept: accept)
         end
 
         # Converts requests to target settings. A nil target means either m or y.
@@ -515,74 +508,6 @@ module ISM
             end
         end
 
-        # Finds a cycle among symbols the solver can change, using the current traversal path.
-        # Example: A depends on B and B depends on A returns ["A", "B", "A"].
-        private def self.findKernelDependencyCycle(dependencies : Array(Tuple(KernelFeature, Array(String)))) : Array(String)
-            references = Hash(String, Array(String)).new
-
-            dependencies.each do |feature, symbols|
-                references[feature.name] = symbols
-            end
-
-            finished = Set(String).new
-
-            references.each_key do |name|
-                if finished.includes?(name)
-                    next
-                end
-
-                cycle = traceKernelDependencyCycle(name: name, references: references, finished: finished)
-
-                unless cycle.empty?
-                    return cycle
-                end
-            end
-
-            Array(String).new
-        end
-
-        # Visits one branch at a time and records each symbol's position on the active path.
-        # Example: if C reaches a completed B, the shared reference does not form a cycle.
-        private def self.traceKernelDependencyCycle(name : String, references : Hash(String, Array(String)),
-                                                    finished : Set(String)) : Array(String)
-            active = {name => 0}
-            path = [name]
-            offsets = [0]
-
-            until path.empty?
-                current = path.last
-                symbols = references[current]
-                offset = offsets.last
-
-                if offset == symbols.size
-                    finished.add(current)
-                    active.delete(current)
-                    path.pop
-                    offsets.pop
-                    next
-                end
-
-                offsets[-1] = offset + 1
-                symbol = symbols[offset]
-
-                if finished.includes?(symbol) || !references.has_key?(symbol)
-                    next
-                end
-
-                position = active[symbol]?
-
-                if position
-                    return path[position..] + [symbol]
-                end
-
-                active[symbol] = path.size
-                path << symbol
-                offsets << 0
-            end
-
-            Array(String).new
-        end
-
         # Keeps baseline lines outside the catalog and writes solved settings once.
         # Example: an existing CONFIG_LOCALVERSION string survives a PCI change.
         private def self.renderKernelConfig(features : Array(KernelFeature),
@@ -622,51 +547,107 @@ module ISM
             true
         end
 
-        # Tries each candidate for one feature, then recurses to the next feature.
-        # Example: if PCI=y causes a conflict, the search can retry with PCI=n.
-        private def self.assignKernelFeatures(
-            ordered : Array(KernelFeature),
-            dependencies : Array(Tuple(KernelFeature, Array(String))),
-            requested : Hash(String, Default::KconfigTristate?),
-            preferred : Hash(String, Default::KconfigTristate),
-            buildPreference : Default::KconfigTristate?,
-            settings : Hash(String, Default::KconfigTristate),
-            index : Int32
-        ) : Bool
-            if index == ordered.size
-                return true
+        # Tries remaining values after propagating constraints through the current domains.
+        # Example: two values for USB create two disjoint branches, visited once each.
+        private def self.searchKernelAssignments(domains : Hash(String, Array(Default::KconfigTristate)),
+                                                 dependencies : Array(Tuple(KernelFeature, Array(String))),
+                                                 fixed : Hash(String, Default::KconfigTristate),
+                                                 features : Array(KernelFeature), baseline : String,
+                                                 progress : Proc(String, Default::KconfigTristate, Nil)?, accept : Proc(String, Bool)?) : String?
+            settings = propagateKernelDomains(domains: domains, dependencies: dependencies, fixed: fixed, progress: progress)
+
+            if !settings
+                return nil
             end
 
-            feature = ordered[index]
-            candidates = featureCandidates(
-                feature: feature,
-                fixed: requested[feature.name]?,
-                required: requested.has_key?(feature.name),
-                preferred: preferred.fetch(feature.name, Default::KconfigTristate::No),
-                buildPreference: buildPreference
-            )
+            branch = domains.reject { |name, values| values.size == 1 }.min_by? { |name, values| values.size }
 
-            candidates.each do |state|
-                settings[feature.name] = state
+            if !branch
+                candidate = renderKernelConfig(features: features, settings: settings, baseline: baseline)
 
-                complete = index == ordered.size - 1
+                if !accept || accept.call(candidate)
+                    return candidate
+                end
 
-                if dependenciesFit(dependencies: dependencies, settings: settings, complete: complete) &&
-                     assignKernelFeatures(
-                         ordered: ordered,
-                         dependencies: dependencies,
-                         requested: requested,
-                         preferred: preferred,
-                         buildPreference: buildPreference,
-                         settings: settings,
-                         index: index + 1
-                     )
-                    return true
+                return nil
+            end
+
+            name, values = branch
+
+            values.each do |state|
+                branchDomains = domains.dup
+                branchDomains[name] = [state]
+                solution = searchKernelAssignments(domains: branchDomains, dependencies: dependencies, fixed: fixed,
+                                                  features: features, baseline: baseline, progress: progress, accept: accept)
+
+                if solution
+                    return solution
                 end
             end
 
-            settings.delete(feature.name)
-            false
+            return nil
+        end
+
+        # Removes values that cannot satisfy constraints with the current single-value assignments.
+        # Example: a required FB_EFI rules out FB=m when its prompt requires FB=y.
+        private def self.propagateKernelDomains(domains : Hash(String, Array(Default::KconfigTristate)),
+                                                dependencies : Array(Tuple(KernelFeature, Array(String))),
+                                                fixed : Hash(String, Default::KconfigTristate),
+                                                progress : Proc(String, Default::KconfigTristate, Nil)?) : Hash(String, Default::KconfigTristate)?
+            settings = fixed.dup
+
+            domains.each do |name, values|
+                if values.empty?
+                    return nil
+                end
+
+                if values.size == 1
+                    settings[name] = values.first
+                end
+            end
+
+            loop do
+                complete = domains.all? { |name, values| values.size == 1 }
+
+                if !dependenciesFit(dependencies: dependencies, settings: settings, complete: complete)
+                    return nil
+                end
+
+                changed = false
+
+                domains.each do |name, values|
+                    if values.size == 1
+                        next
+                    end
+
+                    allowed = values.select do |state|
+                        if progress
+                            progress.call(name, state)
+                        end
+
+                        settings[name] = state
+                        dependenciesFit(dependencies: dependencies, settings: settings, complete: false)
+                    end
+                    settings.delete(name)
+
+                    if allowed.empty?
+                        return nil
+                    end
+
+                    if allowed.size < values.size
+                        domains[name] = allowed
+                        changed = true
+
+                        if allowed.size == 1
+                            settings[name] = allowed.first
+                        end
+                    end
+                end
+
+                if !changed
+                    return settings
+                end
+            end
         end
 
         # Lists settings to try, with the preferred setting first when available.

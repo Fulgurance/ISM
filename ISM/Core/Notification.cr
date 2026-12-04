@@ -10,6 +10,9 @@ module ISM
                 OperationBusyReason = "Another #{CommandLine::Default::Name} instance is using shared files."
                 OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
+                CalculationBlockStart = "\e[7m"
+                CalculationBlockEnd = "\e[27m"
+                CalculationCellPattern = /\e\[[0-9;]*m|./
                 KernelExploreQuestion = "Explore solutions?"
                 KernelApplyQuestion = "Use this verified kernel configuration?"
                 KernelReplaceQuestion = "Choose a replacement symbol?"
@@ -31,7 +34,8 @@ module ISM
                 KernelOptionDisabledText = "Disabled %s with value %s."
                 KernelOptionResultFailureText = "Failed to set %s to %s."
                 KernelOptionResultNoValueText = "Failed to set %s."
-                KernelSolved = "Kernel configuration saved. Solved!"
+                KernelConfigurationSaved = "Kernel configuration saved."
+                KernelSolved = "Solved!"
                 ForegroundColourReset = "\e[39m"
                 KernelSymbolPattern = /\bCONFIG_[A-Za-z0-9_]+\b/
                 KernelCompletionLimit = 24
@@ -318,7 +322,8 @@ module ISM
             # Leaves a blank line before the result outside the installation pane.
             def self.kernelResolutionStatus(solved : Bool)
                 if solved
-                    text = Default::KernelSolved.colorize(ISM::Core::Colour::Default::Green)
+                    status = Default::KernelSolved.colorize(ISM::Core::Colour::Default::Green)
+                    text = "#{Default::KernelConfigurationSaved} #{status}"
                 else
                     text = Default::KernelFailed.colorize(ISM::Core::Colour::Default::Red)
                 end
@@ -1155,7 +1160,7 @@ module ISM
 
             # Redraws the whole animation to fit the available terminal columns.
             # Example: a narrow terminal shows shortened waiting text without the heading.
-            def self.calculationProgress(title : String, text : String, frame : Int32)
+            def self.calculationProgress(title : String, text : String, frame : Int32, drawBlockCursor : Bool = false)
                 if !STDOUT.tty?
                     return
                 end
@@ -1177,9 +1182,44 @@ module ISM
                     cursorOffset = 0
                 end
 
-                cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
-                STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G")
+                if drawBlockCursor
+                    cursorIndex = (highlightedIndex + cursorOffset - 1).clamp(0, [text.size, width - prefix.size - 1].min)
+                    frameText = calculationBlockFrame(text: frameText, cursorIndex: cursorIndex)
+                    STDOUT.print("\r#{Default::CalculationTextColourReset}#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[K")
+                else
+                    cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
+                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G")
+                end
+
                 STDOUT.flush
+            end
+
+            # Draws the block as part of the frame, keeping ANSI colour escapes out of the column count.
+            # Example: a rightward sweep can put the block on the space following the final letter.
+            private def self.calculationBlockFrame(text : String, cursorIndex : Int32) : String
+                index = 0
+
+                return String.build do |output|
+                    text.scan(Default::CalculationCellPattern) do |match|
+                        cell = match[0]
+
+                        if cell.starts_with?('\e')
+                            output << cell
+                        else
+                            if index == cursorIndex
+                                output << Default::CalculationBlockStart << cell << Default::CalculationBlockEnd
+                            else
+                                output << cell
+                            end
+
+                            index += 1
+                        end
+                    end
+
+                    if index == cursorIndex
+                        output << Default::CalculationBlockStart << ' ' << Default::CalculationBlockEnd
+                    end
+                end
             end
 
             # Returns the rendered text, the highlighted character index and whether the sweep is moving left.
@@ -1352,6 +1392,231 @@ module ISM
 
         end
 
+        class KernelCalculationOutput
+
+            module Default
+
+                Title = "Kernel dependency resolution: "
+                AnimationText = "Calculating..."
+                ElapsedLabel = "Elapsed time: "
+                ElapsedFormat = "%d:%02d:%02d"
+                SymbolLabel = "Symbol in resolution process: "
+                SymbolName = "CONFIG_%s"
+                NoSymbol = "None"
+                PhaseLabel = "Phase: "
+                AttemptLabel = "Current attempt: "
+                CandidateLabel = "Candidate configurations checked: "
+                CandidateAttempt = "Validating configuration with Linux"
+                SettingAttempt = "Testing "
+                SettingFormat = "CONFIG_%s=%s"
+                CandidateCheckedEvent = "kernel-calculation-candidate-checked"
+                NativeCheck = "Checking Linux Kconfig"
+                PrerequisiteSearch = "Resolving prerequisites"
+                HideCursor = "\e[?25l"
+                ShowCursor = "\e[?25h"
+                ClearLine = "\e[2K"
+                MoveUp = "\e[%dA"
+
+                FrameInterval = 50.milliseconds
+                SymbolInterval = 250.milliseconds
+                StartEvent = "kernel-calculation-start"
+                EndEvent = "kernel-calculation-end"
+                SymbolEvent = "kernel-calculation-symbol:"
+
+            end
+
+            # Starts the progress line in the process that owns the terminal.
+            # Example: a generated install task sends events to its parent instead of drawing in the pane.
+            def initialize(@forwarded : Bool = !InstallationOutput.taskToken.nil?, @terminal : Bool = STDOUT.tty?)
+                @started = Time.instant
+                @lastSymbol = @started - Default::SymbolInterval
+                @symbol = ""
+                @value = ""
+                @checkedCandidates = 0_u64
+                @frame = 0
+                @detailsRows = 0
+                @displayedDetails = Array(String).new
+                @detailDimensions = {0, 0}
+                @stop = Channel(Nil).new(1)
+                @stopped = Channel(Nil).new(1)
+
+                if @forwarded
+                    InstallationOutput.signalTaskNotification(event: Default::StartEvent)
+                elsif @terminal
+                    STDOUT.print(Default::HideCursor)
+
+                    begin
+                        draw
+                        spawn animate
+                    rescue exception
+                        restoreCursor
+                        raise exception
+                    end
+                else
+                    STDOUT.puts(Default::Title + Default::AnimationText)
+                end
+            end
+
+            # Keeps the latest symbol and limits event traffic from the recursive search.
+            # Example: an empty symbol switches back to elapsed time while Linux checks a candidate.
+            def update(symbol : String, value : String = "")
+                now = Time.instant
+                if !symbol.empty? && now - @lastSymbol < Default::SymbolInterval
+                    return
+                end
+
+                @lastSymbol = now
+                @symbol = symbol
+                @value = value
+
+                if @forwarded
+                    InstallationOutput.signalTaskNotification(event: Default::SymbolEvent + symbol + "=" + value)
+                elsif @terminal
+                    Fiber.yield
+                end
+            end
+
+            # Records a completed Linux check in the process that owns the display.
+            def candidateChecked
+                if @forwarded
+                    InstallationOutput.signalTaskNotification(event: Default::CandidateCheckedEvent)
+                else
+                    @checkedCandidates += 1
+                end
+            end
+
+            # Accepts a trial setting from the generated task.
+            # Example: FB=y displays CONFIG_FB=y as the current trial.
+            def displayAttempt(attempt : String)
+                @symbol, @value = attempt.split('=', 2)
+            end
+
+            # Draws the animation above a separate set of labelled details.
+            # Example: elapsed time stays visible while the highlight sweeps across Calculating...
+            private def draw
+                refreshDetails
+                Notification.calculationProgress(title: Default::Title, text: Default::AnimationText, frame: @frame, drawBlockCursor: true)
+                @frame += 1
+            end
+
+            # Rewrites only changed details and erases the unused end after writing their new values.
+            # Example: elapsed time can tick without clearing the current symbol or phase.
+            private def refreshDetails
+                dimensions = Notification.outputTerminalSize
+                columns, height = dimensions
+                visible = Math.max(0, height - 1)
+                width = Math.max(0, columns - 1)
+                details = detailLines.first(visible).map do |label, lead, value, colour|
+                    leadWidth = Math.max(0, width - label.size)
+                    valueWidth = Math.max(0, leadWidth - lead.size)
+                    "#{label[0, width].colorize(Colour::Default::White)}#{lead[0, leadWidth].colorize(Colour::Default::Amber)}#{value[0, valueWidth].colorize(colour)}"
+                end
+
+                resized = dimensions != @detailDimensions
+
+                if !resized && details == @displayedDetails
+                    return
+                end
+
+                details.each_with_index do |line, index|
+                    STDOUT.print("\r\n")
+
+                    if resized || line != @displayedDetails[index]?
+                        STDOUT.print("#{line}\e[K")
+                    end
+                end
+
+                moveAboveDetails(rows: details.size)
+                @displayedDetails = details
+                @detailsRows = details.size
+                @detailDimensions = dimensions
+            end
+
+            # Returns each label, optional lead-in and value so clipping happens before adding terminal escapes.
+            # Example: a native check displays None in grey.
+            private def detailLines : Array(Tuple(String, String, String, Symbol | Colorize::ColorRGB))
+                seconds = (Time.instant - @started).total_seconds.to_i64
+                elapsed = Default::ElapsedFormat % {seconds // 3600, seconds // 60 % 60, seconds % 60}
+                symbol = Default::NoSymbol
+                symbolColour = Colour::Default::DarkGray
+                phase = Default::NativeCheck
+                attemptLead = ""
+                attemptValue = Default::CandidateAttempt
+                attemptColour = Colour::Default::Green
+
+                unless @symbol.empty?
+                    symbol = Default::SymbolName % {@symbol}
+                    symbolColour = Colour::Default::Red
+                    phase = Default::PrerequisiteSearch
+                    attemptLead = Default::SettingAttempt
+                    attemptValue = Default::SettingFormat % {@symbol, @value}
+                    attemptColour = Colour::Default::Red
+                end
+
+                return [{Default::ElapsedLabel, "", elapsed, Colour::Default::Amber},
+                        {Default::SymbolLabel, "", symbol, symbolColour},
+                        {Default::PhaseLabel, "", phase, Colour::Default::Green},
+                        {Default::AttemptLabel, attemptLead, attemptValue, attemptColour},
+                        {Default::CandidateLabel, "", @checkedCandidates.to_s, Colour::Default::Purple}] of Tuple(String, String, String, Symbol | Colorize::ColorRGB)
+            end
+
+            # Returns the cursor to the animation row before drawing or clearing it.
+            private def moveAboveDetails(rows : Int32)
+                if rows > 0
+                    STDOUT.print(Default::MoveUp % {rows})
+                end
+
+                STDOUT.print("\r")
+            end
+
+            # Clears all calculation rows so the next question starts at the heading.
+            private def clear
+                STDOUT.print("\r#{Default::ClearLine}")
+                @detailsRows.times do
+                    STDOUT.print("\r\n#{Default::ClearLine}")
+                end
+
+                moveAboveDetails(rows: @detailsRows)
+                STDOUT.flush
+            end
+
+            # Advances elapsed time while the native Kconfig process is running.
+            private def animate
+                loop do
+                    select
+                    when @stop.receive
+                        break
+                    when timeout(Default::FrameInterval)
+                        draw
+                    end
+                end
+            ensure
+                @stopped.send(nil)
+            end
+
+            # Stops the sweep before the next question or diagnostic is printed.
+            def finish
+                if @forwarded
+                    InstallationOutput.signalTaskNotification(event: Default::EndEvent)
+                elsif @terminal
+                    @stop.send(nil)
+                    @stopped.receive
+                    begin
+                        clear
+                    ensure
+                        restoreCursor
+                    end
+                end
+            end
+
+            # Restores the real cursor after the kernel display stops owning the terminal.
+            private def restoreCursor
+                STDOUT.print(Default::ShowCursor)
+                STDOUT.flush
+            end
+
+        end
+
         class InstallationOutput
 
             module Default
@@ -1404,6 +1669,7 @@ module ISM
             @log : File?
             @lastDraw : Time::Instant?
             @event : String?
+            @kernelCalculation : KernelCalculationOutput?
 
             class_property taskToken : String? = nil
 
@@ -1562,6 +1828,7 @@ module ISM
             # Restores the terminal and closes the log even if the task stops halfway.
             # Example: an abrupt build failure leaves the last lines shaded above the log path.
             def finish(success : Bool)
+                finishKernelCalculation
                 finishStageOutput(keepPane: !success)
 
                 if !success
@@ -1602,6 +1869,20 @@ module ISM
                     @showingNotification = false
                 when "stage-failure"
                     finishStageOutput(keepPane: true)
+                when KernelCalculationOutput::Default::StartEvent
+                    finishKernelCalculation
+                    pauseStageView
+                    @kernelCalculation = KernelCalculationOutput.new(forwarded: false, terminal: @terminal)
+                when KernelCalculationOutput::Default::EndEvent
+                    finishKernelCalculation
+                when KernelCalculationOutput::Default::CandidateCheckedEvent
+                    @kernelCalculation.try do |calculation|
+                        calculation.candidateChecked
+                    end
+                when .starts_with?(KernelCalculationOutput::Default::SymbolEvent)
+                    @kernelCalculation.try do |calculation|
+                        calculation.displayAttempt(attempt: event.lchop(KernelCalculationOutput::Default::SymbolEvent))
+                    end
                 when Default::KernelExploreEvent
                     replyToKernelQuestion(question: Notification::Default::KernelExploreQuestion, replies: replies)
                 when Default::KernelApplyEvent
@@ -1628,6 +1909,17 @@ module ISM
                 end
 
                 return true
+            end
+
+            # Clears the separate calculation line before restoring the installation pane.
+            private def finishKernelCalculation
+                calculation = @kernelCalculation
+
+                if calculation
+                    calculation.finish
+                    @kernelCalculation = nil
+                    @showingNotification = false
+                end
             end
 
             # Asks in the parent terminal and sends only a yes/no reply to the task.

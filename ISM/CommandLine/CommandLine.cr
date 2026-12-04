@@ -3600,10 +3600,26 @@ module ISM
                                                preference : KernelConfiguration::State,
                                                catalog : KernelOptionCatalog? = nil, replacements = Hash(String, String).new,
                                                edits = Hash(String, String).new) : String
+            calculation = Core::KernelCalculationOutput.new
+            return calculateKernelConfiguration(configPath: configPath, targets: targets, exact: exact,
+                                                preference: preference, catalog: catalog, replacements: replacements,
+                                                edits: edits, calculation: calculation)
+        ensure
+            if calculation
+                calculation.finish
+            end
+        end
+
+        # Checks the requested settings with Linux before searching for repairs.
+        # Example: only options that olddefconfig leaves disabled enter the repair search.
+        private def calculateKernelConfiguration(configPath : String, targets : Hash(String, KernelConfiguration::State?),
+                                                 exact : Hash(String, String), preference : KernelConfiguration::State,
+                                                 catalog : KernelOptionCatalog?, replacements : Hash(String, String),
+                                                 edits : Hash(String, String), calculation : Core::KernelCalculationOutput) : String
             baseline = KernelDependencySolver.readKernelConfiguration(configPath: configPath)
 
             if targets.empty? && exact.empty? && edits.empty?
-                return normalizeKernelConfiguration(configPath: configPath, configuration: baseline)
+                return checkKernelCandidate(configPath: configPath, configuration: baseline, calculation: calculation)
             end
 
             architecture = kernelConfigurationArchitecture
@@ -3628,7 +3644,7 @@ module ISM
             end
 
             configuration = KernelConfiguration.applySettings(config: baseline, changes: changes)
-            config = normalizeKernelConfiguration(configPath: configPath, configuration: configuration)
+            config = checkKernelCandidate(configPath: configPath, configuration: configuration, calculation: calculation)
             missing = KernelConfiguration.unmetSettings(config: config, targets: targets, exact: exact)
 
             if missing.empty?
@@ -3637,35 +3653,63 @@ module ISM
 
             return solveMissingKernelConfiguration(
                 configPath: configPath,
-                baseline: baseline,
+                baseline: config,
                 catalog: catalog,
                 targets: targets,
                 exact: exact,
                 preference: preference,
-                missing: missing
+                missing: missing,
+                calculation: calculation
             )
         end
 
-        # Uses the dependency solver on relevant visible symbols and rechecks with Kconfig.
-        # Example: try both built-in and module-capable settings around a constrained request.
+        # Repairs prerequisites of unmet options, growing the search only if validation exposes another requirement.
+        # Example: FB_EFI brings in FB without reopening unrelated audio or networking choices.
         private def solveMissingKernelConfiguration(configPath : String, baseline : String,
                                                     catalog : KernelOptionCatalog,
                                                     targets : Hash(String, KernelConfiguration::State?),
                                                     exact : Hash(String, String),
                                                     preference : KernelConfiguration::State,
-                                                    missing : Hash(String, String)) : String
+                                                    missing : Hash(String, String),
+                                                    calculation : Core::KernelCalculationOutput) : String
             baselineWithExact = KernelConfiguration.applySettings(config: baseline, changes: exact)
             baselineSettings = KernelDependencySolver.readKconfigTristates(configText: baselineWithExact)
+            focus = missing.keys.to_set
+            checked = Set(String).new
+            verified = nil
+            progress = ->(name : String, state : KernelConfiguration::State) do
+                calculation.update(symbol: name, value: state.toConfig)
+            end
 
-            solution = searchKernelCandidate(configPath: configPath, baseline: baselineWithExact, baselineSettings: baselineSettings,
-                                             catalog: catalog, targets: targets, preference: preference)
+            loop do
+                scope = focus.size
+                verify = ->(candidate : String) do
+                    if checked.add?(kernelCandidateIdentity(configuration: candidate))
+                        normalized = checkKernelCandidate(configPath: configPath, configuration: candidate, calculation: calculation)
+                        remaining = KernelConfiguration.unmetSettings(config: normalized, targets: targets, exact: exact)
 
-            if solution
-                normalized = normalizeKernelConfiguration(configPath: configPath, configuration: solution)
-                missing = KernelConfiguration.unmetSettings(config: normalized, targets: targets, exact: exact)
+                        if remaining.empty?
+                            verified = normalized
+                        else
+                            focus.concat(remaining.keys)
+                        end
 
-                if missing.empty?
-                    return normalized
+                        !verified.nil? || focus.size > scope
+                    else
+                        false
+                    end
+                end
+
+                solution = searchKernelCandidate(configPath: configPath, baseline: baselineWithExact,
+                    baselineSettings: baselineSettings, catalog: catalog, targets: targets, focus: focus,
+                    preference: preference, progress: progress, verify: verify)
+
+                if verified
+                    return verified.not_nil!
+                end
+
+                if !solution || focus.size == scope
+                    break
                 end
             end
 
@@ -3675,21 +3719,38 @@ module ISM
                                                             message: message, details: details)
         end
 
-        # Reports unresolved cyclic constraints and parser limitations with the original message.
+        # Identifies the effective settings independently of their position in the config.
+        # Example: moving CONFIG_FB=y to the end does not create a new candidate.
+        private def kernelCandidateIdentity(configuration : String) : String
+            settings = KernelConfiguration.configValues(config: configuration)
+            identity = String.build do |output|
+                settings.keys.sort.each do |name|
+                    output << name << '=' << settings[name] << '\n'
+                end
+            end
+
+            return Digest::SHA256.hexdigest(identity)
+        end
+
+        # Builds a solver catalog for the unmet options and their reachable prerequisites.
+        # Example: a required MMC in this catalog keeps its existing enabled requirement.
         private def searchKernelCandidate(configPath : String, baseline : String, baselineSettings : Hash(String, KernelConfiguration::State),
                                           catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
-                                          preference : KernelConfiguration::State) : String?
-            features, fixed = catalog.solverInputs(names: targets.keys, baseline: baselineSettings)
+                                          focus : Set(String), preference : KernelConfiguration::State,
+                                          progress : Proc(String, KernelConfiguration::State, Nil), verify : Proc(String, Bool)) : String?
+            names = focus.select { |name| catalog.booleanOrTristate?(name: name) }.to_a
+            features, fixed = catalog.solverInputs(names: names, baseline: baselineSettings)
             solverTargets = kernelSolverTargets(features: features, targets: targets)
+
             if solverTargets.empty?
                 return nil
             end
 
+            deferred = fixed.keys.select { |name| name != "MODULES" && catalog.definitions.has_key?(name) }.to_set
             writeKernelConfiguration(configPath: configPath, configuration: baseline)
             return KernelDependencySolver.solveKernelConfig(features: features, requested: solverTargets,
-                buildPreference: preference, configPath: configPath, fixedSettings: fixed)
-        rescue exception : KernelDependencySolver::Default::UnsatisfiedCycle
-            raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements, message: exception.message.to_s)
+                buildPreference: preference, configPath: configPath, fixedSettings: fixed, deferredSettings: deferred,
+                progress: progress, accept: verify)
         rescue exception : ArgumentError
             message = Default::KernelSolverLimitationText % {exception.message}
             raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::SolverLimitation, message: message)
@@ -3734,6 +3795,15 @@ module ISM
             return selected
         end
 
+        # Counts each candidate only after Linux has checked it successfully.
+        # Example: pruning a symbol value in memory does not increase the count.
+        private def checkKernelCandidate(configPath : String, configuration : String, calculation : Core::KernelCalculationOutput) : String
+            calculation.update(symbol: "")
+            result = normalizeKernelConfiguration(configPath: configPath, configuration: configuration)
+            calculation.candidateChecked
+            return result
+        end
+
         # Asks the kernel's own tool to enforce dependencies, defaults and choices.
         # Example: olddefconfig updates the scratch .config and then ISM reads it back.
         private def normalizeKernelConfiguration(configPath : String, configuration : String) : String
@@ -3748,7 +3818,7 @@ module ISM
             return @settings.systemTargetArchitecture
         end
 
-        # Runs a Kconfig target quietly while retaining warnings and errors from stderr.
+        # Captures Kconfig output and includes diagnostics if the command fails.
         # Example: a chroot sees its candidate under /tmp/ism.
         private def runKernelConfigTarget(configPath : String, target : String)
             configArgument = quoteKernelCommandPath(path: kernelPathForCommand(path: configPath))
@@ -3760,11 +3830,19 @@ module ISM
 
             command = "umask 022 && #{kernelMakeCommand} #{diagnostics}KCONFIG_CONFIG=#{configArgument} #{target}"
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
+            errorOutput = IO::Memory.new
             process = runSystemCommand(command: command, asRoot: true, path: path,
-                                       input: Process::Redirect::Close, output: Process::Redirect::Close)
+                                       input: Process::Redirect::Close, output: Process::Redirect::Close, error: errorOutput)
 
             if !process.success?
-                raise (ISM::CommandLine::Default::KernelConfigurationTargetFailedText % {target, process.exit_code})
+                message = Default::KernelConfigurationTargetFailedText % {target, process.exit_code}
+                detail = errorOutput.to_s.strip
+
+                unless detail.empty?
+                    message += "\n#{detail}"
+                end
+
+                raise IO::Error.new(message)
             end
         end
 

@@ -18,6 +18,7 @@ module ISM
 
                 SoftRed = Colorize::ColorRGB.new(255, 100, 100)
                 Amber = Colorize::ColorRGB.new(255, 170, 0)
+                Purple = Colorize::ColorRGB.new(167, 114, 235)
                 SoftwareVersion = SoftRed
                 PortName = SoftRed
                 ErrorDetails = SoftRed
