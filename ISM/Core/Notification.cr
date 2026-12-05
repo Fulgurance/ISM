@@ -1453,7 +1453,7 @@ module ISM
                         raise exception
                     end
                 else
-                    STDOUT.puts(Default::Title + Default::AnimationText)
+                    STDOUT.puts(calculationTitle + Default::AnimationText)
                 end
             end
 
@@ -1495,7 +1495,7 @@ module ISM
             # Example: elapsed time stays visible while the highlight sweeps across Calculating...
             private def draw
                 refreshDetails
-                Notification.calculationProgress(title: Default::Title, text: Default::AnimationText, frame: @frame, drawBlockCursor: true)
+                Notification.calculationProgress(title: calculationTitle, text: Default::AnimationText, frame: @frame, drawBlockCursor: true)
                 @frame += 1
             end
 
@@ -1507,9 +1507,7 @@ module ISM
                 visible = Math.max(0, height - 1)
                 width = Math.max(0, columns - 1)
                 details = detailLines.first(visible).map do |label, lead, value, colour|
-                    leadWidth = Math.max(0, width - label.size)
-                    valueWidth = Math.max(0, leadWidth - lead.size)
-                    "#{label[0, width].colorize(Colour::Default::White)}#{lead[0, leadWidth].colorize(Colour::Default::Amber)}#{value[0, valueWidth].colorize(colour)}"
+                    renderDetail(label: label, lead: lead, value: value, colour: colour, width: width)
                 end
 
                 resized = dimensions != @detailDimensions
@@ -1532,11 +1530,28 @@ module ISM
                 @detailDimensions = dimensions
             end
 
+            # Fits a labelled detail to the terminal before applying foreground colours.
+            protected def renderDetail(label : String, lead : String, value : String, colour : Symbol | Colorize::ColorRGB, width : Int32) : String
+                leadWidth = Math.max(0, width - label.size)
+                valueWidth = Math.max(0, leadWidth - lead.size)
+                return "#{label[0, width].colorize(Colour::Default::White)}#{lead[0, leadWidth].colorize(Colour::Default::Amber)}#{value[0, valueWidth].colorize(colour)}"
+            end
+
+            # Provides the heading above the shared animated detail display.
+            protected def calculationTitle : String
+                return Default::Title
+            end
+
+            # Formats elapsed wall time for each dependency display.
+            protected def elapsedTime : String
+                seconds = (Time.instant - @started).total_seconds.to_i64
+                return Default::ElapsedFormat % {seconds // 3600, seconds // 60 % 60, seconds % 60}
+            end
+
             # Returns each label, optional lead-in and value so clipping happens before adding terminal escapes.
             # Example: a native check displays None in grey.
-            private def detailLines : Array(Tuple(String, String, String, Symbol | Colorize::ColorRGB))
-                seconds = (Time.instant - @started).total_seconds.to_i64
-                elapsed = Default::ElapsedFormat % {seconds // 3600, seconds // 60 % 60, seconds % 60}
+            protected def detailLines : Array(Tuple(String, String, String, Symbol | Colorize::ColorRGB))
+                elapsed = elapsedTime
                 symbol = Default::NoSymbol
                 symbolColour = Colour::Default::DarkGray
                 phase = Default::NativeCheck
@@ -1613,6 +1628,164 @@ module ISM
             private def restoreCursor
                 STDOUT.print(Default::ShowCursor)
                 STDOUT.flush
+            end
+
+        end
+
+        class SoftwareCalculationOutput < KernelCalculationOutput
+
+            module Default
+
+                Title = "Software dependency resolution: "
+                PhaseLabel = "Phase: "
+                SoftwareLabel = "Current software: "
+                CheckedLabel = "Software checked: "
+                PendingLabel = "Pending dependency requests: "
+                PlanLabel = "Software in the plan: "
+                TreesLabel = "Dependency trees remaining: "
+                TreesBuiltLabel = "Dependency trees complete: "
+                Discovering = "Discovering dependencies"
+                Checking = "Checking installed options and conflicts"
+                Building = "Building dependency trees"
+                Ordering = "Checking and ordering the installation plan"
+                PassFormat = " (%s)"
+                NoSoftware = "None"
+                YieldInterval = 50.milliseconds
+
+                alias DetailLine = Tuple(String, String, String, Symbol | Colorize::ColorRGB)
+
+            end
+
+            # Opens the same live display used for kernel calculations in install and update planning.
+            def initialize(initialRequests : Int32, @terminalOutput : Bool = STDOUT.tty?)
+                @checked = Set(String).new
+                @currentPort = ""
+                @current = ""
+                @currentPass = ""
+                @phase = Default::Discovering
+                @pending = initialRequests
+                @planned = 0
+                @treesBuilt = 0
+                @pendingLabel = Default::PendingLabel
+                @lastYield = Time.instant
+                super(forwarded: false, terminal: @terminalOutput)
+            end
+
+            # Reports a request being checked and the queued work discovered so far.
+            def request(port : String, software : String, pass : String, pending : Int32, planned : Int32)
+                @currentPort = port
+                @current = software
+                @currentPass = pass
+                @pending = pending
+                @planned = planned
+                tick
+            end
+
+            # Counts a software version once, even if several parents request it.
+            def checked(key : String)
+                @checked.add(key)
+            end
+
+            # Keeps discovery counters and the current plan size visible during conflict checks.
+            def checkConflicts(planned : Int32)
+                @phase = Default::Checking
+                request(port: "", software: "", pass: "", pending: 0, planned: planned)
+            end
+
+            # Tracks how many planned software entries still need their dependency trees calculated.
+            def buildTree(software : Software::Information, remaining : Int32, planned : Int32)
+                @phase = Default::Building
+                @pendingLabel = Default::TreesLabel
+                request(port: software.port, software: software.name, pass: software.getEnabledPass, pending: remaining, planned: planned)
+            end
+
+            # Counts completed plan entries after their trees have been checked.
+            def treeBuilt
+                @treesBuilt += 1
+            end
+
+            # Clears the current software while checking tree conflicts and ordering the plan.
+            def orderPlan(planned : Int32)
+                @phase = Default::Ordering
+                request(port: "", software: "", pass: "", pending: 0, planned: planned)
+            end
+
+            # Gives the display a chance to advance during CPU-heavy loops without sleeping.
+            def tick
+                if @terminalOutput
+                    now = Time.instant
+
+                    if now - @lastYield >= Default::YieldInterval
+                        @lastYield = now
+                        Fiber.yield
+                    end
+                end
+            end
+
+            protected def calculationTitle : String
+                return Default::Title
+            end
+
+            # Uses the same port, software and active-option colours as the installation list.
+            protected def renderDetail(label : String, lead : String, value : String, colour : Symbol | Colorize::ColorRGB, width : Int32) : String
+                if label != Default::SoftwareLabel || @current.empty?
+                    return super(label: label, lead: lead, value: value, colour: colour, width: width)
+                end
+
+                port = ISM::Port.displayName(name: @currentPort)
+                portColour = Colour::Default::Red
+
+                if port.starts_with?(ISM::Port::Default::LocalPrefix)
+                    portColour = Colour::Default::PortName
+                end
+
+                parts = [{label, Colour::Default::White},
+                         {port, portColour},
+                         {":", Colour::Default::White},
+                         {@current, Colour::Default::Green}] of Tuple(String, Symbol | Colorize::ColorRGB)
+
+                unless @currentPass.empty?
+                    parts << {Default::PassFormat % {@currentPass}, Colour::Default::Red}
+                end
+
+                remaining = width
+                return String.build do |output|
+                    parts.each do |text, partColour|
+                        clipped = text[0, remaining]
+                        output << clipped.colorize(partColour)
+                        remaining -= clipped.size
+                    end
+                end
+            end
+
+            # Reports discovered work without treating it as a known total.
+            protected def detailLines : Array(Default::DetailLine)
+                current = @current
+                colour = Colour::Default::Green
+
+                if current.empty?
+                    current = Default::NoSoftware
+                    colour = Colour::Default::DarkGray
+                end
+
+                lines = [{KernelCalculationOutput::Default::ElapsedLabel, "", elapsedTime, Colour::Default::Amber},
+                        {Default::PhaseLabel, "", @phase, Colour::Default::Blue},
+                        {Default::SoftwareLabel, "", current, colour},
+                        {Default::CheckedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Default::DetailLine
+
+                pending = {@pendingLabel, "", @pending.to_s, Colour::Default::SoftRed}
+                plan = {Default::PlanLabel, "", @planned.to_s, Colour::Default::Green}
+
+                if @pendingLabel == Default::TreesLabel
+                    lines << plan
+                    lines << {Default::TreesBuiltLabel, "", @treesBuilt.to_s, Colour::Default::Green}
+                    lines << pending
+                else
+                    lines << pending
+                    lines << plan
+                end
+
+                return lines
             end
 
         end

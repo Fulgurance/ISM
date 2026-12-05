@@ -32,7 +32,6 @@ module ISM
                         Ism.exitProgram
                     end
 
-                    ISM::Core::Notification.calculationTitle
 
                     neededSoftwares = Ism.getNeededSoftwares
 

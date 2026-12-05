@@ -69,7 +69,6 @@ module ISM
                             return
                         end
 
-                        ISM::Core::Notification.calculationTitle
 
                         neededSoftwares = Ism.getNeededSoftwares
 

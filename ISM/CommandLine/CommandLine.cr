@@ -102,6 +102,7 @@ module ISM
 
         @calculationStartingTime : Time::Instant?
         @calculationTerminal : Bool
+        @softwareCalculation : Core::SoftwareCalculationOutput?
         @pendingSoftwareInstallations = Set(String).new
 
         def initialize
@@ -1168,6 +1169,13 @@ module ISM
         # Refreshes the progress line at most once every 40 milliseconds.
         # Example: dependency loops can call this after each software without flooding the terminal.
         def playCalculationAnimation(text : String = Default::CalculationWaitingText)
+            progress = @softwareCalculation
+
+            if progress
+                progress.tick
+                return
+            end
+
             if !@calculationTerminal
                 return
             end
@@ -1195,6 +1203,8 @@ module ISM
         # Clears the active frame and restores any heading that fits beside the result.
         # Example: a second cleanup call leaves the result line in place.
         def cleanCalculationAnimation
+            stopSoftwareCalculation
+
             if @calculationFrameVisible
                 Core::Notification.clearCalculationProgress(title: @calculationTitle)
             end
@@ -1209,6 +1219,20 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Restores the cursor and removes detailed dependency progress before printing other output.
+        def stopSoftwareCalculation
+            progress = @softwareCalculation
+
+            if progress
+                @softwareCalculation = nil
+                progress.finish
+
+                if @calculationTerminal
+                    print Core::SoftwareCalculationOutput::Default::Title
+                end
+            end
         end
 
         def getRequestedSoftwares(list : Array(String), allowSearchByNameOnly = false) : Array(Software::Information)
@@ -1953,6 +1977,7 @@ module ISM
 
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
 
+            progress = @softwareCalculation
             dependencyHash = Hash(String, Software::Information).new
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
             nextDependencies = Array(Software::Dependency).new
@@ -1981,8 +2006,13 @@ module ISM
                     break
                 end
 
-                currentDependencies.each do |dependency|
-                    playCalculationAnimation
+                currentDependencies.each_with_index do |dependency, index|
+                    if progress
+                        pending = currentDependencies.size - index - 1 + nextDependencies.size
+                        progress.request(port: dependency.port, software: dependency.name, pass: dependency.getEnabledPass, pending: pending, planned: dependencyHash.size)
+                    else
+                        playCalculationAnimation
+                    end
 
                     versionKey = {dependency.fullName, dependency.versionDescriptor}
                     resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
@@ -1994,6 +2024,10 @@ module ISM
                     end
 
                     dependencyInformation = dependency.information(resolvedVersion)
+
+                    if progress && dependencyInformation.isValid
+                        progress.checked(key: key)
+                    end
 
                     if checkPackageChoices && dependencyInformation.isValid
                         if conflict = recordPackageOptions(optionRequests, key, dependency, dependencyInformation)
@@ -2044,6 +2078,10 @@ module ISM
                 currentDependencies, nextDependencies = nextDependencies, currentDependencies
                 nextDependencies.clear
 
+            end
+
+            if progress
+                progress.checkConflicts(planned: dependencyHash.size)
             end
 
             if !invalidDependencies.empty?
@@ -2256,8 +2294,14 @@ module ISM
 
             calculatedDependencies = Hash(String, Array(Software::Information)).new
 
-            softwareList.values.each do |software|
-                playCalculationAnimation
+            progress = @softwareCalculation
+
+            softwareList.each_value.with_index do |software, index|
+                if progress
+                    progress.buildTree(software: software, remaining: softwareList.size - index - 1, planned: softwareList.size)
+                else
+                    playCalculationAnimation
+                end
 
                 calculatedDependencies[software.hiddenName] = getDependencyTree(software, softwareList, calculatedDependencies)
 
@@ -2270,6 +2314,13 @@ module ISM
                         calculatedDependencies[dependency.hiddenName] = getDependencyTree(dependencyInformation, softwareList, calculatedDependencies)
                     end
                 end
+                if progress
+                    progress.treeBuilt
+                end
+            end
+
+            if progress
+                progress.orderPlan(planned: softwareList.size)
             end
 
             keys = calculatedDependencies.keys
@@ -2427,6 +2478,8 @@ module ISM
         end
 
         def getNeededSoftwares : Array(Software::Information)
+            puts
+            @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
             softwareHash = getRequiredDependencies(@requestedSoftwares, allowRebuild: true)
 
             dependencyTable = getDependencyTable(softwareHash)
@@ -2439,6 +2492,8 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+            ensure
+                stopSoftwareCalculation
         end
 
         def getUnneededSoftwares : Array(Software::Information)

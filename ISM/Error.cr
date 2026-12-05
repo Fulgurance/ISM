@@ -48,6 +48,7 @@ module ISM
                 errorReport = Core::Notification.colourKernelSymbols(text: errorReport)
             end
 
+            Ism.stopSoftwareCalculation
             Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
             puts "\n#{errorReport}\n"
 
