@@ -204,7 +204,7 @@ module ISM
                 DependencyVersionFilter = /\A@[\w-]+:[\w-]+#{VersionDescriptorFilter}\z/
                 DependencyVersionWithOptionsFilter = /\A@[\w-]+:[\w-]+#{VersionDescriptorFilter}#{OptionsFilter}\z/
 
-                KernelDependenciesFilter = /\ACONFIG_\w+\z/
+                KernelDependenciesFilter = KernelConfiguration::Default::Patterns::RecipeKernelRequirement
 
                 OptionFieldKeywords = { :name => "name",
                                         :description => "description",

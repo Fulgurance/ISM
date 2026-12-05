@@ -3592,7 +3592,7 @@ module ISM
         private def applyKernelEdits(targets : Hash(String, KernelConfiguration::State?), exact : Hash(String, String), edits : Hash(String, String))
             edits.each do |name, value|
                 required = exact[name]?
-                if (required && required != value) || (targets.has_key?(name) && targets[name].nil? && value == "n")
+                if (required && !KernelConfiguration.sameConfigValue?(expected: required, observed: value)) || (targets.has_key?(name) && targets[name].nil? && value == "n")
                     message = Default::KernelEditConflictsText % {name}
                     raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::Conflict, message: message)
                 end
@@ -3720,7 +3720,7 @@ module ISM
                 end
 
                 solution = searchKernelCandidate(configPath: configPath, baseline: baselineWithExact,
-                    baselineSettings: baselineSettings, catalog: catalog, targets: targets, focus: focus,
+                    baselineSettings: baselineSettings, catalog: catalog, targets: targets, exact: exact, focus: focus,
                     preference: preference, progress: progress, verify: verify)
 
                 if verified
@@ -3755,10 +3755,10 @@ module ISM
         # Example: a required MMC in this catalog keeps its existing enabled requirement.
         private def searchKernelCandidate(configPath : String, baseline : String, baselineSettings : Hash(String, KernelConfiguration::State),
                                           catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
-                                          focus : Set(String), preference : KernelConfiguration::State,
+                                          exact : Hash(String, String), focus : Set(String), preference : KernelConfiguration::State,
                                           progress : Proc(String, KernelConfiguration::State, Nil), verify : Proc(String, Bool)) : String?
-            names = focus.select { |name| catalog.booleanOrTristate?(name: name) }.to_a
-            features, fixed = catalog.solverInputs(names: names, baseline: baselineSettings)
+            scalarSettings = exact.reject { |name, value| {"n", "m", "y"}.includes?(value) }
+            features, fixed = catalog.solverInputs(names: focus.to_a, baseline: baselineSettings, scalarSettings: scalarSettings, exact: exact)
             solverTargets = kernelSolverTargets(features: features, targets: targets)
 
             if solverTargets.empty?
@@ -3805,7 +3805,9 @@ module ISM
                 symbolName = feature.name
 
                 # A nil requirement means either module or built-in is acceptable.
-                if targets.has_key?(symbolName)
+                if feature.exactValue
+                    selected[symbolName] = KernelConfiguration::State::Yes
+                elsif targets.has_key?(symbolName)
                     requiredState = targets[symbolName]
                     selected[symbolName] = requiredState
                 end

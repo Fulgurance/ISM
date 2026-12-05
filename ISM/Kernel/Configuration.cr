@@ -5,11 +5,14 @@ module ISM
         module Default
 
             ConflictingKernelRequirementsForConfigAndText = "Conflicting kernel requirements for CONFIG_%s: %s and %s"
-            SoftwareNeedsConfigEnabledButRecordedText = "CONFIG_%s must be enabled, but ISM recorded %s"
+            SoftwareNeedsConfigEnabledButRecordedText = "CONFIG_%s must be enabled, but another requirement specifies %s"
             AmbiguousKernelMigration = "CONFIG_%s has no unambiguous transitional replacement for %s%s"
             MissingKernelSymbol = "CONFIG_%s is absent from the selected kernel for %s%s"
             SavedKernelOptionText = "saved kernel option"
             KernelRequirementOriginSuffix = " (required by %s)"
+            InvalidRecipeKernelRequirementText = "Invalid kernel dependency: %s"
+            KernelRequirementTypeMismatchText = "CONFIG_%s cannot be set to %s with its declared Kconfig type"
+            KernelRequirementOwnerFormat = "%s [%s]"
             InvalidKernelSymbolText = "Invalid kernel symbol: %s"
             InvalidStringValueForText = "Invalid string value for %s"
             InvalidKernelSettingForText = "Invalid kernel setting %s for %s"
@@ -27,6 +30,7 @@ module ISM
 
             module Patterns
 
+                RecipeKernelRequirement = /\ACONFIG_[A-Za-z0-9_]+(?:[ \t]*=[ \t]*(?:[ymn]|-?[0-9]+|0[xX][0-9a-fA-F]+|"(?:[^"\\\x00\r\n]|\\["\\])*"))?\z/
                 Number = /\A(?:-?[0-9]+|0[xX][0-9a-fA-F]+)\z/
                 IntegerValue = /\A-?[0-9]+\z/
                 HexadecimalValue = /\A(?:0[xX])?[0-9a-fA-F]+\z/
@@ -80,28 +84,27 @@ module ISM
             exact = Hash(String, String).new
 
             packages.each do |software|
-                software.kernelDependencies.each do |symbol|
-                    targets[symbolName(symbol: symbol)] = nil
+                software.kernelDependencies.each do |requirement|
+                    name, value = recipeKernelRequirement(requirement: requirement)
+
+                    if value
+                        mergeExactKernelRequirement(name: name, value: value, exact: exact, packages: packages, recorded: recorded)
+                    else
+                        targets[name] = nil
+                    end
                 end
             end
 
             recorded.each do |option|
                 name = symbolName(symbol: option.name)
-                value = recordedValue(option: option)
+                mergeExactKernelRequirement(name: name, value: recordedValue(option: option), exact: exact, packages: packages, recorded: recorded)
+            end
 
-                if existing = exact[name]?
-                    if existing != value
-                        message = Default::ConflictingKernelRequirementsForConfigAndText % {name, existing, value}
-                        raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages, recorded: recorded)
-                    end
-                end
-
+            exact.each do |name, value|
                 if targets.has_key?(name) && !{"m", "y"}.includes?(value)
                     message = Default::SoftwareNeedsConfigEnabledButRecordedText % {name, value}
                     raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages, recorded: recorded)
                 end
-
-                exact[name] = value
 
                 if {"n", "m", "y"}.includes?(value)
                     targets[name] = State.fromConfig(value: value)
@@ -109,6 +112,31 @@ module ISM
             end
 
             return {targets, exact}
+        end
+
+        # Reads an enabled or exact requirement, keeping quoted strings intact.
+        # Example: CONFIG_LOCALVERSION="=live vm" keeps the equals sign and space.
+        def self.recipeKernelRequirement(requirement : String) : Tuple(String, String?)
+            if !Default::Patterns::RecipeKernelRequirement.matches?(requirement)
+                raise ArgumentError.new(Default::InvalidRecipeKernelRequirementText % {requirement})
+            end
+
+            parts = requirement.split('=', 2)
+            value = parts[1]?.try { |setting| setting.strip }
+            return {symbolName(symbol: parts[0]), value}
+        end
+
+        # Combines exact recipe and saved values without allowing one source to override another.
+        private def self.mergeExactKernelRequirement(name : String, value : String, exact : Hash(String, String),
+                                                     packages : Array(Software::Information), recorded : Array(NeededKernelOption))
+            previous = exact[name]?
+
+            if previous && !sameConfigValue?(expected: previous, observed: value)
+                message = Default::ConflictingKernelRequirementsForConfigAndText % {name, previous, value}
+                raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages, recorded: recorded)
+            end
+
+            exact[name] = value
         end
 
         # Resolves only explicit Kconfig migrations and merges requirements for the replacement.
@@ -136,6 +164,11 @@ module ISM
                 end
 
                 if targets.has_key?(name) && targets[name].nil?
+                    if !catalog.booleanOrTristate?(name: resolvedName)
+                        message = Default::KernelRequirementTypeMismatchText % {resolvedName, "y/m"}
+                        raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages, recorded: recorded)
+                    end
+
                     resolvedTargets[resolvedName] = nil
                     targetOrigins[resolvedName] = name
                 end
@@ -145,7 +178,7 @@ module ISM
                 if value
                     previous = resolvedExact[resolvedName]?
 
-                    if previous && previous != value
+                    if previous && !sameConfigValue?(expected: previous, observed: value)
                         message = Default::ConflictingKernelRequirementsForConfigAndText % {resolvedName, previous, value}
                         raise requirementFailure(kind: Default::FailureKind::Conflict, name: name, message: message, packages: packages,
                                                  recorded: recorded, relatedName: exactOrigins[resolvedName])
@@ -163,12 +196,36 @@ module ISM
                                              recorded: recorded, relatedName: exactOrigins[name])
                 end
 
+                if !kernelValueMatchesType?(catalog: catalog, name: name, value: value)
+                    message = Default::KernelRequirementTypeMismatchText % {name, value}
+                    raise requirementFailure(kind: Default::FailureKind::Conflict, name: exactOrigins[name], message: message, packages: packages, recorded: recorded)
+                end
+
                 if {"n", "m", "y"}.includes?(value)
                     resolvedTargets[name] = State.fromConfig(value: value)
                 end
             end
 
             return {resolvedTargets, resolvedExact}
+        end
+
+        # Checks the declared type before a candidate reaches the solver.
+        # Example: a Boolean symbol cannot satisfy an explicit module requirement.
+        private def self.kernelValueMatchesType?(catalog : KernelOptionCatalog, name : String, value : String) : Bool
+            if catalog.booleanOrTristate?(name: name)
+                return value == "y" || value == "n" || (value == "m" && catalog.modular?(name: name))
+            end
+
+            case catalog.valueKind(name: name)
+            when KernelOptionCatalog::Default::ValueKind::Text
+                return value.starts_with?('"')
+            when KernelOptionCatalog::Default::ValueKind::Integer
+                return !kernelInteger(value: value).nil?
+            when KernelOptionCatalog::Default::ValueKind::Hexadecimal
+                return Default::Patterns::ConfigHexadecimalValue.matches?(value) && !kernelHexadecimal(value: value).nil?
+            else
+                return false
+            end
         end
 
         # Finds the replacement of an obsolete name, favouring an explicit Kconfig migration.
@@ -218,11 +275,21 @@ module ISM
             origins = Array(String).new
 
             packages.each do |software|
-                if software.kernelDependencies.any? { |symbol| symbolName(symbol: symbol) == name }
-                    port = ISM::Port.colouredDisplayName(name: software.port)
-                    nameText = software.name.colorize(ISM::Core::Colour::Default::Green)
-                    versionText = software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)
-                    origins << "#{port}:#{nameText} /#{versionText}/"
+                software.kernelDependencies.each do |requirement|
+                    symbol, value = recipeKernelRequirement(requirement: requirement)
+
+                    if symbol == name
+                        port = ISM::Port.colouredDisplayName(name: software.port)
+                        nameText = software.name.colorize(ISM::Core::Colour::Default::Green)
+                        versionText = software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)
+                        owner = "#{port}:#{nameText} /#{versionText}/"
+
+                        if value
+                            owner = Default::KernelRequirementOwnerFormat % {owner, requirement}
+                        end
+
+                        origins << owner
+                    end
                 end
             end
 

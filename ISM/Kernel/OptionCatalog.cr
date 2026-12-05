@@ -145,6 +145,11 @@ module ISM
                 return nil
             end
 
+            return valueKind(name: name)
+        end
+
+        # Reads the declared scalar type even when the symbol has no writable prompt.
+        private def scalarValueKind(entries : Array(Definition)) : Default::ValueKind?
             entries.each do |entry|
                 case entry.kind
                 when Default::KconfigKeywords[:int]
@@ -154,6 +159,17 @@ module ISM
                 when Default::KconfigKeywords[:string]
                     return Default::ValueKind::Text
                 end
+            end
+
+            return nil
+        end
+
+        # Reports the declared scalar type for requirement validation.
+        def valueKind(name : String) : Default::ValueKind?
+            entries = @definitions[name]?
+
+            if entries
+                return scalarValueKind(entries: entries)
             end
 
             return nil
@@ -268,11 +284,14 @@ module ISM
 
         # Builds a solver catalog for the reachable symbols with prompts.
         # Example: if USB_CAMERA needs USB, include USB and its dependencies.
-        def solverInputs(names : Array(String), baseline : Hash(String, KernelDependencySolver::Default::KconfigTristate))
+        def solverInputs(names : Array(String), baseline : Hash(String, KernelDependencySolver::Default::KconfigTristate),
+                         scalarSettings : Hash(String, String) = Hash(String, String).new,
+                         exact : Hash(String, String) = Hash(String, String).new)
             features = Array(KernelDependencySolver::KernelFeature).new
             fixed = Hash(String, KernelDependencySolver::Default::KconfigTristate).new
             pending = names.dup
             seen = Set(String).new
+            scalarNames = @definitions.keys.select { |name| !valueKind(name: name).nil? }.to_set
 
             if @definitions.has_key?("MODULES")
                 pending << "MODULES"
@@ -285,10 +304,19 @@ module ISM
                     next
                 end
 
-                if expression = promptConditions(name: name)
+                expression = promptConditions(name: name)
+                boolean = booleanOrTristate?(name: name)
+                scalar = nil
+
+                if !boolean
+                    scalar = exact[name]?
+                end
+
+                if expression && (boolean || scalar)
                     feature = KernelDependencySolver::KernelFeature.define(name: name, modular: modular?(name: name), dependsOn: expression)
-                    features << feature
-                    pending.concat(feature.dependency.referencedSymbols)
+                    dependency = feature.dependency.specializeScalarConditions(settings: scalarSettings, scalarNames: scalarNames)
+                    features << feature.copy_with(dependency: dependency, exactValue: scalar)
+                    pending.concat(dependency.referencedSymbols.reject { |symbol| symbol == KernelDependencySolver::Default::UnresolvedScalarReference })
                 else
                     fixed[name] = baseline.fetch(name, KernelDependencySolver::Default::KconfigTristate::No)
                 end

@@ -6,6 +6,8 @@ module ISM
 
         module Default
 
+            UnresolvedScalar = "UNRESOLVED_SCALAR"
+            UnresolvedScalarReference = "<unresolved scalar>"
             EmptyConditionText = "Empty condition"
             InvalidConditionText = "Invalid condition: %s"
             UnexpectedParenthesisText = "Unexpected parenthesis"
@@ -279,6 +281,8 @@ module ISM
             # Example: USB=m and PCI=y make USB && PCI evaluate to Module.
             def evaluate(settings : Hash(String, Default::KconfigTristate)) : Default::KconfigTristate
                 case operator
+                when Default::UnresolvedScalar
+                    return Default::KconfigTristate::No
                 when "VALUE"
                     if constant = tristateConstant
                         constant
@@ -311,6 +315,87 @@ module ISM
                 else
                     raise ArgumentError.new((ISM::KernelDependencySolver::Default::UnsupportedKconfigComparisonText % {self}))
                 end
+            end
+
+            # Resolves comparisons of known scalar values before searching tristate settings.
+            # Example: CMDLINE = "" is true when the candidate explicitly contains an empty string.
+            def specializeScalarConditions(settings : Hash(String, String), scalarNames : Set(String)) : KconfigCondition
+                if {"=", "!=", "<", ">", "<=", ">="}.includes?(operator)
+                    left = children[0].scalarOperand(settings: settings)
+                    right = children[1].scalarOperand(settings: settings)
+
+                    if left && right
+                        return KconfigCondition.new(operator: "VALUE", value: scalarComparison(left: left, right: right) ? "y" : "n")
+                    end
+
+                    if children.any? { |child| scalarNames.includes?(child.value) || !child.scalarOperand(settings: settings).nil? }
+                        return KconfigCondition.new(operator: Default::UnresolvedScalar)
+                    end
+                end
+
+                if children.empty?
+                    return self
+                end
+
+                specialized = children.map { |child| child.specializeScalarConditions(settings: settings, scalarNames: scalarNames) }
+                return KconfigCondition.new(operator: operator, value: value, children: specialized)
+            end
+
+            # Retrieves a scalar symbol's candidate value or an inline scalar literal.
+            protected def scalarOperand(settings : Hash(String, String)) : String?
+                if operator == "VALUE"
+                    if value.starts_with?('"') || KernelConfiguration::Default::Patterns::Number.matches?(value)
+                        return value
+                    end
+
+                    return settings[value]?
+                end
+
+                return nil
+            end
+
+            # Applies the comparison using numeric order for numbers and lexical order for strings.
+            private def scalarComparison(left : String, right : String) : Bool
+                leftNumber = scalarNumber(value: left)
+                rightNumber = scalarNumber(value: right)
+                order = scalarText(value: left) <=> scalarText(value: right)
+
+                if leftNumber && rightNumber
+                    order = leftNumber <=> rightNumber
+                end
+
+                case operator
+                when "="
+                    return order == 0
+                when "!="
+                    return order != 0
+                when "<"
+                    return order < 0
+                when ">"
+                    return order > 0
+                when "<="
+                    return order <= 0
+                else
+                    return order >= 0
+                end
+            end
+
+            # Compares the content of quoted literals without their .config escaping.
+            private def scalarText(value : String) : String
+                if value.starts_with?('"') && value.ends_with?('"')
+                    return value[1...-1].gsub(/\\(["\\])/, "\\1")
+                end
+
+                return value
+            end
+
+            # Parses the two number spellings accepted by Kconfig.
+            private def scalarNumber(value : String) : Int128?
+                if value.downcase.starts_with?("0x")
+                    return value[2..].to_i128?(base: 16)
+                end
+
+                return value.to_i128?
             end
 
             # Bounds the possible tristate values while some symbols are still unassigned.
@@ -371,8 +456,9 @@ module ISM
             getter name : String
             getter modular : Bool
             getter dependency : KconfigCondition
+            getter exactValue : String?
 
-            def initialize(@name : String, @modular : Bool, @dependency : KconfigCondition)
+            def initialize(@name : String, @modular : Bool, @dependency : KconfigCondition, @exactValue : String? = nil)
             end
 
             # Parses a dependency and creates a feature catalog entry.
@@ -381,8 +467,8 @@ module ISM
                 new(name: name, modular: modular, dependency: KernelDependencySolver.parseKconfigConditions(conditions: dependsOn))
             end
 
-            def copy_with(name _name = @name, modular _modular = @modular, dependency _dependency = @dependency)
-                return self.class.new(name: _name, modular: _modular, dependency: _dependency)
+            def copy_with(name _name = @name, modular _modular = @modular, dependency _dependency = @dependency, exactValue _exactValue = @exactValue)
+                return self.class.new(name: _name, modular: _modular, dependency: _dependency, exactValue: _exactValue)
             end
 
         end
@@ -391,6 +477,10 @@ module ISM
             # Lists distinct symbols that must be assigned before evaluating the tree.
             # Example: USB && (USB || y) returns ["USB"].
             def referencedSymbols : Array(String)
+                if operator == Default::UnresolvedScalar
+                    return [Default::UnresolvedScalarReference]
+                end
+
                 if operator == "VALUE"
                     if tristateConstant
                         [] of String
@@ -496,7 +586,7 @@ module ISM
 
             features.map do |feature|
                 refs = feature.dependency.referencedSymbols
-                unknown = refs.reject { |symbol| names.includes?(symbol) || preferred.has_key?(symbol) }
+                unknown = refs.reject { |symbol| symbol == Default::UnresolvedScalarReference || names.includes?(symbol) || preferred.has_key?(symbol) }
 
                 unless unknown.empty?
                     raise ArgumentError.new((ISM::KernelDependencySolver::Default::UnknownDependenciesForText % {feature.name, unknown.join(", ")}))
@@ -525,7 +615,11 @@ module ISM
                 features.each do |feature|
                     state = settings[feature.name]
 
-                    if state.no?
+                    exactValue = feature.exactValue
+
+                    if exactValue
+                        io.puts "CONFIG_#{feature.name}=#{exactValue}"
+                    elsif state.no?
                         io.puts "# CONFIG_#{feature.name} is not set"
                     else
                         io.puts "CONFIG_#{feature.name}=#{state.toConfig}"
