@@ -101,6 +101,10 @@ module ISM
         property totalInstalledSize : UInt128
 
         @calculationStartingTime : Time::Instant?
+        @installationDisplay : Core::InstallationOutput?
+        @installationProcess : Process?
+        @shutdownSignal : Signal?
+        @temporaryKernelConfigs = Set(String).new
         @calculationTerminal : Bool
         @softwareCalculation : Core::SoftwareCalculationOutput?
         @pendingSoftwareInstallations = Set(String).new
@@ -1281,6 +1285,86 @@ module ISM
                                 exception: exception)
         end
 
+        # Converts catchable termination signals into normal exit hooks.
+        # Example: Ctrl+C preserves status 130 and restores the dependency display.
+        def installEmergencyCleanup
+            at_exit { emergencyCleanup }
+
+            [Signal::INT, Signal::TERM, Signal::HUP].each do |signal|
+                signal.trap do |received|
+                    if @shutdownSignal.nil?
+                        @shutdownSignal = received
+                        exit(128 + received.value)
+                    end
+                end
+            end
+        end
+
+        # Leaves durable installation records in place and cleans resources owned by this process.
+        private def emergencyCleanup
+            begin
+                stopInterruptedInstallation
+            ensure
+                begin
+                    restoreInterruptedTerminal
+                ensure
+                    cleanupTemporaryKernelConfigurations
+                end
+            end
+        end
+
+        # Stops the generated task and closes the parent log with its interrupted status.
+        private def stopInterruptedInstallation
+            process = @installationProcess
+            signal = @shutdownSignal
+
+            if process && !process.terminated?
+                process.signal(signal || Signal::TERM)
+            end
+        rescue exception : RuntimeError
+            # The task may have exited between the status check and signal delivery.
+            if process && !process.terminated?
+                STDERR.puts(exception.message)
+            end
+        ensure
+            display = @installationDisplay
+
+            if display
+                @installationDisplay = nil
+                display.interrupt(signal: signal)
+            end
+        end
+
+        # Clears progress before a fatal error or an exit prints anything else.
+        def clearInterruptedProgress
+            Core::Notification.restoreKernelInputMode
+            Core::KernelCalculationOutput.interruptActive
+            @softwareCalculation = nil
+
+            if @calculationFrameVisible && @calculationTerminal
+                Core::Notification.clearCalculationProgress(title: "")
+                @calculationFrameVisible = false
+            end
+        end
+
+        # Returns the prompt to its own line and restores the title after a caught signal.
+        private def restoreInterruptedTerminal
+            clearInterruptedProgress
+
+            if @shutdownSignal && STDOUT.tty?
+                STDOUT.puts
+                resetTerminalTitle
+                STDOUT.flush
+            end
+        end
+
+        # Removes only unpublished kernel configuration workspaces created by this process.
+        private def cleanupTemporaryKernelConfigurations
+            @temporaryKernelConfigs.each do |path|
+                FileUtils.rm_rf(File.dirname(path))
+            end
+        end
+
         def exitProgram(code = 0)
             resetTerminalTitle
             exit code
@@ -1526,6 +1610,7 @@ module ISM
                     #LOADING DATABASE
                     Ism = ISM::CommandLine.new
                     at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
+                    Ism.installEmergencyCleanup
                     Ism.loadSettingsFiles
                     Ism.loadBaseDirectories
                     Ism.loadPortsDatabase
@@ -1877,6 +1962,9 @@ module ISM
                                   output: Process::Redirect::Pipe,
                                   chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
 
+            @installationDisplay = display
+            @installationProcess = process
+
             begin
                 display.readTask(input: process.output, replies: process.input)
                 status = process.wait
@@ -1888,7 +1976,12 @@ module ISM
                     process.wait
                 end
 
-                display.finish(success: success)
+                begin
+                    display.finish(success: success)
+                ensure
+                    @installationDisplay = nil
+                    @installationProcess = nil
+                end
             end
         end
 
@@ -3255,6 +3348,7 @@ module ISM
                     configuration = KernelDependencySolver.readKernelConfiguration(configPath: baselinePath)
                 end
 
+                @temporaryKernelConfigs.add(configPath)
                 writeKernelConfiguration(configPath: configPath, configuration: configuration)
                 return configPath
             rescue exception
@@ -3267,6 +3361,7 @@ module ISM
         # Example: removing /tmp/ism/kernel-config-123/.config also removes kernel-config-123.
         private def removeTemporaryKernelConfig(configPath : String)
             FileUtils.rm_rf(File.dirname(configPath))
+            @temporaryKernelConfigs.delete(configPath)
         end
 
         # Locates ISM's writable scratch directory for the target system.

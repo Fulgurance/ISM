@@ -396,10 +396,29 @@ module ISM
                 return STDIN.gets(chomp: true)
             end
 
+            @@kernelInputMode : LibC::Termios? = nil
+
+            # Restores the exact input mode if an exit occurs inside the raw symbol editor.
+            def self.restoreKernelInputMode
+                mode = @@kernelInputMode
+
+                if mode
+                    savedMode = mode.not_nil!
+                    LibC.tcsetattr(STDIN.fd, LibC::TCSANOW, pointerof(savedMode))
+                    @@kernelInputMode = nil
+                end
+            end
+
             # Reads a single symbol with Tab completion and restores normal input on exit.
             def self.readKernelSymbol(prompt : String, symbols : Array(String)) : String?
                 entry = ""
                 listMatches = false
+                mode = LibC::Termios.new
+
+                if LibC.tcgetattr(STDIN.fd, pointerof(mode)) == 0
+                    @@kernelInputMode = mode
+                end
+
                 STDIN.raw do |input|
                     drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
                     loop do
@@ -432,6 +451,8 @@ module ISM
                         drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
                     end
                 end
+            ensure
+                restoreKernelInputMode
             end
 
             # Accepts the characters that can occur in a Kconfig symbol.
@@ -1425,6 +1446,17 @@ module ISM
 
             end
 
+            class_property activeTerminalDisplay : KernelCalculationOutput?
+
+            # Clears the terminal display without waiting on its animation fiber.
+            def self.interruptActive
+                display = @@activeTerminalDisplay
+
+                if display
+                    display.interrupt
+                end
+            end
+
             # Starts the progress line in the process that owns the terminal.
             # Example: a generated install task sends events to its parent instead of drawing in the pane.
             def initialize(@forwarded : Bool = !InstallationOutput.taskToken.nil?, @terminal : Bool = STDOUT.tty?)
@@ -1434,6 +1466,7 @@ module ISM
                 @value = ""
                 @checkedCandidates = 0_u64
                 @frame = 0
+                @interrupted = false
                 @detailsRows = 0
                 @displayedDetails = Array(String).new
                 @detailDimensions = {0, 0}
@@ -1443,13 +1476,14 @@ module ISM
                 if @forwarded
                     InstallationOutput.signalTaskNotification(event: Default::StartEvent)
                 elsif @terminal
+                    KernelCalculationOutput.activeTerminalDisplay = self
                     STDOUT.print(Default::HideCursor)
 
                     begin
                         draw
                         spawn animate
                     rescue exception
-                        restoreCursor
+                        interrupt
                         raise exception
                     end
                 else
@@ -1595,6 +1629,20 @@ module ISM
                 STDOUT.flush
             end
 
+            # Restores the display immediately during process shutdown.
+            def interrupt
+                if @terminal && !@interrupted
+                    @interrupted = true
+                    KernelCalculationOutput.activeTerminalDisplay = nil
+
+                    begin
+                        clear
+                    ensure
+                        restoreCursor
+                    end
+                end
+            end
+
             # Advances elapsed time while the native Kconfig process is running.
             private def animate
                 loop do
@@ -1602,6 +1650,10 @@ module ISM
                     when @stop.receive
                         break
                     when timeout(Default::FrameInterval)
+                        if @interrupted
+                            break
+                        end
+
                         draw
                     end
                 end
@@ -1613,9 +1665,11 @@ module ISM
             def finish
                 if @forwarded
                     InstallationOutput.signalTaskNotification(event: Default::EndEvent)
-                elsif @terminal
+                elsif @terminal && !@interrupted
                     @stop.send(nil)
                     @stopped.receive
+                    KernelCalculationOutput.activeTerminalDisplay = nil
+
                     begin
                         clear
                     ensure
@@ -1794,6 +1848,8 @@ module ISM
 
             module Default
 
+                InterruptedInstallationLog = "Installation stopped before completion."
+                InterruptedInstallationSignalLog = "Installation interrupted by SIG%s."
                 BuildLogPathPrefix = "Build log: %s"
                 UnexpectedInstallationEntryMessage = "The installation task reported more software entries than planned."
 
@@ -2001,6 +2057,26 @@ module ISM
                     log.write(text.to_slice)
                     log.flush
                 end
+            end
+
+            # Retains the last process lines and flushes the current software log on interruption.
+            def interrupt(signal : Signal?)
+                message = Default::InterruptedInstallationLog
+
+                if signal
+                    message = Default::InterruptedInstallationSignalLog % {signal}
+                end
+
+                writeSoftwareLog(text: "\n#{message}\n")
+            ensure
+                calculation = @kernelCalculation
+
+                if calculation
+                    calculation.interrupt
+                    @kernelCalculation = nil
+                end
+
+                finish(success: false)
             end
 
             # Restores the terminal and closes the log even if the task stops halfway.

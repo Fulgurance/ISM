@@ -33,6 +33,8 @@ begin
                 end
             end
 
+            Ism.installEmergencyCleanup
+
             gidResult = LibC.setresgid(realId: ISM::Core::Security::Default::Id,
                                        effectiveId: ISM::Core::Security::Default::Id,
                                        savedId: 0)
