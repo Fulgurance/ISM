@@ -4,6 +4,16 @@ module ISM
 
         module Default
 
+            InstalledRemovalNoMatch = "No installed software matches %s."
+            InstalledRemovalAmbiguous = "%s matches multiple installed versions: %s. Specify the port and version."
+            InstalledRemovalRequired = "%s still requires %s. Removing the selected software would leave it unmet."
+            InstalledRemovalMissingDependency = "%s requires %s, but the installed records do not contain a matching version and options."
+            InstalledRemovalMissingChoice = "%s has no saved dependency choice for %s."
+            InstalledRemovalMissingFavourite = "The installed record for favourite %s is missing."
+            InstalledRemovalConfiguredComponent = "%s is a configured system component and cannot be removed."
+            InstalledRemovalNoRoots = "No installed favourites or configured system components are available to calculate cleanup."
+
+
             FailedToLoadSettingsFilesFromText = "Failed to load settings files from %s"
             ExecutionFailureTitle = "Execution failure"
             FunctionExecutionFailure = "Failed to execute the function"
@@ -589,6 +599,8 @@ module ISM
                                  installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new)
             softwareInformation.installedFiles = installedFiles
             softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
+            @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
+            @installedSoftwares << softwareInformation
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -777,6 +789,12 @@ module ISM
             end
 
             @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
+            @favouriteGroups.each do |group|
+                if group.softwares.includes?(software.fullVersionName)
+                    group.softwares.delete(software.fullVersionName)
+                    group.writeConfiguration(path: FavouriteGroup.filePath(group.name))
+                end
+            end
             ISM::Core::Notification.softwareUninstallationCompleted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
         end
 
@@ -947,37 +965,34 @@ module ISM
         end
 
         def getSoftwareStatus(software : Software::Information) : Symbol
-            installedSoftware = loadInstalledSoftware(software.port,software.name,software.version)
+            if software.passEnabled
+                return softwareIsInstalled(software) ? :rebuild : :buildingPhase
+            end
 
-            if !softwareIsInstalled(software)
+            installed = @installedSoftwares.select do |entry|
+                entry.fullName == software.fullName && !entry.passEnabled &&
+                    !@pendingSoftwareInstallations.includes?(entry.fullVersionName)
+            end
 
-                #Pass case
-                if software.passEnabled
-                    return :buildingPhase
-                end
+            sameVersion = installed.find { |entry| entry.version == software.version }
 
-                #Additional version case
-                if software.version < installedSoftware.version
-                    :additionalVersion
-                end
+            if sameVersion
+                installedOptions = sameVersion.options.select { |option| option.active }.map { |option| option.name }.sort
+                requestedOptions = software.options.select { |option| option.active }.map { |option| option.name }.sort
+                return installedOptions == requestedOptions ? :rebuild : :optionUpdate
+            end
 
-                #Update case
-                if software.version > installedSoftware.version && installedSoftware.isValid
+            latest = installed.max_by? { |entry| SemanticVersion.parse(entry.version) }
+
+            if latest
+                if SemanticVersion.parse(software.version) > SemanticVersion.parse(latest.version)
                     return :update
                 end
 
-                #Option updates case
-                if software.version == installedSoftware.version && software.options != installedSoftware.options && installedSoftware.isValid && !software.passEnabled && !installedSoftware.passEnabled
-                    return :optionUpdate
-                end
-
-                #None of above case: new one
-                return :new
-            else
-
-                #Rebuild case
-                return :rebuild
+                return :additionalVersion
             end
+
+            return :new
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -2589,74 +2604,152 @@ module ISM
                 stopSoftwareCalculation
         end
 
+        # Resolves removal arguments against installed records, including retired recipes.
+        # Example: Tool selects Tool 1.0 when it is the only installed version.
+        def getExplicitUninstallPlan(requests : Array(String)) : Array(Software::Information)
+            selected = requests.map do |request|
+                name = request.downcase
+                matches = @installedSoftwares.select do |software|
+                    [software.name, software.fullName, software.versionName, software.fullVersionName].any? do |identifier|
+                        identifier.downcase == name
+                    end
+                end
+
+                if matches.empty?
+                    raise ArgumentError.new(Default::InstalledRemovalNoMatch % {request})
+                end
+
+                if matches.size > 1
+                    names = matches.map { |software| software.fullVersionName }.sort.join(", ")
+                    raise ArgumentError.new(Default::InstalledRemovalAmbiguous % {request, names})
+                end
+
+                matches.first
+            end
+
+            selected = selected.uniq { |software| software.fullVersionName }
+            validateExplicitRemoval(selected: selected)
+            return selected
+        end
+
+        # Blocks removals that would break a currently satisfied installed dependency.
+        private def validateExplicitRemoval(selected : Array(Software::Information))
+            removed = selected.map { |software| software.fullVersionName }.to_set
+            components = configuredRemovalComponents
+            inventory = installedRemovalInventory(components: components)
+            componentNames = components.map { |root| root.fullVersionName }.to_set
+
+            selected.each do |software|
+                if componentNames.includes?(software.fullVersionName)
+                    raise ArgumentError.new(Default::InstalledRemovalConfiguredComponent % {software.fullVersionName})
+                end
+            end
+
+            (@installedSoftwares + components).each do |software|
+                if removed.includes?(software.fullVersionName)
+                    next
+                end
+
+                software.installedChoiceDependencies.each do |dependency|
+                    matches = installedRemovalMatches(dependency: dependency, inventory: inventory)
+
+                    if !matches.empty? && matches.all? { |entry| removed.includes?(entry.fullVersionName) }
+                        raise ArgumentError.new(Default::InstalledRemovalRequired % {software.fullVersionName, "#{dependency.fullName}#{dependency.versionDescriptor}"})
+                    end
+                end
+            end
+        end
+
+        # Keeps the installed graph reachable from favourites and configured components.
+        # Example: an installed 1.0 library remains protected even when the ports offer 2.0.
         def getUnneededSoftwares : Array(Software::Information)
-            wrongArguments = Array(String).new
-            requiredSoftwares = Hash(String,Software::Information).new
-            unneededSoftwares = Array(Software::Information).new
-            softwareList = Array(String).new
-            softwareInformationList = Array(Software::Information).new
+            byVersion = @installedSoftwares.to_h { |software| {software.fullVersionName, software} }
+            pending = configuredRemovalComponents
+            inventory = installedRemovalInventory(components: pending)
 
-            #Generate a list of all favourite softwares
             @favouriteGroups.each do |group|
-                playCalculationAnimation
+                group.softwares.each do |name|
+                    software = byVersion[name]?
 
-                softwareList += group.softwares
-            end
+                    if !software
+                        raise ArgumentError.new(Default::InstalledRemovalMissingFavourite % {name})
+                    end
 
-            #Remove from that list requested softwares for removal
-            @requestedSoftwares.each do |software|
-                playCalculationAnimation
-
-                if softwareList.includes?(software.fullVersionName)
-                    softwareList.delete(software.fullVersionName)
+                    pending << software
                 end
             end
 
-            #Generate a software information array of the left favourites
-            softwareInformationList = getRequestedSoftwares(softwareList)
+            if pending.empty? && !@installedSoftwares.empty?
+                raise ArgumentError.new(Default::InstalledRemovalNoRoots)
+            end
 
-            #Then we check the needed dependencies for that list
-            requiredSoftwares = getRequiredDependencies(softwareInformationList, allowDeepSearch: true, skipSystemComponents: false, checkPackageChoices: false)
+            protectedVersions = Set(String).new
 
-            # The installed database keeps one record per version, including its selected pass.
-            requiredVersions = requiredSoftwares.values.map { |software| software.fullVersionName }.to_set
-
-            #Checking if the requested softwares for removal are not require
-            @requestedSoftwares.each do |software|
+            until pending.empty?
                 playCalculationAnimation
+                software = pending.pop
 
-                #If it's require, add to wrong arguments
-                if requiredVersions.includes?(software.fullVersionName)
-                    wrongArguments.push(software.fullVersionName)
+                if !protectedVersions.add?(software.fullVersionName)
+                    next
+                end
+
+                missingChoices = software.getMissingSelectedDependencies
+                if !missingChoices.empty?
+                    raise ArgumentError.new(Default::InstalledRemovalMissingChoice % {software.fullVersionName, missingChoices.first.join(" / ")})
+                end
+
+                software.installedChoiceDependencies.each do |dependency|
+                    matches = installedRemovalMatches(dependency: dependency, inventory: inventory)
+
+                    if matches.empty?
+                        raise ArgumentError.new(Default::InstalledRemovalMissingDependency % {software.fullVersionName, "#{dependency.fullName}#{dependency.versionDescriptor}"})
+                    end
+
+                    pending.concat(matches)
                 end
             end
 
-            #Then check if some installed softwares are useless
-            @installedSoftwares.each do |software|
-                playCalculationAnimation
+            return @installedSoftwares.reject { |software| protectedVersions.includes?(software.fullVersionName) }
+        end
 
-                #If it's not require, add to unneeded softwares
-                if !requiredVersions.includes?(software.fullVersionName)
-                    unneededSoftwares.push(software)
+        # Includes configured system components as roots even when they have no installed file record.
+        private def configuredRemovalComponents : Array(Software::Information)
+            return @components.select { |component| component.isConfigured }
+        end
+
+        # Uses installed records first when a configured component also has an installation record.
+        private def installedRemovalInventory(components : Array(Software::Information)) : Hash(String, Array(Software::Information))
+            inventory = (@installedSoftwares + components).uniq { |software| software.fullVersionName }
+            return inventory.group_by { |software| software.fullName.downcase }
+        end
+
+        # Checks saved version constraints, options and bootstrap passes against installed records only.
+        private def installedRemovalMatches(dependency : Software::Dependency, inventory : Hash(String, Array(Software::Information))) : Array(Software::Information)
+            versions = inventory.fetch(dependency.fullName.downcase, [] of Software::Information)
+            requirement = dependency.versionDescriptor
+
+            if requirement.includes?('<') || requirement.includes?('>')
+                available = AvailableSoftware.new(port: dependency.port, name: dependency.name, versions: versions)
+                versions = available.getVersionsByCondition(condition: requirement)
+            elsif !requirement.empty?
+                versions = versions.select { |software| software.version == requirement }
+            end
+
+            return versions.select { |software| installedRemovalOptionsMatch?(software: software, dependency: dependency) }
+        end
+
+        # A completed build can satisfy a bootstrap pass, while an incomplete pass cannot replace a completed build.
+        private def installedRemovalOptionsMatch?(software : Software::Information, dependency : Software::Dependency) : Bool
+            if dependency.passEnabled
+                if !software.passEnabled
+                    return true
                 end
 
+                requiredPass = dependency.getEnabledPass.lchop("Pass").to_i
+                return software.getEnabledPassNumber >= requiredPass
             end
 
-            if !wrongArguments.empty?
-                cleanCalculationAnimation
-                ISM::Core::Notification.calculationDone
-                ISM::Core::Notification.softwareStillRequired(wrongArguments)
-                exitProgram
-            end
-
-            return unneededSoftwares
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getUnneededSoftwares",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+            return !software.passEnabled && dependency.options.all? { |name| software.option(name) }
         end
 
         def getSoftwaresToUpdate : Array(Software::Information)

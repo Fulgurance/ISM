@@ -41,6 +41,10 @@ module ISM
                     else
                         ISM::Core::Notification.noCleaningRequired
                     end
+                rescue exception : ArgumentError
+                    Ism.cleanCalculationAnimation
+                    ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
+                    Ism.exitProgram(code: 1)
                 end
 
             end

@@ -165,6 +165,8 @@ module ISM
                 UnconfiguredSystemComponentText1 = "The system component "
                 UnconfiguredSystemComponentText2 = " is not configured yet. Operation aborted. Please set this component first."
                 UninstallQuestion = "Proceed with software removal ?"
+                OtherInstalledVersionsRetained = "Other installed versions are kept. Installation will stop if a staged file differs from one they own."
+                UninstallRequestedSummaryText = " software(s) will be removed."
                 UninstallSummaryText = " software(s) will be removed, including unneeded dependencies."
                 UninstalledText = "is uninstalled"
                 UpdateQuestion = "Proceed with building the selected software ?"
@@ -954,6 +956,13 @@ module ISM
                 printQuestion(question: question)
             end
 
+            # Explains the side-by-side policy before the user confirms a version change.
+            def self.retainedInstallationVersions(statuses : Array(Symbol))
+                if statuses.any? { |status| status == :update || status == :additionalVersion }
+                    puts Default::OtherInstalledVersionsRetained.colorize(Colour::Default::Yellow)
+                end
+            end
+
             def self.installationQuestion(softwareNumber : Int32)
                 if softwareNumber == 1
                     summary = Default::InstallSingleSoftwareText
@@ -967,8 +976,9 @@ module ISM
                 print "#{Default::InstallQuestion}#{confirmationChoices}"
             end
 
-            def self.uninstallationQuestion(softwareNumber : Int32)
-                summaryText = softwareNumber.to_s + Default::UninstallSummaryText + "\n"
+            def self.uninstallationQuestion(softwareNumber : Int32, includesUnneeded : Bool = true)
+                summary = includesUnneeded ? Default::UninstallSummaryText : Default::UninstallRequestedSummaryText
+                summaryText = softwareNumber.to_s + summary + "\n"
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 

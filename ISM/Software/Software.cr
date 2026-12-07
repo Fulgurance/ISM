@@ -4,6 +4,9 @@ module ISM
 
         module Default
 
+            OtherVersionFileConflict = "Cannot install %s. The path %s belongs to another installed version and the staged entry differs."
+
+
             CouldNotLoadTheAcceptedSourcePublicKeyText = "Could not load the accepted source public key"
             DownloadFailedText = "Download failed"
             CouldNotDownloadReasonText = "Could not download %s%s. Reason: %s"
@@ -2630,26 +2633,19 @@ module ISM
 
             Core::Security.runAsSuperUser(validCondition: condition) {
 
-                otherVersions = Array(Software::Information).new
-
-                Ism.installedSoftwares.each_with_index do |installedSoftware, index|
-
-                    if @information.fullName == installedSoftware.fullName && @information.fullVersionName != installedSoftware.fullVersionName
-                        otherVersions.push(installedSoftware)
-                    end
-
-                end
-
-                otherVersionsFiles = otherVersions.flat_map { |version| version.installedFilePaths }.to_set
+                otherVersionsFiles = otherInstalledVersionPaths
                 previousVersionFiles = previousInstalledFilePaths
+                sharedPaths = checkOtherVersionPaths(fileList: fileList, ownedPaths: otherVersionsFiles,
+                                                    preserveLibtoolArchives: preserveLibtoolArchives)
 
                 fileList.each do |entry|
+                    if installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+                        finalDestination, recordedFilePath = stagedInstallationPath(entry: entry)
 
-                    #Don't keep libtool archives by default except if explicitely specified
-                    if File.directory?(entry) || entry[-3..-1] != ".la" || preserveLibtoolArchives
-
-                        finalDestination = "/#{entry.sub(builtSoftwareDirectoryPathNoChroot,"")}"
-                        recordedFilePath = "/#{finalDestination.sub(Ism.settings.rootPath,"")}".squeeze("/")
+                        if sharedPaths.includes?(recordedFilePath)
+                            installedPaths[recordedFilePath] = finalDestination
+                            next
+                        end
 
                         if  !File.exists?(finalDestination) ||
                             previousVersionFiles.includes?(recordedFilePath) ||
@@ -2710,6 +2706,69 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Returns recorded paths owned by other installed versions of this software.
+        private def otherInstalledVersionPaths : Set(String)
+            return Ism.installedSoftwares.select do |software|
+                software.fullName == @information.fullName && software.fullVersionName != @information.fullVersionName
+            end.flat_map { |software| software.installedFilePaths }.to_set
+        end
+
+        # Maps a staged entry to its destination and recorded path below the target root.
+        private def stagedInstallationPath(entry : String) : Tuple(String, String)
+            destination = "/#{entry.sub(builtSoftwareDirectoryPathNoChroot, "")}"
+            recorded = "/#{destination.sub(Ism.settings.rootPath, "")}".squeeze("/")
+            return {destination, recorded}
+        end
+
+        # Retains the existing libtool archive policy for preflight and installation.
+        private def installableStagedEntry?(entry : String, preserveLibtoolArchives : Bool) : Bool
+            return File.directory?(entry) || !entry.ends_with?(".la") || preserveLibtoolArchives
+        end
+
+        # Allows unchanged shared files and directories without rewriting another version's files.
+        # Checks every shared path before the installation starts moving staged entries.
+        private def checkOtherVersionPaths(fileList : Array(String), ownedPaths : Set(String), preserveLibtoolArchives : Bool) : Set(String)
+            shared = Set(String).new
+
+            if ownedPaths.empty?
+                return shared
+            end
+
+            fileList.each do |entry|
+                if !installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+                    next
+                end
+
+                destination, recorded = stagedInstallationPath(entry: entry)
+                if !ownedPaths.includes?(recorded)
+                    next
+                end
+
+                existing = File.info?(destination, follow_symlinks: false)
+
+                if !existing
+                    next
+                end
+
+                staged = File.info(entry, follow_symlinks: false)
+                same = staged.directory? && existing.directory?
+
+                if (staged.file? && existing.file?) || (staged.symlink? && existing.symlink?)
+                    stagedRecord = Software::Information::InstalledFile.capture(path: recorded, installedPath: entry)
+                    currentRecord = Software::Information::InstalledFile.capture(path: recorded, installedPath: destination)
+                    same = !!stagedRecord && !!currentRecord && stagedRecord.checksum == currentRecord.checksum
+                end
+
+                if !same
+                    raise IO::Error.new(Default::OtherVersionFileConflict % {@information.fullVersionName, recorded})
+                end
+
+                shared.add(recorded)
+            end
+
+            return shared
         end
 
         # Loads paths from an earlier installation of this same version.
