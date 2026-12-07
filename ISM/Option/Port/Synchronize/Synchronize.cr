@@ -26,7 +26,7 @@ module ISM
                     RemotePortsText = "Remote ports:"
                     TotalSynchronizedPortsText = "Synchronized ports:"
                     FailedPortsText = "Failed ports:"
-                    TotalAvailableSoftwaresText = "Available software:"
+                    TotalAvailableSoftwaresText = "Available %s:"
 
                 end
 
@@ -95,7 +95,9 @@ module ISM
                     puts "#{Default::RemotePortsText.colorize(ISM::Core::Colour::Default::Green)} #{remoteCount}"
                     puts "#{Default::TotalSynchronizedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{successful.size}"
                     puts "#{Default::FailedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{failed.size}"
-                    puts "#{Default::TotalAvailableSoftwaresText.colorize(ISM::Core::Colour::Default::Green)} #{softwareCount}"
+                    softwareNoun = ISM::Core::Notification.softwareCountNoun(count: softwareCount)
+                    availableSoftwareLabel = Default::TotalAvailableSoftwaresText % {softwareNoun}
+                    puts "#{availableSoftwareLabel.colorize(ISM::Core::Colour::Default::Green)} #{softwareCount}"
 
                 end
 

@@ -18,7 +18,7 @@ module ISM
                     TypeText = "Type:"
                     LocalPortText = "Local port"
                     LocalPathText = "Path:"
-                    AvailableSoftwareText = "Available software:"
+                    AvailableSoftwareText = "Available %s:"
 
                 end
 
@@ -54,7 +54,10 @@ module ISM
 
                                 nameField = "#{Default::NameText.colorize(ISM::Core::Colour::Default::White)} #{name}"
                                 urlField = "#{Default::UrlText.colorize(ISM::Core::Colour::Default::White)} #{port.url.colorize(ISM::Core::Colour::Default::Green)}"
-                                availableSoftwareField = "#{Default::AvailableSoftwareText.colorize(ISM::Core::Colour::Default::White)} #{port.softwareNumber}"
+                                softwareCount = port.softwareNumber
+                                softwareNoun = ISM::Core::Notification.softwareCountNoun(count: softwareCount)
+                                availableSoftwareLabel = Default::AvailableSoftwareText % {softwareNoun}
+                                availableSoftwareField = "#{availableSoftwareLabel.colorize(ISM::Core::Colour::Default::White)} #{softwareCount}"
 
                                 puts nameField
                                 if port.local?

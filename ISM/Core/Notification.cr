@@ -122,8 +122,9 @@ module ISM
                 InextricableText = "#{CommandLine::Default::Name.capitalize} stopped due to an inextricable problem of dependencies with these softwares:"
                 ReinstallQuestion = "%s is already installed. Reinstall it?"
                 InstallQuestion = "Proceed with software installation ?"
-                InstallSingleSoftwareText = "%s software will be installed."
-                InstallMultipleSoftwaresText = "%s softwares will be installed."
+                SingularSoftwareText = "software"
+                PluralSoftwareText = "softwares"
+                InstallSummaryText = "%s %s will be installed."
                 InstallationDetailsText = "Installation Complete"
                 InstalledSizeDetailText = "Total size"
                 InstalledText = "is installed"
@@ -166,11 +167,11 @@ module ISM
                 UnconfiguredSystemComponentText2 = " is not configured yet. Operation aborted. Please set this component first."
                 UninstallQuestion = "Proceed with software removal ?"
                 OtherInstalledVersionsRetained = "Other installed versions are kept. Installation will stop if a staged file differs from one they own."
-                UninstallRequestedSummaryText = " software(s) will be removed."
-                UninstallSummaryText = " software(s) will be removed, including unneeded dependencies."
+                UninstallRequestedSummaryText = "%s %s will be removed."
+                UninstallSummaryText = "%s %s will be removed, including unneeded dependencies."
                 UninstalledText = "is uninstalled"
                 UpdateQuestion = "Proceed with building the selected software ?"
-                UpdateSummaryText = " software(s) will be built for the update."
+                UpdateSummaryText = "%s %s will be built for the update."
                 UpdateText = "Update"
 
             end
@@ -963,14 +964,18 @@ module ISM
                 end
             end
 
-            def self.installationQuestion(softwareNumber : Int32)
-                if softwareNumber == 1
-                    summary = Default::InstallSingleSoftwareText
-                else
-                    summary = Default::InstallMultipleSoftwaresText
-                end
+            # Uses the singular noun for exactly one software, including in count labels.
+            def self.softwareCountNoun(count : Int) : String
+                return count == 1 ? Default::SingularSoftwareText : Default::PluralSoftwareText
+            end
 
-                summaryText = (summary % {softwareNumber}) + "\n"
+            # Formats a confirmation summary while retaining its blank line before the prompt.
+            private def self.softwareCountSummary(count : Int32, format : String) : String
+                return (format % {count, softwareCountNoun(count: count)}) + "\n"
+            end
+
+            def self.installationQuestion(softwareNumber : Int32)
+                summaryText = softwareCountSummary(count: softwareNumber, format: Default::InstallSummaryText)
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 print "#{Default::InstallQuestion}#{confirmationChoices}"
@@ -978,7 +983,7 @@ module ISM
 
             def self.uninstallationQuestion(softwareNumber : Int32, includesUnneeded : Bool = true)
                 summary = includesUnneeded ? Default::UninstallSummaryText : Default::UninstallRequestedSummaryText
-                summaryText = softwareNumber.to_s + summary + "\n"
+                summaryText = softwareCountSummary(count: softwareNumber, format: summary)
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
@@ -986,7 +991,7 @@ module ISM
             end
 
             def self.updateQuestion(softwareNumber : Int32)
-                summaryText = softwareNumber.to_s + Default::UpdateSummaryText + "\n"
+                summaryText = softwareCountSummary(count: softwareNumber, format: Default::UpdateSummaryText)
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
@@ -1703,9 +1708,9 @@ module ISM
                 Title = "Software dependency resolution: "
                 PhaseLabel = "Phase: "
                 SoftwareLabel = "Current software: "
-                CheckedLabel = "Software checked: "
+                CheckedLabel = "%s checked: "
                 PendingLabel = "Pending dependency requests: "
-                PlanLabel = "Software in the plan: "
+                PlanLabel = "%s in the plan: "
                 TreesLabel = "Dependency trees remaining: "
                 TreesBuiltLabel = "Dependency trees complete: "
                 Discovering = "Discovering dependencies"
@@ -1832,13 +1837,15 @@ module ISM
                     colour = Colour::Default::DarkGray
                 end
 
+                checkedLabel = Default::CheckedLabel % {Notification.softwareCountNoun(count: @checked.size).capitalize}
+                planLabel = Default::PlanLabel % {Notification.softwareCountNoun(count: @planned).capitalize}
                 lines = [{KernelCalculationOutput::Default::ElapsedLabel, "", elapsedTime, Colour::Default::Amber},
                         {Default::PhaseLabel, "", @phase, Colour::Default::Blue},
                         {Default::SoftwareLabel, "", current, colour},
-                        {Default::CheckedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Default::DetailLine
+                        {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Default::DetailLine
 
                 pending = {@pendingLabel, "", @pending.to_s, Colour::Default::SoftRed}
-                plan = {Default::PlanLabel, "", @planned.to_s, Colour::Default::Green}
+                plan = {planLabel, "", @planned.to_s, Colour::Default::Green}
 
                 if @pendingLabel == Default::TreesLabel
                     lines << plan
