@@ -11,13 +11,36 @@ module ISM
                 UnsafePathText = "The ISM operation lock path is unsafe: %s"
                 BusyExitCode = 75
 
+                enum Resource
+                    Settings
+                    Catalogue
+                    Installed
+                    Kernel
+                    Keyring
+                    Version
+                end
+
             end
 
             # Takes the host operation lock immediately or returns nil if another process owns it.
             # Close the descriptor to release it. An inherited descriptor keeps it held in a child.
             def self.acquire(directory : String = Default::Directory) : File?
+                return acquireLock(directory: directory, filename: Default::LockFilename,
+                                   shared: false, blocking: false, inherit: true)
+            end
+
+            # Readers share a resource lock. Writers may pass it to a generated task.
+            def self.acquireResource(resource : Default::Resource, shared : Bool, blocking : Bool = false,
+                                     inherit : Bool = false, directory : String = Default::Directory) : File?
+                filename = "#{resource.to_s.downcase}.lock"
+                return acquireLock(directory: directory, filename: filename, shared: shared,
+                                   blocking: blocking, inherit: inherit)
+            end
+
+            private def self.acquireLock(directory : String, filename : String, shared : Bool,
+                                         blocking : Bool, inherit : Bool) : File?
                 prepareDirectory(path: directory)
-                path = File.join(directory, Default::LockFilename)
+                path = File.join(directory, filename)
                 information = File.info?(path, follow_symlinks: false)
 
                 if information
@@ -27,8 +50,13 @@ module ISM
                 lock = File.open(path, "a", perm: 0o600)
 
                 begin
-                    lock.flock_exclusive(blocking: false)
-                    lock.close_on_exec = false
+                    if shared
+                        lock.flock_shared(blocking: blocking)
+                    else
+                        lock.flock_exclusive(blocking: blocking)
+                    end
+
+                    lock.close_on_exec = !inherit
                     return lock
                 rescue exception : IO::Error
                     lock.close
@@ -40,6 +68,26 @@ module ISM
                 rescue exception
                     lock.close
                     raise exception
+                end
+            end
+
+            # Publishes a JSON configuration in one rename so readers see a complete file.
+            def self.publishConfiguration(path : String, configuration)
+                temporary = File.tempfile(nil, nil, dir: File.dirname(path))
+                begin
+                    configuration.to_json(temporary)
+                    temporary.close
+                    information = File.info?(path)
+
+                    if information
+                        File.chmod(temporary.path, information.permissions)
+                    else
+                        File.chmod(temporary.path, 0o644)
+                    end
+                    File.rename(temporary.path, path)
+                ensure
+                    temporary.close
+                    File.delete?(temporary.path)
                 end
             end
 

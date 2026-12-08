@@ -2,6 +2,8 @@ module ISM
 
     class CommandLine
 
+        alias Resource = Core::OperationGuard::Default::Resource
+
         module Default
 
             InstalledRemovalNoMatch = "No installed software matches %s."
@@ -96,6 +98,7 @@ module ISM
         property softwarePlannedForInstallation : Array(Software::Information)
         property options : Array(CommandLine::Option)
         property systemAccessNeedsRestore : Bool = false
+        getter readOnly : Bool = false
         property settings : CommandLine::Settings
         property components : Array(Software::Information)
         property availableKernels : Array(ISM::AvailableKernel)
@@ -145,6 +148,124 @@ module ISM
             @totalInstalledSymlinkNumber = UInt128.new(0)
             @totalInstalledFileNumber = UInt128.new(0)
             @totalInstalledSize = UInt128.new(0)
+        end
+
+        # Finds the action selected by the declared command names or their short aliases.
+        # An unmatched nested argument may use a legacy positional writer route.
+        def operationOption(arguments : Array(String)) : CommandLine::Option?
+            options = @options
+            option = nil
+
+            arguments.each do |argument|
+                option = options.find do |candidate|
+                    candidate.shortText == argument || candidate.longText == argument
+                end
+
+                if !option || option.options.empty?
+                    return option
+                end
+
+                options = option.options
+            end
+
+            return option
+        end
+
+        # Lists the shared files each read-only action needs while it runs.
+        def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
+            case option
+            when ISM::Option::Software::Search, ISM::Option::System::Component::List
+                return [Resource::Settings, Resource::Catalogue, Resource::Installed]
+            when ISM::Option::Port::Search
+                return [Resource::Settings, Resource::Catalogue]
+            when ISM::Option::Settings::Show
+                return [Resource::Settings]
+            when ISM::Option::Security::Keyring::List
+                return [Resource::Settings, Resource::Keyring]
+            when ISM::Option::System::Kernel::Search
+                return [Resource::Settings, Resource::Catalogue, Resource::Kernel]
+            when ISM::Option::Version::Show
+                return [Resource::Version]
+            end
+
+            return nil
+        end
+
+        # All writers share the host guard. These resources also exclude affected readers.
+        def writeOperationResources(option : CommandLine::Option?, arguments : Array(String)) : Array(Resource)
+            firstArgument = arguments.first?
+
+            if firstArgument == ISM::Option::Settings::Default::ShortText || firstArgument == ISM::Option::Settings::Default::LongText
+                return [Resource::Settings]
+            end
+
+            case option
+            when ISM::Option::Port::Open
+                return [Resource::Catalogue, Resource::Keyring]
+            when ISM::Option::Port::Close, ISM::Option::Port::Synchronize,
+                 ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
+                 ISM::Option::Software::SelectDependency, ISM::Option::Software::AddPatch,
+                 ISM::Option::Software::DeletePatch, ISM::Option::System::Component::Activate,
+                 ISM::Option::System::Component::Desactivate, ISM::Option::System::Component::Setup,
+                 ISM::Option::System::Component::SetupAll
+                return [Resource::Catalogue]
+            when ISM::Option::Software::Install, ISM::Option::Software::Update,
+                 ISM::Option::Software::Uninstall, ISM::Option::Software::Clean,
+                 ISM::Option::System::Kernel::Change
+                return [Resource::Kernel]
+            when ISM::Option::Security::LockSystem, ISM::Option::Security::UnlockSystem
+                return Array(Resource).new
+            when ISM::Option::Security::Keyring::Add, ISM::Option::Security::Keyring::Delete
+                return [Resource::Keyring]
+            when ISM::Option::Version::Switch
+                return Resource.values.reject { |entry| entry.installed? }
+            else
+                # Legacy positional writer routes may update catalogue entries.
+                return Resource.values.reject { |entry| entry.installed? }
+            end
+        end
+
+        # Loads only the files used by a query. Missing databases have no entries yet.
+        def startReadOnly(option : CommandLine::Option)
+            @readOnly = true
+
+            if !option.is_a?(ISM::Option::Version::Show)
+                @settings = Settings.loadConfiguration
+            end
+
+            case option
+            when ISM::Option::Software::Search, ISM::Option::System::Component::List
+                loadReadOnlySoftwareDatabases
+            when ISM::Option::Port::Search
+                if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+                    loadPortsDatabase
+                end
+            end
+
+            if option.is_a?(ISM::Option::System::Component::List)
+                @systemInformation = SystemInformation.loadConfiguration(createMissing: false)
+            end
+
+            checkEnteredArguments
+        end
+
+        private def loadReadOnlySoftwareDatabases
+            if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                loadSoftwareDatabase
+            end
+
+            if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+                loadInstalledSoftwareDatabase
+            end
+
+            loadPendingSoftwareInstallations
+            @installedSoftwares.reject! do |software|
+                @pendingSoftwareInstallations.includes?(software.fullVersionName)
+            end
+
+            if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+                loadPortsDatabase
+            end
         end
 
         def start
@@ -533,8 +654,10 @@ module ISM
             begin
                 temporary.print(identity)
                 temporary.close
-                File.rename(temporary.path, pendingSoftwareInstallationPath(identity: identity))
-                @pendingSoftwareInstallations << identity
+                updateInstalledRecords do
+                    File.rename(temporary.path, pendingSoftwareInstallationPath(identity: identity))
+                    @pendingSoftwareInstallations << identity
+                end
             ensure
                 temporary.close
                 File.delete?(temporary.path)
@@ -544,8 +667,28 @@ module ISM
         # Clears the marker only after install, kernel requirement recording and cleanup succeed.
         def finishSoftwareInstallation(software : Software::Information)
             identity = software.fullVersionName
-            File.delete(pendingSoftwareInstallationPath(identity: identity))
-            @pendingSoftwareInstallations.delete(identity)
+            updateInstalledRecords do
+                File.delete(pendingSoftwareInstallationPath(identity: identity))
+                @pendingSoftwareInstallations.delete(identity)
+            end
+        end
+
+        # Waits only while an installed-state query is using the database.
+        # The lock covers publication, leaving downloads and builds open to queries.
+        private def updateInstalledRecords(&)
+            lock = Core::Security.runAsSuperUser do
+                Core::OperationGuard.acquireResource(resource: Resource::Installed, shared: false, blocking: true)
+            end
+
+            if !lock
+                raise IO::Error.new(Core::Notification::Default::OperationBusyReason)
+            end
+
+            begin
+                yield
+            ensure
+                lock.close
+            end
         end
 
         private def pendingSoftwareInstallationsDirectory : String
@@ -598,9 +741,11 @@ module ISM
         def addInstalledSoftware(softwareInformation : Software::Information,
                                  installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new)
             softwareInformation.installedFiles = installedFiles
-            softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
-            @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
-            @installedSoftwares << softwareInformation
+            updateInstalledRecords do
+                softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
+                @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
+                @installedSoftwares << softwareInformation
+            end
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -780,11 +925,15 @@ module ISM
                         end
                     end
                 end
+            end
 
-                FileUtils.rm_r(File.dirname(software.installedFilePath))
+            updateInstalledRecords do
+                Core::Security.runAsSuperUser do
+                    FileUtils.rm_r(File.dirname(software.installedFilePath))
 
-                if Dir.empty?(software.installedDirectoryPath)
-                    Dir.delete(software.installedDirectoryPath)
+                    if Dir.empty?(software.installedDirectoryPath)
+                        Dir.delete(software.installedDirectoryPath)
+                    end
                 end
             end
 

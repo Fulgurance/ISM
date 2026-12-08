@@ -8,6 +8,15 @@ module ISM
 
                 OperationBusyText = "#{CommandLine::Default::Name.capitalize} could not start this command."
                 OperationBusyReason = "Another #{CommandLine::Default::Name} instance is using shared files."
+                OperationBusyResourceReason = "Another #{CommandLine::Default::Name} instance is using %s."
+                OperationBusyResources = {
+                    "Settings" => "the settings",
+                    "Catalogue" => "the port and software catalogue",
+                    "Installed" => "the installed software records",
+                    "Kernel" => "the kernel sources or configuration",
+                    "Keyring" => "the keyring",
+                    "Version" => "the installed #{CommandLine::Default::Name} version"
+                }
                 OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
                 CalculationBlockStart = "\e[7m"
@@ -192,12 +201,17 @@ module ISM
             end
 
             # Reports contention without touching logs, the terminal title or target state.
-            def self.operationBusy
+            def self.operationBusy(resource : ISM::Core::OperationGuard::Default::Resource? = nil)
+                reason = Default::OperationBusyReason
+
+                if resource
+                    reason = Default::OperationBusyResourceReason % {Default::OperationBusyResources[resource.to_s]}
+                end
                 red = ISM::Core::Colour::Default::Red
                 white = ISM::Core::Colour::Default::White
 
                 STDERR.puts Default::OperationBusyText.colorize(red)
-                STDERR.puts "#{Default::ReasonLabel.colorize(white)} #{Default::OperationBusyReason.colorize(red)}"
+                STDERR.puts "#{Default::ReasonLabel.colorize(white)} #{reason.colorize(red)}"
                 STDERR.puts
                 STDERR.puts Default::OperationBusyAdvice.colorize(ISM::Core::Colour::Default::Green)
             end

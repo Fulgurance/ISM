@@ -134,9 +134,7 @@ module ISM
                     Dir.mkdir_p(finalPath)
                 end
 
-                file = File.open(path,"w")
-                self.new.to_json(file)
-                file.close
+                Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
@@ -146,8 +144,12 @@ module ISM
                                     exception: exception)
             end
 
-            def self.loadConfiguration(path = filePath)
+            def self.loadConfiguration(path = filePath, createMissing : Bool = !Ism.readOnly)
                 if !File.exists?(path)
+                    if !createMissing
+                        return new
+                    end
+
                     generateConfiguration(path)
                 end
 
