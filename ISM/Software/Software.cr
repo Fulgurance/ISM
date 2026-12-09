@@ -2614,9 +2614,10 @@ module ISM
         def install(preserveLibtoolArchives = false, stripFiles = true)
             ISM::Core::Notification.install(@information)
 
-            condition = (Ism.targetSystemInformation.handleChroot || !Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath == "/")
+            handleChroot = Ism.targetSystemInformation.handleChroot
+            condition = handleChroot || Ism.settings.rootPath == "/"
 
-            if Ism.targetSystemInformation.handleChroot
+            if handleChroot
                 ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             end
 
@@ -2627,6 +2628,7 @@ module ISM
             securityMap = (condition && !fileList.empty?) ? @information.securityMap : nil
             securityMetadata = securityMap ? Software::SecurityMetadata.new(Ism) : nil
             securityEntries = Hash(Tuple(String, String?), Software::SecurityDescriptor).new
+            securityMapNoticePending = handleChroot && !securityMetadata.nil?
 
             if stripFiles
                 ISM::Core::Notification.stripFiles
@@ -2663,8 +2665,14 @@ module ISM
                     end
 
                     descriptor = securityMap.try(&.descriptor(path: recordedFilePath, realPath: entry))
+                    createDirectory = staged.directory? && !Dir.exists?(finalDestination)
+                    if securityMapNoticePending && securityMetadata && descriptor && (staged.file? || createDirectory)
+                        ISM::Core::Notification.applySecurityMap
+                        securityMapNoticePending = false
+                    end
+
                     if staged.directory?
-                        if !Dir.exists?(finalDestination)
+                        if createDirectory
                             Dir.mkdir(finalDestination, 0o700)
                             if securityMetadata && descriptor
                                 securityMetadata.apply(finalDestination, descriptor)
@@ -2714,6 +2722,10 @@ module ISM
                         path = File.join(targetRoot, target.lchop('/'))
                         info = File.info?(path, follow_symlinks: false)
                         if info && ((info.file? && type != "directory") || (info.directory? && type != "file"))
+                            if securityMapNoticePending
+                                ISM::Core::Notification.applySecurityMap
+                                securityMapNoticePending = false
+                            end
                             securityMetadata.apply(path, descriptor)
                         end
                     end

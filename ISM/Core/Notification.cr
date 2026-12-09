@@ -108,6 +108,7 @@ module ISM
                 ConfigureText = "Configuring "
                 BuildText = "Building "
                 PrepareInstallationText = "Preparing installation for "
+                ApplySecurityMapText = "Applying security map"
                 StripFilesText = "Stripping files"
                 DeployText = "Deploying"
                 UpdateSystemCacheText = "Updating system caches"
@@ -671,6 +672,10 @@ module ISM
 
             def self.stripFiles
                 runningSubProcess(Default::StripFilesText)
+            end
+
+            def self.applySecurityMap
+                runningSubProcess(Default::ApplySecurityMapText)
             end
 
             def self.deploy
