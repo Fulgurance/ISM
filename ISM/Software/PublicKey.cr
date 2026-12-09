@@ -4,19 +4,24 @@ module ISM
 
         class PublicKey
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
-            property author : String
-            property email : String
-            property url : String
+            getter author : String
+            getter email : String
+            getter url : String
+
+            getter comment : String? = nil
+
+            def_equals_and_hash @author, @email, @url, @comment
 
             def initialize( @author = String.new,
                             @email = String.new,
-                            @url = String.new)
+                            @url = String.new,
+                            @comment = nil)
             end
 
             def self.loadConfiguration(path = String.new)
-                return from_json(File.read(path))
+                return readData(path)
 
                 rescue exception
                 ISM::Error.show(className: "ISM::Software::PublicKey",

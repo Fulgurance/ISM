@@ -13,9 +13,9 @@ module ISM
 
             end
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
-            property defaultMirror : String
+            getter defaultMirror : String
 
             def initialize(@defaultMirror = Default::DefaultMirror)
             end
@@ -31,9 +31,7 @@ module ISM
                     Dir.mkdir_p(finalPath)
                 end
 
-                file = File.open(path,"w")
-                self.new.to_json(file)
-                file.close
+                Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
@@ -48,7 +46,7 @@ module ISM
                     generateConfiguration(path)
                 end
 
-                return from_json(File.read(path))
+                return readData(path)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
@@ -59,9 +57,7 @@ module ISM
             end
 
             def writeConfiguration(path = self.class.filePath)
-                file = File.open(path,"w")
-                to_json(file)
-                file.close
+                Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",

@@ -43,7 +43,7 @@ module ISM
                     end
                 end
 
-                ISM::Core::Notification.error((ISM::Option::Security::Default::UnknownSecurityOptionText % {argument.to_json}), nil)
+                ISM::Core::Notification.error((ISM::Option::Security::Default::UnknownSecurityOptionText % {argument.inspect}), nil)
                 showHelp
             end
 

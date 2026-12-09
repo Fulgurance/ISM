@@ -8,7 +8,6 @@ module ISM
             getter size :           Int32
             getter message :        String
 
-            include JSON::Serializable
 
             def initialize( @file = String.new,
                             @line = 0,

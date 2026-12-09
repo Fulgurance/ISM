@@ -54,40 +54,40 @@ module ISM
 
             end
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
             #Generic parameters
-            property    rootPath : String
-            property    defaultMirror : String
-            property    buildKernelOptionsAsModule : Bool
-            property    autoBuildKernel : Bool
-            property    autoDeployServices : Bool
-            property    makeOptions : String
-            property    buildOptions : String
+            getter    rootPath : String
+            getter    defaultMirror : String
+            getter    buildKernelOptionsAsModule : Bool
+            getter    autoBuildKernel : Bool
+            getter    autoDeployServices : Bool
+            getter    makeOptions : String
+            getter    buildOptions : String
 
             #Host related parameters
-            property    systemTargetArchitecture : String
-            property    systemTargetVendor : String
-            property    systemTargetOs : String
-            property    systemTargetAbi : String
-            property    systemTarget : String
-            property    systemName : String
-            property    systemFullName : String
-            property    systemId : String
-            property    systemRelease : String
-            property    systemCodeName : String
-            property    systemDescription : String
-            property    systemVersion : String
-            property    systemVersionId : String
-            property    systemAnsiColor : String
-            property    systemCpeName : String
-            property    systemHomeUrl : String
-            property    systemSupportUrl : String
-            property    systemBugReportUrl : String
-            property    systemPrivacyPolicyUrl : String
-            property    systemBuildId : String
-            property    systemVariant : String
-            property    systemVariantId : String
+            getter    systemTargetArchitecture : String
+            getter    systemTargetVendor : String
+            getter    systemTargetOs : String
+            getter    systemTargetAbi : String
+            getter    systemTarget : String
+            getter    systemName : String
+            getter    systemFullName : String
+            getter    systemId : String
+            getter    systemRelease : String
+            getter    systemCodeName : String
+            getter    systemDescription : String
+            getter    systemVersion : String
+            getter    systemVersionId : String
+            getter    systemAnsiColor : String
+            getter    systemCpeName : String
+            getter    systemHomeUrl : String
+            getter    systemSupportUrl : String
+            getter    systemBugReportUrl : String
+            getter    systemPrivacyPolicyUrl : String
+            getter    systemBuildId : String
+            getter    systemVariant : String
+            getter    systemVariantId : String
 
             def initialize( #Generic parameters
                             @rootPath = Default::RootPath,
@@ -153,7 +153,7 @@ module ISM
                     generateConfiguration(path)
                 end
 
-                return from_json(File.read(path))
+                return readData(path)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
@@ -205,43 +205,41 @@ module ISM
                     Dir.mkdir_p(finalPath)
                 end
 
-                settings = {#Generic parameters
-                            "rootPath" => rootPath,
-                            "defaultMirror" => defaultMirror,
-                            "buildKernelOptionsAsModule" => buildKernelOptionsAsModule,
-                            "autoBuildKernel" => autoBuildKernel,
-                            "autoDeployServices" => autoDeployServices,
-                            "makeOptions" => makeOptions,
-                            "buildOptions" => buildOptions,
+                settings = self.new(#Generic parameters
+                            rootPath: rootPath,
+                            defaultMirror: defaultMirror,
+                            buildKernelOptionsAsModule: buildKernelOptionsAsModule,
+                            autoBuildKernel: autoBuildKernel,
+                            autoDeployServices: autoDeployServices,
+                            makeOptions: makeOptions,
+                            buildOptions: buildOptions,
 
                             #Host related parameters
-                            "systemTargetArchitecture" => systemTargetArchitecture,
-                            "systemTargetVendor" => systemTargetVendor,
-                            "systemTargetOs" => systemTargetOs,
-                            "systemTargetAbi" => systemTargetAbi,
-                            "systemTarget" => systemTarget,
-                            "systemName" => systemName,
-                            "systemFullName" => systemFullName,
-                            "systemId" => systemId,
-                            "systemRelease" => systemRelease,
-                            "systemCodeName" => systemCodeName,
-                            "systemDescription" => systemDescription,
-                            "systemVersion" => systemVersion,
-                            "systemVersionId" => systemVersionId,
-                            "systemAnsiColor" => systemAnsiColor,
-                            "systemCpeName" => systemCpeName,
-                            "systemHomeUrl" => systemHomeUrl,
-                            "systemSupportUrl" => systemSupportUrl,
-                            "systemBugReportUrl" => systemBugReportUrl,
-                            "systemPrivacyPolicyUrl" => systemPrivacyPolicyUrl,
-                            "systemBuildId" => systemBuildId,
-                            "systemVariant" => systemVariant,
-                            "systemVariantId" => systemVariantId}
+                            systemTargetArchitecture: systemTargetArchitecture,
+                            systemTargetVendor: systemTargetVendor,
+                            systemTargetOs: systemTargetOs,
+                            systemTargetAbi: systemTargetAbi,
+                            systemTarget: systemTarget,
+                            systemName: systemName,
+                            systemFullName: systemFullName,
+                            systemId: systemId,
+                            systemRelease: systemRelease,
+                            systemCodeName: systemCodeName,
+                            systemDescription: systemDescription,
+                            systemVersion: systemVersion,
+                            systemVersionId: systemVersionId,
+                            systemAnsiColor: systemAnsiColor,
+                            systemCpeName: systemCpeName,
+                            systemHomeUrl: systemHomeUrl,
+                            systemSupportUrl: systemSupportUrl,
+                            systemBugReportUrl: systemBugReportUrl,
+                            systemPrivacyPolicyUrl: systemPrivacyPolicyUrl,
+                            systemBuildId: systemBuildId,
+                            systemVariant: systemVariant,
+                            systemVariantId: systemVariantId)
 
 
-                file = File.open(path,"w")
-                settings.to_json(file)
-                file.close
+                Core::OperationGuard.publishConfiguration(path: path, configuration: settings)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
@@ -251,7 +249,7 @@ module ISM
                                     exception: exception)
             end
 
-            def writeSystemConfiguration
+            private def writeSystemConfiguration
                 self.class.writeConfiguration(  #File path
                                                 self.class.filePath,
 
@@ -296,7 +294,7 @@ module ISM
                                     exception: exception)
             end
 
-            def writeChrootConfiguration(   defaultMirror = chrootConfiguration.defaultMirror,
+            private def writeChrootConfiguration(   defaultMirror = chrootConfiguration.defaultMirror,
                                             buildKernelOptionsAsModule = chrootConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = chrootConfiguration.autoBuildKernel,
                                             autoDeployServices = chrootConfiguration.autoDeployServices,
@@ -378,7 +376,7 @@ module ISM
                 return "#{@rootPath}#{Path::ToolsDirectory}"
             end
 
-            def chrootConfiguration
+            private def chrootConfiguration
                 path = @rootPath+Default::SettingsFilePath
 
                 return self.class.loadConfiguration(path)

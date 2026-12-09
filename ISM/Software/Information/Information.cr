@@ -24,10 +24,9 @@ module ISM
 
                 end
 
-                include JSON::Serializable
                 def_clone
 
-                property path : String
+                getter path : String
                 property checksum : String?
 
                 # Stores a path and its optional recorded checksum.

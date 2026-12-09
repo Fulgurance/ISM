@@ -11,17 +11,17 @@ module ISM
 
             end
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
-            property defaultConfiguration : Software::SecurityDefaultConfiguration
-            property descriptors : Array(Software::SecurityDescriptor)
+            getter defaultConfiguration : Software::SecurityDefaultConfiguration
+            getter descriptors : Array(Software::SecurityDescriptor)
 
             def initialize( @defaultConfiguration = Software::SecurityDefaultConfiguration.new,
                             @descriptors = Array(Software::SecurityDescriptor).new)
             end
 
             def self.loadConfiguration(path = String.new)
-                return from_json(File.read(path))
+                return readData(path)
 
                 rescue exception
                 ISM::Error.show(className: "ISM::Software::SecurityMap",

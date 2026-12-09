@@ -10,10 +10,10 @@ module ISM
 
             end
 
-            property shortText : String
-            property longText : String
-            property description : String
-            property options : Array(CommandLine::Option)
+            getter shortText : String
+            getter longText : String
+            getter description : String
+            getter options : Array(CommandLine::Option)
 
             def initialize(@shortText, @longText, @description, @options = Array(CommandLine::Option).new)
             end

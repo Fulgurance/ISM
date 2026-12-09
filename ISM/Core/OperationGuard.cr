@@ -71,11 +71,11 @@ module ISM
                 end
             end
 
-            # Publishes a JSON configuration in one rename so readers see a complete file.
+            # Publishes a INF configuration in one rename so readers see a complete file.
             def self.publishConfiguration(path : String, configuration)
                 temporary = File.tempfile(nil, nil, dir: File.dirname(path))
                 begin
-                    configuration.to_json(temporary)
+                    configuration.writeData(temporary)
                     temporary.close
                     information = File.info?(path)
 

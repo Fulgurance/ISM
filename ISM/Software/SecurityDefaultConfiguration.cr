@@ -17,14 +17,14 @@ module ISM
 
             def_clone
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
-            property fileUser : String
-            property fileGroup : String
-            property fileMode : String
-            property directoryUser : String
-            property directoryGroup : String
-            property directoryMode : String
+            getter fileUser : String
+            getter fileGroup : String
+            getter fileMode : String
+            getter directoryUser : String
+            getter directoryGroup : String
+            getter directoryMode : String
 
             def initialize( @fileUser = Default::FileUser,
                             @fileGroup = Default::FileGroup,

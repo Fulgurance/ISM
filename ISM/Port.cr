@@ -2,7 +2,7 @@ module ISM
 
     class Port
 
-        include JSON::Serializable
+        include ISM::Core::Data::Exportable
 
         module Default
 
@@ -59,12 +59,12 @@ module ISM
 
         end
 
-        property name : String
-        property url : String
+        getter name : String
+        getter url : String
 
-        property localDirectory : Bool = false
+        getter localDirectory : Bool = false
 
-        @[JSON::Field(ignore: true)]
+        @[ISM::Core::Data::Ignore]
         getter synchronizationFailure : String? = nil
 
         def initialize( @name = String.new,
@@ -145,8 +145,8 @@ module ISM
         end
 
         def self.exists(name : String) : Bool
-            Dir.glob("#{self.filePathPrefix}/*").each do |port|
-                filename = port.sub(self.filePathPrefix,"")[0..-6]
+            Dir.glob("#{self.filePathPrefix}/*.inf").each do |port|
+                filename = File.basename(port, ".inf")
 
                 if filename.downcase == name.downcase || "#{Default::RemotePrefix}#{filename.downcase}" == name.downcase || "#{Default::LocalPrefix}#{filename.downcase}" == name.downcase
                     return true
@@ -169,11 +169,11 @@ module ISM
             File.open(lockPath, "a") do |lock|
                 lock.flock_exclusive
 
-                Dir.glob("#{self.filePathPrefix}/*").each do |port|
-                    filename = port.sub(self.filePathPrefix,"")[0..-6]
+                Dir.glob("#{self.filePathPrefix}/*.inf").each do |port|
+                    filename = File.basename(port, ".inf")
 
                     if filename.downcase == name.downcase || "#{Default::RemotePrefix}#{filename.downcase}" == name.downcase || "#{Default::LocalPrefix}#{filename.downcase}" == name.downcase
-                        File.delete(self.filePathPrefix+filename+".json")
+                        File.delete(self.filePathPrefix+filename+".inf")
                         FileUtils.rm_r(self.directoryPathPrefix+filename)
                         break
                     end
@@ -189,7 +189,7 @@ module ISM
         end
 
         def self.filePath(name : String) : String
-            return filePathPrefix+name+".json"
+            return filePathPrefix+name+".inf"
         end
 
         def self.directoryPath(name : String) : String
@@ -197,7 +197,7 @@ module ISM
         end
 
         def self.loadConfiguration(path = filePath)
-            return from_json(File.read(path))
+            return readData(path)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Port",
@@ -219,7 +219,7 @@ module ISM
         end
 
         def filePath : String
-            return self.class.filePathPrefix+@name+".json"
+            return self.class.filePathPrefix+@name+".inf"
         end
 
         def directoryPath : String
@@ -231,9 +231,7 @@ module ISM
         end
 
         def writeConfiguration
-            file = File.open(filePath,"w")
-            to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: filePath, configuration: self)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Port",
@@ -275,7 +273,7 @@ module ISM
         # Example: declining a key leaves the port unregistered and the keyring untouched.
         def open : Default::OpenResult
             if !@name.matches?(Default::PortNamePattern)
-                raise ArgumentError.new((ISM::Port::Default::InvalidPortNameText % {@name.to_json}))
+                raise ArgumentError.new((ISM::Port::Default::InvalidPortNameText % {@name.inspect}))
             end
 
             existing = checkExistingOpen
@@ -325,7 +323,7 @@ module ISM
                     message = localFailureMessage(prefix: Default::LocalOpeningFailureText, reason: reason,
                                                   failureColour: ISM::Core::Colour::Default::White)
                 else
-                    portName = @name.to_json[1...-1].colorize(ISM::Core::Colour::Default::PortName)
+                    portName = @name.inspect[1...-1].colorize(ISM::Core::Colour::Default::PortName)
                     message = Core::Notification.colourReasonLabels(text: Default::FailedToOpenPortReasonText % {portName, reason})
                 end
                 Core::Notification.runningProcess(message: message, failed: true)
@@ -451,28 +449,28 @@ module ISM
 
             if !registration
                 if checkout
-                    raise IO::Error.new((ISM::Port::Default::CheckoutExistsWithoutAPortRegistrationAtText % {directoryPath.to_json, filePath.to_json}))
+                    raise IO::Error.new((ISM::Port::Default::CheckoutExistsWithoutAPortRegistrationAtText % {directoryPath.inspect, filePath.inspect}))
                 end
 
                 return nil
             end
 
             if !registration.file?
-                raise IO::Error.new((ISM::Port::Default::InvalidRegistrationFileMessage % {filePath.to_json}))
+                raise IO::Error.new((ISM::Port::Default::InvalidRegistrationFileMessage % {filePath.inspect}))
             end
 
-            registeredPort = self.class.from_json(File.read(filePath))
+            registeredPort = self.class.readData(filePath)
 
             if registeredPort.name != @name
-                raise IO::Error.new((ISM::Port::Default::RegistrationNameMismatchMessage % {filePath.to_json}))
+                raise IO::Error.new((ISM::Port::Default::RegistrationNameMismatchMessage % {filePath.inspect}))
             end
 
             if registeredPort.url != @url || registeredPort.localDirectory != @localDirectory
-                raise IO::Error.new((ISM::Port::Default::RegistrationUrlConflictMessage % {filePath.to_json}))
+                raise IO::Error.new((ISM::Port::Default::RegistrationUrlConflictMessage % {filePath.inspect}))
             end
 
             if !checkout || !checkout.directory? || !checkedOut?
-                raise IO::Error.new((ISM::Port::Default::MissingRegisteredCheckoutMessage % {directoryPath.to_json}))
+                raise IO::Error.new((ISM::Port::Default::MissingRegisteredCheckoutMessage % {directoryPath.inspect}))
             end
 
             return Default::OpenResult::AlreadyOpen
@@ -484,11 +482,11 @@ module ISM
             return !!File.info?(filePath, follow_symlinks: false) || !!File.info?(directoryPath, follow_symlinks: false)
         end
 
-        # Prompts once per distinct JSON record and keeps approvals pending until all are accepted.
-        # Example: multiple software versions with identical JSON get one prompt.
-        private def approvePublicKeys(checkoutPath : String, keyring : Core::Security::Keyring) : Array(JSON::Any)?
+        # Prompts once per distinct INF record and keeps approvals pending until all are accepted.
+        # Example: multiple software versions with identical INF get one prompt.
+        private def approvePublicKeys(checkoutPath : String, keyring : Core::Security::Keyring) : Array(ISM::Software::PublicKey)?
             accepted = keyring.entries.to_set
-            newEntries = Array(JSON::Any).new
+            newEntries = Array(ISM::Software::PublicKey).new
 
             portPublicKeyPaths(checkoutPath: checkoutPath).each do |keyPath|
                 entry = Core::Security::Keyring.readPublicKey(path: keyPath)
@@ -510,8 +508,8 @@ module ISM
             return newEntries
         end
 
-        # Finds public key JSON files in the port's software/version directories.
-        # Example: Binutils/2.45.0/PublicKey.json is a key description.
+        # Finds public key INF files in the port's software/version directories.
+        # Example: Binutils/2.45.0/PublicKey.inf is a key description.
         private def portPublicKeyPaths(checkoutPath : String) : Array(String)
             paths = Array(String).new
 
@@ -539,7 +537,7 @@ module ISM
                     end
 
                     if !keyInfo.file?
-                        raise ArgumentError.new((ISM::Port::Default::ExpectedARegularPublicKeyFileAtText % {keyPath.to_json}))
+                        raise ArgumentError.new((ISM::Port::Default::ExpectedARegularPublicKeyFileAtText % {keyPath.inspect}))
                     end
 
                     paths << keyPath
@@ -551,7 +549,7 @@ module ISM
 
         # Registers the checked-out port after approval and serializes competing opens.
         # Example: two opens of the same name can publish only one checkout.
-        private def publishOpenedPort(staging : String, checkoutPath : String, keyring : Core::Security::Keyring, newEntries : Array(JSON::Any)) : Bool
+        private def publishOpenedPort(staging : String, checkoutPath : String, keyring : Core::Security::Keyring, newEntries : Array(ISM::Software::PublicKey)) : Bool
             lockPath = File.join(Ism.settings.rootPath, Path::KeyringDirectory, ".port-open.lock")
             lock = File.open(lockPath, "a")
 
@@ -562,8 +560,8 @@ module ISM
                     return false
                 end
 
-                registration = File.join(staging, "port.json")
-                File.write(registration, to_json)
+                registration = File.join(staging, "port.inf")
+                File.write(registration, toData)
                 keyring.addEntries(newEntries: newEntries)
 
                 File.rename(checkoutPath, directoryPath)
@@ -666,11 +664,11 @@ module ISM
 
         # Replaces the snapshot under the port lock and restores it if publication fails.
         # Example: staging an update cannot replace a different port registration.
-        private def publishLocalRefresh(staging : String, checkout : String, keyring : Core::Security::Keyring, newEntries : Array(JSON::Any))
+        private def publishLocalRefresh(staging : String, checkout : String, keyring : Core::Security::Keyring, newEntries : Array(ISM::Software::PublicKey))
             lockPath = File.join(Ism.settings.rootPath, Path::KeyringDirectory, ".port-open.lock")
             File.open(lockPath, "a") do |lock|
                 lock.flock_exclusive
-                registered = self.class.from_json(File.read(filePath))
+                registered = self.class.readData(filePath)
 
                 if registered.name != @name || registered.url != @url || !registered.localDirectory
                     raise IO::Error.new(Default::ChangedLocalRegistration)

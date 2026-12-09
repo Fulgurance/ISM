@@ -11,11 +11,11 @@ module ISM
 
         end
 
-        include JSON::Serializable
+        include ISM::Core::Data::Exportable
 
-        property codeName : String
-        property urls : Array(String)
-        property mainUrl : Int32
+        getter codeName : String
+        getter urls : Array(String)
+        getter mainUrl : Int32
 
         def initialize( @codeName = Default::CodeName,
                         @urls = Default::Urls,
@@ -23,13 +23,11 @@ module ISM
         end
 
         def self.filePath(codeName = Default::CodeName) : String
-            return Ism.settings.rootPath+Path::MirrorsDirectory+codeName+".json"
+            return Ism.settings.rootPath+Path::MirrorsDirectory+codeName+".inf"
         end
 
         def self.generateConfiguration(path = filePath)
-            file = File.open(path,"w")
-            self.new.to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Mirror",
@@ -44,7 +42,7 @@ module ISM
                 generateConfiguration(path)
             end
 
-            return from_json(File.read(path))
+            return readData(path)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Mirror",
@@ -56,7 +54,7 @@ module ISM
 
         def self.sourcesLink(codeName : String) : String
             begin
-                return from_json(File.read(filePath(codeName))).sourcesLink
+                return readData(filePath(codeName)).sourcesLink
             rescue
                 return String.new
             end
@@ -70,9 +68,7 @@ module ISM
         end
 
         def writeConfiguration(path = self.class.filePath)
-            file = File.open(path,"w")
-            to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Mirror",

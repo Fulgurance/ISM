@@ -13,10 +13,10 @@ module ISM
 
             end
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
-            property crossToolchainFullyBuilt : Bool
-            property handleChroot : Bool
+            getter crossToolchainFullyBuilt : Bool
+            getter handleChroot : Bool
 
             def initialize( @crossToolchainFullyBuilt = false,
                             @handleChroot = false)
@@ -52,7 +52,7 @@ module ISM
                     generateConfiguration(path)
                 end
 
-                return from_json(File.read(path))
+                return readData(path)
 
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::SystemInformation",

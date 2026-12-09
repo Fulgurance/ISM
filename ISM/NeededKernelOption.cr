@@ -9,11 +9,11 @@ module ISM
 
         end
 
-        include JSON::Serializable
+        include ISM::Core::Data::Exportable
 
-        property name : String
-        property state : String
-        property value : String
+        getter name : String
+        getter state : String
+        getter value : String
 
 
         def initialize( @name = String.new,
@@ -23,12 +23,9 @@ module ISM
 
         def self.loadConfiguration(path : String)
             begin
-                return from_json(File.read(path))
-            rescue error : JSON::ParseException
-                puts    "#{Default::FileLoadProcessSyntaxErrorText1 +
-                        path +
-                        Default::FileLoadProcessSyntaxErrorText2 +
-                        error.line_number.to_s}".colorize(ISM::Core::Colour::Default::Yellow)
+                return readData(path)
+            rescue error : Core::Data::ParseError
+                puts error.message.to_s.colorize(ISM::Core::Colour::Default::Yellow)
                 return self.new
             end
 
@@ -47,9 +44,7 @@ module ISM
                 Dir.mkdir_p(finalPath)
             end
 
-            file = File.open(path,"w")
-            to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
                 ISM::Error.show(className: "ISM::NeededKernelOption",

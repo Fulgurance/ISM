@@ -42,8 +42,13 @@ module ISM
                     when Parser::SectionKeywords[:installedFiles]
                         Parser.appendLineToFile(line: section, path: path)
 
-                        @installedFiles.each do |file|
-                            Parser.appendLineToFile(line: "    #{file.to_json}", path: path)
+                        @installedFiles.each_with_index do |file, index|
+                            Parser.appendLineToFile(line: "", path: path) if index > 0
+                            Parser.appendLineToFile(line: "    path: #{Core::Data.encodeScalar(file.path)}", path: path)
+                            checksum = file.checksum
+                            if checksum
+                                Parser.appendLineToFile(line: "    checksum: #{Core::Data.encodeScalar(checksum)}", path: path)
+                            end
                         end
                     when Parser::SectionKeywords[:dependencies]
                         Parser.appendLineToFile(line: section, path: path)
@@ -351,7 +356,7 @@ module ISM
                                         raise("Line #{index+1}\nFile: #{path}\nInvalid line: #{line}\nThe website has already been defined.")
                                     end
                                 when Parser::SectionKeywords[:installedFiles]
-                                    installedFiles << parseInstalledFile(record: strippedLine)
+                                    parseInstalledFile(record: strippedLine, files: installedFiles, path: path, number: index + 1)
                                 when Parser::SectionKeywords[:dependencies]
                                     #It is the line declaration for dependencies
                                     #We ensure the dependencies pass the filter
@@ -508,14 +513,23 @@ module ISM
                                             allowCodependencies)
                 end
 
-                # Reads a structured record or a path from an older ISM installation.
-                # Example: a legacy /usr/bin/example entry has no checksum.
-                private def self.parseInstalledFile(record : String) : InstalledFile
-                    if record.starts_with?("{")
-                        return InstalledFile.from_json(record)
+                # Adds one installed path or its checksum, with support for legacy plain paths.
+                private def self.parseInstalledFile(record : String, files : Array(InstalledFile), path : String, number : Int32)
+                    document = Core::Data.new(Array(Core::Data::Line).new, path)
+                    if record.starts_with?("path: ")
+                        value = document.scalar(Core::Data::Line.new(record.lchop("path: "), number))
+                        files << InstalledFile.new(path: value)
+                    elsif record.starts_with?("checksum: ")
+                        file = files.last?
+                        if !file || file.checksum
+                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installed file checksum"})
+                        end
+                        file.checksum = document.scalar(Core::Data::Line.new(record.lchop("checksum: "), number))
+                    elsif record.starts_with?('/')
+                        files << InstalledFile.new(path: record)
+                    else
+                        raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Expected an installed file path"})
                     end
-
-                    return InstalledFile.new(path: record)
                 end
 
                 def self.parseDependencyDescriptor(descriptor : String) : Dependency

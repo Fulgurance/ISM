@@ -41,7 +41,8 @@ module ISM
             KernelInvalidReplacementNumberText = "Type one of the numbers in the list."
             KernelReplacementForText = "Choose a replacement for CONFIG_%s in the selected kernel."
             KernelReplacementRecordedText = "Recorded CONFIG_%s as the replacement for CONFIG_%s."
-            KernelReplacementSettingsFilename = "kernel-symbol-replacements.json"
+            KernelReplacementSection = "REPLACEMENTS"
+            KernelReplacementSettingsFilename = "kernel-symbol-replacements.inf"
             KernelReplacementSettingsFailureText = "Could not access kernel symbol replacements at %s: %s"
             KernelConfigurationPublishFailedText = "Could not write the validated kernel configuration to %s: %s"
             KernelConfigurationSourcesMissingText = "The kernel source tree is missing Kconfig: %s"
@@ -92,26 +93,26 @@ module ISM
                         ISM::Option::Tools.new]
         end
 
-        property systemInformation : CommandLine::SystemInformation
+        getter systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
-        property neededKernelOptions : Array(ISM::NeededKernelOption)
-        property softwarePlannedForInstallation : Array(Software::Information)
-        property options : Array(CommandLine::Option)
+        @neededKernelOptions : Array(ISM::NeededKernelOption)
+        setter softwarePlannedForInstallation : Array(Software::Information)
+        getter options : Array(CommandLine::Option)
         property systemAccessNeedsRestore : Bool = false
         getter readOnly : Bool = false
-        property settings : CommandLine::Settings
-        property components : Array(Software::Information)
-        property availableKernels : Array(ISM::AvailableKernel)
-        property softwares : Array(ISM::AvailableSoftware)
-        property installedSoftwares : Array(Software::Information)
-        property ports : Array(ISM::Port)
-        property mirrors : Array(ISM::Mirror)
-        property mirrorsSettings : CommandLine::MirrorsSettings
-        property favouriteGroups : Array(ISM::FavouriteGroup)
-        property totalInstalledDirectoryNumber : UInt128
-        property totalInstalledSymlinkNumber : UInt128
-        property totalInstalledFileNumber : UInt128
-        property totalInstalledSize : UInt128
+        getter settings : CommandLine::Settings
+        getter components : Array(Software::Information)
+        @availableKernels : Array(ISM::AvailableKernel)
+        getter softwares : Array(ISM::AvailableSoftware)
+        getter installedSoftwares : Array(Software::Information)
+        getter ports : Array(ISM::Port)
+        @mirrors : Array(ISM::Mirror)
+        getter mirrorsSettings : CommandLine::MirrorsSettings
+        @favouriteGroups : Array(ISM::FavouriteGroup)
+        @totalInstalledDirectoryNumber : UInt128
+        @totalInstalledSymlinkNumber : UInt128
+        @totalInstalledFileNumber : UInt128
+        @totalInstalledSize : UInt128
 
         @calculationStartingTime : Time::Instant?
         @installationDisplay : Core::InstallationOutput?
@@ -378,7 +379,7 @@ module ISM
         def loadNeededKernelOptions
             path = @settings.rootPath+Path::NeededKernelOptionsDirectory
 
-            neededKernelOptions = Dir.children(path)
+            neededKernelOptions = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
             @neededKernelOptions.clear
 
@@ -398,12 +399,12 @@ module ISM
 
         # Reports malformed saved options with their file path instead of using an empty option.
         private def readSavedKernelOption(path : String) : NeededKernelOption
-            return NeededKernelOption.from_json(File.read(path))
+            return NeededKernelOption.readData(path)
         rescue exception
             raise IO::Error.new(Default::KernelOptionFileReadFailureText % {path, exception.message})
         end
 
-        def loadKernelOptionDatabase
+        private def loadKernelOptionDatabase
             path = @settings.rootPath+Path::KernelOptionsDirectory
 
             kernelDirectories = Dir.children(path)
@@ -415,6 +416,7 @@ module ISM
                 availableKernel = ISM::AvailableKernel.new(kernelDirectory)
 
                 kernelOptionFiles.each do |kernelOptionFile|
+                    next unless kernelOptionFile.ends_with?(".inf")
                     availableKernel.options << ISM::KernelOption.loadConfiguration("#{path}/#{kernelDirectory}/#{kernelOptionFile}")
                 end
 
@@ -430,7 +432,7 @@ module ISM
                                 exception: exception)
         end
 
-        def loadSoftware(port : String, name : String, version : String) : Software::Information
+        private def loadSoftware(port : String, name : String, version : String) : Software::Information
             software = Software::Information.loadConfiguration(  @settings.rootPath +
                                                                     Path::SoftwaresDirectory +
                                                                     port + "/" +
@@ -445,6 +447,7 @@ module ISM
                 softwareSettings = Software::Information.loadConfiguration(settingsFilePath)
 
                 softwareSettings.options.each do |option|
+
 
                     if software.optionExist(option.name)
                         case option.active
@@ -517,10 +520,10 @@ module ISM
         def loadPortsDatabase
             path = "#{@settings.rootPath}#{Path::PortsDirectory}"
 
-            portsFiles = Dir.children(path)
+            portsFiles = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
             portsFiles.each do |portFile|
-                path = ISM::Port.filePath(portFile[0..-6])
+                path = ISM::Port.filePath(portFile.rchop(".inf"))
                 @ports << ISM::Port.loadConfiguration(path)
             end
 
@@ -532,16 +535,16 @@ module ISM
                                 exception: exception)
         end
 
-        def loadMirrorsDatabase
+        private def loadMirrorsDatabase
             path = "#{@settings.rootPath}#{Path::MirrorsDirectory}"
 
-            mirrorsFiles = Dir.children(path)
+            mirrorsFiles = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
             if mirrorsFiles.size == 0
                 @mirrors << ISM::Mirror.loadConfiguration
             else
                 mirrorsFiles.each do |mirrorFile|
-                    path = ISM::Mirror.filePath(mirrorFile[0..-6])
+                    path = ISM::Mirror.filePath(mirrorFile.rchop(".inf"))
                     @mirrors << ISM::Mirror.loadConfiguration(path)
                 end
             end
@@ -554,16 +557,16 @@ module ISM
                                 exception: exception)
         end
 
-        def loadFavouriteGroupsDatabase
+        private def loadFavouriteGroupsDatabase
             path = "#{@settings.rootPath}#{Path::FavouriteGroupsDirectory}"
 
-            favouriteGroupsFiles = Dir.children(path)
+            favouriteGroupsFiles = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
             if favouriteGroupsFiles.size == 0
                 @favouriteGroups << ISM::FavouriteGroup.loadConfiguration
             else
                 favouriteGroupsFiles.each do |favouriteGroupFile|
-                    path = ISM::FavouriteGroup.filePath(favouriteGroupFile[0..-6])
+                    path = ISM::FavouriteGroup.filePath(favouriteGroupFile.rchop(".inf"))
                     @favouriteGroups << ISM::FavouriteGroup.loadConfiguration(path)
                 end
             end
@@ -576,7 +579,7 @@ module ISM
                                 exception: exception)
         end
 
-        def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
+        private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
             begin
                 return Software::Information.loadConfiguration(  @settings.rootPath +
                                                                     Path::InstalledSoftwaresDirectory +
@@ -1113,7 +1116,7 @@ module ISM
             return statuses
         end
 
-        def getSoftwareStatus(software : Software::Information) : Symbol
+        private def getSoftwareStatus(software : Software::Information) : Symbol
             if software.passEnabled
                 return softwareIsInstalled(software) ? :rebuild : :buildingPhase
             end
@@ -1276,7 +1279,7 @@ module ISM
             return false
         end
 
-        def checkEnteredArguments
+        private def checkEnteredArguments
             matchingOption = false
 
             terminalTitleArguments = (ARGV.empty? ? "" : ARGV.join(" "))
@@ -1569,7 +1572,7 @@ module ISM
                                 exception: exception)
         end
 
-        def updateUninstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String)
+        private def updateUninstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String)
             setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::UninstallingText} @#{port}:#{name} /#{version}/")
 
             rescue exception
@@ -1612,7 +1615,7 @@ module ISM
                                 exception: exception)
         end
 
-        def getRequiredLibraries : String
+        private def getRequiredLibraries : String
             requireFileContent = File.read_lines("/#{Path::LibraryDirectory}#{Filename::RequiredLibraries}")
             requiredLibraries = String.new
 
@@ -1636,7 +1639,7 @@ module ISM
                                 exception: exception)
         end
 
-        def getRequestedSoftwareFullVersionNames
+        private def getRequestedSoftwareFullVersionNames
             result = "requestedSoftwareFullVersionNames = ["
 
             @requestedSoftwares.each_with_index do |software, index|
@@ -1665,7 +1668,7 @@ module ISM
                                 exception: exception)
         end
 
-        def getRequiredTargets(neededSoftwares : Array(Software::Information)) : String
+        private def getRequiredTargets(neededSoftwares : Array(Software::Information)) : String
             requiredTargetArrayResult = "targets = ["
             requiredTargetOptionsResult = "\n"
             requiredTargetClassResult = String.new
@@ -2005,7 +2008,7 @@ module ISM
                                 exception: exception)
         end
 
-        def buildTasksFile
+        private def buildTasksFile
             if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}")
                 Core::Security.runAsSuperUser {
                     Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
@@ -2073,7 +2076,7 @@ module ISM
             end
         end
 
-        def runTasksFile(softwareList : Array(Software::Information), outputToken : String)
+        private def runTasksFile(softwareList : Array(Software::Information), outputToken : String)
             # We first set proper rights for the binary and task file:
             #   -owned by root (uid 0 and gid 0)
             #   -suid bit set
@@ -3013,26 +3016,26 @@ module ISM
         end
 
         #Relative to chroot
-        def taskRelativeDirectoryPath : String
+        private def taskRelativeDirectoryPath : String
             root = ((targetSystemInformation.handleChroot || !targetSystemInformation.handleChroot && @settings.rootPath != "/") ? "/" : @settings.rootPath)
 
             return "#{root}#{Path::TemporaryDirectory}"
         end
 
         #Relative to chroot
-        def taskRelativeFilePath : String
+        private def taskRelativeFilePath : String
             return "#{taskRelativeDirectoryPath}#{Filename::Task}"
         end
 
-        def taskAbsoluteDirectoryPath : String
+        private def taskAbsoluteDirectoryPath : String
             return "#{@settings.rootPath}#{Path::TemporaryDirectory}"
         end
 
-        def taskAbsoluteFilePath : String
+        private def taskAbsoluteFilePath : String
             return "#{taskAbsoluteDirectoryPath}#{Filename::Task}"
         end
 
-        def hostSystemInformationFilePath : String
+        private def hostSystemInformationFilePath : String
             return "/#{CommandLine::SystemInformation::Default::SystemInformationFilePath}"
         end
 
@@ -3048,7 +3051,7 @@ module ISM
             return CommandLine::SystemInformation.loadConfiguration(targetSystemInformationFilePath)
         end
 
-        def runTasks(   tasks : String,
+        private def runTasks(   tasks : String,
                         asRoot = false,
                         viaChroot = false,
                         quiet = false,
@@ -3942,9 +3945,9 @@ module ISM
                 settings = readKernelReplacementSettings(path: path)
                 scope = kernelReplacementScope
                 settings[scope] = (settings[scope]? || Hash(String, String).new).merge(replacements)
-                temporary = File.tempfile(".kernel-symbols-", ".json", dir: File.dirname(path))
+                temporary = File.tempfile(".kernel-symbols-", ".inf", dir: File.dirname(path))
                 begin
-                    temporary.print(settings.to_json)
+                    Core::Data.writeField(temporary, Default::KernelReplacementSection, settings)
                     temporary.close
                     File.rename(temporary.path, path)
                 ensure
@@ -3975,7 +3978,9 @@ module ISM
             if !File.exists?(path)
                 return Hash(String, Hash(String, String)).new
             end
-            return Hash(String, Hash(String, String)).from_json(File.read(path))
+            document = Core::Data.parse(content: File.read(path), source: path)
+            section = document.section(name: Default::KernelReplacementSection)
+            return section ? document.decode(section, Hash(String, Hash(String, String))) : Hash(String, Hash(String, String)).new
         rescue exception
             raise IO::Error.new(Default::KernelReplacementSettingsFailureText % {path, exception.message})
         end

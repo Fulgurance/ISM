@@ -13,12 +13,12 @@ module ISM
 
             def_clone
 
-            include JSON::Serializable
+            include ISM::Core::Data::Exportable
 
-            property target : String
-            property user : String
-            property group : String
-            property mode : String
+            getter target : String
+            getter user : String
+            getter group : String
+            getter mode : String
 
             def initialize( @target = String.new,
                             @user = String.new,

@@ -2831,7 +2831,7 @@ module ISM
                                                description: catalog.description(name: name),
                                                tristate: catalog.modular?(name: name),
                                                dependencyExpression: catalog.promptConditions(name: name) || "")
-                option.writeConfiguration("#{kernelOptionsDatabasePath}/#{name}.json")
+                option.writeConfiguration("#{kernelOptionsDatabasePath}/#{name}.inf")
             end
 
             rescue exception

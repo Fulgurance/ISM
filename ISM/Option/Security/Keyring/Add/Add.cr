@@ -14,8 +14,8 @@ module ISM
 
                         ShortText = "-a"
                         LongText = "add"
-                        Description = "Add a public key from a JSON file or URL"
-                        Usage = "Usage: #{CommandLine::Default::Name} security keyring #{LongText} <PublicKey.json or URL>"
+                        Description = "Add a public key from a INF file or URL"
+                        Usage = "Usage: #{CommandLine::Default::Name} security keyring #{LongText} <PublicKey.inf or URL>"
                         ExistingText = "Public key already accepted."
                         AddedText = "Public key accepted."
 
@@ -27,8 +27,8 @@ module ISM
                                 Default::Description)
                     end
 
-                    # Add a public key from a JSON file or URL.
-                    # Example: add ./PublicKey.json accepts the description in that file.
+                    # Add a public key from a INF file or URL.
+                    # Example: add ./PublicKey.inf accepts the description in that file.
                     def start
                         if ARGV.size != 4
                             puts Default::Usage

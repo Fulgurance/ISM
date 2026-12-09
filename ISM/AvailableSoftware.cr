@@ -2,9 +2,9 @@ module ISM
 
     class AvailableSoftware
 
-        property port : String
-        property name : String
-        property versions : Array(Software::Information)
+        getter port : String
+        getter name : String
+        getter versions : Array(Software::Information)
 
         def initialize(@port = String.new, @name = String.new, @versions = Array(Software::Information).new)
         end

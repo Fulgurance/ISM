@@ -119,7 +119,7 @@ module ISM
 
             # Sets the immutable attribute on the system libraries.
             # Example: Locking protects usr/lib64 under the configured root.
-            def self.setLibSystemAccess(commandLine : CommandLine, locked : Bool)
+            private def self.setLibSystemAccess(commandLine : CommandLine, locked : Bool)
                 mode = (locked ? "+" : "-")
                 target = "usr/lib64"
 
@@ -141,7 +141,7 @@ module ISM
 
             # Sets the immutable attribute on the user commands.
             # Example: Locking protects usr/bin under the configured root.
-            def self.setBinSystemAccess(commandLine : CommandLine, locked : Bool)
+            private def self.setBinSystemAccess(commandLine : CommandLine, locked : Bool)
                 mode = (locked ? "+" : "-")
                 target = "usr/bin"
 
@@ -163,7 +163,7 @@ module ISM
 
             # Sets the immutable attribute on the system commands.
             # Example: Locking protects usr/sbin under the configured root.
-            def self.setSbinSystemAccess(commandLine : CommandLine, locked : Bool)
+            private def self.setSbinSystemAccess(commandLine : CommandLine, locked : Bool)
                 mode = (locked ? "+" : "-")
                 target = "usr/sbin"
 
@@ -185,7 +185,7 @@ module ISM
 
             # Sets the immutable attribute on the software helper executables.
             # Example: Locking protects usr/libexec under the configured root.
-            def self.setLibexecSystemAccess(commandLine : CommandLine, locked : Bool)
+            private def self.setLibexecSystemAccess(commandLine : CommandLine, locked : Bool)
                 mode = (locked ? "+" : "-")
                 target = "usr/libexec"
 
@@ -262,17 +262,18 @@ module ISM
 
                 module Default
 
-                    ExpectedAPublicKeyJsonFileAtText = "Expected a public key JSON file at %s"
-                    RemotePublicKeyJsonSource = "the remote JSON"
+                    ExpectedAPublicKeyDataFileAtText = "Expected a public key INF file at %s"
+                    RemotePublicKeyDataSource = "the remote INF"
                     MissingOrInvalidInText = "Missing or invalid %s in %s"
                     ExpectedAnHttpOrHttpsPublicKeyUrlText = "Expected an HTTP or HTTPS public key URL without credentials in %s"
-                    PublicKeyJsonImportFailedWithHttpText = "Public key JSON import failed with HTTP %s."
-                    CouldNotFollowThePublicKeyJsonRedirectText = "Could not follow the public key JSON redirect."
+                    PublicKeyDataImportFailedWithHttpText = "Public key INF import failed with HTTP %s."
+                    CouldNotFollowThePublicKeyDataRedirectText = "Could not follow the public key INF redirect."
                     AnHttpsPublicKeyImportCannotRedirectToText = "An HTTPS public key import cannot redirect to an insecure URL."
                     ExpectedAnHttpOrHttpsImportUrlWithoutText = "Expected an HTTP or HTTPS import URL without credentials."
-                    PublicKeyJsonExceedsTheImportSizeLimitText = "Public key JSON exceeds the import size limit."
-                    PublicKeyIsNotAcceptedReviewAndUseText = "Public key %s is not accepted. Review %s and use %s security keyring add <PublicKey.json>."
+                    PublicKeyDataExceedsTheImportSizeLimitText = "Public key INF exceeds the import size limit."
+                    PublicKeyIsNotAcceptedReviewAndUseText = "Public key %s is not accepted. Review %s and use %s security keyring add <PublicKey.inf>."
 
+                    PublicKeysSection = "PUBLIC_KEYS"
                     ImportUrlPattern = /\Ahttps?:\/\//i
                     ImportSizeLimit = 64 * 1024
                     ImportRedirectLimit = 5
@@ -285,52 +286,50 @@ module ISM
                 def initialize(@rootPath : String)
                 end
 
-                # Reads the complete JSON records accepted on this system.
+                # Reads the complete INF records accepted on this system.
                 # Example: an empty keyring returns an empty array.
-                def entries : Array(JSON::Any)
+                def entries : Array(ISM::Software::PublicKey)
                     path = File.join(directoryPath, Filename::PublicKeys)
 
                     if !File.exists?(path)
-                        return Array(JSON::Any).new
+                        return Array(ISM::Software::PublicKey).new
                     end
 
-                    return Array(JSON::Any).from_json(File.read(path))
+                    document = Core::Data.parse(content: File.read(path), source: path)
+                    section = document.section(name: Default::PublicKeysSection)
+                    return section ? document.decode(section, Array(ISM::Software::PublicKey)) : Array(ISM::Software::PublicKey).new
                 end
 
                 # Opens a port or local public key description and validates its required fields.
                 # Example: an empty url is rejected before the record can be accepted.
-                def self.readPublicKey(path : String) : JSON::Any
+                def self.readPublicKey(path : String) : ISM::Software::PublicKey
                     information = File.info?(path)
 
                     if !information || !information.file?
-                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::ExpectedAPublicKeyJsonFileAtText % {path.to_json}))
+                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::ExpectedAPublicKeyDataFileAtText % {path.inspect}))
                     end
 
                     return parsePublicKey(content: File.read(path), source: path)
                 end
 
                 # Imports a key description from a local file or an HTTP or HTTPS URL.
-                # Example: an HTTPS URL can point to a port's raw PublicKey.json.
-                def self.importPublicKey(source : String) : JSON::Any
+                # Example: an HTTPS URL can point to a port's raw PublicKey.inf.
+                def self.importPublicKey(source : String) : ISM::Software::PublicKey
                     if !source.matches?(Default::ImportUrlPattern)
                         return readPublicKey(path: source)
                     end
 
                     content = fetchPublicKeyDescription(uri: URI.parse(source))
-                    return parsePublicKey(content: content, source: ISM::Core::Security::Keyring::Default::RemotePublicKeyJsonSource)
+                    return parsePublicKey(content: content, source: ISM::Core::Security::Keyring::Default::RemotePublicKeyDataSource)
                 end
 
                 # Parses both local and remote key descriptions with the same checks.
                 # Example: a remote record still needs author, email and URL fields.
-                private def self.parsePublicKey(content : String, source : String) : JSON::Any
-                    entry = JSON.parse(content)
-                    fields = entry.as_h
-
-                    {"author", "email", "url"}.each do |field|
-                        value = fields[field]?.try { |item| item.as_s? }
-
-                        if !value || value.strip.empty?
-                            raise ArgumentError.new((ISM::Core::Security::Keyring::Default::MissingOrInvalidInText % {field, source}))
+                private def self.parsePublicKey(content : String, source : String) : ISM::Software::PublicKey
+                    entry = ISM::Software::PublicKey.fromData(content, source)
+                    {"author" => entry.author, "email" => entry.email, "url" => entry.url}.each do |field, value|
+                        if value.strip.empty?
+                            raise ArgumentError.new(Default::MissingOrInvalidInText % {field, source})
                         end
                     end
 
@@ -343,7 +342,7 @@ module ISM
                     return entry
                 end
 
-                # Fetches bounded JSON over HTTP or HTTPS and follows redirects.
+                # Fetches bounded INF over HTTP or HTTPS and follows redirects.
                 # Example: an HTTPS import refuses a redirect that switches to HTTP.
                 private def self.fetchPublicKeyDescription(uri : URI) : String
                     redirects = 0
@@ -368,13 +367,13 @@ module ISM
                                      HTTP::Status::PERMANENT_REDIRECT
                                     location = response.headers["Location"]?
                                 else
-                                    raise IO::Error.new((ISM::Core::Security::Keyring::Default::PublicKeyJsonImportFailedWithHttpText % {response.status_code}))
+                                    raise IO::Error.new((ISM::Core::Security::Keyring::Default::PublicKeyDataImportFailedWithHttpText % {response.status_code}))
                                 end
                             end
                         end
 
                         if !location || location.empty? || redirects == Default::ImportRedirectLimit
-                            raise IO::Error.new(ISM::Core::Security::Keyring::Default::CouldNotFollowThePublicKeyJsonRedirectText)
+                            raise IO::Error.new(ISM::Core::Security::Keyring::Default::CouldNotFollowThePublicKeyDataRedirectText)
                         end
 
                         destination = uri.resolve(location)
@@ -389,7 +388,7 @@ module ISM
                 end
 
                 # Accepts only HTTP and HTTPS import URLs with a host and no credentials.
-                # Example: a redirect to file:///tmp/PublicKey.json is rejected.
+                # Example: a redirect to file:///tmp/PublicKey.inf is rejected.
                 private def self.validateImportUri(uri : URI)
                     if uri.host.to_s.empty? || (uri.scheme != "http" && uri.scheme != "https") || uri.user || uri.password
                         raise ArgumentError.new(ISM::Core::Security::Keyring::Default::ExpectedAnHttpOrHttpsImportUrlWithoutText)
@@ -403,7 +402,7 @@ module ISM
                     size = IO.copy(body, content, Default::ImportSizeLimit + 1)
 
                     if size > Default::ImportSizeLimit
-                        raise IO::Error.new(ISM::Core::Security::Keyring::Default::PublicKeyJsonExceedsTheImportSizeLimitText)
+                        raise IO::Error.new(ISM::Core::Security::Keyring::Default::PublicKeyDataExceedsTheImportSizeLimitText)
                     end
 
                     return content.to_s
@@ -411,13 +410,13 @@ module ISM
 
                 # Returns the full URL used to identify a keyring entry on the command line.
                 # Example: delete uses the same URL displayed by list.
-                def self.publicKeyUrl(entry : JSON::Any) : String
-                    return entry["url"].as_s
+                def self.publicKeyUrl(entry : ISM::Software::PublicKey) : String
+                    return entry.url
                 end
 
                 # Saves newly accepted descriptions in one update.
                 # Example: accepting two keys for a port publishes both records together.
-                def addEntries(newEntries : Array(JSON::Any)) : Int32
+                def addEntries(newEntries : Array(ISM::Software::PublicKey)) : Int32
                     lock = lockForUpdate
 
                     begin
@@ -444,7 +443,7 @@ module ISM
 
                 # Removes one accepted record by its 1-based position in the current list.
                 # Example: delete 2 removes only the second entry.
-                def deleteEntry(number : Int32) : JSON::Any?
+                def deleteEntry(number : Int32) : ISM::Software::PublicKey?
                     lock = lockForUpdate
 
                     begin
@@ -462,7 +461,7 @@ module ISM
                     end
                 end
 
-                # Returns the port's download URL only when its entire JSON record is accepted.
+                # Returns the port's download URL only when its entire INF record is accepted.
                 # Example: a changed author or URL requires a new approval before downloading.
                 def acceptedPublicKeyUrl(path : String) : String
                     entry = self.class.readPublicKey(path: path)
@@ -470,7 +469,7 @@ module ISM
 
                     if !entries.includes?(entry)
                         command = CommandLine::Default::Name
-                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::PublicKeyIsNotAcceptedReviewAndUseText % {url.to_json, path.to_json, command}))
+                        raise ArgumentError.new((ISM::Core::Security::Keyring::Default::PublicKeyIsNotAcceptedReviewAndUseText % {url.inspect, path.inspect, command}))
                     end
 
                     return url
@@ -496,13 +495,13 @@ module ISM
                     end
                 end
 
-                # Publishes a complete JSON file after writing the replacement beside it.
+                # Publishes a complete INF file after writing the replacement beside it.
                 # Example: an interrupted write leaves the previous registry readable.
-                private def writeEntries(accepted : Array(JSON::Any))
-                    temporary = File.tempfile(".public-keys-", ".json", dir: directoryPath)
+                private def writeEntries(accepted : Array(ISM::Software::PublicKey))
+                    temporary = File.tempfile(".public-keys-", ".inf", dir: directoryPath)
 
                     begin
-                        temporary.puts accepted.to_pretty_json
+                        Core::Data.writeField(temporary, Default::PublicKeysSection, accepted)
                         temporary.close
                         File.rename(temporary.path, File.join(directoryPath, Filename::PublicKeys))
                     ensure

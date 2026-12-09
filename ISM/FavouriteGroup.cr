@@ -10,22 +10,20 @@ module ISM
 
         def_clone
 
-        include JSON::Serializable
+        include ISM::Core::Data::Exportable
 
-        property name : String
+        getter name : String
         property softwares : Array(String)
 
         def initialize(@name = Default::Name, @softwares = Array(String).new)
         end
 
         def self.filePath(name = Default::Name) : String
-            return Ism.settings.rootPath+Path::FavouriteGroupsDirectory+name+".json"
+            return Ism.settings.rootPath+Path::FavouriteGroupsDirectory+name+".inf"
         end
 
         def self.generateConfiguration(path = filePath)
-            file = File.open(path,"w")
-            self.new.to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
             rescue exception
                 ISM::Error.show(className: "ISM::FavouriteGroup",
@@ -40,7 +38,7 @@ module ISM
                 generateConfiguration(path)
             end
 
-            return from_json(File.read(path))
+            return readData(path)
 
             rescue exception
                 ISM::Error.show(className: "ISM::FavouriteGroup",
@@ -51,9 +49,7 @@ module ISM
         end
 
         def writeConfiguration(path = self.class.filePath)
-            file = File.open(path,"w")
-            to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
                 ISM::Error.show(className: "ISM::FavouriteGroup",

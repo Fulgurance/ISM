@@ -1157,19 +1157,19 @@ module ISM
 
             # Prints the key identity in the software search layout.
             # Example: list prefixes the author, email and URL with an entry number.
-            def self.keyringPublicKey(entry : JSON::Any, number : Int32? = nil)
+            def self.keyringPublicKey(entry : ISM::Software::PublicKey, number : Int32? = nil)
                 if number
                     puts "[#{number.colorize(ISM::Core::Colour::Default::Green)}]"
                 end
 
-                puts (ISM::Core::Notification::Default::KeyAuthorLabel % {entry["author"].to_json[1...-1].colorize(ISM::Core::Colour::Default::Green)})
-                puts (ISM::Core::Notification::Default::KeyEmailLabel % {entry["email"].to_json[1...-1].colorize(ISM::Core::Colour::Default::Green)})
-                puts (ISM::Core::Notification::Default::KeyUrlLabel % {entry["url"].to_json[1...-1].colorize(ISM::Core::Colour::Default::Green)})
+                puts (ISM::Core::Notification::Default::KeyAuthorLabel % {entry.author.inspect[1...-1].colorize(ISM::Core::Colour::Default::Green)})
+                puts (ISM::Core::Notification::Default::KeyEmailLabel % {entry.email.inspect[1...-1].colorize(ISM::Core::Colour::Default::Green)})
+                puts (ISM::Core::Notification::Default::KeyUrlLabel % {entry.url.inspect[1...-1].colorize(ISM::Core::Colour::Default::Green)})
             end
 
             # Displays a port key before asking the user to add it to the keyring.
             # Example: the prompt accepts the existing yes and no replies.
-            def self.acceptPortPublicKeyQuestion(port : ISM::Port, entry : JSON::Any)
+            def self.acceptPortPublicKeyQuestion(port : ISM::Port, entry : ISM::Software::PublicKey)
                 puts
                 if port.local?
                     colour = ISM::Core::Colour::Default::White

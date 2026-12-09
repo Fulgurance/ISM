@@ -2,13 +2,13 @@ module ISM
 
     class PatchInformation
 
-        include JSON::Serializable
+        include ISM::Core::Data::Exportable
 
-        property id : String
-        property referenceUrl : String
-        property author : String
-        property title : String
-        property description : String
+        getter id : String
+        getter referenceUrl : String
+        getter author : String
+        getter title : String
+        getter description : String
 
         def initialize( @id = String.new,
                         @referenceUrl = String.new,
@@ -22,7 +22,7 @@ module ISM
                 generateConfiguration(path)
             end
 
-            return from_json(File.read(path))
+            return readData(path)
 
             rescue exception
                 ISM::Error.show(className: "ISM::PatchInformation",
@@ -33,9 +33,7 @@ module ISM
         end
 
         def writeConfiguration(path = self.class.filePath)
-            file = File.open(path,"w")
-            to_json(file)
-            file.close
+            Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
                 ISM::Error.show(className: "ISM::PatchInformation",

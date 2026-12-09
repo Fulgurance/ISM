@@ -6,7 +6,6 @@ module ISM
 
             def_clone
 
-            include JSON::Serializable
 
             property name : String
             property description : String
