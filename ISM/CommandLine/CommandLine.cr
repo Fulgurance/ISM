@@ -109,10 +109,10 @@ module ISM
         @mirrors : Array(ISM::Mirror)
         getter mirrorsSettings : CommandLine::MirrorsSettings
         @favouriteGroups : Array(ISM::FavouriteGroup)
-        @totalInstalledDirectoryNumber : UInt128
-        @totalInstalledSymlinkNumber : UInt128
-        @totalInstalledFileNumber : UInt128
-        @totalInstalledSize : UInt128
+        getter totalInstalledDirectoryNumber : UInt128
+        getter totalInstalledSymlinkNumber : UInt128
+        getter totalInstalledFileNumber : UInt128
+        getter totalInstalledSize : UInt128
 
         @calculationStartingTime : Time::Instant?
         @installationDisplay : Core::InstallationOutput?
