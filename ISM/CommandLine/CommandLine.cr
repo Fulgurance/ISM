@@ -19,6 +19,7 @@ module ISM
             FailedToLoadSettingsFilesFromText = "Failed to load settings files from %s"
             ExecutionFailureTitle = "Execution failure"
             FunctionExecutionFailure = "Failed to execute the function"
+            InvalidBuildWorkspaceText = "Invalid build workspace path %s."
             InvalidInstalledPathText = "Invalid installed path: %s"
             InstalledPathIsOutsideTheTargetRootText = "Installed path is outside the target root: %s"
             ExclusiveOptionsConflictPrefix = "%s requires mutually exclusive options: %s"
@@ -1583,15 +1584,42 @@ module ISM
                                 exception: exception)
         end
 
+        # Removes the old software staging directory and recreates it as the service account.
         def cleanBuildingDirectory(path : String)
+            prefix = File.expand_path(File.join(@settings.rootPath, Path::BuiltSoftwaresDirectory)).rstrip('/')
+            workspace = File.expand_path(path).rstrip('/')
 
-            Core::Security.runAsSuperUser {
-                if Dir.exists?(path)
-                    FileUtils.rm_r(path)
+            if !workspace.starts_with?(prefix + "/")
+                raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
+            end
+
+            parts = workspace.lchop(prefix + "/").split('/')
+            if parts.size != 2 || path.split('/').includes?("..")
+                raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
+            end
+
+            targetRoot = File.realpath(@settings.rootPath)
+            directory = targetRoot
+            Core::Security.runAsSuperUser do
+                Path::BuiltSoftwaresDirectory.rstrip('/').split('/').each do |component|
+                    directory = File.join(directory, component)
+                    ensureBuildWorkspaceDirectory(path: directory, serviceOwned: component == File.basename(prefix))
                 end
-            }
 
-            Dir.mkdir_p(path)
+                directory = File.join(directory, parts.first)
+                ensureBuildWorkspaceDirectory(path: directory, serviceOwned: true)
+                workspace = File.join(directory, parts.last)
+                information = File.info?(workspace, follow_symlinks: false)
+                if information
+                    if !information.directory?
+                        raise IO::Error.new(Default::InvalidBuildWorkspaceText % {workspace.inspect})
+                    end
+
+                    FileUtils.rm_r(workspace)
+                end
+            end
+
+            Dir.mkdir(workspace)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1599,6 +1627,36 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Corrects ownership only on the build root and its per-port directory.
+        private def ensureBuildWorkspaceDirectory(path : String, serviceOwned : Bool)
+            information = File.info?(path, follow_symlinks: false)
+            if !information
+                Dir.mkdir(path)
+                information = File.info(path, follow_symlinks: false)
+            end
+
+            if !information.directory?
+                raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
+            end
+
+            if serviceOwned
+                id = Core::Security::Default::Id
+                if information.owner_id != id.to_s || information.group_id != id.to_s
+                    File.chown(path, id, id, follow_symlinks: false)
+                end
+                if (information.permissions.to_i & 0o700) != 0o700
+                    File.chmod(path, information.permissions.to_i | 0o700)
+                end
+            end
+        end
+
+        # The currently installing and interrupted software are excluded from bootstrap replay.
+        def completedInstalledSoftwares : Array(Software::Information)
+            return @installedSoftwares.reject do |software|
+                @pendingSoftwareInstallations.includes?(software.fullVersionName)
+            end.uniq { |software| software.fullVersionName }
         end
 
         def recordInstallationDetails(directoryNumber : UInt128, symlinkNumber : UInt128, fileNumber : UInt128, totalSize : UInt128)
@@ -1763,6 +1821,9 @@ module ISM
 
                     #LOADING LIBRARIES
                     #{getRequiredLibraries}
+
+                    # Start ordinary task work with the service account's credentials.
+                    ISM::Core::Security.dropToIsm
 
                     Colorize.enabled = true
                     STDOUT.sync = true

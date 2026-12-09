@@ -99,6 +99,8 @@ module ISM
         private class DownloadWriteError < Exception
         end
 
+        @finishBootstrapSecurityMaps = false
+
         property information : Software::Information
         property mainSourceDirectoryName : String
         property buildDirectory : Bool
@@ -131,6 +133,7 @@ module ISM
 
         def recordCrossToolchainAsFullyBuilt
             Ism.systemInformation.setCrossToolchainFullyBuilt(true)
+            @finishBootstrapSecurityMaps = true
         end
 
         def recordHandleChroot
@@ -429,6 +432,7 @@ module ISM
             ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
 
             setupChrootPermissions
+            applyBootstrapSecurityMaps(deferUnavailableAccounts: true)
             prepareChrootProc
             prepareChrootSys
             prepareChrootDev
@@ -443,6 +447,16 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Restores installed security metadata after the bootstrap ownership sweep.
+        private def applyBootstrapSecurityMaps(deferUnavailableAccounts : Bool)
+            Core::Notification.applyBootstrapSecurityMaps
+            Core::Security.runAsSuperUser do
+                metadata = Software::SecurityMetadata.new(Ism)
+                metadata.applyInstalledMaps(softwares: Ism.completedInstalledSoftwares,
+                                            deferUnavailableAccounts: deferUnavailableAccounts)
+            end
         end
 
         def setup
@@ -2687,8 +2701,12 @@ module ISM
             #Update library cache
             updateSystemCache
 
-            #Run post installation process
+            # Run post-installation hooks, then retry bootstrap rules once accounts are ready.
             deploy
+
+            if targetRoot != "/" && @finishBootstrapSecurityMaps
+                applyBootstrapSecurityMaps(deferUnavailableAccounts: false)
+            end
 
             installedFiles = Core::Security.runAsSuperUser(validCondition: condition) do
                 if securityMetadata

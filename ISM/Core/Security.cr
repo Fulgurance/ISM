@@ -17,36 +17,41 @@ module ISM
 
             end
 
+            # Drops the task to the service account while retaining saved root credentials.
+            def self.dropToIsm
+                gidResult = LibC.setresgid(realId: Default::Id, effectiveId: Default::Id, savedId: 0)
+                if gidResult.negative?
+                    raise IO::Error.new(Default::CheckWhetherTheUidAndGidBitsAreText)
+                end
+
+                uidResult = LibC.setresuid(realId: Default::Id, effectiveId: Default::Id, savedId: 0)
+                if uidResult.negative?
+                    raise IO::Error.new(Default::CheckWhetherTheUidAndGidBitsAreText)
+                end
+            end
+
             def self.runAsSuperUser(validCondition = true, &)
-                # A nested privileged command must preserve its caller's credentials.
-                return yield if validCondition && LibC.geteuid == 0
+                # A nested or unelevated command keeps its caller's credentials.
+                return yield if !validCondition || LibC.geteuid == 0
 
-                if validCondition
-                    uidResult = LibC.setresuid( realId: 0,
-                                                effectiveId: 0,
-                                                savedId: Default::Id)
-                    gidResult = LibC.setresgid( realId: 0,
-                                                effectiveId: 0,
-                                                savedId: Default::Id)
+                uidResult = LibC.setresuid( realId: 0,
+                                            effectiveId: 0,
+                                            savedId: Default::Id)
+                gidResult = LibC.setresgid( realId: 0,
+                                            effectiveId: 0,
+                                            savedId: Default::Id)
 
-                    if uidResult.negative? || gidResult.negative?
-                        ISM::Error.show(className: "ISM::Core::Security",
-                                        functionName: "runAsSuperUser",
-                                        errorTitle: "Privilege escalation failure",
-                                        error: ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
-                    end
+                if uidResult.negative? || gidResult.negative?
+                    ISM::Error.show(className: "ISM::Core::Security",
+                                    functionName: "runAsSuperUser",
+                                    errorTitle: "Privilege escalation failure",
+                                    error: ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
                 end
 
                 begin
                     yield
                 ensure
-                    #We ensure we exit without superuser access
-                    LibC.setresuid( realId: Default::Id,
-                                    effectiveId: Default::Id,
-                                    savedId: 0)
-                    LibC.setresgid( realId: Default::Id,
-                                    effectiveId: Default::Id,
-                                    savedId: 0)
+                    dropToIsm
                 end
 
                 rescue exception

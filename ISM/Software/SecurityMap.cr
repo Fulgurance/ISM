@@ -51,13 +51,8 @@ module ISM
             # Literal targets take precedence, followed by patterns in declaration order.
             def descriptor(path : String, realPath : String) : Software::SecurityDescriptor
                 type = File.info(realPath, follow_symlinks: false).directory? ? "directory" : "file"
-                path = path.squeeze("/")
-                entry = @targets[{type, path}]? || @targets[{nil, path}]?
-                return entry if entry
-
-                @patterns.each do |matcher, candidate|
-                    return candidate if candidate.type == type && matcher.matches?(path)
-                end
+                selected = matchingDescriptor(path: path, type: type)
+                return selected[0] if selected
 
                 directory = type == "directory"
                 return Software::SecurityDescriptor.new( type: type,
@@ -67,6 +62,23 @@ module ISM
                                                         capabilities: (directory ? nil : @defaultConfiguration.capabilities),
                                                         acl: (directory ? @defaultConfiguration.acl : SecurityAcl.new(@defaultConfiguration.acl.permissions)),
                                                         selinux: @defaultConfiguration.selinux)
+            end
+
+            # Ranks an exact rule above a pattern for paths shared by installed software.
+            def matchingDescriptor(path : String, type : String) : Tuple(Software::SecurityDescriptor, Int32)?
+                path = path.squeeze("/")
+                entry = @targets[{type, path}]? || @targets[{nil, path}]?
+                if entry
+                    return {entry, 2}
+                end
+
+                @patterns.each do |matcher, candidate|
+                    if candidate.type == type && matcher.matches?(path)
+                        return {candidate, 1}
+                    end
+                end
+
+                return nil
             end
 
             def exactTarget(entry : Software::SecurityDescriptor) : String?

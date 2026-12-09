@@ -12,6 +12,9 @@ module ISM
             @targetFileContexts : String? = nil
             @checkedTargetPolicy = false
 
+            class UnavailableTargetAccount < ArgumentError
+            end
+
             def initialize(@commandLine : CommandLine)
                 @root = File.realpath(@commandLine.settings.rootPath)
                 @users = {"root" => 0}
@@ -27,6 +30,80 @@ module ISM
                 return File.join(parent, File.basename(path))
             end
 
+            # Replays metadata on completed, recorded entries, with one rule per physical path.
+            def applyInstalledMaps(softwares : Array(Software::Information), deferUnavailableAccounts : Bool)
+                entries = installedMapEntries(softwares: softwares)
+                entries.each do |path, entry|
+                    descriptor, _ = entry
+                    begin
+                        apply(path: path, descriptor: descriptor)
+                    rescue exception : UnavailableTargetAccount
+                        raise exception unless deferUnavailableAccounts
+
+                        Core::Notification.deferredBootstrapSecurityMap(path: path, reason: exception.message.to_s)
+                    end
+                end
+            end
+
+            # Uses exact rules before patterns and defaults. Equal ranks retain the first sorted owner.
+            private def installedMapEntries(softwares : Array(Software::Information))
+                entries = Hash(String, Tuple(Software::SecurityDescriptor, Int32)).new
+                softwares.sort_by { |software| software.fullVersionName }.each do |software|
+                    if software.installedFiles.empty?
+                        next
+                    end
+
+                    mapPath = software.securityMapFilePath
+                    if !File.file?(mapPath)
+                        Core::Notification.missingBootstrapSecurityMap(software: software)
+                        next
+                    end
+
+                    map = software.securityMap
+                    software.installedFiles.each do |file|
+                        path = installedMapPath(recordedPath: file.path)
+                        next unless path
+
+                        information = File.info?(path, follow_symlinks: false)
+                        next unless information && (information.file? || information.directory?)
+
+                        physicalPath = checkedPath(path)
+                        next if bootstrapWorkspacePath?(path: physicalPath.lchop(@root.rstrip('/')))
+
+                        type = information.directory? ? "directory" : "file"
+                        candidate = map.matchingDescriptor(path: file.path, type: type)
+                        rank = candidate ? candidate[1] : 0
+                        previous = entries[physicalPath]?
+                        if !previous || rank > previous[1]
+                            descriptor = candidate ? candidate[0] : map.descriptor(path: file.path, realPath: physicalPath)
+                            entries[physicalPath] = {descriptor, rank}
+                        end
+                    end
+                end
+                return entries
+            end
+
+            private def installedMapPath(recordedPath : String) : String?
+                if !recordedPath.starts_with?('/') || recordedPath.split('/').any? { |part| part.in?(".", "..") }
+                    raise ArgumentError.new("Invalid recorded installation path #{recordedPath.inspect}")
+                end
+
+                path = recordedPath.squeeze('/').rstrip('/')
+                if path.empty? || bootstrapWorkspacePath?(path: path)
+                    return nil
+                end
+
+                return File.join(@root, path.lchop('/'))
+            end
+
+            # Leaves ISM's internal state, staging and log directories writable by its service account.
+            private def bootstrapWorkspacePath?(path : String) : Bool
+                {Path::TemporaryDirectory, Path::RuntimeDataDirectory, Path::LogsDirectory}.any? do |directory|
+                    prefix = "/" + directory.rstrip('/')
+                    path == prefix || path.starts_with?(prefix + "/")
+                end
+            end
+
             def apply(path : String, descriptor : Software::SecurityDescriptor, label = true)
                 path = checkedPath(path)
                 info = File.info(path, follow_symlinks: false)
@@ -37,6 +114,8 @@ module ISM
                 mode = descriptor.mode.to_i(8)
                 user = accountId(descriptor.user, "passwd", @users)
                 group = accountId(descriptor.group, "group", @groups)
+                descriptor.acl.permissions.each { |entry| resolveAclEntry(entry) }
+                descriptor.acl.defaultChildPermissions.each { |entry| resolveAclEntry(entry) }
                 File.chown(path, user, group) if user.to_s != info.owner_id || group.to_s != info.group_id
 
                 applyAcl(path, "system.posix_acl_access", descriptor.acl.permissions)
@@ -82,11 +161,15 @@ module ISM
                     accountFile = File.realpath(accountFile)
                     checkedPath(accountFile)
                 end
+                if !File.file?(accountFile)
+                    raise UnavailableTargetAccount.new("Target account file is missing: #{accountFile}")
+                end
+
                 File.each_line(accountFile) do |line|
                     fields = line.split(':', 4)
                     return cache[name] = fields[2].to_i32 if fields.size > 2 && fields[0] == name
                 end
-                raise ArgumentError.new("Unknown target #{database} account #{name.inspect}")
+                raise UnavailableTargetAccount.new("Unknown target #{database} account #{name.inspect}")
             end
 
             private def applyAcl(path : String, attribute : String, entries : Array(String), directoryDefault = false)

@@ -83,6 +83,9 @@ module ISM
                 TaskBuildingProcessErrorText1 = "The #{CommandLine::Default::Name}'s task located at "
                 TaskBuildingProcessErrorText2 = " is facing a compilation issue:"
                 TaskBuildingErrorNotificationHelp = "This issue can be related to a software installer or #{CommandLine::Default::Name} itself. Please join this log when you report the bug."
+                ApplyBootstrapSecurityMapsText = "Applying security maps for installed softwares"
+                MissingBootstrapSecurityMapText = "Security map unavailable for %s."
+                DeferredBootstrapSecurityMapText = "Deferred security map for %s. %s"
                 SetupChrootPermissionsText = "Setting default permissions for the target system"
                 PrepareChrootProcText = "Mounting /proc in the target system"
                 PrepareChrootSysText = "Mounting /sys in the target system"
@@ -580,6 +583,18 @@ module ISM
 
             def self.setupChrootPermissions
                 runningSubProcess(Default::SetupChrootPermissionsText)
+            end
+
+            def self.applyBootstrapSecurityMaps
+                runningSubProcess(Default::ApplyBootstrapSecurityMapsText)
+            end
+
+            def self.deferredBootstrapSecurityMap(path : String, reason : String)
+                runningSubProcess(Default::DeferredBootstrapSecurityMapText % {path.inspect, reason})
+            end
+
+            def self.missingBootstrapSecurityMap(software : Software::Information)
+                runningSubProcess(Default::MissingBootstrapSecurityMapText % {software.colouredFullVersionName})
             end
 
             def self.prepareChrootProc

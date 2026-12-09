@@ -63,16 +63,7 @@ begin
 
             Ism.installEmergencyCleanup
 
-            gidResult = LibC.setresgid(realId: ISM::Core::Security::Default::Id,
-                                       effectiveId: ISM::Core::Security::Default::Id,
-                                       savedId: 0)
-            uidResult = LibC.setresuid(realId: ISM::Core::Security::Default::Id,
-                                      effectiveId: ISM::Core::Security::Default::Id,
-                                      savedId: 0)
-
-            if gidResult.negative? || uidResult.negative?
-                raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
-            end
+            ISM::Core::Security.dropToIsm
 
             if readResources && option
                 Ism.startReadOnly(option: option)
