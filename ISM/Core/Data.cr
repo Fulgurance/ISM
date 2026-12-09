@@ -85,6 +85,8 @@ module ISM
 
             end
 
+            getter lines : Array(Line)
+
             def initialize(@lines : Array(Line), @source : String)
             end
 
@@ -115,6 +117,12 @@ module ISM
                 end
 
                 return new(lines: roots, source: source)
+            end
+
+            def validateSections(*names : String)
+                @lines.each do |entry|
+                    invalid(entry, "Unknown section #{entry.text.inspect}") unless names.includes?(entry.text)
+                end
             end
 
             def section(name : String) : Line?

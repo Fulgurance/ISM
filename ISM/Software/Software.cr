@@ -2541,51 +2541,43 @@ module ISM
             ISM::Core::Notification.deploy
         end
 
-        #Special function for the installation process without chroot (Internal use only)
-        def installFile(target : String, path : String, user : String, group : String, mode : String)
-            moveFileNoChroot(target,path)
-            #GENERATE ISSUES FOR NOW
-            # if Ism.targetSystemInformation.handleChroot
-            #     changeFileModeNoChroot(path, mode)
-            #     changeFileOwnerNoChroot(path, user, group)
-            # end
-
-            rescue exception
-            ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                            functionName: "installFile",
-                            errorTitle: "Execution failure",
-                            error: "Failed to execute the function",
-                            exception: exception)
+        # Prepare the final owner, mode, ACL and capabilities on a private pathname
+        # in the destination filesystem before publishing the installed entry.
+        private def installMappedFile(source : String, destination : String, descriptor : Software::SecurityDescriptor,
+                                    metadata : Software::SecurityMetadata)
+            File.tempfile(".ism-install-", nil, dir: File.dirname(destination)) do |temporary|
+                begin
+                    File.open(source, "rb") { |input| IO.copy(input, temporary) }
+                    temporary.close
+                    timestamp = File.info(source).modification_time
+                    File.utime(timestamp, timestamp, temporary.path)
+                    metadata.apply(temporary.path, descriptor, label: false)
+                    File.rename(temporary.path, destination)
+                ensure
+                    File.delete?(temporary.path)
+                end
+            end
+            metadata.applyLabel(destination, descriptor.selinux.label)
+            File.delete(source)
         end
 
-        #Special function for the installation process without chroot (Internal use only)
-        def installDirectory(path : String, user : String, group : String, mode : String)
-            makeDirectoryNoChroot(path)
+        private def installStagedSymlink(source : String, destination : String, privileged : Bool)
+            File.chown(source, 0, 0, follow_symlinks: false) if privileged
+            File.rename(source, destination)
 
-            #GENERATE ISSUES FOR NOW
-            # if Ism.targetSystemInformation.handleChroot
-            #     changeFileModeNoChroot(path, mode)
-            #     changeFileOwnerNoChroot(path, user, group)
-            # end
+            rescue exception : File::Error
+            raise exception unless exception.os_error == Errno::EXDEV
 
-            rescue exception
-            ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                            functionName: "installDirectory",
-                            errorTitle: "Execution failure",
-                            error: "Failed to execute the function",
-                            exception: exception)
-        end
-
-        #Special function for the installation process without chroot (Internal use only)
-        def installSymlink(target : String, path : String)
-            moveFileNoChroot(target,path)
-
-            rescue exception
-            ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                            functionName: "installSymlink",
-                            errorTitle: "Execution failure",
-                            error: "Failed to execute the function",
-                            exception: exception)
+            temporaryDirectory = File.tempname(".ism-link-", nil, dir: File.dirname(destination))
+            Dir.mkdir(temporaryDirectory, 0o700)
+            begin
+                linkPath = File.join(temporaryDirectory, "link")
+                File.symlink(File.readlink(source), linkPath)
+                File.rename(linkPath, destination)
+                File.delete(source)
+            ensure
+                FileUtils.rm_r(temporaryDirectory)
+            end
         end
 
         #Special function to improve performance (Internal use only)
@@ -2593,7 +2585,8 @@ module ISM
             requestedCommands = Array(String).new
 
             fileList.each do |file|
-                requestedCommands.push("strip --strip-unneeded '#{file}' > /dev/null 2>&1")
+                quotedPath = "'" + file.gsub("'", "'\\''") + "'"
+                requestedCommands.push("strip --strip-unneeded -- #{quotedPath} > /dev/null 2>&1")
             end
 
             process = Ism.runSystemCommand( command: requestedCommands,
@@ -2613,72 +2606,83 @@ module ISM
                 ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             end
 
-            fileList = Dir.glob(["#{builtSoftwareDirectoryPathNoChroot}/**/*"], match: :dot_files)
+            targetRoot = File.realpath(Ism.settings.rootPath)
+            stagedRoot = File.expand_path("#{builtSoftwareDirectoryPathNoChroot}/#{Ism.settings.rootPath}").rstrip('/')
+            fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
             installedPaths = Hash(String, String).new
+            securityMap = (condition && !fileList.empty?) ? @information.securityMap : nil
+            securityMetadata = securityMap ? Software::SecurityMetadata.new(Ism) : nil
+            securityEntries = Hash(Tuple(String, String?), Software::SecurityDescriptor).new
 
-            ################TEMPORARY FIX################
-            if Ism.targetSystemInformation.handleChroot && Dir.exists?(builtSoftwareDirectoryPathNoChroot)
-                Ism.runSystemCommand(   command: "chown -R root:root #{builtSoftwareDirectoryPathNoChroot}",
-                                        asRoot: true,
-                                        viaChroot: false)
-            end
-            #############################################
-
-            #Strip the file if needed
             if stripFiles
                 ISM::Core::Notification.stripFiles
-
-                stripFileListNoChroot(fileList)
+                stripFileListNoChroot(fileList.select { |entry| File.info(entry, follow_symlinks: false).file? })
             end
 
-            Core::Security.runAsSuperUser(validCondition: condition) {
-
+            Core::Security.runAsSuperUser(validCondition: condition) do
                 otherVersionsFiles = otherInstalledVersionPaths
                 previousVersionFiles = previousInstalledFilePaths
                 sharedPaths = checkOtherVersionPaths(fileList: fileList, ownedPaths: otherVersionsFiles,
+                                                    stagedRoot: stagedRoot, targetRoot: targetRoot,
                                                     preserveLibtoolArchives: preserveLibtoolArchives)
 
                 fileList.each do |entry|
-                    if installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
-                        finalDestination, recordedFilePath = stagedInstallationPath(entry: entry)
+                    next unless installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+                    finalDestination, recordedFilePath = stagedInstallationPath(entry, stagedRoot, targetRoot)
 
-                        if sharedPaths.includes?(recordedFilePath)
-                            installedPaths[recordedFilePath] = finalDestination
-                            next
-                        end
+                    if sharedPaths.includes?(recordedFilePath)
+                        installedPaths[recordedFilePath] = finalDestination
+                        next
+                    end
 
-                        if  !File.exists?(finalDestination) ||
-                            previousVersionFiles.includes?(recordedFilePath) ||
-                            otherVersionsFiles.includes?(recordedFilePath)
-                            installedPaths[recordedFilePath] = finalDestination
-                        end
+                    if  !File.info?(finalDestination, follow_symlinks: false) ||
+                        previousVersionFiles.includes?(recordedFilePath) ||
+                        otherVersionsFiles.includes?(recordedFilePath)
+                        installedPaths[recordedFilePath] = finalDestination
+                    end
 
-                        securityDescriptor = @information.securityMap.descriptor(   path:  recordedFilePath,
-                                                                                    realPath:   entry)
+                    finalDestination = securityMetadata.checkedPath(finalDestination) if securityMetadata
+                    staged = File.info(entry, follow_symlinks: false)
+                    if staged.symlink?
+                        installStagedSymlink(entry, finalDestination, condition)
+                        next
+                    end
 
-                        if File.directory?(entry) && !File.symlink?(entry)
-                            if !Dir.exists?(finalDestination)
-                                installDirectory(   path:   finalDestination,
-                                                    user:   securityDescriptor.user,
-                                                    group:  securityDescriptor.group,
-                                                    mode:   securityDescriptor.mode)
-                            end
-                        else
-                            if File.symlink?(entry)
-                                installSymlink( target: entry,
-                                                path:   finalDestination)
+                    descriptor = securityMap.try(&.descriptor(path: recordedFilePath, realPath: entry))
+                    if staged.directory?
+                        if !Dir.exists?(finalDestination)
+                            Dir.mkdir(finalDestination, 0o700)
+                            if securityMetadata && descriptor
+                                securityMetadata.apply(finalDestination, descriptor)
                             else
-                                installFile(target: entry,
-                                            path:   finalDestination,
-                                            user:   securityDescriptor.user,
-                                            group:  securityDescriptor.group,
-                                            mode:   securityDescriptor.mode)
+                                File.chmod(finalDestination, staged.permissions)
                             end
                         end
+                    elsif staged.file?
+                        if securityMetadata && descriptor
+                            installMappedFile(entry, finalDestination, descriptor, securityMetadata)
+                        else
+                            moveFileNoChroot(entry, finalDestination)
+                        end
+                    else
+                        raise IO::Error.new("Unsupported staged file type: #{entry}")
+                    end
 
+                    if descriptor && (securityMap.try(&.exactTarget(descriptor)) || descriptor.capabilities.presence || !descriptor.acl.permissions.empty? || !descriptor.acl.defaultChildPermissions.empty?)
+                        securityEntries[{recordedFilePath, descriptor.type}] = descriptor
                     end
                 end
-            }
+
+                if securityMap
+                    # An exact rule can also describe a path created by the deploy hook.
+                    securityMap.descriptors.each do |descriptor|
+                        target = securityMap.exactTarget(descriptor)
+                        if target && !sharedPaths.includes?(target) && !otherVersionsFiles.includes?(target)
+                            securityEntries[{target, descriptor.type}] ||= descriptor
+                        end
+                    end
+                end
+            end
 
             #Update library cache
             updateSystemCache
@@ -2687,6 +2691,15 @@ module ISM
             deploy
 
             installedFiles = Core::Security.runAsSuperUser(validCondition: condition) do
+                if securityMetadata
+                    securityEntries.each do |(target, type), descriptor|
+                        path = File.join(targetRoot, target.lchop('/'))
+                        info = File.info?(path, follow_symlinks: false)
+                        if info && ((info.file? && type != "directory") || (info.directory? && type != "file"))
+                            securityMetadata.apply(path, descriptor)
+                        end
+                    end
+                end
                 captureInstalledFiles(installedPaths: installedPaths)
             end
 
@@ -2716,10 +2729,9 @@ module ISM
         end
 
         # Maps a staged entry to its destination and recorded path below the target root.
-        private def stagedInstallationPath(entry : String) : Tuple(String, String)
-            destination = "/#{entry.sub(builtSoftwareDirectoryPathNoChroot, "")}"
-            recorded = "/#{destination.sub(Ism.settings.rootPath, "")}".squeeze("/")
-            return {destination, recorded}
+        private def stagedInstallationPath(entry : String, stagedRoot : String, targetRoot : String) : Tuple(String, String)
+            recorded = entry.lchop(stagedRoot)
+            return {File.join(targetRoot, recorded.lchop('/')), recorded}
         end
 
         # Retains the existing libtool archive policy for preflight and installation.
@@ -2729,7 +2741,7 @@ module ISM
 
         # Allows unchanged shared files and directories without rewriting another version's files.
         # Checks every shared path before the installation starts moving staged entries.
-        private def checkOtherVersionPaths(fileList : Array(String), ownedPaths : Set(String), preserveLibtoolArchives : Bool) : Set(String)
+        private def checkOtherVersionPaths(fileList : Array(String), ownedPaths : Set(String), stagedRoot : String, targetRoot : String, preserveLibtoolArchives : Bool) : Set(String)
             shared = Set(String).new
 
             if ownedPaths.empty?
@@ -2741,7 +2753,7 @@ module ISM
                     next
                 end
 
-                destination, recorded = stagedInstallationPath(entry: entry)
+                destination, recorded = stagedInstallationPath(entry, stagedRoot, targetRoot)
                 if !ownedPaths.includes?(recorded)
                     next
                 end

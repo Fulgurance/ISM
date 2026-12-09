@@ -18,6 +18,9 @@ module ISM
             end
 
             def self.runAsSuperUser(validCondition = true, &)
+                # A nested privileged command must preserve its caller's credentials.
+                return yield if validCondition && LibC.geteuid == 0
+
                 if validCondition
                     uidResult = LibC.setresuid( realId: 0,
                                                 effectiveId: 0,

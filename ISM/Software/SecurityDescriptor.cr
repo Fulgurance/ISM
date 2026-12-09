@@ -15,15 +15,31 @@ module ISM
 
             include ISM::Core::Data::Exportable
 
-            getter target : String
+            def self.fromData(document : Core::Data)
+                document.validateSections("TARGET", "TYPE", "USER", "GROUP", "MODE", "CAPABILITIES", "ACL", "SELINUX")
+                object = new
+                object.loadData(document)
+                return object
+            end
+
+            getter target : String?
+            getter type : String?
             getter user : String
             getter group : String
             getter mode : String
 
-            def initialize( @target = String.new,
+            getter capabilities : String?
+            getter acl : Software::SecurityAcl
+            getter selinux : Software::SecuritySelinux
+
+            def initialize( @target : String? = nil,
                             @user = String.new,
                             @group = String.new,
-                            @mode = String.new)
+                            @mode = String.new,
+                            @type : String? = nil,
+                            @capabilities : String? = nil,
+                            @acl = Software::SecurityAcl.new,
+                            @selinux = Software::SecuritySelinux.new("policy"))
             end
 
         end

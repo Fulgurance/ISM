@@ -89,6 +89,15 @@ module ISM
             getter    systemVariant : String
             getter    systemVariantId : String
 
+            def self.fromData(content : String, source : String)
+                return fromData(Core::FieldInf.new(content, source).settings)
+            end
+
+            def writeData(io : IO, depth : Int32 = 0)
+                native = String.build { |buffer| super(buffer, 0) }
+                Core::FieldInf.new(native, self.class.name).writeSettings(io)
+            end
+
             def initialize( #Generic parameters
                             @rootPath = Default::RootPath,
                             @defaultMirror = Default::DefaultMirror,
