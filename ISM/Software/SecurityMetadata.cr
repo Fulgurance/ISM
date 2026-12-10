@@ -30,11 +30,11 @@ module ISM
                 return File.join(parent, File.basename(path))
             end
 
-            # Replays metadata on completed, recorded entries, with one rule per physical path.
+            # Replays metadata once per filesystem object, including files with hard links.
             def applyInstalledMaps(softwares : Array(Software::Information), deferUnavailableAccounts : Bool)
                 entries = installedMapEntries(softwares: softwares)
-                entries.each do |path, entry|
-                    descriptor, _ = entry
+                entries.each_value do |entry|
+                    path, descriptor, _ = entry
                     begin
                         apply(path: path, descriptor: descriptor)
                     rescue exception : UnavailableTargetAccount
@@ -47,7 +47,7 @@ module ISM
 
             # Uses exact rules before patterns and defaults. Equal ranks retain the first sorted owner.
             private def installedMapEntries(softwares : Array(Software::Information))
-                entries = Hash(String, Tuple(Software::SecurityDescriptor, Int32)).new
+                entries = Hash(Tuple(UInt64, UInt64), Tuple(String, Software::SecurityDescriptor, Int32)).new
                 softwares.sort_by { |software| software.fullVersionName }.each do |software|
                     if software.installedFiles.empty?
                         next
@@ -73,14 +73,25 @@ module ISM
                         type = information.directory? ? "directory" : "file"
                         candidate = map.matchingDescriptor(path: file.path, type: type)
                         rank = candidate ? candidate[1] : 0
-                        previous = entries[physicalPath]?
-                        if !previous || rank > previous[1]
+                        identity = installedMapIdentity(path: physicalPath)
+                        previous = entries[identity]?
+                        if !previous || rank > previous[2]
                             descriptor = candidate ? candidate[0] : map.descriptor(path: file.path, realPath: physicalPath)
-                            entries[physicalPath] = {descriptor, rank}
+                            entries[identity] = {physicalPath, descriptor, rank}
                         end
                     end
                 end
                 return entries
+            end
+
+            # Identifies a file by device and inode. Hard links such as /usr/bin/as
+            # and /usr/x86_64-unknown-linux-gnu/bin/as return the same pair.
+            private def installedMapIdentity(path : String) : Tuple(UInt64, UInt64)
+                if LibC.lstat(path, out information) != 0
+                    raise File::Error.from_errno("Failed to identify installed path", file: path)
+                end
+
+                return {information.st_dev.to_u64, information.st_ino.to_u64}
             end
 
             private def installedMapPath(recordedPath : String) : String?
