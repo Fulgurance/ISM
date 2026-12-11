@@ -4,6 +4,7 @@ module ISM
 
         module Default
 
+            ChrootOwnershipRequiresOfflineRoot = "Chroot ownership setup requires an offline target root"
             OtherVersionFileConflict = "Cannot install %s. The path %s belongs to another installed version and the staged entry differs."
 
 
@@ -100,6 +101,7 @@ module ISM
         end
 
         @finishBootstrapSecurityMaps = false
+        @bootstrapInstalledPaths = Array(String).new
 
         property information : Software::Information
         property mainSourceDirectoryName : String
@@ -308,31 +310,42 @@ module ISM
         def setupChrootPermissions
             ISM::Core::Notification.setupChrootPermissions
 
-            commandList = Array(String).new
+            root = File.realpath(Ism.settings.rootPath)
+            if root == "/"
+                raise ArgumentError.new(Default::ChrootOwnershipRequiresOfflineRoot)
+            end
 
+            mountGuard = Software::SecurityMetadata::MountGuard.new(root)
+            unless mountGuard.allowsMetadata?(path: root)
+                raise IO::Error.new(Software::SecurityMetadata::MountGuard::Default::ProtectedDestination % root)
+            end
+
+            mountGuard.reportSweepExclusions
+            mountExclusions = mountGuard.sweepExclusions.map do |path|
+                relativePath = "." + path.lchop(root)
+                pattern = relativePath.gsub(/[\\*?\[\]]/) { |character| "\\" + character }
+                "-path #{Process.quote(pattern)} -prune -o"
+            end.join(" ")
+
+            # Keep workspace ownership and modes intact while preparing the system tree.
             setUpRoot = <<-COMMAND
-            find #{Ism.settings.rootPath} \
-            -path #{Ism.settings.sourcesPath[0..-2]} -prune \
-            -o -path #{Ism.settings.toolsPath[0..-2]} -prune \
-            -o -path #{Ism.settings.rootPath}#{ISM::Path::RuntimeDataDirectory[0..-2]} -prune \
-            -o -path #{Ism.settings.rootPath}#{ISM::Path::TemporaryDirectory[0..-2]} -prune \
-            -o -path #{Ism.settings.rootPath}#{ISM::Path::SettingsDirectory[0..-2]} -prune \
-            -o -path #{Ism.settings.rootPath}#{ISM::Path::LogsDirectory[0..-2]} -prune \
-            -o -exec chown --no-dereference root:root {} +
+            cd #{Process.quote(root)} && /usr/bin/find -P . #{mountExclusions} \
+            -path ./#{ISM::Path::SourcesDirectory.rstrip('/')} -prune \
+            -o -path ./#{ISM::Path::ToolsDirectory.rstrip('/')} -prune \
+            -o -path ./#{ISM::Path::RuntimeDataDirectory.rstrip('/')} -prune \
+            -o -path ./#{ISM::Path::TemporaryDirectory.rstrip('/')} -prune \
+            -o -path ./#{ISM::Path::SettingsDirectory.rstrip('/')} -prune \
+            -o -path ./#{ISM::Path::LogsDirectory.rstrip('/')} -prune \
+            -o '(' ! -uid 0 -o ! -gid 0 ')' -exec /usr/bin/chown --no-dereference root:root -- {} +
             COMMAND
 
-            commandList.push(setUpRoot)
-            commandList.push("/usr/bin/chmod 0750 #{Ism.settings.rootPath}/root")
-            commandList.push("/usr/bin/chmod 1777 #{Ism.settings.rootPath}/tmp")
-            commandList.push("/usr/bin/chmod 1777 #{Ism.settings.rootPath}/var/tmp")
-
-            process = Ism.runSystemCommand( command: commandList,
-                                            viaChroot: false,
-                                            asRoot: true)
+            process = Core::Security.runAsSuperUser do
+                Ism.runSystemCommand(command: setUpRoot, viaChroot: false, asRoot: true)
+            end
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootPermissions",
+                                functionName: "setupChrootPermissions",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function")
             end
@@ -455,6 +468,8 @@ module ISM
             Core::Security.runAsSuperUser do
                 metadata = Software::SecurityMetadata.new(Ism)
                 metadata.applyInstalledMaps(softwares: Ism.completedInstalledSoftwares,
+                                            currentMap: @information.securityMap,
+                                            currentPaths: @bootstrapInstalledPaths,
                                             deferUnavailableAccounts: deferUnavailableAccounts)
             end
         end
@@ -2630,6 +2645,17 @@ module ISM
             securityEntries = Hash(Tuple(String, String?), Software::SecurityDescriptor).new
             securityMapNoticePending = handleChroot && !securityMetadata.nil?
 
+            unless fileList.empty?
+                mountGuard = securityMetadata.try { |metadata| metadata.mountGuard } ||
+                             Software::SecurityMetadata::MountGuard.new(targetRoot)
+                fileList.each do |entry|
+                    if installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+                        destination, _ = stagedInstallationPath(entry, stagedRoot, targetRoot)
+                        mountGuard.checkDestination(path: destination)
+                    end
+                end
+            end
+
             if stripFiles
                 ISM::Core::Notification.stripFiles
                 stripFileListNoChroot(fileList.select { |entry| File.info(entry, follow_symlinks: false).file? })
@@ -2709,15 +2735,19 @@ module ISM
             #Update library cache
             updateSystemCache
 
-            # Run post-installation hooks, then retry bootstrap rules once accounts are ready.
+            # Make recorded paths available if deploy triggers bootstrap replay.
+            @bootstrapInstalledPaths = installedPaths.keys
+
             deploy
 
-            if targetRoot != "/" && @finishBootstrapSecurityMaps
+            finishBootstrap = targetRoot != "/" && @finishBootstrapSecurityMaps
+            if finishBootstrap
                 applyBootstrapSecurityMaps(deferUnavailableAccounts: false)
             end
 
             installedFiles = Core::Security.runAsSuperUser(validCondition: condition) do
-                if securityMetadata
+                if securityMetadata && !finishBootstrap
+                    securityMetadata = Software::SecurityMetadata.new(Ism)
                     securityEntries.each do |(target, type), descriptor|
                         path = File.join(targetRoot, target.lchop('/'))
                         info = File.info?(path, follow_symlinks: false)

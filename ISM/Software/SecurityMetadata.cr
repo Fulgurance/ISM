@@ -9,8 +9,242 @@ module ISM
         # Applies a resolved security map to a single installation target.
         class SecurityMetadata
 
+            module Default
+                MissingBootstrapDirectoryRule = "Missing exact security map rule for bootstrap directory %s"
+                BootstrapDirectoryModes = {"/root", "/tmp", "/var/tmp"}
+            end
+
+            # Compares the target's expected mounts with the live namespace.
+            class MountGuard
+                module Default
+                    Fstab = "etc/fstab"
+                    MountInfo = "/proc/self/mountinfo"
+                    AllowOwnershipSweep = "x-ism.manage"
+                    ProtectMount = "x-ism.ignore"
+                    EscapedCharacter = /\x5c([0-7]{3})/
+                    InvalidMountTable = "Invalid Linux mount table"
+                    SkippedSweepMount = "Skipping baseline ownership on mount %s"
+                    UnexpectedMount = "Skipping permissions on mount %s"
+                    ProtectedDestination = "Installation destination is on an unexpected or protected mount: %s"
+                end
+
+                private struct MountedFilesystem
+                    getter point : String, root : String, source : String, type : String, device : String
+                    getter readOnly : Bool
+
+                    def initialize(@point, @root, @source, @type, @device, @readOnly)
+                    end
+                end
+
+                private struct ConfiguredFilesystem
+                    getter source : String, type : String, options : Array(String)
+
+                    def initialize(@source, @type, @options)
+                    end
+                end
+
+                @protected = Array(String).new
+                @sweepExcluded = Array(String).new
+                @reported = Set(String).new
+                @checkedParents = Set(String).new
+
+                def initialize(root : String)
+                    initialize(root: root, mountInfo: File.read(Default::MountInfo), fstab: self.class.readFstab(root: root))
+                end
+
+                def initialize(@root : String, mountInfo : String, fstab : String)
+                    expected = configuredMounts(fstab: fstab)
+                    mounted = liveMounts(mountInfo: mountInfo)
+                    counts = mounted.map { |mount| mount.point }.tally
+
+                    mounted.each do |mount|
+                        if mount.point == @root
+                            rule = expected["/"]?
+                            if mount.readOnly || counts[mount.point] > 1 || (rule && !matches?(mount: mount, rule: rule))
+                                @protected << mount.point
+                            end
+                        elsif inside?(path: mount.point, parent: @root)
+                            target = "/" + mount.point.lchop(@root).lchop('/')
+                            rule = expected[target]?
+
+                            if !rule || mount.readOnly || counts[mount.point] > 1 || !matches?(mount: mount, rule: rule)
+                                @protected << mount.point
+                            elsif !rule.options.includes?(Default::AllowOwnershipSweep)
+                                @sweepExcluded << mount.point
+                            end
+                        end
+                    end
+                    expected.each_key do |target|
+                        point = target == "/" ? @root : File.join(@root, target.lchop('/'))
+                        unless counts.has_key?(point)
+                            @protected << point
+                        end
+                    end
+                end
+
+                # An unapproved parent also protects any mounts nested within it.
+                def allowsMetadata?(path : String) : Bool
+                    blocked = @protected.find { |point| inside?(path: path, parent: point) }
+                    if blocked && @reported.add?(blocked)
+                        Core::Notification.runningSubProcess(Default::UnexpectedMount % blocked)
+                    end
+                    return blocked.nil?
+                end
+
+                def checkDestination(path : String)
+                    unless allowsMetadata?(path: path)
+                        raise IO::Error.new(Default::ProtectedDestination % path)
+                    end
+
+                    # Existing symlinked parent directories must also resolve onto an allowed mount.
+                    requestedParent = File.dirname(path)
+                    if @checkedParents.includes?(requestedParent)
+                        return
+                    end
+
+                    parent = requestedParent
+                    until Dir.exists?(parent) || parent == "/"
+                        parent = File.dirname(parent)
+                    end
+                    if inside?(path: parent, parent: @root)
+                        resolved = File.realpath(parent)
+                        unless inside?(path: resolved, parent: @root) && allowsMetadata?(path: resolved)
+                            raise IO::Error.new(Default::ProtectedDestination % path)
+                        end
+                    end
+                    @checkedParents.add(requestedParent)
+                end
+
+                def reportSweepExclusions
+                    sweepExclusions.each do |path|
+                        Core::Notification.runningSubProcess(Default::SkippedSweepMount % path)
+                    end
+                end
+
+                def sweepExclusions : Array(String)
+                    return (@protected + @sweepExcluded).uniq
+                end
+
+                def self.readFstab(root : String) : String
+                    return File.read(File.join(root, Default::Fstab))
+                rescue File::NotFoundError
+                    return ""
+                end
+
+                private def resolvedDevice(path : String) : String?
+                    if path.starts_with?("/dev/")
+                        return File.realpath(path)
+                    end
+                    return nil
+                rescue File::Error
+                    return nil
+                end
+
+                # Linux mountinfo reports the kernel device number even if /dev/root is only a placeholder.
+                private def blockDeviceNumber(path : String) : String?
+                    if LibC.stat(path, out information) != 0 || (information.st_mode & LibC::S_IFMT) != LibC::S_IFBLK
+                        return nil
+                    end
+
+                    number = information.st_rdev.to_u64
+                    major = ((number >> 32) & 0xffff_f000) | ((number >> 8) & 0xfff)
+                    minor = ((number >> 12) & 0xffff_ff00) | (number & 0xff)
+                    return "#{major}:#{minor}"
+                end
+
+                private def configuredMounts(fstab : String) : Hash(String, ConfiguredFilesystem)
+                    result = Hash(String, ConfiguredFilesystem).new
+                    ambiguous = Set(String).new
+                    fstab.each_line do |line|
+                        fields = line.split
+                        if fields.size < 4 || fields[0].starts_with?('#') || fields[2] == "swap"
+                            next
+                        end
+
+                        point = decodePath(fields[1])
+                        if !point.starts_with?('/') || point != File.expand_path(point)
+                            next
+                        end
+
+                        if result.has_key?(point) || ambiguous.includes?(point)
+                            result.delete(point)
+                            ambiguous.add(point)
+                        else
+                            result[point] = ConfiguredFilesystem.new(decodePath(fields[0]), fields[2], fields[3].split(','))
+                        end
+                    end
+                    return result
+                end
+
+                private def liveMounts(mountInfo : String) : Array(MountedFilesystem)
+                    return mountInfo.lines.map do |line|
+                        mount, separator, filesystem = line.partition(" - ")
+                        fields = mount.split
+                        details = filesystem.split
+                        if separator.empty? || fields.size < 6 || details.size < 3
+                            raise IO::Error.new(Default::InvalidMountTable)
+                        end
+
+                        MountedFilesystem.new(decodePath(fields[4]), decodePath(fields[3]), decodePath(details[1]),
+                                              details[0], fields[2], fields[5].split(',').includes?("ro") ||
+                                              details[2].split(',').includes?("ro"))
+                    end
+                end
+
+                private def matches?(mount : MountedFilesystem, rule : ConfiguredFilesystem) : Bool
+                    if rule.options.includes?(Default::ProtectMount) || rule.options.includes?("bind") ||
+                       rule.options.includes?("rbind") || rule.options.includes?("ro")
+                        return false
+                    end
+                    unless rule.type == "auto" || rule.type == mount.type
+                        return false
+                    end
+
+                    subvolume = rule.options.find { |option| option.starts_with?("subvol=") }
+                    if subvolume
+                        path = decodePath(subvolume.lchop("subvol="))
+                        return false unless mount.root == "/" + path.lchop('/')
+                    elsif mount.root != "/" || rule.options.any? { |option| option.starts_with?("subvolid=") && option != "subvolid=5" }
+                        # An undeclared bind root or Btrfs subvolume cannot be verified.
+                        return false
+                    end
+
+                    source = devicePath(source: rule.source)
+                    if source.starts_with?("/dev/")
+                        expectedDevice = resolvedDevice(path: source)
+                        actualDevice = resolvedDevice(path: mount.source)
+                        if expectedDevice && expectedDevice == actualDevice
+                            return true
+                        end
+
+                        return blockDeviceNumber(path: source) == mount.device
+                    end
+
+                    return source == mount.source && (mount.type == "nfs" || mount.type == "nfs4" || mount.type == "cifs")
+                end
+
+                private def devicePath(source : String) : String
+                    key, separator, value = source.partition('=')
+                    if !separator.empty? && key.in?("UUID", "PARTUUID", "LABEL", "PARTLABEL")
+                        return "/dev/disk/by-#{key.downcase}/#{value}"
+                    end
+                    return source
+                end
+
+                private def inside?(path : String, parent : String) : Bool
+                    return path == parent || path.starts_with?(parent.rstrip('/') + "/")
+                end
+
+                private def decodePath(path : String) : String
+                    return path.gsub(Default::EscapedCharacter) { |escaped| escaped.byte_slice(1).to_i(8).chr.to_s }
+                end
+            end
+
+            private alias BootstrapEntries = Hash(Tuple(UInt64, UInt64), Tuple(String, Software::SecurityDescriptor, Int32))
+
             @targetFileContexts : String? = nil
             @checkedTargetPolicy = false
+            @mountGuard : MountGuard? = nil
 
             class UnavailableTargetAccount < ArgumentError
             end
@@ -19,6 +253,10 @@ module ISM
                 @root = File.realpath(@commandLine.settings.rootPath)
                 @users = {"root" => 0}
                 @groups = {"root" => 0}
+            end
+
+            def mountGuard : MountGuard
+                return @mountGuard ||= MountGuard.new(@root)
             end
 
             # Resolve the parent and reject links leading outside an offline target.
@@ -31,8 +269,15 @@ module ISM
             end
 
             # Replays metadata once per filesystem object, including files with hard links.
-            def applyInstalledMaps(softwares : Array(Software::Information), deferUnavailableAccounts : Bool)
+            def applyInstalledMaps(softwares : Array(Software::Information), currentMap : Software::SecurityMap,
+                                   currentPaths : Array(String), deferUnavailableAccounts : Bool)
+                if deferUnavailableAccounts
+                    validateBootstrapDirectoryRules(map: currentMap)
+                end
+
                 entries = installedMapEntries(softwares: softwares)
+                addCurrentMapEntries(entries: entries, map: currentMap, paths: currentPaths,
+                                     allowWorkspaceRoots: !deferUnavailableAccounts)
                 entries.each_value do |entry|
                     path, descriptor, _ = entry
                     begin
@@ -47,7 +292,7 @@ module ISM
 
             # Uses exact rules before patterns and defaults. Equal ranks retain the first sorted owner.
             private def installedMapEntries(softwares : Array(Software::Information))
-                entries = Hash(Tuple(UInt64, UInt64), Tuple(String, Software::SecurityDescriptor, Int32)).new
+                entries = BootstrapEntries.new
                 softwares.sort_by { |software| software.fullVersionName }.each do |software|
                     if software.installedFiles.empty?
                         next
@@ -61,27 +306,90 @@ module ISM
 
                     map = software.securityMap
                     software.installedFiles.each do |file|
-                        path = installedMapPath(recordedPath: file.path)
-                        next unless path
-
-                        information = File.info?(path, follow_symlinks: false)
-                        next unless information && (information.file? || information.directory?)
-
-                        physicalPath = checkedPath(path)
-                        next if bootstrapWorkspacePath?(path: physicalPath.lchop(@root.rstrip('/')))
-
-                        type = information.directory? ? "directory" : "file"
-                        candidate = map.matchingDescriptor(path: file.path, type: type)
-                        rank = candidate ? candidate[1] : 0
-                        identity = installedMapIdentity(path: physicalPath)
-                        previous = entries[identity]?
-                        if !previous || rank > previous[2]
-                            descriptor = candidate ? candidate[0] : map.descriptor(path: file.path, realPath: physicalPath)
-                            entries[identity] = {physicalPath, descriptor, rank}
-                        end
+                        addBootstrapEntry(entries: entries, map: map, target: file.path)
                     end
                 end
                 return entries
+            end
+
+            # Pass2 previously set these modes directly. Require exact rules before entering the chroot.
+            private def validateBootstrapDirectoryRules(map : Software::SecurityMap)
+                Default::BootstrapDirectoryModes.each do |target|
+                    rule = map.matchingDescriptor(path: target, type: "directory")
+                    if !rule || rule[1] != 2
+                        raise ArgumentError.new(Default::MissingBootstrapDirectoryRule % target)
+                    end
+
+                    path = File.join(@root, target.lchop('/'))
+                    unless mountGuard.allowsMetadata?(path: path)
+                        next
+                    end
+
+                    path = checkedPath(path)
+                    unless File.info(path, follow_symlinks: false).directory?
+                        raise IO::Error.new(Default::MissingBootstrapDirectoryRule % target)
+                    end
+                end
+            end
+
+            # Includes the pending installer's recorded paths and its exact targets.
+            # Exact targets cover existing directories such as /tmp even without an installed-file record.
+            private def addCurrentMapEntries(entries : BootstrapEntries, map : Software::SecurityMap,
+                                             paths : Array(String), allowWorkspaceRoots : Bool)
+                paths.each do |target|
+                    addBootstrapEntry(entries: entries, map: map, target: target)
+                end
+
+                map.descriptors.each do |descriptor|
+                    target = map.exactTarget(descriptor)
+                    if target
+                        addBootstrapEntry(entries: entries, map: map, target: target,
+                                          exactOnly: true, allowWorkspaceRoots: allowWorkspaceRoots)
+                    end
+                end
+            end
+
+            # Applies one rule per inode, preferring the running map for the three Pass2 directory modes.
+            private def addBootstrapEntry(entries : BootstrapEntries, map : Software::SecurityMap, target : String,
+                                          exactOnly = false, allowWorkspaceRoots = false)
+                path = installedMapPath(recordedPath: target)
+                if !path || excludedBootstrapPath?(path: target, allowWorkspaceRoots: allowWorkspaceRoots)
+                    return
+                end
+
+                unless mountGuard.allowsMetadata?(path: path)
+                    return
+                end
+
+                information = File.info?(path, follow_symlinks: false)
+                unless information && (information.file? || information.directory?)
+                    return
+                end
+
+                physicalPath = checkedPath(path)
+                relativePath = physicalPath.lchop(@root.rstrip('/'))
+                if excludedBootstrapPath?(path: relativePath, allowWorkspaceRoots: allowWorkspaceRoots) ||
+                   !mountGuard.allowsMetadata?(path: physicalPath)
+                    return
+                end
+
+                type = information.directory? ? "directory" : "file"
+                candidate = map.matchingDescriptor(path: target, type: type)
+                rank = candidate ? candidate[1] : 0
+                if exactOnly && rank != 2
+                    return
+                end
+
+                if exactOnly && information.directory? && Default::BootstrapDirectoryModes.includes?(target)
+                    rank = 3
+                end
+
+                identity = installedMapIdentity(path: physicalPath)
+                previous = entries[identity]?
+                if !previous || rank > previous[2]
+                    descriptor = candidate ? candidate[0] : map.descriptor(path: target, realPath: physicalPath)
+                    entries[identity] = {physicalPath, descriptor, rank}
+                end
             end
 
             # Identifies a file by device and inode. Hard links such as /usr/bin/as
@@ -100,7 +408,7 @@ module ISM
                 end
 
                 path = recordedPath.squeeze('/').rstrip('/')
-                if path.empty? || bootstrapWorkspacePath?(path: path)
+                if path.empty?
                     return nil
                 end
 
@@ -108,15 +416,24 @@ module ISM
             end
 
             # Leaves ISM's internal state, staging and log directories writable by its service account.
-            private def bootstrapWorkspacePath?(path : String) : Bool
-                {Path::TemporaryDirectory, Path::RuntimeDataDirectory, Path::LogsDirectory}.any? do |directory|
+            private def excludedBootstrapPath?(path : String, allowWorkspaceRoots : Bool) : Bool
+                normalized = path.squeeze('/').rstrip('/')
+                return {Path::TemporaryDirectory, Path::RuntimeDataDirectory, Path::LogsDirectory}.any? do |directory|
                     prefix = "/" + directory.rstrip('/')
-                    path == prefix || path.starts_with?(prefix + "/")
+                    normalized.starts_with?(prefix + "/") || (normalized == prefix && !allowWorkspaceRoots)
                 end
             end
 
             def apply(path : String, descriptor : Software::SecurityDescriptor, label = true)
+                unless mountGuard.allowsMetadata?(path: path)
+                    return
+                end
+
                 path = checkedPath(path)
+                unless mountGuard.allowsMetadata?(path: path)
+                    return
+                end
+
                 info = File.info(path, follow_symlinks: false)
                 unless info.file? || info.directory?
                     raise IO::Error.new("Security metadata requires a file or directory: #{path}")
