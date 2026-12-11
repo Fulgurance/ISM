@@ -42,8 +42,6 @@ module ISM
 
         end
 
-        alias State = KernelDependencySolver::Default::KconfigTristate
-
         # Carries a resolution problem that the user can explore.
         # Example: a missing symbol keeps the name from the original recipe.
         class ResolutionFailure < ArgumentError
@@ -80,7 +78,7 @@ module ISM
         # Combines package requirements with exact values recorded by ISM.
         # Example: CONFIG_USB from a package means enabled; a recorded module pins m.
         def self.requirements(packages : Array(Software::Information), recorded : Array(NeededKernelOption))
-            targets = Hash(String, State?).new
+            targets = Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?).new
             exact = Hash(String, String).new
 
             packages.each do |software|
@@ -107,7 +105,7 @@ module ISM
                 end
 
                 if {"n", "m", "y"}.includes?(value)
-                    targets[name] = State.fromConfig(value: value)
+                    targets[name] = ISM::KernelDependencySolver::Default::KconfigTristate.fromConfig(value: value)
                 end
             end
 
@@ -141,10 +139,10 @@ module ISM
 
         # Resolves only explicit Kconfig migrations and merges requirements for the replacement.
         # Example: an enabled OLD and an exact NEW=n are reported as a conflict.
-        def self.resolveRequirements(catalog : KernelOptionCatalog, targets : Hash(String, State?), exact : Hash(String, String),
+        def self.resolveRequirements(catalog : KernelOptionCatalog, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String),
                                 architecture : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption),
                                 replacements = Hash(String, String).new)
-            resolvedTargets = Hash(String, State?).new
+            resolvedTargets = Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?).new
             resolvedExact = Hash(String, String).new
             targetOrigins = Hash(String, String).new
             exactOrigins = Hash(String, String).new
@@ -202,7 +200,7 @@ module ISM
                 end
 
                 if {"n", "m", "y"}.includes?(value)
-                    resolvedTargets[name] = State.fromConfig(value: value)
+                    resolvedTargets[name] = ISM::KernelDependencySolver::Default::KconfigTristate.fromConfig(value: value)
                 end
             end
 
@@ -429,12 +427,12 @@ module ISM
 
         # Lists requirements the kernel dropped or changed during normalization.
         # Example: an exact m requirement fails if Kconfig changes it to y.
-        def self.unmetRequirements(config : String, targets : Hash(String, State?), exact : Hash(String, String)) : Array(String)
+        def self.unmetRequirements(config : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String)) : Array(String)
             return unmetSettings(config: config, targets: targets, exact: exact).values
         end
 
         # Keeps the symbol alongside its diagnostic so the explorer can locate its declaration.
-        def self.unmetSettings(config : String, targets : Hash(String, State?), exact : Hash(String, String)) : Hash(String, String)
+        def self.unmetSettings(config : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String)) : Hash(String, String)
             actual = configValues(config: config)
             result = Hash(String, String).new
 

@@ -1,7 +1,3 @@
-lib LibC
-    fun lremovexattr(path : Char*, name : Char*) : Int
-end
-
 module ISM
 
     class Software
@@ -240,8 +236,6 @@ module ISM
                 end
             end
 
-            private alias BootstrapEntries = Hash(Tuple(UInt64, UInt64), Tuple(String, Software::SecurityDescriptor, Int32))
-
             @targetFileContexts : String? = nil
             @checkedTargetPolicy = false
             @mountGuard : MountGuard? = nil
@@ -292,7 +286,7 @@ module ISM
 
             # Uses exact rules before patterns and defaults. Equal ranks retain the first sorted owner.
             private def installedMapEntries(softwares : Array(Software::Information))
-                entries = BootstrapEntries.new
+                entries = Hash(Tuple(UInt64, UInt64), Tuple(String, ISM::Software::SecurityDescriptor, Int32)).new
                 softwares.sort_by { |software| software.fullVersionName }.each do |software|
                     if software.installedFiles.empty?
                         next
@@ -334,7 +328,7 @@ module ISM
 
             # Includes the pending installer's recorded paths and its exact targets.
             # Exact targets cover existing directories such as /tmp even without an installed-file record.
-            private def addCurrentMapEntries(entries : BootstrapEntries, map : Software::SecurityMap,
+            private def addCurrentMapEntries(entries : Hash(Tuple(UInt64, UInt64), Tuple(String, ISM::Software::SecurityDescriptor, Int32)), map : Software::SecurityMap,
                                              paths : Array(String), allowWorkspaceRoots : Bool)
                 paths.each do |target|
                     addBootstrapEntry(entries: entries, map: map, target: target)
@@ -350,7 +344,7 @@ module ISM
             end
 
             # Applies one rule per inode, preferring the running map for the three Pass2 directory modes.
-            private def addBootstrapEntry(entries : BootstrapEntries, map : Software::SecurityMap, target : String,
+            private def addBootstrapEntry(entries : Hash(Tuple(UInt64, UInt64), Tuple(String, ISM::Software::SecurityDescriptor, Int32)), map : Software::SecurityMap, target : String,
                                           exactOnly = false, allowWorkspaceRoots = false)
                 path = installedMapPath(recordedPath: target)
                 if !path || excludedBootstrapPath?(path: target, allowWorkspaceRoots: allowWorkspaceRoots)

@@ -26,4 +26,6 @@ lib LibC
     end
 
     fun terminal_ioctl = ioctl(fd : Int, request : ULong, size : TerminalWindowSize*) : Int
+
+    fun lremovexattr(path : Char*, name : Char*) : Int
 end

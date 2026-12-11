@@ -1755,8 +1755,6 @@ module ISM
                 NoSoftware = "None"
                 YieldInterval = 50.milliseconds
 
-                alias DetailLine = Tuple(String, String, String, Symbol | Colorize::ColorRGB)
-
             end
 
             # Opens the same live display used for kernel calculations in install and update planning.
@@ -1862,7 +1860,7 @@ module ISM
             end
 
             # Reports discovered work without treating it as a known total.
-            protected def detailLines : Array(Default::DetailLine)
+            protected def detailLines : Array(Tuple(String, String, String, Symbol | Colorize::ColorRGB))
                 current = @current
                 colour = Colour::Default::Green
 
@@ -1876,7 +1874,7 @@ module ISM
                 lines = [{KernelCalculationOutput::Default::ElapsedLabel, "", elapsedTime, Colour::Default::Amber},
                         {Default::PhaseLabel, "", @phase, Colour::Default::Blue},
                         {Default::SoftwareLabel, "", current, colour},
-                        {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Default::DetailLine
+                        {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Tuple(String, String, String, Symbol | Colorize::ColorRGB)
 
                 pending = {@pendingLabel, "", @pending.to_s, Colour::Default::SoftRed}
                 plan = {planLabel, "", @planned.to_s, Colour::Default::Green}

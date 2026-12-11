@@ -10,8 +10,6 @@ module ISM
 
         end
 
-        alias ProviderGroup = Tuple(String, Array(String))
-
         # Finds mutually exclusive options requested for one build.
         # Example: requesting both "Systemd" and "Openrc" in the same group
         # returns their names even if enabling the later option disabled the first.
@@ -29,7 +27,7 @@ module ISM
 
         # Validates provider groups against the packages that would coexist.
         # Example: an installed OpenRC blocks a planned systemd in the same group.
-        def self.providerConflict(groups : Array(ProviderGroup), present : Set(String),
+        def self.providerConflict(groups : Array(Tuple(String, Array(String))), present : Set(String),
                                   planned : Set(String), workers : Int32 = System.cpu_count.clamp(1, 4).to_i32,
                                   minimumParallelGroups : Int32 = 128) : String?
             workerCount = {workers, 4, groups.size}.min
@@ -70,7 +68,7 @@ module ISM
 
         # Starts a worker with its own result buffer and a fixed read-only range.
         # Example: the worker for 0...32 checks only the first 32 groups.
-        private def self.startProviderCheck(groups : Array(ProviderGroup), start : Int32, stop : Int32,
+        private def self.startProviderCheck(groups : Array(Tuple(String, Array(String))), start : Int32, stop : Int32,
                                             present : Set(String), planned : Set(String)) : Tuple(Thread, Array(String))
             result = Array(String).new
             thread = Thread.new do
@@ -85,7 +83,7 @@ module ISM
         # Finds the first conflicting group in a range without modifying the plan.
         # Example: an unrelated installed group is ignored until its owner or
         # one of its conflicting providers is part of the current plan.
-        private def self.scanProviderGroups(groups : Array(ProviderGroup), start : Int32, stop : Int32,
+        private def self.scanProviderGroups(groups : Array(Tuple(String, Array(String))), start : Int32, stop : Int32,
                                             present : Set(String), planned : Set(String)) : String?
             (start...stop).each do |index|
                 owner, group = groups[index]

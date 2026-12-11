@@ -4,6 +4,16 @@ module ISM
 
         module Default
 
+            InvalidDefaultSymlinkText = "Expected a canonical installed link path and a nonempty target"
+            InvalidDefaultSymlinkSeriesText = "Expected a major or minor version series: %s"
+            DefaultSymlinkTargetMustBeStagedText = "Default symlink %s must point to a staged target: %s"
+            DefaultSymlinkParentOutsideStagingText = "Default symlink %s has a parent outside the staging directory"
+            InvalidInstalledSymlinkPathText = "Expected an absolute installed symlink path: %s"
+            InstalledSymlinkReplacementMustBeStagedText = "The declared replacement is not a staged symlink: %s"
+            CannotReplaceInstalledSymlinkText = "Cannot replace the installed symlink: %s"
+            MajorMinorVersionSeriesFormat = "%d.%d"
+            DefaultSymlinkVersionSeriesPattern = /\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?\z/
+
             ChrootOwnershipRequiresOfflineRoot = "Chroot ownership setup requires an offline target root"
             OtherVersionFileConflict = "Cannot install %s. The path %s belongs to another installed version and the staged entry differs."
 
@@ -2626,6 +2636,105 @@ module ISM
             rescue
         end
 
+        @defaultSymlinks = Hash(String, Tuple(String, String?)).new
+        @replaceableInstalledSymlinks = Set(String).new
+
+        # Offers a link to the newest installed release of this package in an optional major or minor series.
+        def declareDefaultSymlink(path : String, target : String, versionSeries : Int32 | String | Nil = nil)
+            if !path.starts_with?(File::SEPARATOR) || path != File.expand_path(path) || path == File::SEPARATOR_STRING || target.empty?
+                raise ArgumentError.new(ISM::Software::Default::InvalidDefaultSymlinkText)
+            end
+
+            series = versionSeries.try(&.to_s)
+            if series && !series.matches?(ISM::Software::Default::DefaultSymlinkVersionSeriesPattern)
+                raise ArgumentError.new(ISM::Software::Default::InvalidDefaultSymlinkSeriesText % {series.inspect})
+            end
+
+            @defaultSymlinks[path] = {target, series}
+        end
+
+        private def stageDefaultSymlinks(stagedRoot : String)
+            return if @defaultSymlinks.empty?
+
+            current = SemanticVersion.parse(@information.version)
+            installedVersions = Ism.completedInstalledSoftwares.select do |software|
+                software.fullName == @information.fullName
+            end.map { |software| SemanticVersion.parse(software.version) }
+            currentSeries = [current.major.to_s, (ISM::Software::Default::MajorMinorVersionSeriesFormat % {current.major, current.minor})]
+
+            stagedRootPrefix = stagedRoot + File::SEPARATOR_STRING
+
+            @defaultSymlinks.each do |path, (target, series)|
+                if series && !currentSeries.includes?(series)
+                    next
+                end
+
+                newerRelease = installedVersions.any? do |version|
+                    version > current && (series.nil? || series == version.major.to_s || series == (ISM::Software::Default::MajorMinorVersionSeriesFormat % {version.major, version.minor}))
+                end
+
+                if !newerRelease
+                    linkPath = File.join(stagedRoot, path.lchop(File::SEPARATOR))
+                    targetPath = File.expand_path(target, File.dirname(path))
+                    stagedTarget = File.join(stagedRoot, targetPath.lchop(File::SEPARATOR))
+
+                    if !File.exists?(stagedTarget) || !File.realpath(stagedTarget).starts_with?(stagedRootPrefix)
+                        raise IO::Error.new(ISM::Software::Default::DefaultSymlinkTargetMustBeStagedText % {path, target})
+                    end
+
+                    parent = File.dirname(linkPath)
+                    existingParent = parent
+                    until Dir.exists?(existingParent)
+                        existingParent = File.dirname(existingParent)
+                    end
+                    resolvedParent = File.realpath(existingParent)
+                    if resolvedParent != stagedRoot && !resolvedParent.starts_with?(stagedRootPrefix)
+                        raise IO::Error.new(ISM::Software::Default::DefaultSymlinkParentOutsideStagingText % {path})
+                    end
+
+                    Dir.mkdir_p(parent)
+                    File.symlink(target, linkPath)
+                    @replaceableInstalledSymlinks.add(path)
+                end
+            end
+        end
+
+        # Allows the installer to take ownership of a staged symlink from an older release.
+        def allowInstalledSymlinkReplacement(path : String)
+            if !path.starts_with?(File::SEPARATOR) || path != File.expand_path(path) || path == File::SEPARATOR_STRING
+                raise ArgumentError.new(ISM::Software::Default::InvalidInstalledSymlinkPathText % {path.inspect})
+            end
+
+            @replaceableInstalledSymlinks.add(path)
+        end
+
+        # Checks permissions to replace named symlinks before moving any staged entry.
+        private def checkInstalledSymlinkReplacements(stagedRoot : String, targetRoot : String)
+            @replaceableInstalledSymlinks.each do |path|
+                relativePath = path.lchop(File::SEPARATOR)
+                stagedPath = File.join(stagedRoot, relativePath)
+                destination = File.join(targetRoot, relativePath)
+
+                if !File.symlink?(stagedPath)
+                    raise IO::Error.new(ISM::Software::Default::InstalledSymlinkReplacementMustBeStagedText % {path})
+                end
+
+                owners = Ism.installedSoftwares.select do |software|
+                    software.installedFilePaths.includes?(path)
+                end
+
+                currentVersion = SemanticVersion.parse(@information.version)
+                allowed = owners.all? do |owner|
+                    owner.fullName == @information.fullName && SemanticVersion.parse(owner.version) <= currentVersion
+                end
+
+                existing = File.info?(destination, follow_symlinks: false)
+                if !allowed || (existing && (!existing.symlink? || owners.empty?))
+                    raise IO::Error.new(ISM::Software::Default::CannotReplaceInstalledSymlinkText % {path})
+                end
+            end
+        end
+
         def install(preserveLibtoolArchives = false, stripFiles = true)
             ISM::Core::Notification.install(@information)
 
@@ -2638,6 +2747,7 @@ module ISM
 
             targetRoot = File.realpath(Ism.settings.rootPath)
             stagedRoot = File.expand_path("#{builtSoftwareDirectoryPathNoChroot}/#{Ism.settings.rootPath}").rstrip('/')
+            stageDefaultSymlinks(stagedRoot: stagedRoot)
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
             installedPaths = Hash(String, String).new
             securityMap = (condition && !fileList.empty?) ? @information.securityMap : nil
@@ -2664,6 +2774,11 @@ module ISM
             Core::Security.runAsSuperUser(validCondition: condition) do
                 otherVersionsFiles = otherInstalledVersionPaths
                 previousVersionFiles = previousInstalledFilePaths
+                checkInstalledSymlinkReplacements(stagedRoot: stagedRoot, targetRoot: targetRoot)
+                if !@replaceableInstalledSymlinks.empty?
+                    paths = @replaceableInstalledSymlinks.map { |path| File.join(stagedRoot, path.lchop('/')) }
+                    fileList = (fileList - paths) + paths
+                end
                 sharedPaths = checkOtherVersionPaths(fileList: fileList, ownedPaths: otherVersionsFiles,
                                                     stagedRoot: stagedRoot, targetRoot: targetRoot,
                                                     preserveLibtoolArchives: preserveLibtoolArchives)
@@ -2767,7 +2882,13 @@ module ISM
                 Ism.addSoftwareToFavouriteGroup(@information.fullVersionName)
             end
 
-            Ism.addInstalledSoftware(softwareInformation: @information, installedFiles: installedFiles)
+            if Ism.removeObsoleteInstalledPaths(software: @information, installedFiles: installedFiles, privileged: condition)
+                updateSystemCache
+            end
+
+            Ism.addInstalledSoftware(softwareInformation: @information,
+                                     installedFiles: installedFiles,
+                                     transferredSymlinks: @replaceableInstalledSymlinks)
 
             if Ism.targetSystemInformation.handleChroot
                 ISM::Core::Security.lockSystemAccess(commandLine: Ism)
@@ -2814,7 +2935,7 @@ module ISM
                 end
 
                 destination, recorded = stagedInstallationPath(entry, stagedRoot, targetRoot)
-                if !ownedPaths.includes?(recorded)
+                if !ownedPaths.includes?(recorded) || @replaceableInstalledSymlinks.includes?(recorded)
                     next
                 end
 

@@ -2,8 +2,6 @@ module ISM
 
     class CommandLine
 
-        alias Resource = Core::OperationGuard::Default::Resource
-
         module Default
 
             InstalledRemovalNoMatch = "No installed software matches %s."
@@ -67,6 +65,7 @@ module ISM
 
             PendingInstallationFilename = /\A[0-9a-f]{64}\z/
             PendingInstallationTemporaryPrefix = ".installation-"
+            TransferredSymlinkRecordTemporaryPrefix = ".ism-information-"
 
             Title = "Ingenius System Manager"
             Name = "ism"
@@ -177,53 +176,53 @@ module ISM
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
             when ISM::Option::Software::Search, ISM::Option::System::Component::List
-                return [Resource::Settings, Resource::Catalogue, Resource::Installed]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search
-                return [Resource::Settings, Resource::Catalogue]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Settings::Show
-                return [Resource::Settings]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings]
             when ISM::Option::Security::Keyring::List
-                return [Resource::Settings, Resource::Keyring]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Keyring]
             when ISM::Option::System::Kernel::Search
-                return [Resource::Settings, Resource::Catalogue, Resource::Kernel]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Version::Show
-                return [Resource::Version]
+                return [ISM::Core::OperationGuard::Default::Resource::Version]
             end
 
             return nil
         end
 
         # All writers share the host guard. These resources also exclude affected readers.
-        def writeOperationResources(option : CommandLine::Option?, arguments : Array(String)) : Array(Resource)
+        def writeOperationResources(option : CommandLine::Option?, arguments : Array(String)) : Array(ISM::Core::OperationGuard::Default::Resource)
             firstArgument = arguments.first?
 
             if firstArgument == ISM::Option::Settings::Default::ShortText || firstArgument == ISM::Option::Settings::Default::LongText
-                return [Resource::Settings]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings]
             end
 
             case option
             when ISM::Option::Port::Open
-                return [Resource::Catalogue, Resource::Keyring]
+                return [ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Keyring]
             when ISM::Option::Port::Close, ISM::Option::Port::Synchronize,
                  ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
                  ISM::Option::Software::SelectDependency, ISM::Option::Software::AddPatch,
                  ISM::Option::Software::DeletePatch, ISM::Option::System::Component::Activate,
                  ISM::Option::System::Component::Desactivate, ISM::Option::System::Component::Setup,
                  ISM::Option::System::Component::SetupAll
-                return [Resource::Catalogue]
+                return [ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Software::Clean,
                  ISM::Option::System::Kernel::Change
-                return [Resource::Kernel]
+                return [ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Security::LockSystem, ISM::Option::Security::UnlockSystem
-                return Array(Resource).new
+                return Array(ISM::Core::OperationGuard::Default::Resource).new
             when ISM::Option::Security::Keyring::Add, ISM::Option::Security::Keyring::Delete
-                return [Resource::Keyring]
+                return [ISM::Core::OperationGuard::Default::Resource::Keyring]
             when ISM::Option::Version::Switch
-                return Resource.values.reject { |entry| entry.installed? }
+                return ISM::Core::OperationGuard::Default::Resource.values.reject { |entry| entry.installed? }
             else
                 # Legacy positional writer routes may update catalogue entries.
-                return Resource.values.reject { |entry| entry.installed? }
+                return ISM::Core::OperationGuard::Default::Resource.values.reject { |entry| entry.installed? }
             end
         end
 
@@ -681,7 +680,7 @@ module ISM
         # The lock covers publication, leaving downloads and builds open to queries.
         private def updateInstalledRecords(&)
             lock = Core::Security.runAsSuperUser do
-                Core::OperationGuard.acquireResource(resource: Resource::Installed, shared: false, blocking: true)
+                Core::OperationGuard.acquireResource(resource: ISM::Core::OperationGuard::Default::Resource::Installed, shared: false, blocking: true)
             end
 
             if !lock
@@ -743,10 +742,12 @@ module ISM
         # Saves installed file ownership and checksums with the package record.
         # Example: a completed install writes its file records into Information.inf.
         def addInstalledSoftware(softwareInformation : Software::Information,
-                                 installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new)
+                                 installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new,
+                                 transferredSymlinks : Set(String) = Set(String).new)
             softwareInformation.installedFiles = installedFiles
             updateInstalledRecords do
                 softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
+                removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
                 @installedSoftwares << softwareInformation
             end
@@ -757,6 +758,36 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Removes the old claims after the new owner records the installed symlinks.
+        private def removeTransferredSymlinkOwners(software : Software::Information, paths : Set(String))
+            return if paths.empty?
+
+            recordedPaths = software.installedFilePaths.to_set
+            @installedSoftwares.each do |previous|
+                next unless previous.fullName == software.fullName && previous.fullVersionName != software.fullVersionName
+
+                remaining = previous.installedFiles.reject do |file|
+                    paths.includes?(file.path) && recordedPaths.includes?(file.path)
+                end
+                next if remaining.size == previous.installedFiles.size
+
+                recordPath = previous.installedFilePath
+                temporaryPath = File.tempname(ISM::CommandLine::Default::TransferredSymlinkRecordTemporaryPrefix, nil, dir: File.dirname(recordPath))
+                oldFiles = previous.installedFiles
+                begin
+                    previous.installedFiles = remaining
+                    previous.writeConfiguration(temporaryPath)
+                    File.chmod(temporaryPath, File.info(recordPath).permissions)
+                    File.rename(temporaryPath, recordPath)
+                rescue exception
+                    previous.installedFiles = oldFiles
+                    raise exception
+                ensure
+                    File.delete?(temporaryPath)
+                end
+            end
         end
 
         def addSoftwareToFavouriteGroup(fullVersionName : String, favouriteGroupName = FavouriteGroup::Default::Name)
@@ -838,15 +869,54 @@ module ISM
                                 exception: exception)
         end
 
+        # Reuses uninstall ownership checks while retaining every path recorded by the incoming installation.
+        def removeObsoleteInstalledPaths(software : Software::Information,
+                                         installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
+            recordPath = software.installedFilePath
+            return false unless File.exists?(recordPath)
+
+            previous = Software::Information.loadConfiguration(path: recordPath)
+            oldPaths = previous.installedFilePaths.to_set
+            newPaths = installedFiles.map(&.path).to_set
+            return false if (oldPaths - newPaths).empty?
+
+            root = File.realpath(@settings.rootPath)
+            ISM::Core::Security.runAsSuperUser(validCondition: privileged) do
+                paths = planUninstallPaths(packages: [previous], retainedFilePaths: newPaths).first
+                mountGuard = ISM::Software::SecurityMetadata::MountGuard.new(root)
+                paths.each { |path| mountGuard.checkDestination(path: path) }
+
+                directories = Set(String).new
+                paths.each do |path|
+                    if entry = File.info?(path, follow_symlinks: false)
+                        if entry.directory?
+                            directories << path
+                        else
+                            File.delete(path)
+                        end
+                    end
+                end
+
+                removeEmptyUninstallDirectories(directories: directories)
+                return !paths.empty?
+            end
+        end
+
         # Assigns a shared path to the last removed owner and excludes retained owners.
         # Example: removing both versions schedules their shared binary exactly once.
-        private def planUninstallPaths(packages : Array(Software::Information)) : Array(Array(String))
+        private def planUninstallPaths(packages : Array(Software::Information), retainedFilePaths : Set(String) = Set(String).new) : Array(Array(String))
             root = File.realpath(@settings.rootPath)
             removedVersions = packages.map { |software| software.fullVersionName }.to_set
             retainedPaths = Set(String).new
             resolvedPaths = Hash(String, String?).new
             lastOwners = Hash(String, Int32).new
             plan = Array.new(packages.size) { Array(String).new }
+
+            retainedFilePaths.each do |recordedPath|
+                if path = resolveUninstallPath(root: root, recordedPath: recordedPath)
+                    retainedPaths << path
+                end
+            end
 
             @installedSoftwares.each do |software|
                 if removedVersions.includes?(software.fullVersionName)
@@ -2529,7 +2599,7 @@ module ISM
             planned = plan.map { |software| software.fullName.downcase }.to_set
             present = @installedSoftwares.map { |software| software.fullName.downcase }.to_set
             present.concat(planned)
-            groups = Array(PackageChoices::ProviderGroup).new
+            groups = Array(Tuple(String, Array(String))).new
 
             (@components + plan + @installedSoftwares).each do |software|
                 owner = software.fullName.downcase
@@ -3632,12 +3702,12 @@ module ISM
 
         # Reads the selected build mode from the target's ISM settings.
         # Example: buildKernelOptionsAsModule=false prefers a built-in USB driver.
-        private def kernelBuildPreference : KernelConfiguration::State
+        private def kernelBuildPreference : ISM::KernelDependencySolver::Default::KconfigTristate
             if @settings.buildKernelOptionsAsModule
-                return KernelConfiguration::State::Module
+                return ISM::KernelDependencySolver::Default::KconfigTristate::Module
             end
 
-            return KernelConfiguration::State::Yes
+            return ISM::KernelDependencySolver::Default::KconfigTristate::Yes
         end
 
         # Creates a private Kconfig copy and returns its path for the caller to use and remove.
@@ -3748,7 +3818,7 @@ module ISM
         end
 
         # Checks migrated names before rebuilding. Unresolved names are handled by the explorer.
-        private def installedKernelRequirementsMet?(catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
+        private def installedKernelRequirementsMet?(catalog : KernelOptionCatalog, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                                      exact : Hash(String, String), architecture : String, configuration : String) : Bool
             resolvedTargets, resolvedExact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
                 architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: loadKernelReplacements)
@@ -3758,8 +3828,8 @@ module ISM
         end
 
         # Resolves the original requirements before offering to edit a temporary configuration.
-        private def resolveKernelConfigurationWithExploration(configPath : String, targets : Hash(String, KernelConfiguration::State?),
-                                                              exact : Hash(String, String), preference : KernelConfiguration::State,
+        private def resolveKernelConfigurationWithExploration(configPath : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
+                                                              exact : Hash(String, String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                                               catalog : KernelOptionCatalog? = nil) : Tuple(String, Hash(String, String))
             baseline = readKernelBaseline(configPath: configPath)
             replacements = loadKernelReplacements
@@ -3830,8 +3900,8 @@ module ISM
         end
 
         # Keeps edits and replacements in memory until Kconfig verifies them and the user approves.
-        private def editKernelConfiguration(configPath : String, baseline : String, targets : Hash(String, KernelConfiguration::State?),
-                                            exact : Hash(String, String), preference : KernelConfiguration::State,
+        private def editKernelConfiguration(configPath : String, baseline : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
+                                            exact : Hash(String, String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                             catalog : KernelOptionCatalog, replacements : Hash(String, String),
                                             failure : KernelConfiguration::ResolutionFailure) : Tuple(String, Hash(String, String))?
             symbols = catalog.editableSymbols.map { |name| KernelConfiguration::Default::KernelSymbolReference % {name} }.sort
@@ -4047,7 +4117,7 @@ module ISM
         end
 
         # Applies the user's changes without overriding an existing software or recorded requirement.
-        private def applyKernelEdits(targets : Hash(String, KernelConfiguration::State?), exact : Hash(String, String), edits : Hash(String, String))
+        private def applyKernelEdits(targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String), edits : Hash(String, String))
             edits.each do |name, value|
                 required = exact[name]?
                 if (required && !KernelConfiguration.sameConfigValue?(expected: required, observed: value)) || (targets.has_key?(name) && targets[name].nil? && value == "n")
@@ -4056,7 +4126,7 @@ module ISM
                 end
 
                 exact[name] = value
-                targets[name] = KernelConfiguration::State.fromConfig(value: value)
+                targets[name] = ISM::KernelDependencySolver::Default::KconfigTristate.fromConfig(value: value)
             end
         end
 
@@ -4072,9 +4142,9 @@ module ISM
         # Tries the requested values, then computes missing direct dependencies if needed.
         # Example: if a direct USB_CAMERA request is removed, solve for the USB prerequisites.
         private def resolveKernelConfiguration(configPath : String,
-                                               targets : Hash(String, KernelConfiguration::State?),
+                                               targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                                exact : Hash(String, String),
-                                               preference : KernelConfiguration::State,
+                                               preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                                catalog : KernelOptionCatalog? = nil, replacements = Hash(String, String).new,
                                                edits = Hash(String, String).new) : String
             calculation = Core::KernelCalculationOutput.new
@@ -4089,8 +4159,8 @@ module ISM
 
         # Checks the requested settings with Linux before searching for repairs.
         # Example: only options that olddefconfig leaves disabled enter the repair search.
-        private def calculateKernelConfiguration(configPath : String, targets : Hash(String, KernelConfiguration::State?),
-                                                 exact : Hash(String, String), preference : KernelConfiguration::State,
+        private def calculateKernelConfiguration(configPath : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
+                                                 exact : Hash(String, String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                                  catalog : KernelOptionCatalog?, replacements : Hash(String, String),
                                                  edits : Hash(String, String), calculation : Core::KernelCalculationOutput) : String
             baseline = KernelDependencySolver.readKernelConfiguration(configPath: configPath)
@@ -4144,9 +4214,9 @@ module ISM
         # Example: FB_EFI brings in FB without reopening unrelated audio or networking choices.
         private def solveMissingKernelConfiguration(configPath : String, baseline : String,
                                                     catalog : KernelOptionCatalog,
-                                                    targets : Hash(String, KernelConfiguration::State?),
+                                                    targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                                     exact : Hash(String, String),
-                                                    preference : KernelConfiguration::State,
+                                                    preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                                     missing : Hash(String, String),
                                                     calculation : Core::KernelCalculationOutput) : String
             baselineWithExact = KernelConfiguration.applySettings(config: baseline, changes: exact)
@@ -4154,7 +4224,7 @@ module ISM
             focus = missing.keys.to_set
             checked = Set(String).new
             verified = nil
-            progress = ->(name : String, state : KernelConfiguration::State) do
+            progress = ->(name : String, state : ISM::KernelDependencySolver::Default::KconfigTristate) do
                 calculation.update(symbol: name, value: state.toConfig)
             end
 
@@ -4211,10 +4281,10 @@ module ISM
 
         # Builds a solver catalog for the unmet options and their reachable prerequisites.
         # Example: a required MMC in this catalog keeps its existing enabled requirement.
-        private def searchKernelCandidate(configPath : String, baseline : String, baselineSettings : Hash(String, KernelConfiguration::State),
-                                          catalog : KernelOptionCatalog, targets : Hash(String, KernelConfiguration::State?),
-                                          exact : Hash(String, String), focus : Set(String), preference : KernelConfiguration::State,
-                                          progress : Proc(String, KernelConfiguration::State, Nil), verify : Proc(String, Bool)) : String?
+        private def searchKernelCandidate(configPath : String, baseline : String, baselineSettings : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate),
+                                          catalog : KernelOptionCatalog, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
+                                          exact : Hash(String, String), focus : Set(String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
+                                          progress : Proc(String, ISM::KernelDependencySolver::Default::KconfigTristate, Nil), verify : Proc(String, Bool)) : String?
             scalarSettings = exact.reject { |name, value| {"n", "m", "y"}.includes?(value) }
             features, fixed = catalog.solverInputs(names: focus.to_a, baseline: baselineSettings, scalarSettings: scalarSettings, exact: exact)
             solverTargets = kernelSolverTargets(features: features, targets: targets)
@@ -4256,15 +4326,15 @@ module ISM
         # Selects requirements that have a writable feature in the solver catalog.
         # Example: a hidden symbol is still checked in the final Kconfig output.
         private def kernelSolverTargets(features : Array(KernelDependencySolver::KernelFeature),
-                                        targets : Hash(String, KernelConfiguration::State?)) : Hash(String, KernelConfiguration::State?)
-            selected = Hash(String, KernelConfiguration::State?).new
+                                        targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?)) : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?)
+            selected = Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?).new
 
             features.each do |feature|
                 symbolName = feature.name
 
                 # A nil requirement means either module or built-in is acceptable.
                 if feature.exactValue
-                    selected[symbolName] = KernelConfiguration::State::Yes
+                    selected[symbolName] = ISM::KernelDependencySolver::Default::KconfigTristate::Yes
                 elsif targets.has_key?(symbolName)
                     requiredState = targets[symbolName]
                     selected[symbolName] = requiredState
