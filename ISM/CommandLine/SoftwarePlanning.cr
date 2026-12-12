@@ -1,0 +1,846 @@
+module ISM
+
+    class CommandLine
+
+        def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
+
+            progress = @softwareCalculation
+            dependencyHash = Hash(String, Software::Information).new
+            currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
+            nextDependencies = Array(Software::Dependency).new
+            invalidDependencies = Array(Software::Information).new
+            optionRequests = Hash(String, Set(String)).new
+            resolvedVersions = Hash(Tuple(String, String), String).new
+            processedRequests = Set(Tuple(String, Array(String))).new
+            rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
+            rootKeys = rootsByKey.keys.to_set
+
+            if !skipSystemComponents
+                @components.each do |component|
+                    if !component.isConfigured
+                        cleanCalculationAnimation
+                        ISM::Core::Notification.calculationDone
+                        ISM::Core::Notification.unconfiguredSystemComponent(component)
+                        exitProgram
+                    end
+                end
+            end
+
+            loop do
+
+                playCalculationAnimation
+
+                if currentDependencies.empty?
+                    break
+                end
+
+                currentDependencies.each_with_index do |dependency, index|
+                    if progress
+                        pending = currentDependencies.size - index - 1 + nextDependencies.size
+                        progress.request(port: dependency.port, software: dependency.name, pass: dependency.getEnabledPass, pending: pending, planned: dependencyHash.size)
+                    else
+                        playCalculationAnimation
+                    end
+
+                    versionKey = {dependency.fullName, dependency.versionDescriptor}
+                    resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
+                    key = dependency.hiddenName(resolvedVersion)
+
+                    # Identical requests need only one metadata lookup per plan.
+                    if checkPackageChoices && !resolvedVersion.empty? && !processedRequests.add?({key, dependency.options.sort})
+                        next
+                    end
+
+                    dependencyInformation = dependency.information(resolvedVersion)
+                    if root = rootsByKey[key]?
+                        root.options.each do |option|
+                            if !option.active && dependencyInformation.optionExist(option.name)
+                                dependencyInformation.disableOption(option.name)
+                            end
+                        end
+                    end
+
+                    if progress && dependencyInformation.isValid
+                        progress.checked(key: key)
+                    end
+
+                    if checkPackageChoices && dependencyInformation.isValid
+                        if conflict = recordPackageOptions(optionRequests, key, dependency, dependencyInformation)
+                            return rejectPackageChoice(conflict, allowSkipUnavailable)
+                        end
+                    end
+
+                    installed = softwareIsInstalled(dependencyInformation)
+
+                    if !installed || installed && allowRebuild  && softwareIsRequestedSoftware(dependencyInformation) && !dependencyInformation.passEnabled || allowDeepSearch || rootKeys.includes?(key)
+
+                        if !dependencyInformation.isValid
+
+                            invalidDependencies.push(Software::Information.new(port: dependency.port, name: dependency.name, version: dependency.requiredVersion))
+
+                        end
+
+                        if dependencyHash.has_key?(key)
+
+                            hashOptions = dependencyHash[key].toSoftwareDependency.options.uniq
+                            dependencyOptions = dependency.options.uniq
+
+                            differentOptions = !((hashOptions - dependencyOptions | dependencyOptions - hashOptions).empty?)
+
+                            needToEnableNewOnes = (dependencyOptions.any? { |option| !hashOptions.includes?(option)})
+
+                            if differentOptions && needToEnableNewOnes
+
+                                dependency.options.each do |option|
+                                    playCalculationAnimation
+
+                                    dependencyHash[key].enableOption(option)
+                                end
+
+                                nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
+                            end
+
+                        else
+                            dependencyHash[key] = dependencyInformation
+
+                            nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
+                        end
+
+                    end
+
+                end
+
+                currentDependencies, nextDependencies = nextDependencies, currentDependencies
+                nextDependencies.clear
+
+            end
+
+            if progress
+                progress.checkConflicts(planned: dependencyHash.size)
+            end
+
+            if !invalidDependencies.empty?
+
+                invalidDependencies.each do |invalidDependency|
+                    playCalculationAnimation
+
+                    dependencyHash.values.each do |neededSoftware|
+                        playCalculationAnimation
+
+                        neededSoftware.dependencies(allowDeepSearch: true).each do |dependency|
+                            playCalculationAnimation
+
+                            information = dependency.information
+
+                            if information.fullVersionName == invalidDependency.fullVersionName
+                                reportMissingDependency(missingDependency: invalidDependency, relatedSoftware: neededSoftware)
+                            end
+
+                        end
+
+                    end
+
+                end
+
+                if allowSkipUnavailable
+
+                    return Hash(String, Software::Information).new
+
+                else
+
+                    @unavailableDependencySignals.each do |softwares|
+                        cleanCalculationAnimation
+                        ISM::Core::Notification.calculationDone
+                        ISM::Core::Notification.unavailableDependency(softwares[0],softwares[1])
+                        exitProgram
+                    end
+
+                end
+
+            end
+
+            if checkPackageChoices
+                if conflict = findInstalledOptionConflict(dependencyHash, optionRequests, resolvedVersions)
+                    return rejectPackageChoice(conflict, allowSkipUnavailable)
+                end
+
+                if conflict = findProviderConflict(dependencyHash.values)
+                    return rejectPackageChoice(conflict, allowSkipUnavailable)
+                end
+            end
+
+            return dependencyHash
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getRequiredDependencies",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        # Accumulates option demands before ISM's option setters can hide a conflict.
+        # Example: two parents requesting different init options on the same build fail.
+        private def recordPackageOptions(requests : Hash(String, Set(String)), key : String,
+                                         dependency : Software::Dependency, software : Software::Information) : String?
+            if software.uniqueOptions.empty? || dependency.options.empty?
+                return nil
+            end
+
+            options = requests[key] ||= Set(String).new
+            options.concat(dependency.options)
+
+            if conflict = PackageChoices.optionConflict(software.uniqueOptions, options)
+                return (ISM::CommandLine::Default::ExclusiveOptionsConflictPrefix % {key, conflict.join(" and ")})
+            end
+
+            return nil
+        end
+
+        # Checks retained packages whose option requirements affect a planned build.
+        # Example: rebuilding a shared library with Openrc cannot discard Systemd
+        # when a retained installed package still requires it.
+        private def findInstalledOptionConflict(plan : Hash(String, Software::Information),
+                                                 requests : Hash(String, Set(String)),
+                                                 versions : Hash(Tuple(String, String), String)) : String?
+            names = plan.values.reject(&.uniqueOptions.empty?).map(&.fullName).to_set
+
+            if names.empty?
+                return nil
+            end
+
+            @installedSoftwares.each do |software|
+                if plan.has_key?(software.hiddenName)
+                    next
+                end
+
+                software.installedChoiceDependencies.each do |dependency|
+                    if dependency.options.empty? || !names.includes?(dependency.fullName)
+                        next
+                    end
+
+                    versionKey = {dependency.fullName, dependency.versionDescriptor}
+                    version = versions[versionKey] ||= dependency.version
+                    key = dependency.hiddenName(version)
+
+                    if target = plan[key]?
+                        options = requests[key] ||= Set(String).new
+                        options.concat(target.toSoftwareDependency.options)
+
+                        if conflict = recordPackageOptions(requests, key, dependency, target)
+                            return (ISM::CommandLine::Default::InstalledSoftwareRequirementSuffix % {conflict, software.fullVersionName})
+                        end
+                    end
+                end
+            end
+
+            return nil
+        end
+
+        # Checks the proposed inventory using provider groups declared by package metadata.
+        # Example: a systemd install conflicts with an installed OpenRC in its group.
+        private def findProviderConflict(plan : Array(Software::Information)) : String?
+            planned = plan.map { |software| software.fullName.downcase }.to_set
+            present = @installedSoftwares.map { |software| software.fullName.downcase }.to_set
+            present.concat(planned)
+            groups = Array(Tuple(String, Array(String))).new
+
+            (@components + plan + @installedSoftwares).each do |software|
+                owner = software.fullName.downcase
+
+                software.uniqueDependencies.each do |group|
+                    groups << {owner, group.map(&.downcase).uniq}
+                end
+            end
+
+            return PackageChoices.providerConflict(groups.uniq, present, planned)
+        end
+
+        # Reports a rejected install plan or returns an empty result to an update probe.
+        # Example: an update blocked by an installed provider is skipped by the update scan.
+        private def rejectPackageChoice(conflict : String, allowSkipUnavailable : Bool) : Hash(String, Software::Information)
+            if allowSkipUnavailable
+                return Hash(String, Software::Information).new
+            end
+
+            cleanCalculationAnimation
+            ISM::Core::Notification.calculationDone
+            Core::Notification.packageChoiceConflict(conflict: conflict)
+            exitProgram(code: 1)
+        end
+
+        def getDependencyTree(software : Software::Information, softwareList : Hash(String, Software::Information), calculatedDependencies = Hash(String, Array(Software::Information)).new) : Array(Software::Information)
+
+            dependencies = Hash(String, Software::Information).new
+
+            currentDependencies = [software.toSoftwareDependency]
+            nextDependencies = Array(Software::Dependency).new
+
+            loop do
+
+                playCalculationAnimation
+
+                if currentDependencies.empty?
+                    break
+                end
+
+                currentDependencies.each do |dependency|
+                    playCalculationAnimation
+
+                    key = dependency.hiddenName
+
+                    if !dependencies.has_key?(key)
+
+                        if calculatedDependencies.has_key?(key)
+                            calculatedDependencies[key].each do |software|
+                                playCalculationAnimation
+
+                                dependencies[software.hiddenName] = software
+                            end
+                        else
+                            if softwareList.has_key?(key)
+                                dependencies[key] = softwareList[key]
+                            else
+                                dependencies[key] = software
+                            end
+                        end
+
+                        nextDependencies += dependencies[key].dependencies
+                    end
+
+                end
+
+                currentDependencies = nextDependencies.dup
+                nextDependencies.clear
+
+            end
+
+            return dependencies.values
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getDependencyTree",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        def getDependencyTable(softwareList : Hash(String, Software::Information)) : Hash(String, Array(Software::Information))
+
+            calculatedDependencies = Hash(String, Array(Software::Information)).new
+
+            progress = @softwareCalculation
+
+            softwareList.each_value.with_index do |software, index|
+                if progress
+                    progress.buildTree(software: software, remaining: softwareList.size - index - 1, planned: softwareList.size)
+                else
+                    playCalculationAnimation
+                end
+
+                calculatedDependencies[software.hiddenName] = getDependencyTree(software, softwareList, calculatedDependencies)
+
+                software.dependencies.each do |dependency|
+                    playCalculationAnimation
+
+                    dependencyInformation = dependency.information
+
+                    if !softwareIsInstalled(dependencyInformation)
+                        calculatedDependencies[dependency.hiddenName] = getDependencyTree(dependencyInformation, softwareList, calculatedDependencies)
+                    end
+                end
+                if progress
+                    progress.treeBuilt
+                end
+            end
+
+            if progress
+                progress.orderPlan(planned: softwareList.size)
+            end
+
+            keys = calculatedDependencies.keys
+            keyToDelete = Array(String).new
+
+            keys.each do |key1|
+                playCalculationAnimation
+
+                keys.each do |key2|
+                    playCalculationAnimation
+
+                    if key1 != key2
+
+                        if calculatedDependencies[key1].any?{|dependency| dependency.hiddenName == key2} && calculatedDependencies[key2].any?{|dependency| dependency.hiddenName == key1}
+
+                            #Codependency case
+                            if softwaresAreCodependent(calculatedDependencies[key1][0], calculatedDependencies[key2][0])
+                                #For both entry:
+                                #-------------------
+                                #If it's related to an optional codependency:
+                                #   Clone and delete codependencies from clone list with different name (ex: name-codependency) (disable options if it relative to the options)
+                                if !key1.includes?("-#{Default::CodependencyExtensionText}") && !key2.includes?("-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?(key1+"-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?(key2+"-#{Default::CodependencyExtensionText}")
+
+                                    #RELATED TO OPTION OR DIRECT DEPENDENCY ?
+                                    key1HaveOptionalCodependency = calculatedDependencies[key1][0].option(calculatedDependencies[key2][0].name)
+                                    key2HaveOptionalCodependency = calculatedDependencies[key2][0].option(calculatedDependencies[key1][0].name)
+
+                                    #--------------------------------------------------------------------
+                                    if key1HaveOptionalCodependency
+                                        calculatedDependencies[key1+"-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key1].clone
+
+                                        calculatedDependencies[key1+"-#{Default::CodependencyExtensionText}"].each do |dependency|
+                                            playCalculationAnimation
+
+                                            if dependency.hiddenName == key2
+                                                calculatedDependencies[key1].delete(dependency)
+                                            end
+                                        end
+
+                                        calculatedDependencies[key1+"-#{Default::CodependencyExtensionText}"][0].options.each do |option|
+                                            playCalculationAnimation
+
+                                            option.dependencies.each do |dependency|
+                                                if dependency.hiddenName == key2
+                                                    calculatedDependencies[key1][0].disableOption(option.name)
+
+                                                    if softwareIsInstalled(calculatedDependencies[key1][0])
+                                                        keyToDelete.push(key1)
+                                                    end
+                                                end
+                                            end
+                                        end
+
+                                    end
+                                    #--------------------------------------------------------------------
+
+                                    #--------------------------------------------------------------------
+                                    if key2HaveOptionalCodependency
+
+                                        calculatedDependencies[key2+"-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key2].clone
+
+                                        calculatedDependencies[key2+"-#{Default::CodependencyExtensionText}"].each do |dependency|
+                                            playCalculationAnimation
+
+                                            if dependency.hiddenName == key1
+                                                calculatedDependencies[key2].delete(dependency)
+                                            end
+                                        end
+
+                                        calculatedDependencies[key2+"-#{Default::CodependencyExtensionText}"][0].options.each do |option|
+                                            playCalculationAnimation
+
+                                            option.dependencies.each do |dependency|
+                                                if dependency.hiddenName == key1
+                                                    calculatedDependencies[key2][0].disableOption(option.name)
+
+                                                    if softwareIsInstalled(calculatedDependencies[key2][0])
+                                                        keyToDelete.push(key2)
+                                                    end
+                                                end
+                                            end
+                                        end
+
+                                    end
+                                    #--------------------------------------------------------------------
+
+                                end
+
+                            #Inextricable dependency case
+                            else
+                                cleanCalculationAnimation
+                                ISM::Core::Notification.calculationDone
+                                ISM::Core::Notification.inextricableDependencies([calculatedDependencies[key1],calculatedDependencies[key2]])
+                                exitProgram
+                            end
+
+                        end
+                    end
+                end
+            end
+
+            keyToDelete.uniq!
+
+            keyToDelete.each do |key|
+                calculatedDependencies.delete(key)
+            end
+
+            return calculatedDependencies
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getDependencyTable",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        def getSortedDependencies(dependencyTable : Hash(String, Array(Software::Information))) : Array(Software::Information)
+
+            result = dependencyTable.to_a.sort_by { |k, v| v.size }
+
+            return result.map { |entry| entry[1][0] }
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getSortedDependencies",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        def getNeededSoftwares : Array(Software::Information)
+            puts
+            @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
+            roots = @requestedSoftwares.dup
+            softwareHash = getRequiredDependencies(roots, allowRebuild: true)
+            installed = completedInstalledSoftwares.reject(&.passEnabled)
+            installedByName = installed.group_by(&.fullName)
+            reverseLinks = nil
+
+            if softwareHash.values.any? { |software| !software.passEnabled && installedByName.has_key?(software.fullName) }
+                reverseLinks = ISM::Core::LibraryDependencies.new(root: @settings.rootPath, installed: installed).reverseDependencies
+                loop do
+                    rebuilds, _ = libraryRebuildPlan(plan: softwareHash.values, installedByName: installedByName, reverseLinks: reverseLinks)
+                    break if rebuilds.empty?
+
+                    roots.concat(rebuilds)
+                    softwareHash = getRequiredDependencies(roots, allowRebuild: true)
+                end
+            end
+
+            order = getSortedDependencies(getDependencyTable(softwareHash))
+            if reverseLinks
+                _, edges = libraryRebuildPlan(plan: order, installedByName: installedByName, reverseLinks: reverseLinks)
+                return orderLinkedRebuilds(plan: order, libraryEdges: edges)
+            end
+            return order
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getNeededSoftwares",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+            ensure
+                stopSoftwareCalculation
+        end
+
+        # Follows ELF links from owners being updated to their installed consumers.
+        private def libraryRebuildPlan(plan : Array(ISM::Software::Information),
+                                       installedByName : Hash(String, Array(ISM::Software::Information)),
+                                       reverseLinks : Hash(String, Array(ISM::Software::Information))) : Tuple(Array(ISM::Software::Information), Set(Tuple(String, String)))
+            pending = plan.reject(&.passEnabled)
+            queued = pending.map(&.fullVersionName).to_set
+            rebuilds = [] of ISM::Software::Information
+            edges = Set(Tuple(String, String)).new
+            index = 0
+
+            while index < pending.size
+                incoming = pending[index]
+                index += 1
+                if previous = installedByName[incoming.fullName]?
+                    incomingVersion = SemanticVersion.parse(incoming.version)
+                    previous.each do |provider|
+                        next if SemanticVersion.parse(provider.version) > incomingVersion
+
+                        if consumers = reverseLinks[provider.fullVersionName]?
+                            consumers.each do |consumer|
+                                next if consumer.fullVersionName == incoming.fullVersionName
+                                next unless acceptsUpdatedLibrary?(consumer: consumer, previous: provider, incoming: incoming)
+
+                                edges << {incoming.fullVersionName, consumer.fullVersionName}
+                                if queued.add?(consumer.fullVersionName)
+                                    rebuilds << consumer
+                                    pending << consumer
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            return {rebuilds, edges}
+        end
+
+        # Honour an existing version constraint without requiring a declaration to discover an ELF link.
+        private def acceptsUpdatedLibrary?(consumer : ISM::Software::Information, previous : ISM::Software::Information,
+                                           incoming : ISM::Software::Information) : Bool
+            requirements = consumer.installedChoiceDependencies.select { |dependency| dependency.fullName == incoming.fullName }
+            return true if requirements.empty?
+
+            identity = incoming.fullName.downcase
+            previousInventory = {identity => [previous]}
+            incomingInventory = {identity => [incoming]}
+            applicable = requirements.select do |dependency|
+                !installedRemovalMatches(dependency: dependency, inventory: previousInventory).empty?
+            end
+
+            if applicable.empty?
+                applicable = requirements
+            end
+
+            return applicable.all? do |dependency|
+                !installedRemovalMatches(dependency: dependency, inventory: incomingInventory).empty?
+            end
+        end
+
+        # Keeps declared dependencies in the ordering alongside links found in installed objects.
+        private def orderLinkedRebuilds(plan : Array(ISM::Software::Information),
+                                        libraryEdges : Set(Tuple(String, String))) : Array(ISM::Software::Information)
+            return plan if libraryEdges.empty? || plan.map(&.fullVersionName).uniq.size != plan.size
+
+            inventory = plan.group_by { |software| software.fullName.downcase }
+            byIdentity = plan.to_h { |software| {software.fullVersionName, software} }
+            after = Hash(String, Set(String)).new { |hash, key| hash[key] = Set(String).new }
+            before = Hash(String, Set(String)).new { |hash, key| hash[key] = Set(String).new }
+
+            plan.each do |consumer|
+                consumer.installedChoiceDependencies.each do |dependency|
+                    installedRemovalMatches(dependency: dependency, inventory: inventory).each do |provider|
+                        libraryEdges << {provider.fullVersionName, consumer.fullVersionName}
+                    end
+                end
+            end
+
+            libraryEdges.each do |(provider, consumer)|
+                if provider != consumer && byIdentity.has_key?(provider) && byIdentity.has_key?(consumer)
+                    after[provider] << consumer
+                    before[consumer] << provider
+                end
+            end
+
+            ready = plan.select { |software| before[software.fullVersionName].empty? }.map(&.fullVersionName)
+            emitted = Set(String).new
+            ordered = [] of ISM::Software::Information
+            index = 0
+            while index < ready.size
+                provider = ready[index]
+                index += 1
+                emitted << provider
+                ordered << byIdentity[provider]
+                after[provider].each do |consumer|
+                    before[consumer].delete(provider)
+                    ready << consumer if before[consumer].empty?
+                end
+            end
+
+            # The existing solver handles recipe codependencies. Keep its order for any ELF cycle.
+            return ordered + plan.reject { |software| emitted.includes?(software.fullVersionName) }
+        end
+
+        # Resolves removal arguments against installed records, including retired recipes.
+        # Example: Tool selects Tool 1.0 when it is the only installed version.
+        def getExplicitUninstallPlan(requests : Array(String)) : Array(Software::Information)
+            selected = requests.map do |request|
+                name = request.downcase
+                matches = @installedSoftwares.select do |software|
+                    [software.name, software.fullName, software.versionName, software.fullVersionName].any? do |identifier|
+                        identifier.downcase == name
+                    end
+                end
+
+                if matches.empty?
+                    raise ArgumentError.new(Default::InstalledRemovalNoMatch % {request})
+                end
+
+                if matches.size > 1
+                    names = matches.map { |software| software.fullVersionName }.sort.join(", ")
+                    raise ArgumentError.new(Default::InstalledRemovalAmbiguous % {request, names})
+                end
+
+                matches.first
+            end
+
+            selected = selected.uniq { |software| software.fullVersionName }
+            validateExplicitRemoval(selected: selected)
+            return selected
+        end
+
+        # Blocks removals that would break a currently satisfied installed dependency.
+        private def validateExplicitRemoval(selected : Array(Software::Information))
+            removed = selected.map { |software| software.fullVersionName }.to_set
+            components = configuredRemovalComponents
+            inventory = installedRemovalInventory(components: components)
+            componentNames = components.map { |root| root.fullVersionName }.to_set
+
+            selected.each do |software|
+                if componentNames.includes?(software.fullVersionName)
+                    raise ArgumentError.new(Default::InstalledRemovalConfiguredComponent % {software.fullVersionName})
+                end
+            end
+
+            (@installedSoftwares + components).each do |software|
+                if removed.includes?(software.fullVersionName)
+                    next
+                end
+
+                software.installedChoiceDependencies.each do |dependency|
+                    matches = installedRemovalMatches(dependency: dependency, inventory: inventory)
+
+                    if !matches.empty? && matches.all? { |entry| removed.includes?(entry.fullVersionName) }
+                        raise ArgumentError.new(Default::InstalledRemovalRequired % {software.fullVersionName, "#{dependency.fullName}#{dependency.versionDescriptor}"})
+                    end
+                end
+            end
+        end
+
+        # Keeps the installed graph reachable from favourites and configured components.
+        # Example: an installed 1.0 library remains protected even when the ports offer 2.0.
+        def getUnneededSoftwares : Array(Software::Information)
+            byVersion = @installedSoftwares.to_h { |software| {software.fullVersionName, software} }
+            pending = configuredRemovalComponents
+            inventory = installedRemovalInventory(components: pending)
+
+            @favouriteGroups.each do |group|
+                group.softwares.each do |name|
+                    software = byVersion[name]?
+
+                    if !software
+                        raise ArgumentError.new(Default::InstalledRemovalMissingFavourite % {name})
+                    end
+
+                    pending << software
+                end
+            end
+
+            if pending.empty? && !@installedSoftwares.empty?
+                raise ArgumentError.new(Default::InstalledRemovalNoRoots)
+            end
+
+            protectedVersions = Set(String).new
+
+            until pending.empty?
+                playCalculationAnimation
+                software = pending.pop
+
+                if !protectedVersions.add?(software.fullVersionName)
+                    next
+                end
+
+                missingChoices = software.getMissingSelectedDependencies
+                if !missingChoices.empty?
+                    raise ArgumentError.new(Default::InstalledRemovalMissingChoice % {software.fullVersionName, missingChoices.first.join(" / ")})
+                end
+
+                software.installedChoiceDependencies.each do |dependency|
+                    matches = installedRemovalMatches(dependency: dependency, inventory: inventory)
+
+                    if matches.empty?
+                        raise ArgumentError.new(Default::InstalledRemovalMissingDependency % {software.fullVersionName, "#{dependency.fullName}#{dependency.versionDescriptor}"})
+                    end
+
+                    pending.concat(matches)
+                end
+            end
+
+            return @installedSoftwares.reject { |software| protectedVersions.includes?(software.fullVersionName) }
+        end
+
+        # Includes configured system components as roots even when they have no installed file record.
+        private def configuredRemovalComponents : Array(Software::Information)
+            return @components.select { |component| component.isConfigured }
+        end
+
+        # Uses installed records first when a configured component also has an installation record.
+        private def installedRemovalInventory(components : Array(Software::Information)) : Hash(String, Array(Software::Information))
+            inventory = (@installedSoftwares + components).uniq { |software| software.fullVersionName }
+            return inventory.group_by { |software| software.fullName.downcase }
+        end
+
+        # Checks saved version constraints, options and bootstrap passes against installed records only.
+        private def installedRemovalMatches(dependency : Software::Dependency, inventory : Hash(String, Array(Software::Information))) : Array(Software::Information)
+            versions = inventory.fetch(dependency.fullName.downcase, [] of Software::Information)
+            requirement = dependency.versionDescriptor
+
+            if requirement.includes?('<') || requirement.includes?('>')
+                available = AvailableSoftware.new(port: dependency.port, name: dependency.name, versions: versions)
+                versions = available.getVersionsByCondition(condition: requirement)
+            elsif !requirement.empty?
+                versions = versions.select { |software| software.version == requirement }
+            end
+
+            return versions.select { |software| installedRemovalOptionsMatch?(software: software, dependency: dependency) }
+        end
+
+        # A completed build can satisfy a bootstrap pass, while an incomplete pass cannot replace a completed build.
+        private def installedRemovalOptionsMatch?(software : Software::Information, dependency : Software::Dependency) : Bool
+            if dependency.passEnabled
+                if !software.passEnabled
+                    return true
+                end
+
+                requiredPass = dependency.getEnabledPass.lchop("Pass").to_i
+                return software.getEnabledPassNumber >= requiredPass
+            end
+
+            return !software.passEnabled && dependency.options.all? { |name| software.option(name) }
+        end
+
+        def getSoftwaresToUpdate : Array(Software::Information)
+            softwareToUpdate = Array(Software::Information).new
+            skippedUpdates = false
+
+            #FOR EACH INSTALLED SOFTWARE, WE CHECK IF THERE IS ANY BETTER VERSION
+            @installedSoftwares.each do |installedSoftware|
+
+                playCalculationAnimation
+
+                #We check all available softwares in the database
+                @softwares.each do |availableSoftware|
+
+                    playCalculationAnimation
+
+                    currentVersion = SemanticVersion.parse(installedSoftware.version)
+                    greatestSoftware = availableSoftware.greatestVersion
+                    greatestVersion = SemanticVersion.parse(greatestSoftware.version)
+
+                    if installedSoftware.fullName == availableSoftware.fullName
+                        #TO DO: Add a condition for the case when there is an update for the kernel
+                        if currentVersion < greatestVersion && !softwareIsInstalled(greatestSoftware)
+                            #We test first if the software is installable
+                            installable = !(getRequiredDependencies([greatestSoftware],allowSkipUnavailable: true)).empty?
+
+                            if !installable
+                                skippedUpdates = true
+                            else
+                                #Missing options check from the previous version
+                                softwareToUpdate.push(greatestSoftware)
+                            end
+
+                        end
+                    end
+
+                end
+
+            end
+
+            cleanCalculationAnimation
+            ISM::Core::Notification.calculationDone
+
+            if skippedUpdates
+                ISM::Core::Notification.skippedUpdates
+
+                #Remove duplicate skipped updates
+                @unavailableDependencySignals.uniq! { |entry| [entry[0].fullVersionName,entry[1].fullVersionName]}
+
+                #Show all skipped updates
+                @unavailableDependencySignals.each do |signal|
+                    ISM::Core::Notification.unavailableDependency(signal[0], signal[1], allowTitle: false)
+                end
+
+            end
+
+            puts
+
+            return softwareToUpdate
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getSoftwaresToUpdate",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+    end
+
+end

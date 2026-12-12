@@ -1,0 +1,578 @@
+module ISM
+
+    class CommandLine
+
+        private def getRequiredLibraries : String
+            requireFileContent = File.read_lines("/#{Path::LibraryDirectory}#{Filename::RequiredLibraries}")
+            requiredLibraries = String.new
+
+            requireFileContent.each do |line|
+                if line == "# Command-line commands"
+                    break
+                end
+
+                if line.includes?("require \".")
+                    newLine = line.gsub("require \".","{{ read_file(\"/#{Path::LibraryDirectory}")+"\n"
+                    newLine = newLine.insert(-3,".cr")+").id }}"+"\n"
+                    requiredLibraries += newLine
+                else
+                    requiredLibraries += line+"\n"
+                end
+            end
+
+            return requiredLibraries
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getRequiredLibraries",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        private def getRequestedSoftwareFullVersionNames
+            result = "requestedSoftwareFullVersionNames = ["
+
+            @requestedSoftwares.each_with_index do |software, index|
+
+                if @requestedSoftwares.size == 1
+                    result = "requestedSoftwareFullVersionNames = [\"#{software.fullVersionName}\"]"
+                else
+                    if index == 0
+                        result += "\t\"#{software.fullVersionName}\",\n"
+                    elsif index != @requestedSoftwares.size-1
+                        result += "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\",\n"
+                    else
+                        result += "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\"]\n"
+                    end
+                end
+
+            end
+
+            return result
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getRequestedSoftwareFullVersionNames",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        private def getRequiredTargets(neededSoftwares : Array(Software::Information)) : String
+            requiredTargetArrayResult = "targets = ["
+            requiredTargetOptionsResult = "\n"
+            requiredTargetClassResult = String.new
+
+            additionalInformationNumber = 0
+            indexResult = "targetsAdditionalInformationIndex = ["
+
+            neededSoftwares.each_with_index do |software, index|
+                #GENERATE TARGET ARRAY
+                if neededSoftwares.size == 1
+                    requiredTargetArrayResult += "Target#{index}.new(\"#{software.filePath}\")]"
+                else
+                    if index == 0
+                        requiredTargetArrayResult += "\tTarget#{index}.new(\"#{software.filePath}\"),\n"
+                    elsif index != neededSoftwares.size-1
+                        requiredTargetArrayResult += "\t\t\tTarget#{index}.new(\"#{software.filePath}\"),\n"
+                    else
+                        requiredTargetArrayResult += "\t\t\tTarget#{index}.new(\"#{software.filePath}\")]\n"
+                    end
+                end
+
+                #GENERATE TARGET OPTION ARRAY
+                software.options.each do |option|
+                    if option.active
+                        requiredTargetOptionsResult += "targets[#{index}].information.enableOption(\"#{option.name}\")\n"
+                    else
+                        requiredTargetOptionsResult += "targets[#{index}].information.disableOption(\"#{option.name}\")\n"
+                    end
+                end
+
+                #ITERATE ALL CLASS FILES
+                fileContent = File.read_lines(software.requireFilePath)
+
+                fileContent.each_with_index do |line, lineIndex|
+
+                    #GENERATE TARGET CLASS BY INDEX
+                    if lineIndex == 0
+                        #Mark point for the task error parsor
+                        requiredTargetClassResult += "\n#TARGET#{index}##{software.filePath}"
+                        requiredTargetClassResult += "\n#{line.gsub("Target","Target#{index}")}"
+                    else
+                        requiredTargetClassResult += "\n#{line}"
+                    end
+
+                    #GENERATE ADDITIONAL INFORMATION INDEX ARRAY
+                    if line.includes?("def showInformations")
+
+                        if additionalInformationNumber >= 1
+                            indexResult += ",\n"
+                        end
+
+                        if additionalInformationNumber == 0
+                            indexResult += "\t#{index}"
+                        elsif index != neededSoftwares.size-1
+                            indexResult += "\t\t\t#{index}"
+                        else
+                            indexResult += "\t\t\t#{index}"
+                        end
+
+                        additionalInformationNumber += 1
+                    end
+
+                end
+
+                requiredTargetClassResult += "\n"
+            end
+
+            indexResult += "]\n"
+
+            if additionalInformationNumber == 0
+                indexResult = "targetsAdditionalInformationIndex = Array(Int32).new\n"
+            end
+
+            return  requiredTargetClassResult +
+                    "#END TARGET SECTION\n" +
+                    requiredTargetArrayResult +
+                    requiredTargetOptionsResult +
+                    indexResult
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getRequiredTargets",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        def startInstallationProcess(neededSoftwares : Array(Software::Information))
+            outputToken = Random::Secure.hex(16)
+            tasks = <<-CODE
+                    puts
+
+                    #LOADING LIBRARIES
+                    #{getRequiredLibraries}
+
+                    # Start ordinary task work with the service account's credentials.
+                    ISM::Core::Security.dropToIsm
+
+                    Colorize.enabled = true
+                    STDOUT.sync = true
+                    ISM::Core::InstallationOutput.taskToken = "#{outputToken}"
+
+                    #LOADING REQUESTED SOFTWARE VERSION NAMES
+                    #{getRequestedSoftwareFullVersionNames}
+
+                    #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
+                    #{getRequiredTargets(neededSoftwares)}
+
+                    #LOADING DATABASE
+                    Ism = ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new)
+                    at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
+                    Ism.installEmergencyCleanup
+                    Ism.loadSettingsFiles
+                    Ism.loadBaseDirectories
+                    Ism.loadPortsDatabase
+                    Ism.loadSoftwareDatabase
+                    Ism.loadInstalledSoftwareDatabase
+                    Ism.loadPendingSoftwareInstallations
+                    Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
+                    Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
+                        targetSoftware.information
+                    end
+
+                    limit = targets.size
+                    installationStarted = Time.local
+                    installationClock = Time.instant
+                    installationResults = Array(ISM::Core::Notification::InstallationResult).new
+
+                    targets.each_with_index do |target, index|
+                        Ism.loadSystemInformationFile
+
+                        information = target.information
+                        port = information.port
+                        name = information.name
+                        version = information.version
+                        passNumber = information.getEnabledPassNumber
+                        fullVersionName = information.fullVersionName
+                        builtSoftwareDirectoryPath = \"#\{Ism.settings.rootPath\}#\{ISM::Path::BuiltSoftwaresDirectory\}#\{information.port\}/#\{information.name\}/\"
+                        colouredFullVersionName = \"#\{information.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#\{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/\"
+
+                        #START INSTALLATION PROCESS
+
+                        Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
+
+                        ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "software")
+                        ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
+
+                        Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
+
+                        #Setup
+                        begin
+                            target.setup
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "setup",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"setup".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.download
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "download",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"download".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.check
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "check",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"check".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.extract
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "extract",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"extract".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.patch
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "patch",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"patch".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.prepare
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "prepare",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+
+                            target.configure
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "configure",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        buildClock = Time.instant
+
+                        begin
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+
+                            target.build
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "build",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        buildTime = Time.instant - buildClock
+
+                        begin
+                            target.prepareInstallation
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "prepareInstallation",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            directoryNumber, symlinkNumber, fileNumber, totalSize = target.recordInstallationInformation
+                            Ism.recordInstallationDetails(directoryNumber, symlinkNumber, fileNumber, totalSize)
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "recordInstallationInformation",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordInstallationInformation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+
+                            Ism.beginSoftwareInstallation(software: information)
+                            target.install
+                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "install",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"install".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.recordNeededKernelOptions
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "recordNeededKernelOptions",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordNeededKernelOptions".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        begin
+                            target.clean
+                        rescue exception
+                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                            functionName: "clean",
+                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"clean".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                            exception: exception)
+                        end
+
+                        #Update the ISM instance to make sure the database is up to date and avoiding to reload everything
+                        Ism.installedSoftwares.push(target.information)
+
+                        Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
+                        Ism.finishSoftwareInstallation(software: information)
+
+                        ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
+
+                        installationResults << ISM::Core::Notification::InstallationResult.new(name: name, version: version, buildTime: buildTime)
+
+                    end
+
+                    Ism.rebuildKernelForInstalledRequirements
+
+                    targetsAdditionalInformationIndex.each do |index|
+                        targets[index].showInformations
+                    end
+
+                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "report")
+                    ISM::Core::Notification.installationDetails(
+                        results: installationResults,
+                        startedAt: installationStarted,
+                        finishedAt: Time.local,
+                        elapsed: Time.instant - installationClock,
+                        directoryNumber: Ism.totalInstalledDirectoryNumber,
+                        symlinkNumber: Ism.totalInstalledSymlinkNumber,
+                        fileNumber: Ism.totalInstalledFileNumber,
+                        totalSize: Ism.totalInstalledSize,
+                        logPath: File.join(Ism.settings.rootPath, ISM::Path::LogsDirectory)
+                    )
+
+                    CODE
+
+            generateTasksFile(tasks)
+
+            buildTasksFile
+
+            runTasksFile(softwareList: neededSoftwares, outputToken: outputToken)
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "startInstallationProcess",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        private def buildTasksFile
+            if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}")
+                Core::Security.runAsSuperUser {
+                    Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
+                                shell: true)
+
+                    Process.run(command: "/usr/bin/rm #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
+                                shell: true)
+                }
+            end
+
+            taskDirectory = File.join(@settings.rootPath, Path::RuntimeDataDirectory)
+            sourcePath = File.join(taskDirectory, "#{Filename::Task}.cr")
+            binaryPath = File.join(taskDirectory, Filename::Task)
+            puts
+            status, diagnostics = compileTask(taskDirectory: taskDirectory, sourcePath: sourcePath, binaryPath: binaryPath)
+            puts
+
+            # Crystal also writes warnings to stderr. The exit status decides if the build failed.
+            if !status.success?
+                ISM::Core::Notification.taskBuildError(error: diagnostics, path: sourcePath)
+                exitProgram(code: 1)
+            end
+
+            if !diagnostics.empty?
+                Core::Notification.compilerDiagnostics(diagnostics: diagnostics)
+            end
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "buildTasksFile",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        # Compiles the task while refreshing the terminal line until Crystal exits.
+        # Example: the first frame appears immediately, even for a short build.
+        private def compileTask(taskDirectory : String, sourcePath : String, binaryPath : String) : Tuple(Process::Status, String)
+            success = false
+
+            begin
+                Core::Notification.taskCompilationProgress(frame: 0)
+                compilerOutput = IO::Memory.new
+                compiler = Process.new(command: "crystal",
+                                       args: ["build", sourcePath, "-o", binaryPath],
+                                       env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
+                                       error: compilerOutput,
+                                       chdir: taskDirectory)
+                frame = 1
+
+                until compiler.terminated?
+                    sleep(50.milliseconds)
+
+                    if !compiler.terminated?
+                        Core::Notification.taskCompilationProgress(frame: frame)
+                        frame += 1
+                    end
+                end
+
+                status = compiler.wait
+                success = status.success?
+                return {status, compilerOutput.to_s}
+            ensure
+                Core::Notification.taskCompilationResult(success: success)
+            end
+        end
+
+        private def runTasksFile(softwareList : Array(Software::Information), outputToken : String)
+            # We first set proper rights for the binary and task file:
+            #   -owned by root (uid 0 and gid 0)
+            #   -suid bit set
+            #   -set as immutable to don't allow any suppression
+            Core::Security.runAsSuperUser {
+                Process.run(command: "/usr/bin/chown 0:0 #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
+                            shell: true)
+
+                Process.run(command: "/usr/bin/chmod ugo+s #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
+                            shell: true)
+
+                Process.run(command: "/usr/bin/chattr -f +i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
+                            shell: true)
+
+                Process.run(command: "/usr/bin/chown 0:0 #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
+                            shell: true)
+
+                Process.run(command: "/usr/bin/chattr -f +i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
+                            shell: true)
+            }
+
+            logPaths = softwareList.map do |software|
+                directory = File.join(@settings.rootPath, Path::LogsDirectory, software.port)
+                createSystemDirectory(directory)
+                File.join(directory, "#{software.versionName}.log")
+            end
+
+            process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken)
+
+            if !process.success?
+                exitProgram(code: 1)
+            end
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "runTasksFile",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        # Streams a generated task with stdout and stderr in a single ordered pipe.
+        # Example: a compiler diagnostic reaches the same log as the compiler's regular output.
+        private def streamInstallationTask(logPaths : Array(String), outputToken : String) : Process::Status
+            display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths)
+            success = false
+            process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
+                                  shell: true,
+                                  input: Process::Redirect::Pipe,
+                                  output: Process::Redirect::Pipe,
+                                  chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
+
+            @installationDisplay = display
+            @installationProcess = process
+
+            begin
+                display.readTask(input: process.output, replies: process.input)
+                status = process.wait
+                success = status.success?
+                return status
+            ensure
+                if !process.terminated?
+                    process.terminate
+                    process.wait
+                end
+
+                begin
+                    display.finish(success: success)
+                ensure
+                    @installationDisplay = nil
+                    @installationProcess = nil
+                end
+            end
+        end
+
+        # Synchronizes distinct ports concurrently and returns successes in registration order.
+        # Example: with five ports, the fifth starts after one of four workers finishes.
+        def generateTasksFile(tasks : String)
+            if !Dir.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}")
+                Dir.mkdir_p("#{@settings.rootPath}#{Path::RuntimeDataDirectory}")
+            end
+
+            if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr")
+                Core::Security.runAsSuperUser {
+                    Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
+                                shell: true)
+
+                    Process.run(command: "/usr/bin/rm #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
+                                shell: true)
+                }
+            end
+
+            File.write("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr", tasks)
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "generateTasksFile",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+    end
+
+end
