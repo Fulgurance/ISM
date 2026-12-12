@@ -691,7 +691,10 @@ module ISM
             end
 
             def self.updateKernelOptionsDatabase(softwareInformation : Software::Information)
-                runningProcess(Default::UpdateKernelOptionsDatabaseText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                green = ISM::Core::Colour::Default::Green
+                marker = Default::ProcessNotificationCharacters.colorize(green)
+                name = softwareInformation.name.colorize(green)
+                printTaskNotification(message: "#{marker} #{Default::UpdateKernelOptionsDatabaseText}#{name}")
             end
 
             def self.recordNeededKernelOptions
