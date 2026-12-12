@@ -595,8 +595,8 @@ module ISM
         def addInstalledSoftware(softwareInformation : Software::Information,
                                  installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new,
                                  transferredSymlinks : Set(String) = Set(String).new)
-            softwareInformation.installedFiles = installedFiles
             updateInstalledRecords do
+                softwareInformation.installedFiles = retainEarlierPassFiles(software: softwareInformation, installedFiles: installedFiles)
                 softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
                 removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
@@ -609,6 +609,22 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Each pass shares the version record. Keep earlier paths and prefer freshly captured checksums.
+        # Example: Pass2 records /usr/bin/ar without dropping Pass1's /tools/bin target archiver.
+        private def retainEarlierPassFiles(software : Software::Information,
+                                           installedFiles : Array(Software::Information::InstalledFile)) : Array(Software::Information::InstalledFile)
+            if !software.passEnabled || !File.exists?(software.installedFilePath)
+                return installedFiles
+            end
+
+            previous = Software::Information.loadConfiguration(path: software.installedFilePath)
+            currentPaths = installedFiles.map { |file| file.path }.to_set
+            retained = previous.installedFiles.reject do |file|
+                currentPaths.includes?(file.path)
+            end
+            return installedFiles + retained
         end
 
         # Removes the old claims after the new owner records the installed symlinks.
@@ -723,6 +739,11 @@ module ISM
         # Reuses uninstall ownership checks while retaining every path recorded by the incoming installation.
         def removeObsoleteInstalledPaths(software : Software::Information,
                                          installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
+            # The shared record has no per-file pass attribution, so cleanup during a pass is unsafe.
+            if software.passEnabled
+                return false
+            end
+
             recordPath = software.installedFilePath
             return false unless File.exists?(recordPath)
 
