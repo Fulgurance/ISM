@@ -16,7 +16,6 @@ module ISM
             GlobalMinorExecutableFormat = "/usr/bin/python%s"
             GlobalExecutable = "/usr/bin/python"
             BinDirectory = "bin"
-            MissingDependencyText = "%s must declare a Python dependency in Information.inf."
             MissingInstallationText = "No installed Python release satisfies the requirements of %s."
 
         end
@@ -60,11 +59,11 @@ module ISM
                 end
             end
 
+            candidates = Ism.completedInstalledSoftwares.select { |entry| entry.fullName == fullName }
             if requirements.empty?
-                raise IO::Error.new(ISM::PythonDependency::Default::MissingDependencyText % {software.fullVersionName})
+                candidates.reject!(&.passEnabled)
             end
 
-            candidates = Ism.completedInstalledSoftwares.select { |entry| entry.fullName == fullName }
             requirements.each do |requirement|
                 condition = requirement.versionDescriptor
                 if condition.includes?('<') || condition.includes?('>')
