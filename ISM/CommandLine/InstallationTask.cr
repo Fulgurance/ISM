@@ -495,7 +495,7 @@ module ISM
             logPaths = softwareList.map do |software|
                 directory = File.join(@settings.rootPath, Path::LogsDirectory, software.port)
                 createSystemDirectory(directory)
-                File.join(directory, "#{software.versionName}.log")
+                File.join(directory, installationLogFilename(software: software))
             end
 
             process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken)
@@ -510,6 +510,17 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # Keeps separate logs for each installation pass of the same software version.
+        # Example: Binutils-2.45.0-Pass1.log survives when Pass2 starts.
+        private def installationLogFilename(software : Software::Information) : String
+            passNumber = software.getEnabledPassNumber
+            if passNumber > 0
+                return "#{software.versionName}-Pass#{passNumber}.log"
+            end
+
+            return "#{software.versionName}.log"
         end
 
         # Streams a generated task with stdout and stderr in a single ordered pipe.
