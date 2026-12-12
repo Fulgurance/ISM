@@ -2376,7 +2376,8 @@ module ISM
             optionRequests = Hash(String, Set(String)).new
             resolvedVersions = Hash(Tuple(String, String), String).new
             processedRequests = Set(Tuple(String, Array(String))).new
-            rootKeys = softwares.map(&.hiddenName).to_set
+            rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
+            rootKeys = rootsByKey.keys.to_set
 
             if !skipSystemComponents
                 @components.each do |component|
@@ -2415,6 +2416,13 @@ module ISM
                     end
 
                     dependencyInformation = dependency.information(resolvedVersion)
+                    if root = rootsByKey[key]?
+                        root.options.each do |option|
+                            if !option.active && dependencyInformation.optionExist(option.name)
+                                dependencyInformation.disableOption(option.name)
+                            end
+                        end
+                    end
 
                     if progress && dependencyInformation.isValid
                         progress.checked(key: key)
@@ -2871,11 +2879,29 @@ module ISM
         def getNeededSoftwares : Array(Software::Information)
             puts
             @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
-            softwareHash = getRequiredDependencies(@requestedSoftwares, allowRebuild: true)
+            roots = @requestedSoftwares.dup
+            softwareHash = getRequiredDependencies(roots, allowRebuild: true)
+            installed = completedInstalledSoftwares.reject(&.passEnabled)
+            installedByName = installed.group_by(&.fullName)
+            reverseLinks = nil
 
-            dependencyTable = getDependencyTable(softwareHash)
+            if softwareHash.values.any? { |software| !software.passEnabled && installedByName.has_key?(software.fullName) }
+                reverseLinks = ISM::Core::LibraryDependencies.new(root: @settings.rootPath, installed: installed).reverseDependencies
+                loop do
+                    rebuilds, _ = libraryRebuildPlan(plan: softwareHash.values, installedByName: installedByName, reverseLinks: reverseLinks)
+                    break if rebuilds.empty?
 
-            return getSortedDependencies(dependencyTable)
+                    roots.concat(rebuilds)
+                    softwareHash = getRequiredDependencies(roots, allowRebuild: true)
+                end
+            end
+
+            order = getSortedDependencies(getDependencyTable(softwareHash))
+            if reverseLinks
+                _, edges = libraryRebuildPlan(plan: order, installedByName: installedByName, reverseLinks: reverseLinks)
+                return orderLinkedRebuilds(plan: order, libraryEdges: edges)
+            end
+            return order
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -2885,6 +2911,109 @@ module ISM
                                 exception: exception)
             ensure
                 stopSoftwareCalculation
+        end
+
+        # Follows ELF links from owners being updated to their installed consumers.
+        private def libraryRebuildPlan(plan : Array(ISM::Software::Information),
+                                       installedByName : Hash(String, Array(ISM::Software::Information)),
+                                       reverseLinks : Hash(String, Array(ISM::Software::Information))) : Tuple(Array(ISM::Software::Information), Set(Tuple(String, String)))
+            pending = plan.reject(&.passEnabled)
+            queued = pending.map(&.fullVersionName).to_set
+            rebuilds = [] of ISM::Software::Information
+            edges = Set(Tuple(String, String)).new
+            index = 0
+
+            while index < pending.size
+                incoming = pending[index]
+                index += 1
+                if previous = installedByName[incoming.fullName]?
+                    incomingVersion = SemanticVersion.parse(incoming.version)
+                    previous.each do |provider|
+                        next if SemanticVersion.parse(provider.version) > incomingVersion
+
+                        if consumers = reverseLinks[provider.fullVersionName]?
+                            consumers.each do |consumer|
+                                next if consumer.fullVersionName == incoming.fullVersionName
+                                next unless acceptsUpdatedLibrary?(consumer: consumer, previous: provider, incoming: incoming)
+
+                                edges << {incoming.fullVersionName, consumer.fullVersionName}
+                                if queued.add?(consumer.fullVersionName)
+                                    rebuilds << consumer
+                                    pending << consumer
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+
+            return {rebuilds, edges}
+        end
+
+        # Honour an existing version constraint without requiring a declaration to discover an ELF link.
+        private def acceptsUpdatedLibrary?(consumer : ISM::Software::Information, previous : ISM::Software::Information,
+                                           incoming : ISM::Software::Information) : Bool
+            requirements = consumer.installedChoiceDependencies.select { |dependency| dependency.fullName == incoming.fullName }
+            return true if requirements.empty?
+
+            identity = incoming.fullName.downcase
+            previousInventory = {identity => [previous]}
+            incomingInventory = {identity => [incoming]}
+            applicable = requirements.select do |dependency|
+                !installedRemovalMatches(dependency: dependency, inventory: previousInventory).empty?
+            end
+
+            if applicable.empty?
+                applicable = requirements
+            end
+
+            return applicable.all? do |dependency|
+                !installedRemovalMatches(dependency: dependency, inventory: incomingInventory).empty?
+            end
+        end
+
+        # Keeps declared dependencies in the ordering alongside links found in installed objects.
+        private def orderLinkedRebuilds(plan : Array(ISM::Software::Information),
+                                        libraryEdges : Set(Tuple(String, String))) : Array(ISM::Software::Information)
+            return plan if libraryEdges.empty? || plan.map(&.fullVersionName).uniq.size != plan.size
+
+            inventory = plan.group_by { |software| software.fullName.downcase }
+            byIdentity = plan.to_h { |software| {software.fullVersionName, software} }
+            after = Hash(String, Set(String)).new { |hash, key| hash[key] = Set(String).new }
+            before = Hash(String, Set(String)).new { |hash, key| hash[key] = Set(String).new }
+
+            plan.each do |consumer|
+                consumer.installedChoiceDependencies.each do |dependency|
+                    installedRemovalMatches(dependency: dependency, inventory: inventory).each do |provider|
+                        libraryEdges << {provider.fullVersionName, consumer.fullVersionName}
+                    end
+                end
+            end
+
+            libraryEdges.each do |(provider, consumer)|
+                if provider != consumer && byIdentity.has_key?(provider) && byIdentity.has_key?(consumer)
+                    after[provider] << consumer
+                    before[consumer] << provider
+                end
+            end
+
+            ready = plan.select { |software| before[software.fullVersionName].empty? }.map(&.fullVersionName)
+            emitted = Set(String).new
+            ordered = [] of ISM::Software::Information
+            index = 0
+            while index < ready.size
+                provider = ready[index]
+                index += 1
+                emitted << provider
+                ordered << byIdentity[provider]
+                after[provider].each do |consumer|
+                    before[consumer].delete(provider)
+                    ready << consumer if before[consumer].empty?
+                end
+            end
+
+            # The existing solver handles recipe codependencies. Keep its order for any ELF cycle.
+            return ordered + plan.reject { |software| emitted.includes?(software.fullVersionName) }
         end
 
         # Resolves removal arguments against installed records, including retired recipes.
@@ -3088,8 +3217,6 @@ module ISM
                 end
 
             end
-
-            #NEEDED to check if any of the updated software is a dependency of any required software for the system
 
             puts
 

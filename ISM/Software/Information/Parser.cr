@@ -71,7 +71,7 @@ module ISM
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:active]}: #{option.active ? Parser::BoleanKeywords[:true] : Parser::BoleanKeywords[:false]}", path: path)
 
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:dependencies]}:", path: path)
-                            option.dependencies.each do |dependency|
+                            option.dependencies(includeInstalled: true).each do |dependency|
                                 Parser.appendLineToFile(line: "        @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
                             end
 

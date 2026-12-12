@@ -15,6 +15,9 @@ module ISM
             DefaultSymlinkVersionSeriesPattern = /\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?\z/
 
             ChrootOwnershipRequiresOfflineRoot = "Chroot ownership setup requires an offline target root"
+            PythonCommandFormat = "%s %s"
+            PythonPipCommandFormat = "%s -m pip %s"
+
             OtherVersionFileConflict = "Cannot install %s. The path %s belongs to another installed version and the staged entry differs."
 
 
@@ -1863,7 +1866,9 @@ module ISM
         end
 
         def runPythonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
-            requestedCommands = "python#{version} #{arguments}"
+            python = ISM::PythonDependency.new(software: @information, versionSeries: version)
+            executable = python.executable
+            requestedCommands = ISM::Software::Default::PythonCommandFormat % {Process.quote(executable), arguments}
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
@@ -1876,7 +1881,9 @@ module ISM
         end
 
         def runPipCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
-            requestedCommands = "pip#{version} #{arguments}"
+            python = ISM::PythonDependency.new(software: @information, versionSeries: version)
+            executable = python.executable
+            requestedCommands = ISM::Software::Default::PythonPipCommandFormat % {Process.quote(executable), arguments}
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
