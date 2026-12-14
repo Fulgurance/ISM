@@ -2828,6 +2828,10 @@ module ISM
             preservedConfigurations = Hash(String, String?).new
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
+            if !@information.passEnabled && !previousFiles.empty?
+                compareInstalledLibraries(targetRoot: targetRoot, previousFiles: previousFiles,
+                                          fileList: fileList, preserveLibtoolArchives: preserveLibtoolArchives)
+            end
 
             Core::Security.runAsSuperUser(validCondition: condition) do
                 otherVersionsFiles = retainedOwnerPaths(replaced: replaced, fileList: fileList, stagedRoot: stagedRoot)
@@ -3071,6 +3075,34 @@ module ISM
             end
 
             return shared
+        end
+
+        # Inspect the selected release and the incoming files after stripping.
+        # Example: an additional Python version has no previous record to compare.
+        private def compareInstalledLibraries(targetRoot : String, previousFiles, fileList : Array(String),
+                                              preserveLibtoolArchives : Bool)
+            guard = Software::SecurityMetadata::MountGuard.new(root: targetRoot, reportSkippedMounts: false)
+            installed = Array(String).new
+
+            previousFiles.each_value do |file|
+                if file.installationPass && file.installationPass != CommandLine::Default::FinalInstallationPass
+                    next
+                end
+
+                path = Core::LibraryDependencies.resolveTargetFile(root: targetRoot, path: file.path, followFinalLink: false)
+                if path && guard.allowsMetadata?(path: path)
+                    installed << path
+                end
+            end
+
+            incoming = fileList.select do |entry|
+                installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+            end
+
+            changes = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming)
+            Core::Notification.libraryChanges(changes: changes)
+        rescue exception : IO::Error
+            Core::Notification.libraryInspectionFailed(exception: exception)
         end
 
         # Loads paths from an earlier installation of this same version.

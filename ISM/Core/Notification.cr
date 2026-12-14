@@ -69,7 +69,13 @@ module ISM
                 KeyEmailLabel = "Email: %s"
                 KeyUrlLabel = "URL: %s"
                 NewPublicKeyForText = "New public key for %s"
-                AcceptThisPublicKeyText = "Accept this public key? [%s/%s]"
+                MissingSonameText = "SONAME absent from the incoming software: %s"
+                AddedSonameText = "New SONAME in the incoming software: %s"
+                SonameIdentityText = "%s (ELF%d, %s, machine %d)"
+                LittleEndianText = "little-endian"
+                BigEndianText = "big-endian"
+                SonameInspectionFailure = "Could not compare library SONAMEs: %s"
+                AcceptThisPublicKeyText = "Accept this public key? [%s/%s] "
                 PackageDependencyConflictText = "Package dependency conflict: %s"
 
                 RanAsSuperUserText = "#{CommandLine::Default::Name.capitalize} can't be run as root. Operation aborted."
@@ -254,6 +260,37 @@ module ISM
                     marker = Default::ProcessNotificationCharacters.colorize(ISM::Core::Colour::Default::Green)
                     puts "#{marker} #{message}"
                 end
+            end
+
+            # Report only names that differ, without claiming that an older file was deleted.
+            # Example: libdemo.so.1 is absent and libdemo.so.2 is new.
+            def self.libraryChanges(changes)
+                changes[:missing].each do |identity|
+                    runningSubProcess(message: Default::MissingSonameText % libraryIdentity(identity: identity))
+                end
+
+                changes[:added].each do |identity|
+                    runningSubProcess(message: Default::AddedSonameText % libraryIdentity(identity: identity))
+                end
+            end
+
+            # Display the ELF machine number in the object's byte order.
+            # Example: x86-64 has machine number 62.
+            private def self.libraryIdentity(identity : LibraryDependencies::Default::LibraryIdentity)
+                name, elfClass, byteOrder, machine = identity
+                endian = Default::BigEndianText
+                if byteOrder == 1
+                    machine = machine.byte_swap
+                    endian = Default::LittleEndianText
+                end
+
+                return Default::SonameIdentityText % {name.inspect, elfClass * 32, endian, machine}
+            end
+
+            # An unavailable reader cannot establish which names changed.
+            # Example: report a missing readelf once and keep the planned rebuilds.
+            def self.libraryInspectionFailed(exception : IO::Error)
+                runningSubProcess(message: Default::SonameInspectionFailure % exception.message.to_s.inspect)
             end
 
             def self.runningSubProcess(message : String)
@@ -1222,7 +1259,7 @@ module ISM
                     puts (Default::NewPublicKeyForText % {port.colouredDisplayName})
                 end
                 keyringPublicKey(entry: entry)
-                puts (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green), CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)})
+                print (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green), CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)})
                 STDOUT.flush
             end
 

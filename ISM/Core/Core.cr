@@ -21,7 +21,9 @@ module ISM
                 ElfMagic = Bytes[0x7f, 0x45, 0x4c, 0x46]
                 BatchSize = 96
                 FileHeader = "File: "
-                DynamicEntry = /\((NEEDED|RPATH|RUNPATH)\).*?\[([^\]]+)\]/
+                DynamicEntry = /\((NEEDED|SONAME|RPATH|RUNPATH)\).*?\[([^\]]+)\]/
+                SonameTag = "SONAME"
+                alias LibraryIdentity = Tuple(String, UInt8, UInt8, UInt16)
                 NeededTag = "NEEDED"
                 RuntimeSearchPathTag = "RUNPATH"
                 LoaderCacheCommand = "ldconfig"
@@ -42,6 +44,7 @@ module ISM
             class Entry
 
                 getter needed = Array(String).new
+                property soname : String? = nil
                 property rpath : String? = nil
                 property runpath : String? = nil
 
@@ -104,7 +107,7 @@ module ISM
                 return result
             end
 
-            def self.read(paths : Array(String)) : Hash(String, ISM::Core::LibraryDependencies::Entry)
+            def self.read(paths : Array(String), strict : Bool = false) : Hash(String, ISM::Core::LibraryDependencies::Entry)
                 result = Hash(String, ISM::Core::LibraryDependencies::Entry).new
                 return result if paths.empty?
 
@@ -114,7 +117,7 @@ module ISM
                     args: ISM::Core::LibraryDependencies::Default::ReadelfArguments + paths,
                     env: {ISM::Core::LibraryDependencies::Default::EnvironmentVariable => ISM::Core::LibraryDependencies::Default::InspectionLocale},
                     output: output, error: errors)
-                if !status.success? && output.empty?
+                if !status.success? && (strict || output.empty?)
                     raise IO::Error.new(ISM::Core::LibraryDependencies::Default::ReadelfFailedText % {paths.first, errors.to_s.strip})
                 end
 
@@ -125,6 +128,8 @@ module ISM
                     elsif current && (entry = ISM::Core::LibraryDependencies::Default::DynamicEntry.match(line))
                         data = result[current] ||= ISM::Core::LibraryDependencies::Entry.new
                         case entry[1]
+                        when ISM::Core::LibraryDependencies::Default::SonameTag
+                            data.soname = entry[2]
                         when ISM::Core::LibraryDependencies::Default::NeededTag
                             data.needed << entry[2]
                         when ISM::Core::LibraryDependencies::Default::RuntimeSearchPathTag
@@ -136,6 +141,41 @@ module ISM
                 end
 
                 return result
+            end
+
+            # Compare the names exported by each release before publishing any staged files.
+            # Example: renaming libdemo.so.1.2 to libdemo.so.1.3 keeps the same libdemo.so.1.
+            def self.compareSonames(installed : Array(String), incoming : Array(String))
+                previous = libraryIdentities(paths: installed)
+                staged = libraryIdentities(paths: incoming)
+
+                return {missing: (previous - staged).to_a.sort, added: (staged - previous).to_a.sort}
+            end
+
+            # Group real ELF objects by SONAME, class, byte order and machine.
+            # Example: a 32-bit library cannot replace the 64-bit library of the same name.
+            private def self.libraryIdentities(paths : Array(String))
+                identities = Set(Default::LibraryIdentity).new
+                objects = Hash(String, Tuple(UInt8, UInt8, UInt16)).new
+
+                paths.each do |path|
+                    architecture = elfArchitecture(path: path)
+                    if architecture
+                        objects[path] = architecture
+                    end
+                end
+
+                objects.keys.each_slice(Default::BatchSize) do |batch|
+                    read(paths: batch, strict: true).each do |path, entry|
+                        name = entry.soname
+                        if name
+                            elfClass, byteOrder, machine = objects[path]
+                            identities << {name, elfClass, byteOrder, machine}
+                        end
+                    end
+                end
+
+                return identities
             end
 
             def self.elfArchitecture(path : String) : Tuple(UInt8, UInt8, UInt16)?
@@ -201,10 +241,10 @@ module ISM
 
             # Resolves even absolute symlinks within the target root, including an offline installation.
             private def resolveFile(path : String) : String?
-                return @filePaths.fetch(path) { @filePaths[path] = resolveTargetFile(path) }
+                return @filePaths.fetch(path) { @filePaths[path] = LibraryDependencies.resolveTargetFile(root: @root, path: path) }
             end
 
-            private def resolveTargetFile(path : String) : String?
+            def self.resolveTargetFile(root : String, path : String, followFinalLink : Bool = true) : String?
                 return nil unless path.starts_with?(File::SEPARATOR)
 
                 parts = path.split(File::SEPARATOR, remove_empty: true)
@@ -219,10 +259,14 @@ module ISM
                         next
                     end
 
-                    candidate = File.join([@root] + resolved + [part])
+                    candidate = File.join([root] + resolved + [part])
                     info = File.info?(candidate, follow_symlinks: false)
                     return nil unless info
                     if info.symlink?
+                        if parts.empty? && !followFinalLink
+                            return nil
+                        end
+
                         examinedLinks += 1
                         return nil if examinedLinks > ISM::Core::LibraryDependencies::Default::LibraryPathLimit
                         target = File.readlink(candidate)

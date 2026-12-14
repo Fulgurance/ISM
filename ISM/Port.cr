@@ -496,8 +496,10 @@ module ISM
                 end
 
                 Core::Notification.acceptPortPublicKeyQuestion(port: self, entry: entry)
+                acceptedKey = Ism.getUserAgreement
+                puts
 
-                if !Ism.getUserAgreement
+                if !acceptedKey
                     return nil
                 end
 
