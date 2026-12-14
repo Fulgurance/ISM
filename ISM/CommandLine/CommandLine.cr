@@ -736,7 +736,8 @@ module ISM
                                 exception: exception)
         end
 
-        # Reuses uninstall ownership checks while retaining every path recorded by the incoming installation.
+        # Removes obsolete entries and carries protected records into the incoming installation.
+        # Example: a previous SystemBase /dev entry is retained while /dev is mounted.
         def removeObsoleteInstalledPaths(software : Software::Information,
                                          installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
             # The shared record has no per-file pass attribution, so cleanup during a pass is unsafe.
@@ -745,18 +746,30 @@ module ISM
             end
 
             recordPath = software.installedFilePath
-            return false unless File.exists?(recordPath)
+            if !File.exists?(recordPath)
+                return false
+            end
 
             previous = Software::Information.loadConfiguration(path: recordPath)
-            oldPaths = previous.installedFilePaths.to_set
-            newPaths = installedFiles.map(&.path).to_set
-            return false if (oldPaths - newPaths).empty?
+            newPaths = installedFiles.map { |file| file.path }.to_set
+            obsoleteFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
+
+            if obsoleteFiles.empty?
+                return false
+            end
 
             root = File.realpath(@settings.rootPath)
             ISM::Core::Security.runAsSuperUser(validCondition: privileged) do
+                mountGuard = ISM::Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
+                protectedFiles, removableFiles = obsoleteFiles.partition do |file|
+                    obsoletePathIsProtected(root: root, recordedPath: file.path, mountGuard: mountGuard)
+                end
+                previous.installedFiles = removableFiles
                 paths = planUninstallPaths(packages: [previous], retainedFilePaths: newPaths).first
-                mountGuard = ISM::Software::SecurityMetadata::MountGuard.new(root)
-                paths.each { |path| mountGuard.checkDestination(path: path) }
+
+                paths.each do |path|
+                    mountGuard.checkDestination(path: path)
+                end
 
                 directories = Set(String).new
                 paths.each do |path|
@@ -770,8 +783,27 @@ module ISM
                 end
 
                 removeEmptyUninstallDirectories(directories: directories)
+                installedFiles.concat(protectedFiles)
                 return !paths.empty?
             end
+        end
+
+        # Checks both the recorded location and its resolved parent without following the final link.
+        # Example: /devices/tty is protected if /devices points into the protected /dev mount.
+        private def obsoletePathIsProtected(root : String, recordedPath : String,
+                                            mountGuard : Software::SecurityMetadata::MountGuard) : Bool
+            path = absoluteUninstallPath(root: root, recordedPath: recordedPath)
+
+            if path == root
+                return false
+            end
+
+            if !mountGuard.allowsMetadata?(path: path)
+                return true
+            end
+
+            resolvedPath = resolveUninstallPath(root: root, recordedPath: recordedPath)
+            return !resolvedPath.nil? && !mountGuard.allowsMetadata?(path: resolvedPath)
         end
 
         # Assigns a shared path to the last removed owner and excludes retained owners.
@@ -827,14 +859,20 @@ module ISM
             return plan
         end
 
-        # Resolves parent directories within the target root without following the final entry.
-        # Example: a dangling symlink can be removed without opening its target.
-        private def resolveUninstallPath(root : String, recordedPath : String) : String?
+        # Validates a recorded path and expands it under the target root.
+        # Example: /usr/bin/sh becomes /mnt/ism/usr/bin/sh for an offline target.
+        private def absoluteUninstallPath(root : String, recordedPath : String) : String
             if !recordedPath.starts_with?('/') || recordedPath.split('/').includes?("..")
                 raise ArgumentError.new((ISM::CommandLine::Default::InvalidInstalledPathText % {recordedPath}))
             end
 
-            path = File.expand_path(recordedPath.lchop('/'), root)
+            return File.expand_path(recordedPath.lchop('/'), root)
+        end
+
+        # Resolves parent directories within the target root without following the final entry.
+        # Example: a dangling symlink can be removed without opening its target.
+        private def resolveUninstallPath(root : String, recordedPath : String) : String?
+            path = absoluteUninstallPath(root: root, recordedPath: recordedPath)
 
             if path == root
                 return nil
