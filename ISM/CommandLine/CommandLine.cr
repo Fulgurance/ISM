@@ -16,7 +16,6 @@ module ISM
             InvalidVersionSelection = "Select one of the listed installation choices."
             MissingReplacementRecord = "Cannot finish the replacement because the installation record for %s is missing."
             LibraryReplacementConflict = "Cannot overwrite %s while the previous library is required for rebuilding."
-            RefreshLibraryCache = "ldconfig"
             SharedLibraryPath = /\.so(?:\.|$)/
 
             InstalledRemovalNoMatch = "No installed software matches %s."
@@ -105,6 +104,8 @@ module ISM
         @neededKernelOptions : Array(ISM::NeededKernelOption)
         @pendingReplacements = Hash(String, String).new
         property libraryInspectionIncomplete = false
+        @libraryDirectoriesLoaded = false
+        getter libraryProviders = Core::LibraryProviders.new
         getter retiringLibraries = Hash(String, String).new
         getter versionReplacements = Hash(String, String).new
         setter softwarePlannedForInstallation : Array(Software::Information)
@@ -553,6 +554,11 @@ module ISM
         # Clears the marker only after install, kernel requirement recording and cleanup succeed.
         def finishSoftwareInstallation(software : Software::Information)
             identity = software.fullVersionName
+            if @libraryProviders.selected?
+                verifyLibraryCache
+                @libraryProviders.clearSelection
+            end
+
             previous = replacedVersion(software: software)
             if previous
                 finishVersionReplacement(software: software, previous: previous)
@@ -1011,6 +1017,68 @@ module ISM
             end
         end
 
+        # Read extra search directories from the target only when a cache already exists.
+        # Example: a private plugin directory outside the cache remains private.
+        def loadLibraryDirectories(root : String)
+            if @libraryDirectoriesLoaded
+                return
+            end
+
+            loader = @libraryProviders.loader(root: root, required: false)
+            if loader && Core::LibraryDependencies.resolveTargetFile(root: root, path: Core::LibraryProviders::Default::CacheLocation)
+                output = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
+                @libraryProviders.readDirectories(cache: output)
+            end
+            @libraryDirectoriesLoaded = true
+        end
+
+        # Keep the selected runtime links intact and check the resulting cache before continuing.
+        # Example: a downgrade must still select the lower release after ldconfig runs.
+        def refreshLibraryCache
+            root = File.realpath(@settings.rootPath)
+            if root != "/" && !targetSystemInformation.handleChroot
+                return
+            end
+
+            @libraryProviders.verify(root: root)
+            loader = @libraryProviders.loader(root: root)
+            if !loader
+                return
+            end
+
+            runLoaderCommand(command: loader + Core::LibraryProviders::Default::RefreshArguments)
+            verifyLibraryCache
+        end
+
+        # Check again after deployment before clearing the pending installation marker.
+        # Example: a deploy hook may have redirected the SONAME link.
+        private def verifyLibraryCache
+            root = File.realpath(@settings.rootPath)
+            loader = @libraryProviders.loader(root: root)
+            if !loader
+                @libraryProviders.verify(root: root)
+                return
+            end
+
+            cache = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
+            @libraryProviders.verify(root: root, cache: cache)
+        end
+
+        # Capture diagnostics without opening the installation pane.
+        # Example: an unwritable cache directory reports the command and its exit status.
+        private def runLoaderCommand(command : String) : String
+            output = IO::Memory.new
+            errors = IO::Memory.new
+            locale = {Core::LibraryDependencies::Default::EnvironmentVariable => Core::LibraryDependencies::Default::InspectionLocale}
+            status = runSystemCommand(command: command, environment: locale, asRoot: true,
+                                      output: output, error: errors, input: Process::Redirect::Close)
+            if !status.success?
+                raise IO::Error.new(Core::LibraryProviders::Default::CacheFailure % {command, status.exit_code, errors.to_s.strip.inspect})
+            end
+
+            return output.to_s
+        end
+
         # Check the installed system before retirement and recheck after removal.
         # Example: a missing provider keeps the previous libraries available for repair.
         def verifyInstalledLibraries : Core::LibraryDependencies::RuntimeReport
@@ -1074,7 +1142,7 @@ module ISM
                 end
 
                 if unlock || root == "/"
-                    runSystemCommand(command: Default::RefreshLibraryCache, quiet: true, asRoot: true)
+                    refreshLibraryCache
                 end
             ensure
                 if unlock

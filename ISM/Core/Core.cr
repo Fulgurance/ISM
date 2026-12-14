@@ -2,6 +2,284 @@ module ISM
 
     module Core
 
+        # Manage public libraries through the same staged files and ownership records as the installer.
+        # Example: a downgrade selects libdemo.so.1.2 even while libdemo.so.1.8 still exists.
+        class LibraryProviders
+
+            module Default
+
+                alias Identity = LibraryDependencies::Default::LibraryIdentity
+                LibraryName = /\A(?:lib|ld-)[^\/\s]*\.so(?:\.[^\/\s]+)*\z/
+                AmbiguousProvider = "Several staged files provide %s. Supply an explicit runtime link."
+                InvalidLink = "The staged runtime link %s does not select the expected library %s."
+                ProviderConflict = "Cannot replace the active shared library %s owned by %s."
+                UnmanagedLink = "Cannot replace the unmanaged runtime path %s."
+                IncorrectProvider = "Expected %s to select %s, but it selects %s."
+                WrongIdentity = "The installed ELF identity no longer matches %s at %s."
+                NoProvider = "no compatible provider"
+                MissingCache = "The loader cache does not contain the requested provider %s at %s."
+                LoaderPaths = ["/usr/sbin/ldconfig", "/sbin/ldconfig", "/usr/bin/ldconfig", "/bin/ldconfig"]
+                CacheFailure = "%s exited with status %s. %s"
+                RefreshArguments = " -X"
+                InspectArguments = " -p"
+                MissingLoader = "Cannot refresh the target shared library cache because ldconfig is missing."
+                InvalidCache = "Could not verify the contents of the target shared library cache."
+                CacheHeader = /^\s*\d+ libs? found in cache/
+                GlibcRuntime = "libc.so.6"
+                CacheLocation = "/etc/ld.so.cache"
+
+            end
+
+            @directories : Set(String) = LibraryDependencies::Default::DefaultDirectories.to_set
+            @selected = Hash(Default::Identity, String).new
+
+            # Release the temporary selection after the installation record takes ownership.
+            # Example: the next installer may replace another version of the same library.
+            def clearSelection
+                @links.clear
+                @selected.clear
+            end
+
+            def selected? : Bool
+                return !@selected.empty?
+            end
+
+            getter links = Set(String).new
+
+            # Include directories already known to the loader without publishing private application links.
+            # Example: a configured /opt/lib directory can contain a system-wide provider.
+            def readDirectories(cache : String)
+                cache.each_line do |line|
+                    entry = LibraryDependencies::Default::LoaderCacheEntry.match(line)
+                    if entry
+                        @directories << File.dirname(entry[2])
+                    end
+                end
+            end
+
+            # Identify providers by SONAME, ELF class, byte order and machine.
+            # Example: installing a 32-bit library does not select it for a 64-bit consumer.
+            def stage(root : String, stagedRoot : String, files : Array(String), previous, retained)
+                clearSelection
+                candidates = files.select do |path|
+                    recorded = path.lchop(stagedRoot)
+                    @directories.includes?(File.dirname(recorded)) && Default::LibraryName.matches?(File.basename(path))
+                end
+
+                groups = LibraryDependencies.libraryIdentities(paths: candidates).group_by do |path, identity|
+                    identity
+                end
+
+                if groups.empty?
+                    return
+                end
+
+                owners = retainedOwners(retained: retained)
+                groups.each do |identity, providers|
+                    if !Default::LibraryName.matches?(identity.first)
+                        next
+                    end
+
+                    paths = providers.map { |pair| pair.first }
+                    path = selectProvider(stagedRoot: stagedRoot, name: identity.first, paths: paths)
+                    recorded = path.lchop(stagedRoot)
+                    link = File.join(File.dirname(recorded), identity.first)
+                    checkOwnership(root: root, link: link, recorded: recorded, previous: previous, owners: owners)
+                    stageLink(stagedRoot: stagedRoot, link: link, recorded: recorded, files: files)
+                    @selected[identity] = recorded
+                end
+            end
+
+            # Prefer a link supplied by the installer. Never guess from filename ordering.
+            # Example: libfoo.so.1 can point to one of two files with the same SONAME.
+            private def selectProvider(stagedRoot : String, name : String, paths : Array(String)) : String
+                directories = paths.map { |path| File.dirname(path) }.uniq
+                if directories.size != 1
+                    raise IO::Error.new(Default::AmbiguousProvider % name.inspect)
+                end
+
+                link = File.join(directories.first, name)
+                if File.info?(link, follow_symlinks: false)
+                    target = LibraryDependencies.resolveTargetFile(root: stagedRoot, path: link.lchop(stagedRoot))
+                    if target && paths.includes?(target)
+                        return target
+                    end
+
+                    raise IO::Error.new(Default::InvalidLink % {link.lchop(stagedRoot).inspect, name.inspect})
+                end
+
+                if paths.size != 1
+                    raise IO::Error.new(Default::AmbiguousProvider % name.inspect)
+                end
+
+                return paths.first
+            end
+
+            # Index retained claims once per installation.
+            # Example: a second release may own the public link even if it has a different filename.
+            private def retainedOwners(retained)
+                owners = Hash(String, String).new
+                retained.each do |software|
+                    label = software.fullVersionName
+                    software.installedFiles.each do |file|
+                        if Default::LibraryName.matches?(File.basename(file.path))
+                            owners[file.path] = label
+                        end
+                    end
+                end
+
+                return owners
+            end
+
+            # Protect unrelated owners and allow a legacy loader-created link to the selected old release.
+            # Example: installing an additional version cannot take the existing version's runtime link.
+            private def checkOwnership(root : String, link : String, recorded : String, previous, owners)
+                active = LibraryDependencies.resolveTargetFile(root: root, path: link)
+                paths = [link, recorded]
+                if active
+                    paths << active.lchop(root.rstrip('/'))
+                end
+
+                paths.each do |path|
+                    owner = owners[path]?
+                    if owner
+                        raise IO::Error.new(Default::ProviderConflict % {path.inspect, owner})
+                    end
+                end
+
+                provider = File.join(root, recorded.lchop('/'))
+                if link != recorded && File.info?(provider, follow_symlinks: false) && !previous.has_key?(recorded)
+                    raise IO::Error.new(Default::UnmanagedLink % recorded.inspect)
+                end
+
+                destination = File.join(root, link.lchop('/'))
+                if !File.info?(destination, follow_symlinks: false) || previous.has_key?(link)
+                    return
+                end
+
+                if active && File.symlink?(destination) && previous.has_key?(active.lchop(root.rstrip('/')))
+                    return
+                end
+
+                raise IO::Error.new(Default::UnmanagedLink % link.inspect)
+            end
+
+            # Add missing runtime links to staging so normal collision checks and checksums cover them.
+            # Example: publish libdemo.so.1.2 before its relative link libdemo.so.1.
+            private def stageLink(stagedRoot : String, link : String, recorded : String, files : Array(String))
+                if link == recorded
+                    return
+                end
+
+                staged = File.join(stagedRoot, link.lchop('/'))
+                if !File.symlink?(staged)
+                    File.symlink(File.basename(recorded), staged)
+                    files << staged
+                end
+
+                @links << link
+            end
+
+            # Select the target's loader utility, including systems with a merged /usr.
+            # Example: a musl target without ldconfig still receives link and identity checks.
+            def loader(root : String, required : Bool = true) : String?
+                Default::LoaderPaths.each do |path|
+                    resolved = LibraryDependencies.resolveTargetFile(root: root, path: path)
+                    if resolved && File::Info.executable?(resolved)
+                        return path
+                    end
+                end
+
+                if !required
+                    return nil
+                end
+
+                glibc = LibraryDependencies::Default::DefaultDirectories.any? do |directory|
+                    LibraryDependencies.resolveTargetFile(root: root, path: File.join(directory, Default::GlibcRuntime))
+                end
+
+                if glibc || LibraryDependencies.resolveTargetFile(root: root, path: Default::CacheLocation)
+                    raise IO::Error.new(Default::MissingLoader)
+                end
+
+                return nil
+            end
+
+            # Reopen the target files on each side of ldconfig. Cached paths may have changed.
+            # Example: detect a provider replaced by a different architecture before recording success.
+            def verify(root : String, cache : String? = nil)
+                paths = Hash(String, Default::Identity).new
+                @selected.each do |identity, recorded|
+                    expected = LibraryDependencies.resolveTargetFile(root: root, path: recorded, followFinalLink: false)
+                    link = File.join(File.dirname(recorded), identity.first)
+                    actual = LibraryDependencies.resolveTargetFile(root: root, path: link)
+                    if !expected || actual != expected
+                        raise IO::Error.new(Default::IncorrectProvider % {link.inspect, recorded.inspect, actual || Default::NoProvider})
+                    end
+
+                    paths[expected] = identity
+                end
+
+                found = LibraryDependencies.libraryIdentities(paths: paths.keys)
+                paths.each do |path, identity|
+                    if found[path]? != identity
+                        raise IO::Error.new(Default::WrongIdentity % {identity.first.inspect, path.inspect})
+                    end
+                end
+
+                if cache
+                    verifyCache(root: root, cache: cache, paths: paths)
+                end
+            end
+
+            # Verify the first compatible cache entry for each selected SONAME.
+            # Example: a stale earlier entry in /lib must not hide the selected /usr/lib provider.
+            private def verifyCache(root : String, cache : String, paths)
+                pending = paths.invert
+                names = pending.keys.map { |identity| identity.first }.to_set
+                header = false
+                cache.each_line do |line|
+                    if Default::CacheHeader.matches?(line)
+                        header = true
+                    end
+
+                    entry = LibraryDependencies::Default::LoaderCacheEntry.match(line)
+                    if entry
+                        @directories << File.dirname(entry[2])
+                    end
+
+                    if !entry || !names.includes?(entry[1])
+                        next
+                    end
+
+                    actual = LibraryDependencies.resolveTargetFile(root: root, path: entry[2])
+                    if !actual
+                        next
+                    end
+
+                    architecture = LibraryDependencies.elfArchitecture(path: actual, strict: true)
+                    if !architecture
+                        next
+                    end
+
+                    identity = {entry[1], architecture[0], architecture[1], architecture[2]}
+                    expected = pending.delete(identity)
+                    if expected && expected != actual
+                        raise IO::Error.new(Default::IncorrectProvider % {entry[1].inspect, expected.inspect, actual.inspect})
+                    end
+                end
+
+                if !header
+                    raise IO::Error.new(Default::InvalidCache)
+                end
+
+                pending.each do |identity, path|
+                    raise IO::Error.new(Default::MissingCache % {identity.first.inspect, path.inspect})
+                end
+            end
+
+        end
+
         # Reads ELF metadata without running the executable or its interpreter.
         def self.getLibraryDependenciesList(path : String) : Array(String)
             if ISM::Core::LibraryDependencies.elfArchitecture(path)
@@ -231,7 +509,7 @@ module ISM
 
             # Keep the path of every provider, including libraries with nonstandard filenames.
             # Example: a 32-bit object cannot replace the 64-bit library of the same name.
-            private def self.libraryIdentities(paths : Array(String))
+            def self.libraryIdentities(paths : Array(String))
                 identities = Hash(String, Default::LibraryIdentity).new
 
                 inspectObjects(paths: paths) do |path, architecture, entry|

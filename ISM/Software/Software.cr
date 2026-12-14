@@ -2574,16 +2574,7 @@ module ISM
         def updateSystemCache
             ISM::Core::Notification.updateSystemCache
 
-            if Ism.targetSystemInformation.handleChroot
-                requestedCommands = "ldconfig"
-
-                process = Ism.runSystemCommand( command: requestedCommands,
-                                                quiet: true,
-                                                asRoot: true)
-            end
-
-            #No exit process because if ldconfig is not available, we can just keep going
-            rescue
+            Ism.refreshLibraryCache
         end
 
         def deploy
@@ -2803,6 +2794,14 @@ module ISM
             stagedRoot = File.expand_path("#{builtSoftwareDirectoryPathNoChroot}/#{Ism.settings.rootPath}").rstrip('/')
             stageDefaultSymlinks(stagedRoot: stagedRoot)
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
+            replaced = Ism.replacedVersion(software: @information)
+            previousFiles = previousInstalledFiles(replaced: replaced)
+            Ism.libraryProviders.clearSelection
+            if condition && !@information.passEnabled
+                stageLibraryProviders(targetRoot: targetRoot, stagedRoot: stagedRoot, fileList: fileList,
+                                      previousFiles: previousFiles, replaced: replaced)
+            end
+
             installedPaths = Hash(String, String).new
             securityMap = (condition && !fileList.empty?) ? @information.securityMap : nil
             securityMetadata = securityMap ? Software::SecurityMetadata.new(Ism) : nil
@@ -2826,8 +2825,6 @@ module ISM
             end
 
             preservedConfigurations = Hash(String, String?).new
-            replaced = Ism.replacedVersion(software: @information)
-            previousFiles = previousInstalledFiles(replaced: replaced)
             Ism.retiringLibraries.clear
             Ism.libraryInspectionIncomplete = false
             if !@information.passEnabled && !previousFiles.empty?
@@ -2838,11 +2835,17 @@ module ISM
             Core::Security.runAsSuperUser(validCondition: condition) do
                 otherVersionsFiles = retainedOwnerPaths(replaced: replaced, fileList: fileList, stagedRoot: stagedRoot)
                 previousVersionFiles = previousFiles.keys.to_set
+                previousVersionFiles.concat(Ism.libraryProviders.links)
                 checkInstalledSymlinkReplacements(stagedRoot: stagedRoot, targetRoot: targetRoot)
                 if !@replaceableInstalledSymlinks.empty?
                     paths = @replaceableInstalledSymlinks.map { |path| File.join(stagedRoot, path.lchop('/')) }
                     fileList = (fileList - paths) + paths
                 end
+                if !Ism.libraryProviders.links.empty?
+                    links = Ism.libraryProviders.links.map { |link| File.join(stagedRoot, link.lchop('/')) }
+                    fileList = (fileList - links) + links
+                end
+
                 sharedPaths = checkOtherVersionPaths(fileList: fileList, ownedPaths: otherVersionsFiles,
                                                     stagedRoot: stagedRoot, targetRoot: targetRoot,
                                                     preserveLibtoolArchives: preserveLibtoolArchives)
@@ -3077,6 +3080,20 @@ module ISM
             end
 
             return shared
+        end
+
+        # Only the selected replacement and the current version can yield a runtime path.
+        # Example: adding a parallel release keeps the previously installed owner protected.
+        private def stageLibraryProviders(targetRoot : String, stagedRoot : String, fileList : Array(String),
+                                          previousFiles, replaced : Software::Information?)
+            retained = Ism.installedSoftwares.reject do |software|
+                software.fullVersionName == @information.fullVersionName ||
+                    (replaced && software.fullVersionName == replaced.fullVersionName)
+            end
+
+            Ism.loadLibraryDirectories(root: targetRoot)
+            Ism.libraryProviders.stage(root: targetRoot, stagedRoot: stagedRoot, files: fileList,
+                                       previous: previousFiles, retained: retained)
         end
 
         # Inspect the selected release and the incoming files after stripping.
