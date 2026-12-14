@@ -382,6 +382,7 @@ module ISM
                         targets[index].showInformations
                     end
 
+                    restartReport = Ism.libraryRestarts.report(root: File.realpath(Ism.settings.rootPath))
                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "report")
                     ISM::Core::Notification.installationDetails(
                         results: installationResults,
@@ -393,7 +394,8 @@ module ISM
                         fileNumber: Ism.totalInstalledFileNumber,
                         totalSize: Ism.totalInstalledSize,
                         logPath: File.join(Ism.settings.rootPath, ISM::Path::LogsDirectory),
-                        libraryReport: libraryReport
+                        libraryReport: libraryReport,
+                        restartReport: restartReport
                     )
 
                     CODE

@@ -61,6 +61,12 @@ module ISM
                 InstalledSizeLabel = "Installed size        %s"
                 InstallationFileCountSummary = "Files %s    Directories %s    Symbolic links %s"
                 BuildLogsLabel = "Build logs            %s"
+                RestartOneProcess = "1 process is using a previous library version"
+                RestartSeveralProcesses = "%s processes are using previous library versions"
+                RestartProcess = "    [%s] %s (PID %s)"
+                RestartLibrary = "        Library: %s"
+                RestartAdvice = "Restart the affected processes when it is safe to do so."
+                RestartScanIncomplete = "Some processes could not be checked for library updates."
                 LibraryProblems = "Installation finished. Shared library issues need attention."
                 LibraryWarnings = "Shared libraries to review"
                 LibraryFinding = "    %s"
@@ -1151,7 +1157,8 @@ module ISM
             def self.installationDetails(results : Array(InstallationResult), startedAt : Time, finishedAt : Time,
                                          elapsed : Time::Span, directoryNumber : UInt128, symlinkNumber : UInt128,
                                          fileNumber : UInt128, totalSize : UInt128, logPath : String,
-                                         libraryReport : LibraryDependencies::RuntimeReport = LibraryDependencies::RuntimeReport.new)
+                                         libraryReport : LibraryDependencies::RuntimeReport = LibraryDependencies::RuntimeReport.new,
+                                         restartReport : LibraryRestarts::Report = LibraryRestarts::Report.new)
                 puts
                 nameWidth = 15
                 versionWidth = 16
@@ -1184,7 +1191,41 @@ module ISM
                 end
 
                 runtimeLibraryReport(report: libraryReport)
+                libraryRestartReport(report: restartReport)
                 puts
+            end
+
+            # Show each process once with all of its outdated libraries. Never restart it here.
+            # Example: one server may still map both the previous TLS and crypto libraries.
+            def self.libraryRestartReport(report : LibraryRestarts::Report)
+                count = report.processes.size
+                if count > 0
+                    puts
+                    heading = Default::RestartOneProcess
+                    if count > 1
+                        heading = Default::RestartSeveralProcesses % count
+                    end
+
+                    puts heading.colorize(Colour::Default::Amber)
+                    report.processes.keys.sort.each_with_index do |pid, index|
+                        name, libraries = report.processes[pid]
+                        puts
+                        puts (Default::RestartProcess % {(index + 1).colorize(Colour::Default::Green),
+                                                        name.inspect.colorize(Colour::Default::Green),
+                                                        pid.colorize(Colour::Default::Amber)})
+                        libraries.each do |path|
+                            puts (Default::RestartLibrary % path.inspect.colorize(Colour::Default::SoftwareVersion))
+                        end
+                    end
+
+                    puts
+                    puts Default::RestartAdvice.colorize(Colour::Default::Amber)
+                end
+
+                if report.incomplete
+                    puts
+                    puts Default::RestartScanIncomplete.colorize(Colour::Default::Amber)
+                end
             end
 
             # Keep review suggestions separate from missing dependencies.

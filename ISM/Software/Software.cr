@@ -2875,6 +2875,10 @@ module ISM
 
                     finalDestination = securityMetadata.checkedPath(finalDestination) if securityMetadata
                     staged = File.info(entry, follow_symlinks: false)
+                    if targetRoot == "/" && !staged.directory?
+                        rememberPreviousLibrary(path: finalDestination, recorded: recordedFilePath)
+                    end
+
                     if staged.symlink?
                         installStagedSymlink(entry, finalDestination, condition)
                         next
@@ -3082,6 +3086,20 @@ module ISM
             return shared
         end
 
+        # Track old library files and runtime links only after collision checks have succeeded.
+        # Example: skip a development link such as libfoo.so when only the default SDK changes.
+        private def rememberPreviousLibrary(path : String, recorded : String)
+            if !CommandLine::Default::SharedLibraryPath.matches?(File.basename(recorded))
+                return
+            end
+
+            if File.symlink?(path) && recorded.ends_with?(".so") && !Ism.libraryProviders.links.includes?(recorded)
+                return
+            end
+
+            Ism.libraryRestarts.remember(path: path)
+        end
+
         # Only the selected replacement and the current version can yield a runtime path.
         # Example: adding a parallel release keeps the previously installed owner protected.
         private def stageLibraryProviders(targetRoot : String, stagedRoot : String, fileList : Array(String),
@@ -3118,7 +3136,8 @@ module ISM
                 installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
             end
 
-            missing = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming)
+            restarts = targetRoot == "/" ? Ism.libraryRestarts : nil
+            missing = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming, restarts: restarts)
             if missing.empty?
                 return
             end

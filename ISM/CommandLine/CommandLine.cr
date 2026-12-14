@@ -105,6 +105,7 @@ module ISM
         @pendingReplacements = Hash(String, String).new
         property libraryInspectionIncomplete = false
         @libraryDirectoriesLoaded = false
+        getter libraryRestarts = Core::LibraryRestarts.new
         getter libraryProviders = Core::LibraryProviders.new
         getter retiringLibraries = Hash(String, String).new
         getter versionReplacements = Hash(String, String).new
@@ -1297,6 +1298,10 @@ module ISM
                 end
 
                 paths.keys.sort_by { |path| File.symlink?(path) ? 0 : 1 }.each do |path|
+                    if root == "/" && !File.symlink?(path)
+                        @libraryRestarts.remember(path: path)
+                    end
+
                     File.delete(path)
                 end
             end
