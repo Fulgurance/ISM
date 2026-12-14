@@ -376,7 +376,7 @@ module ISM
                     end
 
                     Ism.rebuildKernelForInstalledRequirements
-                    Ism.removeRetiredLibraries
+                    libraryReport = Ism.verifyInstalledLibraries
 
                     targetsAdditionalInformationIndex.each do |index|
                         targets[index].showInformations
@@ -392,7 +392,8 @@ module ISM
                         symlinkNumber: Ism.totalInstalledSymlinkNumber,
                         fileNumber: Ism.totalInstalledFileNumber,
                         totalSize: Ism.totalInstalledSize,
-                        logPath: File.join(Ism.settings.rootPath, ISM::Path::LogsDirectory)
+                        logPath: File.join(Ism.settings.rootPath, ISM::Path::LogsDirectory),
+                        libraryReport: libraryReport
                     )
 
                     CODE

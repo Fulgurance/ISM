@@ -61,6 +61,9 @@ module ISM
                 InstalledSizeLabel = "Installed size        %s"
                 InstallationFileCountSummary = "Files %s    Directories %s    Symbolic links %s"
                 BuildLogsLabel = "Build logs            %s"
+                LibraryProblems = "Installation finished. Shared library issues need attention."
+                LibraryWarnings = "Shared libraries to review"
+                LibraryFinding = "    %s"
                 InstallationSuccessSummary = "All %s software installations succeeded."
                 HoursMinutesSecondsFormat = "%s h %s min %s s"
                 MinutesSecondsFormat = "%s min %s s"
@@ -1147,7 +1150,8 @@ module ISM
             # Example: each completed software gets its own row in the final report.
             def self.installationDetails(results : Array(InstallationResult), startedAt : Time, finishedAt : Time,
                                          elapsed : Time::Span, directoryNumber : UInt128, symlinkNumber : UInt128,
-                                         fileNumber : UInt128, totalSize : UInt128, logPath : String)
+                                         fileNumber : UInt128, totalSize : UInt128, logPath : String,
+                                         libraryReport : LibraryDependencies::RuntimeReport = LibraryDependencies::RuntimeReport.new)
                 puts
                 nameWidth = 15
                 versionWidth = 16
@@ -1175,8 +1179,31 @@ module ISM
                 puts (ISM::Core::Notification::Default::InstallationFileCountSummary % {fileNumber.colorize(countColour), directoryNumber.colorize(countColour), symlinkNumber.colorize(countColour)})
                 puts (ISM::Core::Notification::Default::BuildLogsLabel % {logPath.colorize(ISM::Core::Colour::Default::Green)})
                 puts
-                puts (ISM::Core::Notification::Default::InstallationSuccessSummary % {results.size}).colorize(ISM::Core::Colour::Default::Green)
+                if libraryReport.problems.empty?
+                    puts (Default::InstallationSuccessSummary % {results.size}).colorize(Colour::Default::Green)
+                end
+
+                runtimeLibraryReport(report: libraryReport)
                 puts
+            end
+
+            # Keep review suggestions separate from missing dependencies.
+            # Example: two major versions in one load chain warrant a compatibility check.
+            def self.runtimeLibraryReport(report : LibraryDependencies::RuntimeReport)
+                if !report.problems.empty?
+                    puts Default::LibraryProblems.colorize(Colour::Default::Red)
+                    report.problems.to_a.sort.each do |finding|
+                        puts (Default::LibraryFinding % finding)
+                    end
+                end
+
+                if !report.warnings.empty?
+                    puts
+                    puts Default::LibraryWarnings.colorize(Colour::Default::Amber)
+                    report.warnings.to_a.sort.each do |finding|
+                        puts (Default::LibraryFinding % finding)
+                    end
+                end
             end
 
             # Formats elapsed time with hours, minutes and seconds.

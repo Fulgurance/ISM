@@ -1011,11 +1011,38 @@ module ISM
             end
         end
 
+        # Check the installed system before retirement and recheck after removal.
+        # Example: a missing provider keeps the previous libraries available for repair.
+        def verifyInstalledLibraries : Core::LibraryDependencies::RuntimeReport
+            root = File.realpath(@settings.rootPath)
+            if root != "/" && !targetSystemInformation.handleChroot
+                return Core::LibraryDependencies::RuntimeReport.new
+            end
+
+            installed = @installedSoftwares.uniq { |software| software.fullVersionName }
+            report = inspectInstalledLibraries(root: root, installed: installed)
+            if report.problems.empty? && removeRetiredLibraries
+                return inspectInstalledLibraries(root: root, installed: installed)
+            end
+
+            return report
+        end
+
+        # Limit inspection diagnostics to the read-only scan. Cleanup errors still propagate.
+        # Example: an inaccessible loader cache can leave the result incomplete.
+        private def inspectInstalledLibraries(root : String, installed : Array(Software::Information))
+            return Core::LibraryDependencies.new(root: root, installed: installed).runtimeReport
+        rescue exception : IO::Error | ArgumentError
+            incomplete = Core::LibraryDependencies::RuntimeReport.new
+            incomplete.problems << (Core::LibraryDependencies::Default::IncompleteRuntime % exception.message.to_s.inspect)
+            return incomplete
+        end
+
         # Run only after every installer and rebuild in the plan has succeeded.
         # Example: a failed editor rebuild leaves libdemo.so.1 recorded for the next attempt.
-        def removeRetiredLibraries
+        def removeRetiredLibraries : Bool
             if !@pendingSoftwareInstallations.empty?
-                return
+                return false
             end
 
             installed = @installedSoftwares.uniq { |software| software.fullVersionName }
@@ -1024,14 +1051,14 @@ module ISM
             end
 
             if owners.empty? || installed.any? { |software| software.name.empty? }
-                return
+                return false
             end
 
             root = File.realpath(@settings.rootPath)
             guard = Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
             removable = removableLibraryPaths(root: root, guard: guard, installed: installed)
             if removable.empty?
-                return
+                return false
             end
 
             unlock = targetSystemInformation.handleChroot
@@ -1054,6 +1081,8 @@ module ISM
                     Core::Security.lockSystemAccess(commandLine: self)
                 end
             end
+
+            return true
         end
 
         # Examine the final installed inventory, including software outside the installation plan.
