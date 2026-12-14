@@ -38,20 +38,20 @@ module ISM
 
                             Ism.components.each_with_index do |component, index|
                                 status = (Ism.softwareIsInstalled(component) ? Default::EnabledText.colorize(ISM::Core::Colour::Default::Green) : Default::DisabledText.colorize(ISM::Core::Colour::Default::Red))
-                                enabledOptions = String.new
+                                entries = Array(String).new
 
-                                component.options.each_with_index do |option, index|
+                                component.options.each do |option|
                                     if option.active
-
-                                        enabledOptions += "#{index > 0 ? " " : ""}#{option.name}#{index < (component.options.size-1) ? "," : ""}"
-
+                                        entries << option.name
                                     end
                                 end
 
-                                component.selectedDependencies.each_with_index do |dependency, index|
+                                component.selectedDependencies.each do |dependency|
                                     information = Ism.getSoftwareInformation(dependency)
-                                    enabledOptions += "#{index > 0 ? " " : ""}#{information.name}"
+                                    entries << information.name
                                 end
+
+                                enabledOptions = entries.join(", ")
 
                                 if enabledOptions.empty?
                                     enabledOptions = "none"

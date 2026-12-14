@@ -3,6 +3,7 @@ module ISM
     class CommandLine
 
         module Default
+            FinalInstallationPass = "Final"
 
             InstalledRemovalNoMatch = "No installed software matches %s."
             InstalledRemovalAmbiguous = "%s matches multiple installed versions: %s. Specify the port and version."
@@ -65,7 +66,7 @@ module ISM
 
             PendingInstallationFilename = /\A[0-9a-f]{64}\z/
             PendingInstallationTemporaryPrefix = ".installation-"
-            TransferredSymlinkRecordTemporaryPrefix = ".ism-information-"
+            InstalledRecordTemporaryPrefix = ".ism-information-"
 
             Title = "Ingenius System Manager"
             Name = "ism"
@@ -640,21 +641,124 @@ module ISM
                 end
                 next if remaining.size == previous.installedFiles.size
 
-                recordPath = previous.installedFilePath
-                temporaryPath = File.tempname(ISM::CommandLine::Default::TransferredSymlinkRecordTemporaryPrefix, nil, dir: File.dirname(recordPath))
-                oldFiles = previous.installedFiles
-                begin
-                    previous.installedFiles = remaining
-                    previous.writeConfiguration(temporaryPath)
-                    File.chmod(temporaryPath, File.info(recordPath).permissions)
-                    File.rename(temporaryPath, recordPath)
-                rescue exception
-                    previous.installedFiles = oldFiles
-                    raise exception
-                ensure
-                    File.delete?(temporaryPath)
+                replaceInstalledFileList(software: previous, remaining: remaining)
+            end
+        end
+
+        # Publishes a complete replacement record after removing old ownership claims.
+        # Example: a failed write leaves the original Information.inf available for retry.
+        private def replaceInstalledFileList(software : Software::Information, remaining : Array(Software::Information::InstalledFile))
+            recordPath = software.installedFilePath
+            temporaryPath = File.tempname(ISM::CommandLine::Default::InstalledRecordTemporaryPrefix, nil, dir: File.dirname(recordPath))
+            oldFiles = software.installedFiles
+            begin
+                software.installedFiles = remaining
+                software.writeConfiguration(temporaryPath)
+                File.chmod(temporaryPath, File.info(recordPath).permissions)
+                File.rename(temporaryPath, recordPath)
+            rescue exception
+                software.installedFiles = oldFiles
+                raise exception
+            ensure
+                File.delete?(temporaryPath)
+            end
+        end
+
+        # Cleans only recorded entries in the offline target after SystemBase finishes.
+        # Example: an unrecorded /tools/local file keeps its parent directory in place.
+        def removeCrossToolchain
+            root = File.realpath(@settings.rootPath)
+            if root == "/"
+                return
+            end
+
+            tools = File.expand_path(@settings.toolsPath).rstrip('/')
+            if tools != File.join(root, Path::ToolsDirectory.rstrip('/'))
+                return
+            end
+
+            updateInstalledRecords do
+                removed = Core::Security.runAsSuperUser do
+                    removeRecordedTools(root: root, tools: tools)
+                end
+
+                @installedSoftwares.each do |software|
+                    remaining = software.installedFiles.reject { |file| removed.includes?(file.path) }
+                    if remaining.size != software.installedFiles.size
+                        replaceInstalledFileList(software: software, remaining: remaining)
+                    end
                 end
             end
+        end
+
+        # Visit children first and keep records for protected or nonempty directories.
+        # Example: /tools/bin/ar is handled before /tools/bin.
+        private def removeRecordedTools(root : String, tools : String) : Set(String)
+            guard = Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
+            prefix = "/" + Path::ToolsDirectory.rstrip('/')
+            paths = Set(String).new
+            removed = Set(String).new
+
+            @installedSoftwares.each do |software|
+                software.installedFiles.each do |file|
+                    if file.path == prefix || file.path.starts_with?(prefix + "/")
+                        paths.add(file.path)
+                    end
+                end
+            end
+
+            paths.to_a.sort_by { |path| -path.count('/') }.each do |recordedPath|
+                path = absoluteUninstallPath(root: root, recordedPath: recordedPath)
+
+                if path != tools && !path.starts_with?(tools + "/")
+                    next
+                end
+
+                if !guard.allowsMetadata?(path: path) || !toolParentsAreSafe(path: path, root: root)
+                    next
+                end
+
+                guard.checkDestination(path: path)
+                entry = File.info?(path, follow_symlinks: false)
+
+                if entry && entry.directory?
+                    if !Dir.empty?(path)
+                        next
+                    end
+
+                    Dir.delete(path)
+                elsif entry
+                    if path == tools || (!entry.file? && !entry.symlink?)
+                        next
+                    end
+
+                    File.delete(path)
+                end
+
+                removed.add(recordedPath)
+            end
+
+            return removed
+        end
+
+        # Refuse symlinked ancestors so /tools/bin cannot redirect cleanup into /usr/bin.
+        private def toolParentsAreSafe(path : String, root : String) : Bool
+            parent = File.dirname(path)
+            parents = Array(String).new
+
+            until parent == root
+                parents << parent
+                parent = File.dirname(parent)
+            end
+
+            parents.reverse_each do |directory|
+                entry = File.info?(directory, follow_symlinks: false)
+                if entry && !entry.directory?
+                    return false
+                end
+            end
+
+            return true
         end
 
         def addSoftwareToFavouriteGroup(fullVersionName : String, favouriteGroupName = FavouriteGroup::Default::Name)
@@ -740,7 +844,16 @@ module ISM
         # Example: a previous SystemBase /dev entry is retained while /dev is mounted.
         def removeObsoleteInstalledPaths(software : Software::Information,
                                          installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
-            # The shared record has no per-file pass attribution, so cleanup during a pass is unsafe.
+            # Tag fresh captures before merging. Earlier checksums keep their original pass.
+            installationPass = software.getEnabledPass
+            if installationPass.empty?
+                installationPass = Default::FinalInstallationPass
+            end
+
+            installedFiles.each do |file|
+                file.installationPass = installationPass
+            end
+
             if software.passEnabled
                 return false
             end
@@ -752,7 +865,16 @@ module ISM
 
             previous = Software::Information.loadConfiguration(path: recordPath)
             newPaths = installedFiles.map { |file| file.path }.to_set
-            obsoleteFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
+            # Only a final installation can retire its own old entries. Keep legacy paths of unknown origin.
+            missingFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
+            obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
+                file.installationPass == Default::FinalInstallationPass
+            end
+
+            installedFiles.concat(inheritedFiles)
+            inheritedFiles.each do |file|
+                newPaths.add(file.path)
+            end
 
             if obsoleteFiles.empty?
                 return false

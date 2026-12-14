@@ -49,6 +49,11 @@ module ISM
                             if checksum
                                 Parser.appendLineToFile(line: "    checksum: #{Core::Data.encodeScalar(checksum)}", path: path)
                             end
+
+                            installationPass = file.installationPass
+                            if installationPass
+                                Parser.appendLineToFile(line: "    installationPass: #{Core::Data.encodeScalar(installationPass)}", path: path)
+                            end
                         end
                     when Parser::SectionKeywords[:dependencies]
                         Parser.appendLineToFile(line: section, path: path)
@@ -513,7 +518,7 @@ module ISM
                                             allowCodependencies)
                 end
 
-                # Adds one installed path or its checksum, with support for legacy plain paths.
+                # Reads the path, checksum and installation pass. Legacy entries have an unknown pass.
                 private def self.parseInstalledFile(record : String, files : Array(InstalledFile), path : String, number : Int32)
                     document = Core::Data.new(Array(Core::Data::Line).new, path)
                     if record.starts_with?("path: ")
@@ -525,6 +530,13 @@ module ISM
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installed file checksum"})
                         end
                         file.checksum = document.scalar(Core::Data::Line.new(record.lchop("checksum: "), number))
+                    elsif record.starts_with?("installationPass: ")
+                        file = files.last?
+                        if !file || file.installationPass
+                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installation pass"})
+                        end
+
+                        file.installationPass = document.scalar(Core::Data::Line.new(record.lchop("installationPass: "), number))
                     elsif record.starts_with?('/')
                         files << InstalledFile.new(path: record)
                     else

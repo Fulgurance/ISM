@@ -114,6 +114,7 @@ module ISM
         end
 
         @finishBootstrapSecurityMaps = false
+        @removeCrossToolchain = false
         @bootstrapInstalledPaths = Array(String).new
 
         property information : Software::Information
@@ -149,6 +150,7 @@ module ISM
         def recordCrossToolchainAsFullyBuilt
             Ism.systemInformation.setCrossToolchainFullyBuilt(true)
             @finishBootstrapSecurityMaps = true
+            @removeCrossToolchain = File.realpath(Ism.settings.rootPath) != "/"
         end
 
         def recordHandleChroot
@@ -3046,8 +3048,18 @@ module ISM
             ISM::Core::Notification.recordNeededKernelOptions
         end
         
+        # The final SystemBase deploy requests removal. Pass1 and Pass2 leave the tools available.
+        protected def cleanCrossToolchain
+            if @removeCrossToolchain
+                Core::Notification.runningSubProcess(Core::Notification::Default::RemoveCrossToolchainText)
+                Ism.removeCrossToolchain
+                @removeCrossToolchain = false
+            end
+        end
+
         def clean
             ISM::Core::Notification.clean(@information)
+            cleanCrossToolchain
 
             cleanWorkDirectoryPath
         end

@@ -19,8 +19,8 @@ module ISM
                 }
                 OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
-                CalculationBlockStart = "\e[7m"
-                CalculationBlockEnd = "\e[27m"
+                CalculationBlockStart = "\e[0;7m"
+                CalculationBlockEnd = "\e[0m"
                 CalculationCellPattern = /\e\[[0-9;]*m|./
                 KernelExploreQuestion = "Explore solutions?"
                 KernelApplyQuestion = "Use this verified kernel configuration?"
@@ -69,7 +69,7 @@ module ISM
                 KeyEmailLabel = "Email: %s"
                 KeyUrlLabel = "URL: %s"
                 NewPublicKeyForText = "New public key for %s"
-                AcceptThisPublicKeyText = "Accept this public key? [%s/%s] "
+                AcceptThisPublicKeyText = "Accept this public key? [%s/%s]"
                 PackageDependencyConflictText = "Package dependency conflict: %s"
 
                 RanAsSuperUserText = "#{CommandLine::Default::Name.capitalize} can't be run as root. Operation aborted."
@@ -125,6 +125,7 @@ module ISM
                 ErrorRunSystemCommandUnknownError = "#{CommandLine::Default::Name.capitalize} encountered an error with the last executed command, but was not able to record it. The reason is unknown."
 
                 AdditionalVersionText = "Additional Version"
+                RemoveCrossToolchainText = "Removing the temporary cross-toolchain"
                 AmbiguousSearchText = "#{CommandLine::Default::Name.capitalize} is unable to find the requested software because there are multiple entry in the database for this name:"
                 AmbiguousSearchTitle = "The software name is ambiguous."
                 BuildingPhaseText = "Building Phase"
@@ -167,7 +168,7 @@ module ISM
                 TerminalDefaultRows = 24
                 CalculationDefaultColumns = 80
                 CalculationLeftEdgeFrames = 3
-                CalculationTextColourReset = "\e[39;49m"
+                CalculationTextColourReset = "\e[0m"
                 {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
                     TerminalWindowSizeRequest = 0x40087468_u64
                 {% else %}
@@ -178,7 +179,7 @@ module ISM
                 UnconfiguredSystemComponentText1 = "The system component "
                 UnconfiguredSystemComponentText2 = " is not configured yet. Operation aborted. Please set this component first."
                 UninstallQuestion = "Proceed with software removal ?"
-                OtherInstalledVersionsRetained = "Other installed versions are kept. Installation will stop if a staged file differs from one they own."
+
                 UninstallRequestedSummaryText = "%s %s will be removed."
                 UninstallSummaryText = "%s %s will be removed, including unneeded dependencies."
                 UninstalledText = "is uninstalled"
@@ -989,13 +990,6 @@ module ISM
                 printQuestion(question: question)
             end
 
-            # Explains the side-by-side policy before the user confirms a version change.
-            def self.retainedInstallationVersions(statuses : Array(Symbol))
-                if statuses.any? { |status| status == :update || status == :additionalVersion }
-                    puts Default::OtherInstalledVersionsRetained.colorize(Colour::Default::Yellow)
-                end
-            end
-
             # Uses the singular noun for exactly one software, including in count labels.
             def self.softwareCountNoun(count : Int) : String
                 return count == 1 ? Default::SingularSoftwareText : Default::PluralSoftwareText
@@ -1197,7 +1191,7 @@ module ISM
                     puts (Default::NewPublicKeyForText % {port.colouredDisplayName})
                 end
                 keyringPublicKey(entry: entry)
-                print (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green), CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)})
+                puts (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green), CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)})
                 STDOUT.flush
             end
 
@@ -1251,12 +1245,14 @@ module ISM
                 end
 
                 if drawBlockCursor
-                    cursorIndex = (highlightedIndex + cursorOffset - 1).clamp(0, [text.size, width - prefix.size - 1].min)
+                    # The reserved terminal column keeps the block off the final coloured letter.
+                    cursorIndex = (highlightedIndex + cursorOffset - 1).clamp(0, text.size)
                     frameText = calculationBlockFrame(text: frameText, cursorIndex: cursorIndex)
                     STDOUT.print("\r#{Default::CalculationTextColourReset}#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[K")
                 else
                     cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
-                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G")
+                    # Hide the hardware cursor while it crosses the coloured trail during a redraw.
+                    STDOUT.print("\e[?25l\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G\e[?25h")
                 end
 
                 STDOUT.flush
@@ -2420,7 +2416,9 @@ module ISM
             # Makes compiler lines safe to redraw without moving the terminal cursor.
             # Example: tabs become spaces in the view while the original bytes stay in the log.
             private def formatStageLine(line : String, width : Int32) : String
-                text = line.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::NonAsciiPattern, "?")
+                # Normalize typographic quotes before limiting each pane cell to one ASCII column.
+                printable = line.tr("‘’“”", "''\"\"")
+                text = printable.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::NonAsciiPattern, "?")
                 return text[0, width].ljust(width)
             end
 

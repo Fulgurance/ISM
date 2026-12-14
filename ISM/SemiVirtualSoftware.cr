@@ -24,6 +24,10 @@ module ISM
         end
 
         def clean
+            if @removeCrossToolchain
+                Core::Notification.clean(@information)
+                cleanCrossToolchain
+            end
         end
 
     end

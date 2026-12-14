@@ -39,7 +39,6 @@ module ISM
                     ISM::Core::Notification.calculationDone
                     installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                     ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
-                    ISM::Core::Notification.retainedInstallationVersions(statuses: installationStatuses)
                     ISM::Core::Notification.updateQuestion(neededSoftwares.size)
 
                     userAgreement = Ism.getUserAgreement
