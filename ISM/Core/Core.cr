@@ -22,6 +22,9 @@ module ISM
                 BatchSize = 96
                 FileHeader = "File: "
                 DynamicEntry = /\((NEEDED|SONAME|RPATH|RUNPATH)\).*?\[([^\]]+)\]/
+                DynamicSectionHeader = "Dynamic section at offset "
+                NoDynamicSection = "There is no dynamic section in this file."
+                IncompleteInspection = "Incomplete ELF inspection for %s"
                 SonameTag = "SONAME"
                 alias LibraryIdentity = Tuple(String, UInt8, UInt8, UInt16)
                 NeededTag = "NEEDED"
@@ -117,14 +120,20 @@ module ISM
                     args: ISM::Core::LibraryDependencies::Default::ReadelfArguments + paths,
                     env: {ISM::Core::LibraryDependencies::Default::EnvironmentVariable => ISM::Core::LibraryDependencies::Default::InspectionLocale},
                     output: output, error: errors)
-                if !status.success? && (strict || output.empty?)
+                if (strict && !errors.empty?) || (!status.success? && (strict || output.empty?))
                     raise IO::Error.new(ISM::Core::LibraryDependencies::Default::ReadelfFailedText % {paths.first, errors.to_s.strip})
                 end
 
+                pending = strict ? paths.to_set : Set(String).new
                 current = paths.size == 1 ? paths.first : nil
                 output.to_s.each_line do |line|
                     if line.starts_with?(ISM::Core::LibraryDependencies::Default::FileHeader)
                         current = line.lchop(ISM::Core::LibraryDependencies::Default::FileHeader)
+                        if strict && !pending.includes?(current)
+                            raise IO::Error.new(Default::IncompleteInspection % paths.first)
+                        end
+                    elsif current && strict && (line.starts_with?(Default::DynamicSectionHeader) || line == Default::NoDynamicSection)
+                        pending.delete(current)
                     elsif current && (entry = ISM::Core::LibraryDependencies::Default::DynamicEntry.match(line))
                         data = result[current] ||= ISM::Core::LibraryDependencies::Entry.new
                         case entry[1]
@@ -140,6 +149,10 @@ module ISM
                     end
                 end
 
+                if !pending.empty?
+                    raise IO::Error.new(Default::IncompleteInspection % pending.first)
+                end
+
                 return result
             end
 
@@ -147,43 +160,57 @@ module ISM
             # Example: renaming libdemo.so.1.2 to libdemo.so.1.3 keeps the same libdemo.so.1.
             def self.compareSonames(installed : Array(String), incoming : Array(String))
                 previous = libraryIdentities(paths: installed)
-                staged = libraryIdentities(paths: incoming)
+                staged = libraryIdentities(paths: incoming).values.to_set
 
-                return {missing: (previous - staged).to_a.sort, added: (staged - previous).to_a.sort}
+                return previous.reject do |path, identity|
+                    staged.includes?(identity)
+                end
             end
 
-            # Group real ELF objects by SONAME, class, byte order and machine.
-            # Example: a 32-bit library cannot replace the 64-bit library of the same name.
+            # Keep the path of every provider, including libraries with nonstandard filenames.
+            # Example: a 32-bit object cannot replace the 64-bit library of the same name.
             private def self.libraryIdentities(paths : Array(String))
-                identities = Set(Default::LibraryIdentity).new
-                objects = Hash(String, Tuple(UInt8, UInt8, UInt16)).new
+                identities = Hash(String, Default::LibraryIdentity).new
 
-                paths.each do |path|
-                    architecture = elfArchitecture(path: path)
-                    if architecture
-                        objects[path] = architecture
-                    end
-                end
-
-                objects.keys.each_slice(Default::BatchSize) do |batch|
-                    read(paths: batch, strict: true).each do |path, entry|
-                        name = entry.soname
-                        if name
-                            elfClass, byteOrder, machine = objects[path]
-                            identities << {name, elfClass, byteOrder, machine}
-                        end
+                inspectObjects(paths: paths) do |path, architecture, entry|
+                    name = entry.soname
+                    if name
+                        elfClass, byteOrder, machine = architecture
+                        identities[path] = {name, elfClass, byteOrder, machine}
                     end
                 end
 
                 return identities
             end
 
-            def self.elfArchitecture(path : String) : Tuple(UInt8, UInt8, UInt16)?
+            # Read dynamic tags in bounded groups without executing installed programs.
+            # Example: reject a partial readelf result instead of treating it as an empty dependency list.
+            def self.inspectObjects(paths : Array(String), &)
+                paths.each_slice(Default::BatchSize) do |batch|
+                    objects = Hash(String, Tuple(UInt8, UInt8, UInt16)).new
+                    batch.each do |path|
+                        architecture = elfArchitecture(path: path, strict: true)
+                        if architecture
+                            objects[path] = architecture
+                        end
+                    end
+
+                    read(paths: objects.keys, strict: true).each do |path, entry|
+                        yield path, objects[path], entry
+                    end
+                end
+            end
+
+            def self.elfArchitecture(path : String, strict : Bool = false) : Tuple(UInt8, UInt8, UInt16)?
                 return nil unless File.info?(path, follow_symlinks: false).try(&.file?)
 
                 header = Bytes.new(20)
                 flags = LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC
                 descriptor = LibC.open(path, flags)
+                if descriptor < 0 && strict
+                    raise IO::Error.new(Default::IncompleteInspection % path)
+                end
+
                 return nil if descriptor < 0
 
                 input = IO::FileDescriptor.new(descriptor)

@@ -2828,8 +2828,10 @@ module ISM
             preservedConfigurations = Hash(String, String?).new
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
+            Ism.retiringLibraries.clear
+            Ism.libraryInspectionIncomplete = false
             if !@information.passEnabled && !previousFiles.empty?
-                compareInstalledLibraries(targetRoot: targetRoot, previousFiles: previousFiles,
+                compareInstalledLibraries(targetRoot: targetRoot, stagedRoot: stagedRoot, previousFiles: previousFiles,
                                           fileList: fileList, preserveLibtoolArchives: preserveLibtoolArchives)
             end
 
@@ -3079,7 +3081,7 @@ module ISM
 
         # Inspect the selected release and the incoming files after stripping.
         # Example: an additional Python version has no previous record to compare.
-        private def compareInstalledLibraries(targetRoot : String, previousFiles, fileList : Array(String),
+        private def compareInstalledLibraries(targetRoot : String, stagedRoot : String, previousFiles, fileList : Array(String),
                                               preserveLibtoolArchives : Bool)
             guard = Software::SecurityMetadata::MountGuard.new(root: targetRoot, reportSkippedMounts: false)
             installed = Array(String).new
@@ -3099,10 +3101,45 @@ module ISM
                 installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
             end
 
-            changes = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming)
-            Core::Notification.libraryChanges(changes: changes)
+            missing = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming)
+            if missing.empty?
+                return
+            end
+
+            recordRetiringLibraries(targetRoot: targetRoot, stagedRoot: stagedRoot, previousFiles: previousFiles,
+                                    incoming: incoming, missing: missing)
         rescue exception : IO::Error
-            Core::Notification.libraryInspectionFailed(exception: exception)
+            # Without a complete comparison, leave old entries in place.
+            Ism.retiringLibraries.clear
+            Ism.libraryInspectionIncomplete = true
+        end
+
+        # Associate the old runtime links and their targets with the missing SONAME.
+        # Example: keep both libdemo.so.1 and libdemo.so.1.2 until the last client migrates.
+        private def recordRetiringLibraries(targetRoot : String, stagedRoot : String, previousFiles, incoming, missing)
+            staged = incoming.map { |entry| entry.lchop(stagedRoot) }.to_set
+            previousFiles.each_value do |file|
+                if file.installationPass != CommandLine::Default::FinalInstallationPass || file.path.starts_with?("/etc/")
+                    next
+                end
+
+                target = Core::LibraryDependencies.resolveTargetFile(root: targetRoot, path: file.path)
+                identity = missing[target]?
+                if !identity || !target
+                    next
+                end
+
+                name = identity.first
+                if staged.includes?(file.path)
+                    # A development link such as libdemo.so may point to the new ABI.
+                    # Never publish a different ABI over the old library or its runtime name.
+                    if File.basename(file.path) == name || !File.symlink?(File.join(targetRoot, file.path.lchop('/')))
+                        raise ArgumentError.new(CommandLine::Default::LibraryReplacementConflict % file.path)
+                    end
+                else
+                    Ism.retiringLibraries[file.path] = name
+                end
+            end
         end
 
         # Loads paths from an earlier installation of this same version.

@@ -28,6 +28,7 @@ module ISM
 
                 getter path : String
                 property checksum : String?
+                property retiredSoname : String? = nil
                 property installationPass : String? = nil
                 property distributedChecksum : String? = nil
 

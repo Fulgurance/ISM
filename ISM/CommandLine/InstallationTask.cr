@@ -376,6 +376,7 @@ module ISM
                     end
 
                     Ism.rebuildKernelForInstalledRequirements
+                    Ism.removeRetiredLibraries
 
                     targetsAdditionalInformationIndex.each do |index|
                         targets[index].showInformations

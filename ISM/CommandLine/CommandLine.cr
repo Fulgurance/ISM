@@ -15,6 +15,8 @@ module ISM
             InvalidReplacement = "Cannot replace %s with %s in this installation plan."
             InvalidVersionSelection = "Select one of the listed installation choices."
             MissingReplacementRecord = "Cannot finish the replacement because the installation record for %s is missing."
+            LibraryReplacementConflict = "Cannot overwrite %s while the previous library is required for rebuilding."
+            RefreshLibraryCache = "ldconfig"
             SharedLibraryPath = /\.so(?:\.|$)/
 
             InstalledRemovalNoMatch = "No installed software matches %s."
@@ -102,6 +104,8 @@ module ISM
         property requestedSoftwares : Array(Software::Information)
         @neededKernelOptions : Array(ISM::NeededKernelOption)
         @pendingReplacements = Hash(String, String).new
+        property libraryInspectionIncomplete = false
+        getter retiringLibraries = Hash(String, String).new
         getter versionReplacements = Hash(String, String).new
         setter softwarePlannedForInstallation : Array(Software::Information)
         getter options : Array(CommandLine::Option)
@@ -958,7 +962,12 @@ module ISM
             # Only a final installation can retire its own old entries. Keep legacy paths of unknown origin.
             missingFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
             obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
-                file.installationPass == Default::FinalInstallationPass &&
+                name = @retiringLibraries[file.path]?
+                if name
+                    file.retiredSoname = name
+                end
+
+                !@libraryInspectionIncomplete && !file.retiredSoname && file.installationPass == Default::FinalInstallationPass &&
                     !file.path.starts_with?("/etc/") && !Default::SharedLibraryPath.matches?(File.basename(file.path))
             end
 
@@ -1000,6 +1009,204 @@ module ISM
                 installedFiles.concat(protectedFiles)
                 return !paths.empty?
             end
+        end
+
+        # Run only after every installer and rebuild in the plan has succeeded.
+        # Example: a failed editor rebuild leaves libdemo.so.1 recorded for the next attempt.
+        def removeRetiredLibraries
+            if !@pendingSoftwareInstallations.empty?
+                return
+            end
+
+            installed = @installedSoftwares.uniq { |software| software.fullVersionName }
+            owners = installed.select do |software|
+                software.installedFiles.any? { |file| file.retiredSoname }
+            end
+
+            if owners.empty? || installed.any? { |software| software.name.empty? }
+                return
+            end
+
+            root = File.realpath(@settings.rootPath)
+            guard = Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
+            removable = removableLibraryPaths(root: root, guard: guard, installed: installed)
+            if removable.empty?
+                return
+            end
+
+            unlock = targetSystemInformation.handleChroot
+            begin
+                if unlock
+                    Core::Security.unlockSystemAccess(commandLine: self)
+                end
+
+                updateInstalledRecords do
+                    owners.each do |owner|
+                        removeLibraryFiles(owner: owner, removable: removable, root: root, guard: guard, privileged: unlock || root == "/")
+                    end
+                end
+
+                if unlock || root == "/"
+                    runSystemCommand(command: Default::RefreshLibraryCache, quiet: true, asRoot: true)
+                end
+            ensure
+                if unlock
+                    Core::Security.lockSystemAccess(commandLine: self)
+                end
+            end
+        end
+
+        # Examine the final installed inventory, including software outside the installation plan.
+        # Example: keep a library if a rebuilt executable still requests its old SONAME.
+        private def removableLibraryPaths(root : String, guard : Software::SecurityMetadata::MountGuard, installed)
+            files = Hash(String, Software::Information::InstalledFile).new
+            shared = Set(String).new
+            linked = Set(String).new
+            objects = Array(String).new
+
+            installed.each do |software|
+                software.installedFiles.each do |file|
+                    path = resolveUninstallPath(root: root, recordedPath: file.path)
+                    if !path || !guard.allowsMetadata?(path: path)
+                        if file.checksum
+                            return Set(String).new
+                        end
+
+                        next
+                    end
+
+                    if files.has_key?(path)
+                        shared << path
+                    end
+                    files[path] = file
+
+                    info = File.info?(path, follow_symlinks: false)
+                    if !info && file.checksum
+                        return Set(String).new
+                    end
+
+                    if info && info.file?
+                        objects << path
+                    elsif info && info.symlink? && !file.retiredSoname
+                        target = Core::LibraryDependencies.resolveTargetFile(root: root, path: file.path)
+                        if target
+                            linked << target
+                        end
+                    end
+                end
+            end
+
+            return unusedLibraryPaths(root: root, guard: guard, files: files, shared: shared, linked: linked, objects: objects)
+        rescue exception : IO::Error | ArgumentError
+            # An incomplete scan does not prove that the old library is unused.
+            return Set(String).new
+        end
+
+        # Group links and providers so a single remaining reference protects the entire group.
+        # Example: a DT_NEEDED entry for libdemo.so.1 also protects libdemo.so.1.2.
+        private def unusedLibraryPaths(root : String, guard : Software::SecurityMetadata::MountGuard,
+                                       files, shared, linked, objects)
+            needed = Set(String).new
+            providers = Hash(String, String).new
+            Core::LibraryDependencies.inspectObjects(paths: objects) do |path, architecture, entry|
+                name = entry.soname
+                if name
+                    providers[path] = name
+                end
+
+                entry.needed.each do |dependency|
+                    needed << File.basename(dependency)
+                end
+            end
+
+            groups = files.select { |path, file| file.retiredSoname }.group_by { |path, file| file.retiredSoname }
+            removable = Set(String).new
+            groups.each do |name, entries|
+                if !name || needed.includes?(name)
+                    next
+                end
+
+                safe = entries.all? do |path, file|
+                    target = Core::LibraryDependencies.resolveTargetFile(root: root, path: file.path)
+                    target && providers[target]? == name && files[target]?.try { |record| record.retiredSoname } == name &&
+                        !untrackedRuntimeLink(target: target, name: name, files: files) &&
+                        !shared.includes?(path) && !linked.includes?(path) && !needed.includes?(File.basename(path)) &&
+                        libraryFileMatches(root: root, guard: guard, path: path, file: file)
+                end
+
+                if safe
+                    entries.each do |path, file|
+                        removable << path
+                    end
+                end
+            end
+
+            return removable
+        end
+
+        # A loader-created link may have no ownership record. Do not leave it dangling.
+        # Example: ldconfig can create libdemo.so.1 beside a staged libdemo.so.1.2.
+        private def untrackedRuntimeLink(target : String, name : String, files) : Bool
+            if File.basename(name) != name
+                return true
+            end
+
+            link = File.join(File.dirname(target), name)
+            return !files.has_key?(link) && File.symlink?(link)
+        end
+
+        # Only retire unchanged final-pass files under the original target root.
+        # Example: retain a link redirected by the administrator.
+        private def libraryFileMatches(root : String, guard : Software::SecurityMetadata::MountGuard,
+                                       path : String, file : Software::Information::InstalledFile) : Bool
+            if !file.checksum || file.installationPass != Default::FinalInstallationPass || file.path.starts_with?("/etc/")
+                return false
+            end
+
+            if obsoletePathIsProtected(root: root, recordedPath: file.path, mountGuard: guard)
+                return false
+            end
+
+            guard.checkDestination(path: path)
+            current = Software::Information::InstalledFile.capture(path: file.path, installedPath: path)
+            return !current.nil? && current.checksum == file.checksum
+        end
+
+        # Recheck paths before unlinking and publish the remaining ownership record atomically.
+        # Example: remove the recorded libdemo.so.1 link before its libdemo.so.1.2 target.
+        private def removeLibraryFiles(owner : Software::Information, removable : Set(String), root : String,
+                                       guard : Software::SecurityMetadata::MountGuard, privileged : Bool)
+            paths = Hash(String, Software::Information::InstalledFile).new
+            owner.installedFiles.each do |file|
+                if !file.retiredSoname
+                    next
+                end
+
+                path = resolveUninstallPath(root: root, recordedPath: file.path)
+                if path && removable.includes?(path)
+                    paths[path] = file
+                end
+            end
+
+            if paths.empty?
+                return
+            end
+
+            Core::Security.runAsSuperUser(validCondition: privileged) do
+                paths.each do |path, file|
+                    if !libraryFileMatches(root: root, guard: guard, path: path, file: file)
+                        return
+                    end
+                end
+
+                paths.keys.sort_by { |path| File.symlink?(path) ? 0 : 1 }.each do |path|
+                    File.delete(path)
+                end
+            end
+
+            removed = paths.values.to_set
+            remaining = owner.installedFiles.reject { |file| removed.includes?(file) }
+            replaceInstalledFileList(software: owner, remaining: remaining)
         end
 
         # Checks both the recorded location and its resolved parent without following the final link.
