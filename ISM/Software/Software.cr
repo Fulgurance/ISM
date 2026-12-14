@@ -4,6 +4,7 @@ module ISM
 
         module Default
 
+            InstallationFilePrefix = ".ism-install-"
             InvalidDefaultSymlinkText = "Expected a canonical installed link path and a nonempty target"
             InvalidDefaultSymlinkSeriesText = "Expected a major or minor version series: %s"
             DefaultSymlinkTargetMustBeStagedText = "Default symlink %s must point to a staged target: %s"
@@ -2589,24 +2590,65 @@ module ISM
             ISM::Core::Notification.deploy
         end
 
-        # Prepare the final owner, mode, ACL and capabilities on a private pathname
-        # in the destination filesystem before publishing the installed entry.
-        private def installMappedFile(source : String, destination : String, descriptor : Software::SecurityDescriptor,
-                                    metadata : Software::SecurityMetadata)
-            File.tempfile(".ism-install-", nil, dir: File.dirname(destination)) do |temporary|
-                begin
-                    File.open(source, "rb") { |input| IO.copy(input, temporary) }
-                    temporary.close
-                    timestamp = File.info(source).modification_time
-                    File.utime(timestamp, timestamp, temporary.path)
-                    metadata.apply(temporary.path, descriptor, label: false)
-                    File.rename(temporary.path, destination)
-                ensure
-                    File.delete?(temporary.path)
+        # Publish a staged regular file without overwriting an inode used by running processes.
+        # Example: a new library replaces the old pathname while existing readers keep the old file.
+        private def installRegularFile(source : String, destination : String,
+                                       descriptor : Software::SecurityDescriptor?, metadata : Software::SecurityMetadata?)
+            if !metadata || !descriptor
+                if renameStagedFile(source: source, destination: destination)
+                    return
                 end
             end
-            metadata.applyLabel(destination, descriptor.selinux.label)
+
+            publishInstallationCopy(source: source, destination: destination, descriptor: descriptor, metadata: metadata)
+
+            if metadata && descriptor
+                metadata.applyLabel(destination, descriptor.selinux.label)
+            end
+
             File.delete(source)
+        end
+
+        # Return false only when the staged file must cross a filesystem boundary.
+        # Example: a separate /tmp mount requires a copy into the destination directory.
+        private def renameStagedFile(source : String, destination : String) : Bool
+            File.rename(source, destination)
+            return true
+
+            rescue exception : File::Error
+                if exception.os_error != Errno::EXDEV
+                    raise exception
+                end
+
+                return false
+        end
+
+        # Prepare the contents and permissions beside the destination before one atomic rename.
+        # Example: a failed copy leaves the previous executable available and the staged file intact.
+        private def publishInstallationCopy(source : String, destination : String,
+                                            descriptor : Software::SecurityDescriptor?, metadata : Software::SecurityMetadata?)
+            File.tempfile(Default::InstallationFilePrefix, nil, dir: File.dirname(destination)) do |temporary|
+                begin
+                    File.open(source, "rb") do |input|
+                        IO.copy(input, temporary)
+                    end
+
+                    temporary.close
+                    information = File.info(source)
+                    File.utime(information.modification_time, information.modification_time, temporary.path)
+
+                    if metadata && descriptor
+                        metadata.apply(temporary.path, descriptor, label: false)
+                    else
+                        File.chmod(temporary.path, information.permissions)
+                    end
+
+                    File.rename(temporary.path, destination)
+                rescue exception
+                    File.delete?(temporary.path)
+                    raise exception
+                end
+            end
         end
 
         private def installStagedSymlink(source : String, destination : String, privileged : Bool)
@@ -2831,11 +2873,8 @@ module ISM
                             end
                         end
                     elsif staged.file?
-                        if securityMetadata && descriptor
-                            installMappedFile(entry, finalDestination, descriptor, securityMetadata)
-                        else
-                            moveFileNoChroot(entry, finalDestination)
-                        end
+                        installRegularFile(source: entry, destination: finalDestination,
+                                           descriptor: descriptor, metadata: securityMetadata)
                     else
                         raise IO::Error.new("Unsupported staged file type: #{entry}")
                     end
