@@ -209,8 +209,9 @@ module ISM
                 return nil
             end
 
+            retiring = @versionReplacements.values.to_set
             @installedSoftwares.each do |software|
-                if plan.has_key?(software.hiddenName)
+                if plan.has_key?(software.hiddenName) || retiring.includes?(software.fullVersionName)
                     next
                 end
 
@@ -530,6 +531,7 @@ module ISM
                                        reverseLinks : Hash(String, Array(ISM::Software::Information))) : Tuple(Array(ISM::Software::Information), Set(Tuple(String, String)))
             pending = plan.reject(&.passEnabled)
             queued = pending.map(&.fullVersionName).to_set
+            retiring = @versionReplacements.values.to_set
             rebuilds = [] of ISM::Software::Information
             edges = Set(Tuple(String, String)).new
             index = 0
@@ -540,11 +542,20 @@ module ISM
                 if previous = installedByName[incoming.fullName]?
                     incomingVersion = SemanticVersion.parse(incoming.version)
                     previous.each do |provider|
-                        next if SemanticVersion.parse(provider.version) > incomingVersion
+                        selected = @versionReplacements[incoming.fullVersionName]?
+                        if selected && provider.fullVersionName != selected
+                            next
+                        end
+
+                        if !selected && SemanticVersion.parse(provider.version) > incomingVersion
+                            next
+                        end
 
                         if consumers = reverseLinks[provider.fullVersionName]?
                             consumers.each do |consumer|
-                                next if consumer.fullVersionName == incoming.fullVersionName
+                                if consumer.fullVersionName == incoming.fullVersionName || retiring.includes?(consumer.fullVersionName)
+                                    next
+                                end
                                 next unless acceptsUpdatedLibrary?(consumer: consumer, previous: provider, incoming: incoming)
 
                                 edges << {incoming.fullVersionName, consumer.fullVersionName}
@@ -775,12 +786,112 @@ module ISM
             return !software.passEnabled && dependency.options.all? { |name| software.option(name) }
         end
 
+        # Offer replacement only for a direct request. Dependencies and multiple requested releases coexist.
+        # Example: update targets the most recent installed version, retaining older parallel releases.
+        def planVersionChanges(automatic : Bool)
+            @versionReplacements.clear
+            installed = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.group_by { |entry| entry.fullName }
+
+            @requestedSoftwares.group_by { |entry| entry.fullName }.each do |name, requests|
+                versions = installed[name]?
+                incoming = requests.first
+                previousRequest = @pendingReplacements[incoming.fullVersionName]?
+                if previousRequest
+                    @versionReplacements[incoming.fullVersionName] = previousRequest
+                    next
+                end
+
+                if !versions || requests.size > 1 || incoming.passEnabled || versions.any? { |entry| entry.version == incoming.version }
+                    next
+                end
+
+                versions = versions.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse
+                if automatic
+                    previous = versions.first
+                    if SemanticVersion.parse(previous.version) >= SemanticVersion.parse(incoming.version)
+                        next
+                    end
+                else
+                    Core::Notification.versionChoice(incoming: incoming, versions: versions)
+                    answer = gets
+                    choice = answer.try { |line| line.strip.to_i? }
+
+                    if !choice || choice < 1 || choice > versions.size + 1
+                        raise ArgumentError.new(Default::InvalidVersionSelection)
+                    end
+
+                    if choice == versions.size + 1
+                        next
+                    end
+
+                    previous = versions[choice - 1]
+                end
+
+                @versionReplacements[incoming.fullVersionName] = previous.fullVersionName
+            end
+        end
+
+        # Validate the projected inventory before confirmation, including retained components.
+        # Example: a dependency pinned to 1.0 prevents replacing its only provider with 2.0.
+        def validateVersionChanges(plan : Array(Software::Information))
+            plan.each do |entry|
+                previous = @pendingReplacements[entry.fullVersionName]?
+                if previous && !entry.passEnabled
+                    @versionReplacements[entry.fullVersionName] = previous
+                end
+            end
+
+            incoming = plan.reject { |entry| entry.passEnabled }.uniq { |entry| entry.fullVersionName }
+            installedNames = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.map { |entry| entry.fullVersionName }.to_set
+            changes = incoming.select do |entry|
+                @versionReplacements.has_key?(entry.fullVersionName) || installedNames.includes?(entry.fullVersionName)
+            end
+
+            if changes.empty? && @versionReplacements.empty?
+                return
+            end
+
+            identities = incoming.map { |entry| entry.fullVersionName }.to_set
+            removed = @versionReplacements.values.to_set
+            components = configuredRemovalComponents
+
+            @versionReplacements.each do |target, previous|
+                if !identities.includes?(target) || !installedNames.includes?(previous) || identities.includes?(previous) ||
+                    components.any? { |entry| entry.fullVersionName == previous }
+                    raise ArgumentError.new(Default::InvalidReplacement % {previous, target})
+                end
+            end
+
+            installed = completedInstalledSoftwares + components
+            retained = installed.reject { |entry| removed.includes?(entry.fullVersionName) || identities.includes?(entry.fullVersionName) }
+            original = installed.group_by { |entry| entry.fullName.downcase }
+            projected = (retained + incoming).group_by { |entry| entry.fullName.downcase }
+            changedNames = changes.map { |entry| entry.fullName.downcase }.to_set
+
+            (retained + incoming).each do |consumer|
+                consumer.installedChoiceDependencies.each do |dependency|
+                    if !changedNames.includes?(dependency.fullName.downcase)
+                        next
+                    end
+
+                    if installedRemovalMatches(dependency: dependency, inventory: projected).empty?
+                        if identities.includes?(consumer.fullVersionName) || !installedRemovalMatches(dependency: dependency, inventory: original).empty?
+                            raise ArgumentError.new(Default::InstalledRemovalRequired % {consumer.fullVersionName, (dependency.fullName + " " + dependency.versionDescriptor).strip})
+                        end
+                    end
+                end
+            end
+        end
+
         def getSoftwaresToUpdate : Array(Software::Information)
             softwareToUpdate = Array(Software::Information).new
             skippedUpdates = false
 
             #FOR EACH INSTALLED SOFTWARE, WE CHECK IF THERE IS ANY BETTER VERSION
-            @installedSoftwares.each do |installedSoftware|
+            completedInstalledSoftwares.each do |installedSoftware|
+                if installedSoftware.passEnabled
+                    next
+                end
 
                 playCalculationAnimation
 
@@ -794,7 +905,6 @@ module ISM
                     greatestVersion = SemanticVersion.parse(greatestSoftware.version)
 
                     if installedSoftware.fullName == availableSoftware.fullName
-                        #TO DO: Add a condition for the case when there is an update for the kernel
                         if currentVersion < greatestVersion && !softwareIsInstalled(greatestSoftware)
                             #We test first if the software is installable
                             installable = !(getRequiredDependencies([greatestSoftware],allowSkipUnavailable: true)).empty?
@@ -831,7 +941,7 @@ module ISM
 
             puts
 
-            return softwareToUpdate
+            return softwareToUpdate.uniq { |entry| entry.fullVersionName }
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",

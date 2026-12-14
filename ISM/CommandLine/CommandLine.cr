@@ -3,7 +3,19 @@ module ISM
     class CommandLine
 
         module Default
+            enum InstallationType : UInt8
+                New = 0
+                Reinstallation = 1
+                Upgrade = 2
+                Downgrade = 3
+                AdditionalVersion = 4
+            end
+
             FinalInstallationPass = "Final"
+            InvalidReplacement = "Cannot replace %s with %s in this installation plan."
+            InvalidVersionSelection = "Select one of the listed installation choices."
+            MissingReplacementRecord = "Cannot finish the replacement because the installation record for %s is missing."
+            SharedLibraryPath = /\.so(?:\.|$)/
 
             InstalledRemovalNoMatch = "No installed software matches %s."
             InstalledRemovalAmbiguous = "%s matches multiple installed versions: %s. Specify the port and version."
@@ -89,6 +101,8 @@ module ISM
         getter systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
         @neededKernelOptions : Array(ISM::NeededKernelOption)
+        @pendingReplacements = Hash(String, String).new
+        getter versionReplacements = Hash(String, String).new
         setter softwarePlannedForInstallation : Array(Software::Information)
         getter options : Array(CommandLine::Option)
         property systemAccessNeedsRestore : Bool = false
@@ -483,12 +497,21 @@ module ISM
         # Loads markers left by interrupted installs before dependency calculation.
         def loadPendingSoftwareInstallations
             @pendingSoftwareInstallations.clear
+            @pendingReplacements.clear
             directory = pendingSoftwareInstallationsDirectory
 
             if Dir.exists?(directory)
                 Dir.each_child(directory) do |filename|
                     if Default::PendingInstallationFilename.matches?(filename)
-                        @pendingSoftwareInstallations << File.read(File.join(directory, filename))
+                        lines = File.read_lines(File.join(directory, filename))
+                        identity = lines.first
+                        @pendingSoftwareInstallations << identity
+
+                        # A retry must finish the same replacement even if its new record already exists.
+                        previous = lines[1]?
+                        if previous && @installedSoftwares.any? { |entry| entry.fullVersionName == previous }
+                            @pendingReplacements[identity] = previous
+                        end
                     end
                 end
             end
@@ -508,6 +531,10 @@ module ISM
 
             begin
                 temporary.print(identity)
+                previous = @versionReplacements[identity]?
+                if previous && !software.passEnabled
+                    temporary.print("\n", previous)
+                end
                 temporary.close
                 updateInstalledRecords do
                     File.rename(temporary.path, pendingSoftwareInstallationPath(identity: identity))
@@ -522,9 +549,65 @@ module ISM
         # Clears the marker only after install, kernel requirement recording and cleanup succeed.
         def finishSoftwareInstallation(software : Software::Information)
             identity = software.fullVersionName
+            previous = replacedVersion(software: software)
+            if previous
+                finishVersionReplacement(software: software, previous: previous)
+            end
+
             updateInstalledRecords do
                 File.delete(pendingSoftwareInstallationPath(identity: identity))
                 @pendingSoftwareInstallations.delete(identity)
+                @pendingReplacements.delete(identity)
+                if !software.passEnabled
+                    @versionReplacements.delete(identity)
+                end
+            end
+        end
+
+        # Retire only the selected release after the new installer and its cleanup have succeeded.
+        # Example: replacing 2.0 with 2.1 preserves a separately installed 1.0.
+        private def finishVersionReplacement(software : Software::Information, previous : Software::Information)
+            if !File.file?(software.installedFilePath)
+                raise IO::Error.new(Default::MissingReplacementRecord % software.fullVersionName)
+            end
+
+            unlock = targetSystemInformation.handleChroot
+            begin
+                if unlock
+                    Core::Security.unlockSystemAccess(commandLine: self)
+                end
+
+                updateInstalledRecords do
+                    files = software.installedFiles.dup
+                    retireObsoleteFiles(previous: previous, installedFiles: files, privileged: unlock || @settings.rootPath == "/")
+                    replaceInstalledFileList(software: software, remaining: files)
+                    transferVersionFavourites(previous: previous, software: software)
+                    File.delete(previous.installedFilePath)
+                    directory = File.dirname(previous.installedFilePath)
+                    if Dir.empty?(directory)
+                        Dir.delete(directory)
+                    end
+
+                    @installedSoftwares.reject! { |entry| entry.fullVersionName == previous.fullVersionName }
+                end
+            ensure
+                if unlock
+                    Core::Security.lockSystemAccess(commandLine: self)
+                end
+            end
+        end
+
+        # Reload groups after installation so that new favourites in this task are preserved.
+        private def transferVersionFavourites(previous : Software::Information, software : Software::Information)
+            @favouriteGroups.clear
+            loadFavouriteGroupsDatabase
+
+            @favouriteGroups.each do |group|
+                if group.softwares.includes?(previous.fullVersionName)
+                    group.softwares.delete(previous.fullVersionName)
+                    group.softwares |= [software.fullVersionName]
+                    group.writeConfiguration(path: FavouriteGroup.filePath(group.name))
+                end
             end
         end
 
@@ -864,11 +947,19 @@ module ISM
             end
 
             previous = Software::Information.loadConfiguration(path: recordPath)
+            return retireObsoleteFiles(previous: previous, installedFiles: installedFiles, privileged: privileged)
+        end
+
+        # Keep inherited entries, configuration and shared libraries until their removal is safe.
+        # Example: an older SONAME may still be required by a running system.
+        private def retireObsoleteFiles(previous : Software::Information,
+                                        installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
             newPaths = installedFiles.map { |file| file.path }.to_set
             # Only a final installation can retire its own old entries. Keep legacy paths of unknown origin.
             missingFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
             obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
-                file.installationPass == Default::FinalInstallationPass
+                file.installationPass == Default::FinalInstallationPass &&
+                    !file.path.starts_with?("/etc/") && !Default::SharedLibraryPath.matches?(File.basename(file.path))
             end
 
             installedFiles.concat(inheritedFiles)
@@ -886,8 +977,9 @@ module ISM
                 protectedFiles, removableFiles = obsoleteFiles.partition do |file|
                     obsoletePathIsProtected(root: root, recordedPath: file.path, mountGuard: mountGuard)
                 end
-                previous.installedFiles = removableFiles
-                paths = planUninstallPaths(packages: [previous], retainedFilePaths: newPaths).first
+                removal = previous.dup
+                removal.installedFiles = removableFiles
+                paths = planUninstallPaths(packages: [removal], retainedFilePaths: newPaths).first
 
                 paths.each do |path|
                     mountGuard.checkDestination(path: path)
@@ -1196,6 +1288,53 @@ module ISM
                                 exception: exception)
         end
 
+        # Return only the version explicitly selected for replacement. Passes keep their shared record.
+        # Example: upgrading Python 3.13 leaves a separately installed Python 3.12 protected.
+        def replacedVersion(software : Software::Information) : Software::Information?
+            if software.passEnabled
+                return nil
+            end
+
+            identity = @versionReplacements[software.fullVersionName]?
+            if !identity
+                return nil
+            end
+
+            previous = @installedSoftwares.find { |entry| entry.fullVersionName == identity }
+            if !previous || previous.passEnabled || previous.fullName != software.fullName || previous.version == software.version ||
+                @pendingSoftwareInstallations.includes?(identity)
+                raise ArgumentError.new(Default::InvalidReplacement % {identity, software.fullVersionName})
+            end
+
+            return previous
+        end
+
+        # Compare versions only after a replacement has been selected.
+        # Example: an older dependency can coexist with the newest release.
+        def installationType(software : Software::Information) : Default::InstallationType
+            previous = replacedVersion(software: software)
+            if previous
+                if SemanticVersion.parse(software.version) < SemanticVersion.parse(previous.version)
+                    return Default::InstallationType::Downgrade
+                end
+
+                return Default::InstallationType::Upgrade
+            end
+
+            installed = @installedSoftwares.select do |entry|
+                entry.fullName == software.fullName && !entry.passEnabled && !@pendingSoftwareInstallations.includes?(entry.fullVersionName)
+            end
+            if installed.any? { |entry| entry.version == software.version }
+                return Default::InstallationType::Reinstallation
+            end
+
+            if installed.empty?
+                return Default::InstallationType::New
+            end
+
+            return Default::InstallationType::AdditionalVersion
+        end
+
         # Calculates one status per installation list entry in display order.
         # Example: a repeated hidden name is marked as a codependency rebuild.
         def getInstallationSoftwareStatuses(softwares : Array(Software::Information)) : Array(Symbol)
@@ -1224,30 +1363,22 @@ module ISM
                 return softwareIsInstalled(software) ? :rebuild : :buildingPhase
             end
 
-            installed = @installedSoftwares.select do |entry|
-                entry.fullName == software.fullName && !entry.passEnabled &&
-                    !@pendingSoftwareInstallations.includes?(entry.fullVersionName)
-            end
-
-            sameVersion = installed.find { |entry| entry.version == software.version }
-
-            if sameVersion
-                installedOptions = sameVersion.options.select { |option| option.active }.map { |option| option.name }.sort
-                requestedOptions = software.options.select { |option| option.active }.map { |option| option.name }.sort
-                return installedOptions == requestedOptions ? :rebuild : :optionUpdate
-            end
-
-            latest = installed.max_by? { |entry| SemanticVersion.parse(entry.version) }
-
-            if latest
-                if SemanticVersion.parse(software.version) > SemanticVersion.parse(latest.version)
-                    return :update
+            case installationType(software: software)
+            when Default::InstallationType::Upgrade
+                return :update
+            when Default::InstallationType::Downgrade
+                return :downgrade
+            when Default::InstallationType::AdditionalVersion
+                return :additionalVersion
+            when Default::InstallationType::Reinstallation
+                if sameInstalledSoftwareSelection?(software: software)
+                    return :rebuild
                 end
 
-                return :additionalVersion
+                return :optionUpdate
+            else
+                return :new
             end
-
-            return :new
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",

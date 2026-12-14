@@ -147,6 +147,13 @@ module ISM
                                 exception: exception)
         end
 
+        # Quote both names as Crystal literals for the generated installer.
+        private def versionReplacementInstructions : String
+            return @versionReplacements.map do |target, previous|
+                "Ism.versionReplacements[#{target.inspect}] = #{previous.inspect}"
+            end.join("\n")
+        end
+
         def startInstallationProcess(neededSoftwares : Array(Software::Information))
             outputToken = Random::Secure.hex(16)
             tasks = <<-CODE
@@ -179,6 +186,7 @@ module ISM
                     Ism.loadInstalledSoftwareDatabase
                     Ism.loadPendingSoftwareInstallations
                     Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
+                    #{versionReplacementInstructions}
                     Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
                         targetSoftware.information
                     end

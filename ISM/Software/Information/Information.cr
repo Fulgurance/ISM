@@ -29,6 +29,7 @@ module ISM
                 getter path : String
                 property checksum : String?
                 property installationPass : String? = nil
+                property distributedChecksum : String? = nil
 
                 # Stores a path and its optional recorded checksum.
                 # Example: legacy records keep their path and have no checksum.

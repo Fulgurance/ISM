@@ -2708,8 +2708,9 @@ module ISM
             return if @defaultSymlinks.empty?
 
             current = SemanticVersion.parse(@information.version)
+            replacedName = Ism.replacedVersion(software: @information).try { |entry| entry.fullVersionName }
             installedVersions = Ism.completedInstalledSoftwares.select do |software|
-                software.fullName == @information.fullName
+                software.fullName == @information.fullName && software.fullVersionName != replacedName
             end.map { |software| SemanticVersion.parse(software.version) }
             currentSeries = [current.major.to_s, (ISM::Software::Default::MajorMinorVersionSeriesFormat % {current.major, current.minor})]
 
@@ -2775,8 +2776,10 @@ module ISM
                 end
 
                 currentVersion = SemanticVersion.parse(@information.version)
+                replacedName = Ism.replacedVersion(software: @information).try { |entry| entry.fullVersionName }
                 allowed = owners.all? do |owner|
-                    owner.fullName == @information.fullName && SemanticVersion.parse(owner.version) <= currentVersion
+                    owner.fullName == @information.fullName &&
+                        (SemanticVersion.parse(owner.version) <= currentVersion || owner.fullVersionName == replacedName)
                 end
 
                 existing = File.info?(destination, follow_symlinks: false)
@@ -2822,9 +2825,13 @@ module ISM
                 stripFileListNoChroot(fileList.select { |entry| File.info(entry, follow_symlinks: false).file? })
             end
 
+            preservedConfigurations = Hash(String, String?).new
+            replaced = Ism.replacedVersion(software: @information)
+            previousFiles = previousInstalledFiles(replaced: replaced)
+
             Core::Security.runAsSuperUser(validCondition: condition) do
-                otherVersionsFiles = otherInstalledVersionPaths
-                previousVersionFiles = previousInstalledFilePaths
+                otherVersionsFiles = retainedOwnerPaths(replaced: replaced, fileList: fileList, stagedRoot: stagedRoot)
+                previousVersionFiles = previousFiles.keys.to_set
                 checkInstalledSymlinkReplacements(stagedRoot: stagedRoot, targetRoot: targetRoot)
                 if !@replaceableInstalledSymlinks.empty?
                     paths = @replaceableInstalledSymlinks.map { |path| File.join(stagedRoot, path.lchop('/')) }
@@ -2837,6 +2844,14 @@ module ISM
                 fileList.each do |entry|
                     next unless installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
                     finalDestination, recordedFilePath = stagedInstallationPath(entry, stagedRoot, targetRoot)
+
+                    if preserveConfiguration(path: recordedFilePath, destination: finalDestination, previous: previousFiles[recordedFilePath]?)
+                        installedPaths[recordedFilePath] = finalDestination
+                        stagedConfiguration = Software::Information::InstalledFile.capture(path: recordedFilePath, installedPath: entry)
+                        preservedConfigurations[recordedFilePath] = stagedConfiguration.try { |file| file.checksum }
+                        sharedPaths << recordedFilePath
+                        next
+                    end
 
                     if sharedPaths.includes?(recordedFilePath)
                         installedPaths[recordedFilePath] = finalDestination
@@ -2926,6 +2941,11 @@ module ISM
                 captureInstalledFiles(installedPaths: installedPaths)
             end
 
+            # Keep the actual checksum for integrity checks and the staged checksum for future comparisons.
+            installedFiles.each do |file|
+                file.distributedChecksum = preservedConfigurations[file.path]?
+            end
+
             if Ism.softwareIsRequestedSoftware(@information)
                 Ism.addSoftwareToFavouriteGroup(@information.fullVersionName)
             end
@@ -2950,11 +2970,52 @@ module ISM
                                 exception: exception)
         end
 
-        # Returns recorded paths owned by other installed versions of this software.
-        private def otherInstalledVersionPaths : Set(String)
-            return Ism.installedSoftwares.select do |software|
-                software.fullName == @information.fullName && software.fullVersionName != @information.fullVersionName
-            end.flat_map { |software| software.installedFilePaths }.to_set
+        # Protect every retained owner of a replacement path, including a third software.
+        private def retainedOwnerPaths(replaced : Software::Information?, fileList : Array(String), stagedRoot : String) : Set(String)
+            paths = Set(String).new
+            replacing = Set(String).new
+
+            if replaced
+                replacing.concat(replaced.installedFilePaths)
+                fileList.each do |entry|
+                    replacing.add(entry.lchop(stagedRoot))
+                end
+            end
+
+            replacedName = replaced.try { |entry| entry.fullVersionName }
+
+            Ism.installedSoftwares.each do |software|
+                if software.fullVersionName == @information.fullVersionName || software.fullVersionName == replacedName
+                    next
+                end
+
+                if software.fullName == @information.fullName
+                    paths.concat(software.installedFilePaths)
+                elsif replaced
+                    software.installedFiles.each do |file|
+                        if replacing.includes?(file.path)
+                            paths.add(file.path)
+                        end
+                    end
+                end
+            end
+
+            return paths
+        end
+
+        # Keep edited configuration files and legacy files whose original checksum is unknown.
+        # Example: a local /etc/example.conf edit survives both an upgrade and a reinstall.
+        private def preserveConfiguration(path : String, destination : String, previous : Software::Information::InstalledFile?) : Bool
+            if !previous || !path.starts_with?("/etc/")
+                return false
+            end
+
+            current = Software::Information::InstalledFile.capture(path: path, installedPath: destination)
+            if !current || !current.checksum
+                return false
+            end
+
+            return current.checksum != (previous.distributedChecksum || previous.checksum)
         end
 
         # Maps a staged entry to its destination and recorded path below the target root.
@@ -3014,15 +3075,23 @@ module ISM
 
         # Loads paths from an earlier installation of this same version.
         # Example: reinstalling example-1.0 preserves the ownership of its existing binary.
-        private def previousInstalledFilePaths : Set(String)
-            informationPath = @information.installedFilePath
-
-            if File.exists?(informationPath)
-                previous = Software::Information.loadConfiguration(path: informationPath)
-                return previous.installedFilePaths.to_set
+        # A pending retry may already have a partial incoming record.
+        private def previousInstalledFiles(replaced : Software::Information?)
+            records = Hash(String, Software::Information::InstalledFile).new
+            if replaced
+                replaced.installedFiles.each do |file|
+                    records[file.path] = file
+                end
             end
 
-            return Set(String).new
+            if File.exists?(@information.installedFilePath)
+                previous = Software::Information.loadConfiguration(path: @information.installedFilePath)
+                previous.installedFiles.each do |file|
+                    records[file.path] = file
+                end
+            end
+
+            return records
         end
 
         # Captures the final installed files after stripping and post-installation changes.

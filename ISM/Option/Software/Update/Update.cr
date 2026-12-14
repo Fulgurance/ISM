@@ -33,10 +33,12 @@ module ISM
                     end
 
 
+                    Ism.planVersionChanges(automatic: true)
                     neededSoftwares = Ism.getNeededSoftwares
 
                     Ism.cleanCalculationAnimation
                     ISM::Core::Notification.calculationDone
+                    Ism.validateVersionChanges(plan: neededSoftwares)
                     installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                     ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
                     ISM::Core::Notification.updateQuestion(neededSoftwares.size)
@@ -46,6 +48,9 @@ module ISM
                     if userAgreement
                         Ism.startInstallationProcess(neededSoftwares)
                     end
+                rescue exception : ArgumentError
+                    ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
+                    Ism.exitProgram(code: 1)
                 end
 
             end

@@ -50,6 +50,11 @@ module ISM
                                 Parser.appendLineToFile(line: "    checksum: #{Core::Data.encodeScalar(checksum)}", path: path)
                             end
 
+                            distributedChecksum = file.distributedChecksum
+                            if distributedChecksum
+                                Parser.appendLineToFile(line: "    distributedChecksum: #{Core::Data.encodeScalar(distributedChecksum)}", path: path)
+                            end
+
                             installationPass = file.installationPass
                             if installationPass
                                 Parser.appendLineToFile(line: "    installationPass: #{Core::Data.encodeScalar(installationPass)}", path: path)
@@ -118,6 +123,8 @@ module ISM
             module Parser
 
                 module Default
+
+                    UnexpectedDistributedChecksum = "Unexpected distributed configuration checksum"
 
                     InvalidInitialSectionMessage = "Line %s\nFile: %s\nInvalid section: %s\nThe file must begin with a valid section heading."
                     InvalidPortMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared port contains an invalid character."
@@ -530,6 +537,13 @@ module ISM
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installed file checksum"})
                         end
                         file.checksum = document.scalar(Core::Data::Line.new(record.lchop("checksum: "), number))
+                    elsif record.starts_with?("distributedChecksum: ")
+                        file = files.last?
+                        if !file || file.distributedChecksum
+                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, Default::UnexpectedDistributedChecksum})
+                        end
+
+                        file.distributedChecksum = document.scalar(Core::Data::Line.new(record.lchop("distributedChecksum: "), number))
                     elsif record.starts_with?("installationPass: ")
                         file = files.last?
                         if !file || file.installationPass

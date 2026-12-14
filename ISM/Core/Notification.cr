@@ -125,6 +125,12 @@ module ISM
                 ErrorRunSystemCommandUnknownError = "#{CommandLine::Default::Name.capitalize} encountered an error with the last executed command, but was not able to record it. The reason is unknown."
 
                 AdditionalVersionText = "Additional Version"
+                DowngradeText = "Downgrade"
+                UpgradeText = "Upgrade"
+                ReplaceVersionText = "%s from %s"
+                VersionChoiceTitle = "Installing %s"
+                VersionChoiceQuestion = "How would you like to proceed?"
+                ParallelInstallationText = "Install an additional version"
                 RemoveCrossToolchainText = "Removing the temporary cross-toolchain"
                 AmbiguousSearchText = "#{CommandLine::Default::Name.capitalize} is unable to find the requested software because there are multiple entry in the database for this name:"
                 AmbiguousSearchTitle = "The software name is ambiguous."
@@ -950,10 +956,16 @@ module ISM
                     "#{Default::RebuildDueOfCodependencyText.colorize(ISM::Core::Colour::Default::Yellow)}"
                 when :new
                     "#{Default::NewText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                when :downgrade, :update
+                    action = status == :downgrade ? Default::DowngradeText : Default::UpdateText
+                    previous = Ism.replacedVersion(software: software)
+                    if previous
+                        return Default::ReplaceVersionText % {action.colorize(Colour::Default::Yellow), previous.version.colorize(Colour::Default::SoftwareVersion)}
+                    end
+
+                    return action.colorize(Colour::Default::Yellow).to_s
                 when :additionalVersion
                     "#{Default::AdditionalVersionText.colorize(ISM::Core::Colour::Default::Yellow)}"
-                when :update
-                    "#{Default::UpdateText.colorize(ISM::Core::Colour::Default::Yellow)}"
                 when :buildingPhase
                     "#{Default::BuildingPhaseText.colorize(ISM::Core::Colour::Default::Yellow)} #{software.getEnabledPassNumber.colorize(ISM::Core::Colour::Default::Yellow)}"
                 when :optionUpdate
@@ -982,6 +994,25 @@ module ISM
 
                 STDOUT.print("#{question.colorize(ISM::Core::Colour::Default::Green)} #{replies} ")
                 STDOUT.flush
+            end
+
+            # Each replacement choice names the exact release. The last choice keeps all versions.
+            def self.versionChoice(incoming : Software::Information, versions : Array(Software::Information))
+                puts
+                puts Default::VersionChoiceTitle % incoming.colouredFullVersionName
+
+                versions.each_with_index do |previous, index|
+                    action = Default::UpgradeText
+                    if SemanticVersion.parse(incoming.version) < SemanticVersion.parse(previous.version)
+                        action = Default::DowngradeText
+                    end
+
+                    puts "[#{(index + 1).colorize(Colour::Default::Green)}] #{action} #{previous.colouredFullVersionName}"
+                end
+
+                last = versions.size + 1
+                puts "[#{last.colorize(Colour::Default::Green)}] #{Default::ParallelInstallationText}"
+                printQuestion(question: Default::VersionChoiceQuestion, choices: (1..last).to_a.join("/"))
             end
 
             # Identifies an existing installation before asking for an explicit reinstall.

@@ -70,10 +70,12 @@ module ISM
                         end
 
 
+                        Ism.planVersionChanges(automatic: false)
                         neededSoftwares = Ism.getNeededSoftwares
 
                         Ism.cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
+                        Ism.validateVersionChanges(plan: neededSoftwares)
                         installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                         ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
                         ISM::Core::Notification.installationQuestion(neededSoftwares.size)
@@ -84,6 +86,9 @@ module ISM
                             Ism.startInstallationProcess(neededSoftwares)
                         end
                     end
+                rescue exception : ArgumentError
+                    ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
+                    Ism.exitProgram(code: 1)
                 end
 
                 # Skips an identical installed selection unless the user explicitly confirms reinstalling it.
