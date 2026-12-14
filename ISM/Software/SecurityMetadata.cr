@@ -44,11 +44,12 @@ module ISM
                 @reported = Set(String).new
                 @checkedParents = Set(String).new
 
-                def initialize(root : String)
-                    initialize(root: root, mountInfo: File.read(Default::MountInfo), fstab: self.class.readFstab(root: root))
+                def initialize(root : String, reportSkippedMounts : Bool = true)
+                    initialize(root: root, mountInfo: File.read(Default::MountInfo),
+                               fstab: self.class.readFstab(root: root), reportSkippedMounts: reportSkippedMounts)
                 end
 
-                def initialize(@root : String, mountInfo : String, fstab : String)
+                def initialize(@root : String, mountInfo : String, fstab : String, @reportSkippedMounts : Bool = true)
                     expected = configuredMounts(fstab: fstab)
                     mounted = liveMounts(mountInfo: mountInfo)
                     counts = mounted.map { |mount| mount.point }.tally
@@ -81,7 +82,7 @@ module ISM
                 # An unapproved parent also protects any mounts nested within it.
                 def allowsMetadata?(path : String) : Bool
                     blocked = @protected.find { |point| inside?(path: path, parent: point) }
-                    if blocked && @reported.add?(blocked)
+                    if @reportSkippedMounts && blocked && @reported.add?(blocked)
                         Core::Notification.runningSubProcess(Default::UnexpectedMount % blocked)
                     end
                     return blocked.nil?
@@ -243,14 +244,14 @@ module ISM
             class UnavailableTargetAccount < ArgumentError
             end
 
-            def initialize(@commandLine : CommandLine)
+            def initialize(@commandLine : CommandLine, @reportSkippedMounts : Bool = true)
                 @root = File.realpath(@commandLine.settings.rootPath)
                 @users = {"root" => 0}
                 @groups = {"root" => 0}
             end
 
             def mountGuard : MountGuard
-                return @mountGuard ||= MountGuard.new(@root)
+                return @mountGuard ||= MountGuard.new(@root, reportSkippedMounts: @reportSkippedMounts)
             end
 
             # Resolve the parent and reject links leading outside an offline target.
@@ -277,9 +278,9 @@ module ISM
                     begin
                         apply(path: path, descriptor: descriptor)
                     rescue exception : UnavailableTargetAccount
-                        raise exception unless deferUnavailableAccounts
-
-                        Core::Notification.deferredBootstrapSecurityMap(path: path, reason: exception.message.to_s)
+                        if !deferUnavailableAccounts
+                            raise exception
+                        end
                     end
                 end
             end
@@ -294,7 +295,6 @@ module ISM
 
                     mapPath = software.securityMapFilePath
                     if !File.file?(mapPath)
-                        Core::Notification.missingBootstrapSecurityMap(software: software)
                         next
                     end
 

@@ -83,9 +83,8 @@ module ISM
                 TaskBuildingProcessErrorText1 = "The #{CommandLine::Default::Name}'s task located at "
                 TaskBuildingProcessErrorText2 = " is facing a compilation issue:"
                 TaskBuildingErrorNotificationHelp = "This issue can be related to a software installer or #{CommandLine::Default::Name} itself. Please join this log when you report the bug."
-                ApplyBootstrapSecurityMapsText = "Applying bootstrap security maps"
-                MissingBootstrapSecurityMapText = "Security map unavailable for %s."
-                DeferredBootstrapSecurityMapText = "Deferred security map for %s. %s"
+                RestoreInstalledSecurityMapsText = "Establishing file ownership and permissions based on security maps"
+                FinishInstalledSecurityMapsText = "Adjusting file ownership and permissions based on security maps"
                 SetupChrootPermissionsText = "Setting baseline ownership for the target system"
                 PrepareChrootProcText = "Mounting /proc in the target system"
                 PrepareChrootSysText = "Mounting /sys in the target system"
@@ -586,16 +585,12 @@ module ISM
                 runningSubProcess(Default::SetupChrootPermissionsText)
             end
 
-            def self.applyBootstrapSecurityMaps
-                runningSubProcess(Default::ApplyBootstrapSecurityMapsText)
-            end
-
-            def self.deferredBootstrapSecurityMap(path : String, reason : String)
-                runningSubProcess(Default::DeferredBootstrapSecurityMapText % {path.inspect, reason})
-            end
-
-            def self.missingBootstrapSecurityMap(software : Software::Information)
-                runningSubProcess(Default::MissingBootstrapSecurityMapText % {software.colouredFullVersionName})
+            def self.applyBootstrapSecurityMaps(deferUnavailableAccounts : Bool)
+                if deferUnavailableAccounts
+                    runningSubProcess(Default::RestoreInstalledSecurityMapsText)
+                else
+                    runningSubProcess(Default::FinishInstalledSecurityMapsText)
+                end
             end
 
             def self.prepareChrootProc

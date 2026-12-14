@@ -477,9 +477,9 @@ module ISM
 
         # Restores installed security metadata after the bootstrap ownership sweep.
         private def applyBootstrapSecurityMaps(deferUnavailableAccounts : Bool)
-            Core::Notification.applyBootstrapSecurityMaps
+            Core::Notification.applyBootstrapSecurityMaps(deferUnavailableAccounts: deferUnavailableAccounts)
             Core::Security.runAsSuperUser do
-                metadata = Software::SecurityMetadata.new(Ism)
+                metadata = Software::SecurityMetadata.new(Ism, reportSkippedMounts: false)
                 metadata.applyInstalledMaps(softwares: Ism.completedInstalledSoftwares,
                                             currentMap: @information.securityMap,
                                             currentPaths: @bootstrapInstalledPaths,
