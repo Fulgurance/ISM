@@ -13,6 +13,7 @@ module ISM
                 Description = "Manage system security"
                 Options = Array(CommandLine::Option){
                     Security::Keyring.new,
+                    Security::ShowSecurityMap.new,
                     Security::LockSystem.new,
                     Security::UnlockSystem.new
                 }

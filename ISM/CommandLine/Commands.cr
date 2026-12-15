@@ -40,7 +40,7 @@ module ISM
             case option
             when ISM::Option::Software::Search, ISM::Option::System::Component::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Port::Search
+            when ISM::Option::Port::Search, ISM::Option::Security::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Settings::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
@@ -100,6 +100,17 @@ module ISM
             case option
             when ISM::Option::Software::Search, ISM::Option::System::Component::List
                 loadReadOnlySoftwareDatabases
+            when ISM::Option::Security::ShowSecurityMap
+                # The map belongs to the catalogue. Installed records can remain in use.
+                if ARGV.size == 3
+                    if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                        loadSoftwareDatabase
+                    end
+
+                    if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+                        loadPortsDatabase
+                    end
+                end
             when ISM::Option::Port::Search
                 if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
                     loadPortsDatabase
