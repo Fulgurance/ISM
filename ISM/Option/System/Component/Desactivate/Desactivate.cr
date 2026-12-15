@@ -38,7 +38,7 @@ module ISM
                             matchingSoftware = Ism.getSoftwareInformation(ARGV[1].downcase, allowSearchByNameOnly: true)
 
                             if !matchingSoftware.isValid
-                                puts Default::NoMatchFound + "#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
+                                puts "#{Default::NoMatchFound}#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
                                 puts Default::NoMatchFoundAdvice
                             else
                                 if ARGV[2] == @shortText || ARGV[2] == @longText
@@ -53,19 +53,13 @@ module ISM
                                         end
                                     end
 
-                                    matchingSoftwareText = "#{("@"+matchingSoftware.port).colorize(ISM::Core::Colour::Default::Red)}:#{matchingSoftware.name.colorize(ISM::Core::Colour::Default::Green)}"
+                                    matchingSoftwareText = "#{("@#{matchingSoftware.port}").colorize(ISM::Core::Colour::Default::Red)}:#{matchingSoftware.name.colorize(ISM::Core::Colour::Default::Green)}"
 
                                     if match
                                         matchingSoftware.writeConfiguration(matchingSoftware.settingsFilePath)
-                                        ISM::Core::Notification.runningProcess(   Default::SetText1 +
-                                                                    "#{matchingOption.name.colorize(ISM::Core::Colour::Default::Green)}" +
-                                                                    Default::SetText2 +
-                                                                    matchingSoftwareText)
+                                        ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{matchingOption.name.colorize(ISM::Core::Colour::Default::Green)}#{Default::SetText2}#{matchingSoftwareText}")
                                     else
-                                        ISM::Core::Notification.error( Default::OptionNoMatchFound1 +
-                                                                "#{ARGV[3].colorize(ISM::Core::Colour::Default::Green)}" +
-                                                                Default::OptionNoMatchFound2 +
-                                                                matchingSoftwareText,nil)
+                                        ISM::Core::Notification.error( "#{Default::OptionNoMatchFound1}#{ARGV[3].colorize(ISM::Core::Colour::Default::Green)}#{Default::OptionNoMatchFound2}#{matchingSoftwareText}",nil)
                                     end
                                 else
                                     showHelp
@@ -76,9 +70,7 @@ module ISM
                     end
 
                     def showHelp
-                        puts    Default::ShowHelpDescription +
-                                "\n\n\t" + Default::ShowHelpExampleText1 +
-                                "\t" + "#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
+                        puts    "#{Default::ShowHelpDescription}\n\n\t#{Default::ShowHelpExampleText1}\t#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
                     end
 
                 end

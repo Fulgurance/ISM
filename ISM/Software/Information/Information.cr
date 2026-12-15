@@ -105,14 +105,14 @@ module ISM
                     fallback = Default::Fallback
 
                     if !@defaultOption.empty?
-                        fallback += " " + @defaultOption
+                        fallback = "#{Default::Fallback} #{@defaultOption}"
                     end
 
-                    result = [Default::Header + @name, fallback, Default::Minimum + @minimum.to_s,
-                              Default::Maximum + maximumText, Default::Members]
+                    result = ["#{Default::Header}#{@name}", fallback, "#{Default::Minimum}#{@minimum.to_s}",
+                              "#{Default::Maximum}#{maximumText}", Default::Members]
 
                     @options.each do |member|
-                        result << Default::Member + member
+                        result << "#{Default::Member}#{member}"
                     end
 
                     return result
@@ -384,44 +384,27 @@ module ISM
             end
 
             def mainDirectoryPath : String
-                return Ism.settings.rootPath +
-                    Path::SoftwaresDirectory +
-                    @port + "/" +
-                    @name + "/" +
-                    @version + "/"
+                return "#{Ism.settings.rootPath}#{Path::SoftwaresDirectory}#{@port}/#{@name}/#{@version}/"
             end
 
             def filePath : String
-                return mainDirectoryPath + Filename::Information
+                return "#{mainDirectoryPath}#{Filename::Information}"
             end
 
             def requireFilePath : String
-                return mainDirectoryPath + Filename::Installer
+                return "#{mainDirectoryPath}#{Filename::Installer}"
             end
 
             def settingsFilePath : String
-                return  Ism.settings.rootPath +
-                        Path::SettingsSoftwaresDirectory +
-                        @port + "/" +
-                        @name + "/" +
-                        @version + "/" +
-                        Filename::SoftwareSettings
+                return  "#{Ism.settings.rootPath}#{Path::SettingsSoftwaresDirectory}#{@port}/#{@name}/#{@version}/#{Filename::SoftwareSettings}"
             end
 
             def installedDirectoryPath : String
-                return Ism.settings.rootPath +
-                    Path::InstalledSoftwaresDirectory +
-                    @port + "/" +
-                    @name + "/"
+                return "#{Ism.settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/"
             end
 
             def installedFilePath : String
-                return Ism.settings.rootPath +
-                    Path::InstalledSoftwaresDirectory +
-                    @port + "/" +
-                    @name + "/" +
-                    @version + "/" +
-                    Filename::Information
+                return "#{Ism.settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/#{@version}/#{Filename::Information}"
             end
 
             def optionExist(optionName : String) : Bool
@@ -559,12 +542,12 @@ module ISM
                                 if option.isPass
                                     return option.dependencies(allowDeepSearch, includeInstalled).reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
                                 else
-                                    dependenciesArray += option.dependencies(allowDeepSearch, includeInstalled)
+                                    dependenciesArray.concat(option.dependencies(allowDeepSearch, includeInstalled))
                                 end
                             end
                         else
                             if option.active || option.isPass
-                                dependenciesArray += option.dependencies(allowDeepSearch, includeInstalled)
+                                dependenciesArray.concat(option.dependencies(allowDeepSearch, includeInstalled))
                             end
 
                             if !option.active && option.isPass
@@ -621,7 +604,7 @@ module ISM
                 @options.each do |option|
 
                     if option.active
-                        dependenciesArray += option.kernelDependencies
+                        dependenciesArray.concat(option.kernelDependencies)
                     end
 
                 end
@@ -637,15 +620,15 @@ module ISM
             end
 
             def archiveName : String
-                return archiveBaseName+archiveExtensionName
+                return "#{archiveBaseName}#{archiveExtensionName}"
             end
 
             def archiveSha512Name : String
-                return archiveName+archiveSha512ExtensionName
+                return "#{archiveName}#{archiveSha512ExtensionName}"
             end
 
             def archiveSignatureName : String
-                return archiveName+archiveSignatureExtensionName
+                return "#{archiveName}#{archiveSignatureExtensionName}"
             end
 
             def archiveBaseName : String
@@ -665,15 +648,15 @@ module ISM
             end
 
             def sourcesLink : String
-                return Ism.mirrorsSettings.sourcesLink+archiveName
+                return "#{Ism.mirrorsSettings.sourcesLink}#{archiveName}"
             end
 
             def sourcesSha512Link : String
-                return Ism.mirrorsSettings.sourcesLink+archiveSha512Name
+                return "#{Ism.mirrorsSettings.sourcesLink}#{archiveSha512Name}"
             end
 
             def sourcesSignatureLink : String
-                return Ism.mirrorsSettings.sourcesLink+archiveSignatureName
+                return "#{Ism.mirrorsSettings.sourcesLink}#{archiveSignatureName}"
             end
 
             def sourcesPublicKeyLink : String
@@ -795,7 +778,7 @@ module ISM
             end
 
             def securityMapFilePath : String
-                return mainDirectoryPath + Filename::SecurityMap
+                return "#{mainDirectoryPath}#{Filename::SecurityMap}"
 
                 rescue exception
                     ISM::Error.show(className: "ISM::Software::Information",
@@ -817,7 +800,7 @@ module ISM
             end
 
             def publicKeyFilePath : String
-                return mainDirectoryPath + Filename::PublicKey
+                return "#{mainDirectoryPath}#{Filename::PublicKey}"
 
                 rescue exception
                     ISM::Error.show(className: "ISM::Software::Information",

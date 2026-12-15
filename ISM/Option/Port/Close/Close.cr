@@ -34,15 +34,14 @@ module ISM
 
                             if port && port.local?
                                 colour = ISM::Core::Colour::Default::Green
-                                message = Default::CloseLocalPortText.colorize(colour).to_s + port.colouredDisplayName +
-                                          ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s + port.colouredLocalPath
+                                message = "#{Default::CloseLocalPortText.colorize(colour).to_s}#{port.colouredDisplayName}#{ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s}#{port.colouredLocalPath}"
                                 ISM::Core::Notification.runningProcess(message)
                             else
-                                ISM::Core::Notification.runningProcess(Default::CloseText + ARGV[2])
+                                ISM::Core::Notification.runningProcess("#{Default::CloseText}#{ARGV[2]}")
                             end
                             ISM::Port.delete(ARGV[2])
                         else
-                            ISM::Core::Notification.error(Default::NoMatchFoundText1+ARGV[2]+Default::NoMatchFoundText2,nil)
+                            ISM::Core::Notification.error("#{Default::NoMatchFoundText1}#{ARGV[2]}#{Default::NoMatchFoundText2}",nil)
                         end
                     end
                 end

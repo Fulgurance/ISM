@@ -49,7 +49,7 @@ module ISM
             LocalRecipeIdentityMismatch = "The port, name, or version in Information.inf does not match its directory."
             MissingLocalInstaller = "Installer.cr is missing or is not a regular file."
 
-            enum OpenResult
+            enum OpenResult : UInt8
 
                 Opened
                 AlreadyOpen
@@ -82,10 +82,10 @@ module ISM
         # Example: a local port named Demo is displayed as [/]Demo.
         def displayName : String
             if local?
-                return Default::LocalPrefix + @name
+                return "#{Default::LocalPrefix}#{@name}"
             end
 
-            return Default::RemotePrefix + @name
+            return "#{Default::RemotePrefix}#{@name}"
         end
 
         # Colours the local marker and name together wherever a port is displayed.
@@ -113,7 +113,7 @@ module ISM
                 return port.displayName
             end
 
-            return Default::RemotePrefix + name
+            return "#{Default::RemotePrefix}#{name}"
         end
 
         # Colours a registered port name and keeps the caller’s existing colour for remote ports.
@@ -125,23 +125,21 @@ module ISM
                 return port.colouredDisplayName(remoteColour: remoteColour)
             end
 
-            return (Default::RemotePrefix + name).colorize(remoteColour).to_s
+            return ("#{Default::RemotePrefix}#{name}").colorize(remoteColour).to_s
         end
 
         # Colours each part of a local failure while keeping the full source path readable.
         # Example: an opening failure uses white text and a light-purple path.
         private def localFailureMessage(prefix : String, reason : String?, failureColour = ISM::Core::Colour::Default::Red) : String
-            return prefix.colorize(failureColour).to_s + colouredDisplayName +
-                   Default::LocalPortSourceText.colorize(failureColour).to_s + colouredLocalPath +
-                   Core::Notification.colourReasonLabels(text: Default::LocalFailureReasonText + reason.to_s, textColour: failureColour)
+            return "#{prefix.colorize(failureColour).to_s}#{colouredDisplayName}#{Default::LocalPortSourceText.colorize(failureColour).to_s}#{colouredLocalPath}#{Core::Notification.colourReasonLabels(text: "#{Default::LocalFailureReasonText}#{reason.to_s}", textColour: failureColour)}"
         end
 
         def self.filePathPrefix : String
-            return Ism.settings.rootPath+Path::PortsDirectory
+            return "#{Ism.settings.rootPath}#{Path::PortsDirectory}"
         end
 
         def self.directoryPathPrefix : String
-            return Ism.settings.rootPath+Path::SoftwaresDirectory
+            return "#{Ism.settings.rootPath}#{Path::SoftwaresDirectory}"
         end
 
         def self.exists(name : String) : Bool
@@ -173,8 +171,8 @@ module ISM
                     filename = File.basename(port, ".inf")
 
                     if filename.downcase == name.downcase || "#{Default::RemotePrefix}#{filename.downcase}" == name.downcase || "#{Default::LocalPrefix}#{filename.downcase}" == name.downcase
-                        File.delete(self.filePathPrefix+filename+".inf")
-                        FileUtils.rm_r(self.directoryPathPrefix+filename)
+                        File.delete("#{self.filePathPrefix}#{filename}.inf")
+                        FileUtils.rm_r("#{self.directoryPathPrefix}#{filename}")
                         break
                     end
                 end
@@ -189,11 +187,11 @@ module ISM
         end
 
         def self.filePath(name : String) : String
-            return filePathPrefix+name+".inf"
+            return "#{filePathPrefix}#{name}.inf"
         end
 
         def self.directoryPath(name : String) : String
-            return directoryPathPrefix+name
+            return "#{directoryPathPrefix}#{name}"
         end
 
         def self.loadConfiguration(path = filePath)
@@ -219,11 +217,11 @@ module ISM
         end
 
         def filePath : String
-            return self.class.filePathPrefix+@name+".inf"
+            return "#{self.class.filePathPrefix}#{@name}.inf"
         end
 
         def directoryPath : String
-            return self.class.directoryPathPrefix+@name
+            return "#{self.class.directoryPathPrefix}#{@name}"
         end
 
         def softwareNumber
@@ -336,7 +334,7 @@ module ISM
             source = File.realpath(@url)
             managed = File.realpath(self.class.directoryPathPrefix)
 
-            if source == managed || source.starts_with?(managed + "/") || managed.starts_with?(source.chomp('/') + "/")
+            if source == managed || source.starts_with?("#{managed}/") || managed.starts_with?("#{source.chomp('/')}/")
                 raise ArgumentError.new(Default::InvalidLocalSource % {source})
             end
 

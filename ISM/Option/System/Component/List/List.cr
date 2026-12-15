@@ -29,7 +29,7 @@ module ISM
 
                     def start
                         if Ism.components.empty?
-                            puts Default::NoMatchFound + "#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
+                            puts "#{Default::NoMatchFound}#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             puts "\n"

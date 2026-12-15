@@ -19,7 +19,7 @@ module ISM
             annotation Ignore
             end
 
-            class Line
+            struct Line
 
                 getter text : String
                 getter number : Int32
@@ -112,7 +112,11 @@ module ISM
                         parents[depth - 1].children << entry
                     end
 
-                    parents.pop(parents.size - depth)
+                    # Discard completed levels without allocating an array of removed entries.
+                    while parents.size > depth
+                        parents.pop
+                    end
+
                     parents << entry
                 end
 

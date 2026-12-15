@@ -314,12 +314,12 @@ module ISM
                             end
                         end
 
-                        nextDependencies += dependencies[key].dependencies
+                        nextDependencies.concat(dependencies[key].dependencies)
                     end
 
                 end
 
-                currentDependencies = nextDependencies.dup
+                currentDependencies, nextDependencies = nextDependencies, currentDependencies
                 nextDependencies.clear
 
             end
@@ -386,7 +386,7 @@ module ISM
                                 #-------------------
                                 #If it's related to an optional codependency:
                                 #   Clone and delete codependencies from clone list with different name (ex: name-codependency) (disable options if it relative to the options)
-                                if !key1.includes?("-#{Default::CodependencyExtensionText}") && !key2.includes?("-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?(key1+"-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?(key2+"-#{Default::CodependencyExtensionText}")
+                                if !key1.includes?("-#{Default::CodependencyExtensionText}") && !key2.includes?("-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?("#{key1}-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?("#{key2}-#{Default::CodependencyExtensionText}")
 
                                     #RELATED TO OPTION OR DIRECT DEPENDENCY ?
                                     key1HaveOptionalCodependency = calculatedDependencies[key1][0].option(calculatedDependencies[key2][0].name)
@@ -394,9 +394,9 @@ module ISM
 
                                     #--------------------------------------------------------------------
                                     if key1HaveOptionalCodependency
-                                        calculatedDependencies[key1+"-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key1].clone
+                                        calculatedDependencies["#{key1}-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key1].clone
 
-                                        calculatedDependencies[key1+"-#{Default::CodependencyExtensionText}"].each do |dependency|
+                                        calculatedDependencies["#{key1}-#{Default::CodependencyExtensionText}"].each do |dependency|
                                             playCalculationAnimation
 
                                             if dependency.hiddenName == key2
@@ -404,7 +404,7 @@ module ISM
                                             end
                                         end
 
-                                        calculatedDependencies[key1+"-#{Default::CodependencyExtensionText}"][0].options.each do |option|
+                                        calculatedDependencies["#{key1}-#{Default::CodependencyExtensionText}"][0].options.each do |option|
                                             playCalculationAnimation
 
                                             option.dependencies.each do |dependency|
@@ -424,9 +424,9 @@ module ISM
                                     #--------------------------------------------------------------------
                                     if key2HaveOptionalCodependency
 
-                                        calculatedDependencies[key2+"-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key2].clone
+                                        calculatedDependencies["#{key2}-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key2].clone
 
-                                        calculatedDependencies[key2+"-#{Default::CodependencyExtensionText}"].each do |dependency|
+                                        calculatedDependencies["#{key2}-#{Default::CodependencyExtensionText}"].each do |dependency|
                                             playCalculationAnimation
 
                                             if dependency.hiddenName == key1
@@ -434,7 +434,7 @@ module ISM
                                             end
                                         end
 
-                                        calculatedDependencies[key2+"-#{Default::CodependencyExtensionText}"][0].options.each do |option|
+                                        calculatedDependencies["#{key2}-#{Default::CodependencyExtensionText}"][0].options.each do |option|
                                             playCalculationAnimation
 
                                             option.dependencies.each do |dependency|
@@ -551,7 +551,7 @@ module ISM
                     next
                 end
 
-                prefix = (PythonDependency::Default::PrivatePrefixFormat % {provider.version}) + File::SEPARATOR_STRING
+                prefix = "#{(PythonDependency::Default::PrivatePrefixFormat % {provider.version})}#{File::SEPARATOR_STRING}"
                 consumers = links[provider.fullVersionName] ||= Array(Software::Information).new
 
                 installed.each do |consumer|
@@ -917,7 +917,7 @@ module ISM
 
                     if installedRemovalMatches(dependency: dependency, inventory: projected).empty?
                         if identities.includes?(consumer.fullVersionName) || !installedRemovalMatches(dependency: dependency, inventory: original).empty?
-                            raise ArgumentError.new(Default::InstalledRemovalRequired % {consumer.fullVersionName, (dependency.fullName + " " + dependency.versionDescriptor).strip})
+                            raise ArgumentError.new(Default::InstalledRemovalRequired % {consumer.fullVersionName, ("#{dependency.fullName} #{dependency.versionDescriptor}").strip})
                         end
                     end
                 end

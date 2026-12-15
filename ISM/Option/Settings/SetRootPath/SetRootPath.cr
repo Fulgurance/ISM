@@ -28,11 +28,11 @@ module ISM
                         path = ARGV[2]
 
                         if path[-1] != '/'
-                            path = path+"/"
+                            path = "#{path}/"
                         end
 
                         Ism.settings.setRootPath(path)
-                        ISM::Core::Notification.runningProcess(Default::SetText+path)
+                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{path}")
                     end
                 end
 

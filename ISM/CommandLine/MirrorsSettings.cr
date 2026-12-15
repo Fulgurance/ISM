@@ -21,7 +21,7 @@ module ISM
             end
 
             def self.filePath : String
-                return Ism.settings.rootPath+Default::MirrorsSettingsFilePath
+                return "#{Ism.settings.rootPath}#{Default::MirrorsSettingsFilePath}"
             end
 
             def self.generateConfiguration(path = filePath)

@@ -129,7 +129,7 @@ module ISM
                     return taskLocation(line: line, column: column, function: function)
                 end
 
-                if path.starts_with?(File.join(@libraryDirectory, "ISM") + "/") && path.ends_with?(Default::SourceExtension)
+                if path.starts_with?("#{File.join(@libraryDirectory, "ISM")}/") && path.ends_with?(Default::SourceExtension)
                     return Location.new(Default::Library, path, line, column, function)
                 end
 
@@ -294,7 +294,7 @@ module ISM
 
                 (first..last).each do |number|
                     line = lines[number - 1].gsub(Default::ControlCharacters, " ")
-                    source = number.to_s.rjust(width) + " | " + line.gsub("\t", Default::Indent)
+                    source = "#{number.to_s.rjust(width)} | #{line.gsub("\t", Default::Indent)}"
 
                     if number == position.line
                         text << Default::Arrow.colorize(Colour::Default::Red) << source.colorize(Colour::Default::White) << '\n'

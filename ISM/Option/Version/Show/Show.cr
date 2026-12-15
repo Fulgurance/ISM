@@ -28,7 +28,7 @@ module ISM
                     process = Process.run(  "git describe --all",
                                             output: processResult,
                                             shell: true,
-                                            chdir: "/"+Path::LibraryDirectory)
+                                            chdir: "/#{Path::LibraryDirectory}")
                     currentVersion = processResult.to_s.strip
                     currentVersion = currentVersion.lchop(currentVersion[0..currentVersion.rindex("/")])
 
@@ -37,7 +37,7 @@ module ISM
                     process = Process.run(  "git describe --tags",
                                             output: processResult,
                                             shell: true,
-                                            chdir: "/"+Path::LibraryDirectory)
+                                            chdir: "/#{Path::LibraryDirectory}")
                     currentTag = processResult.to_s.strip
 
                     processResult.clear
@@ -50,12 +50,12 @@ module ISM
                         process = Process.run(  "git rev-parse HEAD",
                                                 output: processResult,
                                                 shell: true,
-                                                chdir: "/"+Path::LibraryDirectory)
+                                                chdir: "/#{Path::LibraryDirectory}")
 
-                        currentVersion = currentVersion+"-"+processResult.to_s.strip
+                        currentVersion = "#{currentVersion}-#{processResult.to_s.strip}"
                     end
 
-                    version = versionPrefix + "#{currentVersion.colorize(ISM::Core::Colour::Default::Green)}"
+                    version = "#{versionPrefix}#{currentVersion.colorize(ISM::Core::Colour::Default::Green)}"
 
                     puts version
 

@@ -95,7 +95,7 @@ module ISM
                 end
 
                 begin
-                    prefix = pointer.address.to_s(16) + "-"
+                    prefix = "#{pointer.address.to_s(16)}-"
                     File.each_line(Default::OwnMappings) do |line|
                         if line.starts_with?(prefix)
                             fields = Default::ProbeMapping.match(line)

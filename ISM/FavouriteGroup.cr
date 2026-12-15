@@ -19,7 +19,7 @@ module ISM
         end
 
         def self.filePath(name = Default::Name) : String
-            return Ism.settings.rootPath+Path::FavouriteGroupsDirectory+name+".inf"
+            return "#{Ism.settings.rootPath}#{Path::FavouriteGroupsDirectory}#{name}.inf"
         end
 
         def self.generateConfiguration(path = filePath)

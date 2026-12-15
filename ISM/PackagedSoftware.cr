@@ -22,7 +22,7 @@ module ISM
 
                 filename = "#{entry.gsub(mainWorkDirectoryPathNoChroot,"")}"
 
-                moveFileNoChroot(entry,builtSoftwareDirectoryPathNoChroot+filename)
+                moveFileNoChroot(entry,"#{builtSoftwareDirectoryPathNoChroot}#{filename}")
 
             end
         end

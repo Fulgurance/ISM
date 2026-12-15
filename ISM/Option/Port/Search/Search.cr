@@ -41,7 +41,7 @@ module ISM
                         end
 
                         if matchingPortArray.empty?
-                            puts Default::NoMatchFound + "#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
+                            puts "#{Default::NoMatchFound}#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             matchingPortArray.each_with_index do |port, index|

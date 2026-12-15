@@ -176,7 +176,7 @@ module ISM
                     targetedPath = @settings.rootPath
 
                     splitPath.each do |dir|
-                        targetedPath += "/#{dir}"
+                        targetedPath = "#{targetedPath}/#{dir}"
 
                         Core::Security.changeFileOwner( path: targetedPath,
                                                         user: Default::Name,
@@ -248,7 +248,7 @@ module ISM
         end
 
         def loadNeededKernelOptions
-            path = @settings.rootPath+Path::NeededKernelOptionsDirectory
+            path = "#{@settings.rootPath}#{Path::NeededKernelOptionsDirectory}"
 
             neededKernelOptions = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
@@ -276,7 +276,7 @@ module ISM
         end
 
         private def loadKernelOptionDatabase
-            path = @settings.rootPath+Path::KernelOptionsDirectory
+            path = "#{@settings.rootPath}#{Path::KernelOptionsDirectory}"
 
             kernelDirectories = Dir.children(path)
 
@@ -304,12 +304,7 @@ module ISM
         end
 
         private def loadSoftware(port : String, name : String, version : String) : Software::Information
-            software = Software::Information.loadConfiguration(  @settings.rootPath +
-                                                                    Path::SoftwaresDirectory +
-                                                                    port + "/" +
-                                                                    name + "/" +
-                                                                    version + "/" +
-                                                                    Filename::Information)
+            software = Software::Information.loadConfiguration(  "#{@settings.rootPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
 
             settingsFilePath = "#{@settings.rootPath}#{Path::SettingsSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::SoftwareSettings}"
 
@@ -451,12 +446,7 @@ module ISM
 
         private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
             begin
-                return Software::Information.loadConfiguration(  @settings.rootPath +
-                                                                    Path::InstalledSoftwaresDirectory +
-                                                                    port + "/" +
-                                                                    name + "/" +
-                                                                    version + "/" +
-                                                                    Filename::Information)
+                return Software::Information.loadConfiguration(  "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
             rescue
                 return Software::Information.new
             end
@@ -791,13 +781,13 @@ module ISM
         # Example: /tools/bin/ar is handled before /tools/bin.
         private def removeRecordedTools(root : String, tools : String) : Set(String)
             guard = Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
-            prefix = "/" + Path::ToolsDirectory.rstrip('/')
+            prefix = "/#{Path::ToolsDirectory.rstrip('/')}"
             paths = Set(String).new
             removed = Set(String).new
 
             @installedSoftwares.each do |software|
                 software.installedFiles.each do |file|
-                    if file.path == prefix || file.path.starts_with?(prefix + "/")
+                    if file.path == prefix || file.path.starts_with?("#{prefix}/")
                         paths.add(file.path)
                     end
                 end
@@ -806,7 +796,7 @@ module ISM
             paths.to_a.sort_by { |path| -path.count('/') }.each do |recordedPath|
                 path = absoluteUninstallPath(root: root, recordedPath: recordedPath)
 
-                if path != tools && !path.starts_with?(tools + "/")
+                if path != tools && !path.starts_with?("#{tools}/")
                     next
                 end
 
@@ -1404,7 +1394,7 @@ module ISM
             end
 
             parent = File.realpath(File.dirname(path))
-            prefix = root.rstrip('/') + "/"
+            prefix = "#{root.rstrip('/')}/"
 
             if parent != root && !parent.starts_with?(prefix)
                 raise ArgumentError.new((ISM::CommandLine::Default::InstalledPathIsOutsideTheTargetRootText % {recordedPath}))
@@ -2098,11 +2088,11 @@ module ISM
             prefix = File.expand_path(File.join(@settings.rootPath, Path::BuiltSoftwaresDirectory)).rstrip('/')
             workspace = File.expand_path(path).rstrip('/')
 
-            if !workspace.starts_with?(prefix + "/")
+            if !workspace.starts_with?("#{prefix}/")
                 raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
             end
 
-            parts = workspace.lchop(prefix + "/").split('/')
+            parts = workspace.lchop("#{prefix}/").split('/')
             if parts.size != 2 || path.split('/').includes?("..")
                 raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
             end
@@ -2183,15 +2173,15 @@ module ISM
         end
 
         def addPatch(path : String, softwareVersionName : String) : Bool
-            if !Dir.exists?(@settings.rootPath+Path::PatchesDirectory+"/#{softwareVersionName}")
-                Dir.mkdir_p(@settings.rootPath+Path::PatchesDirectory+"/#{softwareVersionName}")
+            if !Dir.exists?("#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}")
+                Dir.mkdir_p("#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}")
             end
 
             patchFileName = path.lchop(path[0..path.rindex("/")])
 
             begin
                 FileUtils.cp(   path,
-                                @settings.rootPath+Path::PatchesDirectory+"/#{softwareVersionName}/#{patchFileName}")
+                                "#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}/#{patchFileName}")
             rescue
                 return false
             end
@@ -2207,7 +2197,7 @@ module ISM
         end
 
         def deletePatch(patchName : String, softwareVersionName : String) : Bool
-            path = @settings.rootPath+Path::PatchesDirectory+"/#{softwareVersionName}/#{patchName}"
+            path = "#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}/#{patchName}"
 
             begin
                 FileUtils.rm(path)
@@ -2337,16 +2327,17 @@ module ISM
 
             rootMode = false
 
-            environmentCommand = String.new
             profile = String.new
             requestedCommands = String.new
 
-            if environmentFilePath != ""
-                environmentCommand = "source \"#{environmentFilePath}\" && "
-            end
+            environmentCommand = String.build do |output|
+                if environmentFilePath != ""
+                    output << "source \"" << environmentFilePath << "\" && "
+                end
 
-            environment.keys.each do |key|
-                environmentCommand += "#{key}=\"#{environment[key]}\" "
+                environment.each do |key, value|
+                    output << key << "=\"" << value << "\" "
+                end
             end
 
             if targetSystemInformation.handleChroot || !targetSystemInformation.handleChroot && @settings.rootPath == "/"
@@ -3467,7 +3458,7 @@ module ISM
                 detail = errorOutput.to_s.strip
 
                 unless detail.empty?
-                    message += "\n#{detail}"
+                    message = "#{message}\n#{detail}"
                 end
 
                 raise IO::Error.new(message)
@@ -3511,7 +3502,7 @@ module ISM
         # Quotes a file path for ISM's shell command runner.
         # Example: a directory containing spaces stays a single argument.
         private def quoteKernelCommandPath(path : String) : String
-            return "'" + path.gsub("'") { "'\\''" } + "'"
+            return "'#{path.gsub("'") { "'\\''" }}'"
         end
 
         def buildKernel
@@ -3575,7 +3566,7 @@ module ISM
         end
 
         def kernelSourcesPath : String
-            return File.join(@settings.rootPath, "usr", "src", mainKernelName) + "/"
+            return "#{File.join(@settings.rootPath, "usr", "src", mainKernelName)}/"
         end
 
         def kernelConfigPath : String

@@ -7,7 +7,7 @@ module ISM
             RecursiveKconfigSourceText = "Recursive Kconfig source: %s"
             UnmatchedInText = "Unmatched %s in %s"
 
-            enum ValueKind
+            enum ValueKind : UInt8
                 Integer
                 Hexadecimal
                 Text
@@ -541,7 +541,7 @@ module ISM
         # Joins backslash-continued Kconfig statements before parsing.
         # Example: "depends on A && \\" and "B" become one dependency.
         private def readKconfigLine(sourceFile : File) : String?
-            continued = ""
+            continued = nil
 
             loop do
                 line = sourceFile.gets(chomp: true)
@@ -551,14 +551,23 @@ module ISM
                 end
 
                 if !line.ends_with?('\\')
-                    return continued + line
+                    if continued
+                        continued << line
+                        return continued.to_s
+                    end
+
+                    return line
                 end
 
-                continued += line[0...-1] + " "
+                if continued.nil?
+                    continued = String::Builder.new
+                end
+
+                continued << line[0...-1] << ' '
             end
 
-            if !continued.empty?
-                return continued
+            if continued
+                return continued.to_s
             end
 
             return nil

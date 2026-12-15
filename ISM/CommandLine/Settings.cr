@@ -133,7 +133,7 @@ module ISM
             end
 
             def self.filePath : String
-                return "/"+Default::SettingsFilePath
+                return "/#{Default::SettingsFilePath}"
             end
 
             def self.generateConfiguration(path = filePath)
@@ -332,7 +332,7 @@ module ISM
                                             systemVariant = chrootConfiguration.systemVariant,
                                             systemVariantId = chrootConfiguration.systemVariantId)
                 self.class.writeConfiguration(  #File path
-                                                @rootPath+Default::SettingsFilePath,
+                                                "#{@rootPath}#{Default::SettingsFilePath}",
                                                 #Generic parameters
                                                 Default::RootPath,
                                                 defaultMirror,
@@ -368,7 +368,7 @@ module ISM
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeChrootConfiguration",
                                     errorTitle: "Execution failure",
-                                    error: "Failed to write chroot configuration file to #{@rootPath+Default::SettingsFilePath}",
+                                    error: "Failed to write chroot configuration file to #{"#{@rootPath}#{Default::SettingsFilePath}"}",
                                     exception: exception)
             end
 
@@ -386,7 +386,7 @@ module ISM
             end
 
             private def chrootConfiguration
-                path = @rootPath+Default::SettingsFilePath
+                path = "#{@rootPath}#{Default::SettingsFilePath}"
 
                 return self.class.loadConfiguration(path)
             end

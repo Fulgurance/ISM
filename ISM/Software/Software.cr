@@ -160,17 +160,17 @@ module ISM
 
         #Special function to improve performance (Internal use only)
         def workDirectoryPathNoChroot : String
-            return Ism.settings.sourcesPath+@information.port+"/"+@information.name+"/"+@information.version
+            return "#{Ism.settings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
         end
 
         #Special function to improve performance (Internal use only)
         def mainWorkDirectoryPathNoChroot : String
-            return workDirectoryPathNoChroot+"/"+@mainSourceDirectoryName
+            return "#{workDirectoryPathNoChroot}/#{@mainSourceDirectoryName}"
         end
 
         #Special function to improve performance (Internal use only)
         def buildDirectoryPathNoChroot(entry = Default::MainBuildDirectoryEntry) : String
-            return mainWorkDirectoryPathNoChroot+"/"+"#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+            return "#{mainWorkDirectoryPathNoChroot}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
         end
 
         #Special function to improve performance (Internal use only)
@@ -179,15 +179,15 @@ module ISM
         end
 
         def workDirectoryPath : String
-            return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}"+@information.port+"/"+@information.name+"/"+@information.version : Ism.settings.sourcesPath+@information.port+"/"+@information.name+"/"+@information.version
+            return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}" : "#{Ism.settings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
         end
 
         def mainWorkDirectoryPath : String
-            return workDirectoryPath+"/"+@mainSourceDirectoryName
+            return "#{workDirectoryPath}/#{@mainSourceDirectoryName}"
         end
 
         def buildDirectoryPath(entry = Default::MainBuildDirectoryEntry) : String
-            return mainWorkDirectoryPath+"/"+"#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+            return "#{mainWorkDirectoryPath}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
         end
 
         def builtSoftwareDirectoryPath : String
@@ -197,7 +197,7 @@ module ISM
         def directoryContent(path : String, matchHidden = false) : Array(String)
             path = "#{path}/*"
 
-            fileList = Dir.glob((Ism.targetSystemInformation.handleChroot ? Ism.settings.rootPath+path : path), match: (matchHidden ? File::MatchOptions.glob_default : File::MatchOptions::None))
+            fileList = Dir.glob((Ism.targetSystemInformation.handleChroot ? "#{Ism.settings.rootPath}#{path}" : path), match: (matchHidden ? File::MatchOptions.glob_default : File::MatchOptions::None))
 
             return fileList.map { |file| (Ism.targetSystemInformation.handleChroot ? file[(Ism.settings.rootPath.size-1)..-1] : file)}
 
@@ -338,8 +338,8 @@ module ISM
 
             mountGuard.reportSweepExclusions
             mountExclusions = mountGuard.sweepExclusions.map do |path|
-                relativePath = "." + path.lchop(root)
-                pattern = relativePath.gsub(/[\\*?\[\]]/) { |character| "\\" + character }
+                relativePath = ".#{path.lchop(root)}"
+                pattern = relativePath.gsub(/[\\*?\[\]]/) { |character| "\\#{character}" }
                 "-path #{Process.quote(pattern)} -prune -o"
             end.join(" ")
 
@@ -665,7 +665,7 @@ module ISM
         # Example: a failed Sources.tar.xz transfer leaves any existing archive in place.
         def downloadFile(link : String, filename : String, fileExtensionName : String)
             source = downloadSourceUri(link: link)
-            fileName = filename + fileExtensionName
+            fileName = "#{filename}#{fileExtensionName}"
             displayName = DownloadDisplayName.new(name: filename, extension: fileExtensionName)
             directory = workDirectoryPathNoChroot
             filePath = File.join(directory, fileName)
@@ -985,20 +985,21 @@ module ISM
             paintedName = formatDownloadName(name: name, extension: extension, width: labelWidth)
             marker = "| ".colorize(ISM::Core::Colour::Default::Green).toggle(true)
             status = progress.colorize(ISM::Core::Colour::Default::Green).toggle(true)
-            text = "#{indentation}#{marker}#{paintedName} [#{size}, #{status}]"
+            text = String::Builder.new
+            text << indentation << marker << paintedName << " [" << size << ", " << status << ']'
 
             if !rate.empty?
                 openingBrace = "{".colorize(ISM::Core::Colour::Default::Green).toggle(true)
                 closingBrace = "}".colorize(ISM::Core::Colour::Default::Green).toggle(true)
-                text += " #{openingBrace}#{rate}#{closingBrace}"
+                text << ' ' << openingBrace << rate << closingBrace
             end
 
             if addressWidth >= 8 && !address.empty?
                 shownAddress = truncateDownloadLabel(text: address, width: addressWidth)
-                text += " (#{shownAddress.colorize(ISM::Core::Colour::Default::Magenta).toggle(true)})"
+                text << " (" << shownAddress.colorize(ISM::Core::Colour::Default::Magenta).toggle(true) << ')'
             end
 
-            return text
+            return text.to_s
         end
 
         # Keeps the original extension colour when space allows the extension to fit.
@@ -1011,7 +1012,7 @@ module ISM
                 return "#{shownName}#{extension.colorize(ISM::Core::Colour::Default::FileExtension).toggle(true)}"
             end
 
-            return truncateDownloadLabel(text: name + extension, width: width)
+            return truncateDownloadLabel(text: "#{name}#{extension}", width: width)
         end
 
         # Replaces characters that could move the cursor inside the progress line.
@@ -1163,7 +1164,7 @@ module ISM
             ISM::Core::Notification.checkIntegrityFile("#{Default::SourcesArchiveName}")
 
             checkIntegrity( archive:    "#{workDirectoryPathNoChroot}/#{Default::SourcesArchiveName}",
-                            sha512:     getFileContent(workDirectoryPathNoChroot+"/"+Default::SourcesSha512ArchiveName).strip)
+                            sha512:     getFileContent("#{workDirectoryPathNoChroot}/#{Default::SourcesSha512ArchiveName}").strip)
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1247,7 +1248,7 @@ module ISM
                                 exception: exception)
         end
 
-        def checkAuthenticity(archive : String, archiveSignature : String, publicSignature : String, archiveSha512 : String = archive+".sha512")
+        def checkAuthenticity(archive : String, archiveSignature : String, publicSignature : String, archiveSha512 : String = "#{archive}.sha512")
             # Verify and compare the same checksum bytes even if the downloaded file is replaced.
             checksum = File.open(archiveSha512) do |file|
                 content = file.read_string(129)
@@ -1297,8 +1298,8 @@ module ISM
             end
 
             #Copy of the current available patches from the port
-            if Dir.exists?(@information.mainDirectoryPath+"/"+Default::PatchesDirectoryName)
-                copyDirectoryNoChroot(@information.mainDirectoryPath+"/"+Default::PatchesDirectoryName,workDirectoryPathNoChroot+"/"+Default::PatchesDirectoryName)
+            if Dir.exists?("#{@information.mainDirectoryPath}/#{Default::PatchesDirectoryName}")
+                copyDirectoryNoChroot("#{@information.mainDirectoryPath}/#{Default::PatchesDirectoryName}","#{workDirectoryPathNoChroot}/#{Default::PatchesDirectoryName}")
             end
 
             rescue exception
@@ -1310,8 +1311,8 @@ module ISM
         end
 
         def extractSources
-            extractArchive(workDirectoryPathNoChroot+"/"+Default::SourcesArchiveName, workDirectoryPathNoChroot)
-            moveFileNoChroot(workDirectoryPathNoChroot+"/"+@information.versionName,workDirectoryPathNoChroot+"/"+Default::SourcesDirectoryName)
+            extractArchive("#{workDirectoryPathNoChroot}/#{Default::SourcesArchiveName}", workDirectoryPathNoChroot)
+            moveFileNoChroot("#{workDirectoryPathNoChroot}/#{@information.versionName}","#{workDirectoryPathNoChroot}/#{Default::SourcesDirectoryName}")
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1355,14 +1356,14 @@ module ISM
         def patch
             ISM::Core::Notification.patch(@information)
 
-            if Dir.exists?("#{workDirectoryPathNoChroot+"/"+Default::PatchesDirectoryName}")
-                Dir["#{workDirectoryPathNoChroot+"/"+Default::PatchesDirectoryName}/*"].each do |patch|
+            if Dir.exists?("#{"#{workDirectoryPathNoChroot}/#{Default::PatchesDirectoryName}"}")
+                Dir["#{"#{workDirectoryPathNoChroot}/#{Default::PatchesDirectoryName}"}/*"].each do |patch|
                     applyPatch(patch)
                 end
             end
 
-            if Dir.exists?(Ism.settings.rootPath+ISM::Path::PatchesDirectory+"/#{@information.versionName}")
-                Dir[Ism.settings.rootPath+ISM::Path::PatchesDirectory+"/#{@information.versionName}/*"].each do |patch|
+            if Dir.exists?("#{Ism.settings.rootPath}#{ISM::Path::PatchesDirectory}/#{@information.versionName}")
+                Dir["#{Ism.settings.rootPath}#{ISM::Path::PatchesDirectory}/#{@information.versionName}/*"].each do |patch|
                     patchName = patch.lchop(patch[0..patch.rindex("/")])
                     ISM::Core::Notification.localPatch(patchName)
                     applyPatch(patch)
@@ -1619,11 +1620,10 @@ module ISM
         end
 
         def deleteAllFilesRecursivelyFinishing(path : String, extensions = Array(String).new)
-            extensionCommands = String.new
-
-            extensions.each do |extension|
-                extensionCommands += ("-name ")
-                extensionCommands += ("\\*.#{extension} ")
+            extensionCommands = String.build do |output|
+                extensions.each do |extension|
+                    output << "-name \\*." << extension << ' '
+                end
             end
 
             requestedCommands = <<-CMD
@@ -2730,7 +2730,7 @@ module ISM
             requestedCommands = Array(String).new
 
             fileList.each do |file|
-                quotedPath = "'" + file.gsub("'", "'\\''") + "'"
+                quotedPath = "'#{file.gsub("'", "'\\''")}'"
                 requestedCommands.push("strip --strip-unneeded -- #{quotedPath} > /dev/null 2>&1")
             end
 
@@ -2769,7 +2769,7 @@ module ISM
             end.map { |software| SemanticVersion.parse(software.version) }
             currentSeries = [current.major.to_s, (ISM::Software::Default::MajorMinorVersionSeriesFormat % {current.major, current.minor})]
 
-            stagedRootPrefix = stagedRoot + File::SEPARATOR_STRING
+            stagedRootPrefix = "#{stagedRoot}#{File::SEPARATOR_STRING}"
 
             @defaultSymlinks.each do |path, (target, series)|
                 if series && !currentSeries.includes?(series)
@@ -3294,7 +3294,7 @@ module ISM
         end
 
         def kernelOptionsDatabasePath : String
-            return Ism.settings.rootPath+ISM::Path::KernelOptionsDirectory+mainKernelName
+            return "#{Ism.settings.rootPath}#{ISM::Path::KernelOptionsDirectory}#{mainKernelName}"
         end
 
         # Refreshes the option database using the same source reader as the solver.

@@ -23,7 +23,7 @@ module ISM
             end
 
             def self.filePath : String
-                return Ism.settings.rootPath+Default::SystemInformationFilePath
+                return "#{Ism.settings.rootPath}#{Default::SystemInformationFilePath}"
             end
 
             def self.generateConfiguration(path = filePath)

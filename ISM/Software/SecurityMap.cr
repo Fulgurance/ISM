@@ -84,9 +84,9 @@ module ISM
             def exactTarget(entry : Software::SecurityDescriptor) : String?
                 case entry.target
                 when Software::SecurityDescriptor::Default::SourcesPathEntryName
-                    return "/" + ISM::Path::SourcesDirectory.rstrip('/')
+                    return "/#{ISM::Path::SourcesDirectory.rstrip('/')}"
                 when Software::SecurityDescriptor::Default::ToolsPathEntryName
-                    return "/" + ISM::Path::ToolsDirectory.rstrip('/')
+                    return "/#{ISM::Path::ToolsDirectory.rstrip('/')}"
                 else
                     target = entry.target
                     return nil if target && target.matches?(/[*?]/)

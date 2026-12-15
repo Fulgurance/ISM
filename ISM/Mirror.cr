@@ -23,7 +23,7 @@ module ISM
         end
 
         def self.filePath(codeName = Default::CodeName) : String
-            return Ism.settings.rootPath+Path::MirrorsDirectory+codeName+".inf"
+            return "#{Ism.settings.rootPath}#{Path::MirrorsDirectory}#{codeName}.inf"
         end
 
         def self.generateConfiguration(path = filePath)
@@ -83,7 +83,7 @@ module ISM
         end
 
         def sourcesLink : String
-            return defaultUrl+Default::SourcesLinkDirectory
+            return "#{defaultUrl}#{Default::SourcesLinkDirectory}"
         end
 
     end

@@ -61,7 +61,7 @@ module ISM
                                 @protected << mount.point
                             end
                         elsif inside?(path: mount.point, parent: @root)
-                            target = "/" + mount.point.lchop(@root).lchop('/')
+                            target = "/#{mount.point.lchop(@root).lchop('/')}"
                             rule = expected[target]?
 
                             if !rule || mount.readOnly || counts[mount.point] > 1 || !matches?(mount: mount, rule: rule)
@@ -200,7 +200,7 @@ module ISM
                     subvolume = rule.options.find { |option| option.starts_with?("subvol=") }
                     if subvolume
                         path = decodePath(subvolume.lchop("subvol="))
-                        return false unless mount.root == "/" + path.lchop('/')
+                        return false unless mount.root == "/#{path.lchop('/')}"
                     elsif mount.root != "/" || rule.options.any? { |option| option.starts_with?("subvolid=") && option != "subvolid=5" }
                         # An undeclared bind root or Btrfs subvolume cannot be verified.
                         return false
@@ -229,7 +229,7 @@ module ISM
                 end
 
                 private def inside?(path : String, parent : String) : Bool
-                    return path == parent || path.starts_with?(parent.rstrip('/') + "/")
+                    return path == parent || path.starts_with?("#{parent.rstrip('/')}/")
                 end
 
                 private def decodePath(path : String) : String
@@ -257,7 +257,7 @@ module ISM
             # Resolve the parent and reject links leading outside an offline target.
             def checkedPath(path : String) : String
                 parent = File.realpath(File.dirname(path))
-                unless @root == "/" || parent == @root || parent.starts_with?(@root + "/")
+                unless @root == "/" || parent == @root || parent.starts_with?("#{@root}/")
                     raise IO::Error.new("Installation path leaves the target root: #{path}")
                 end
                 return File.join(parent, File.basename(path))
@@ -413,8 +413,8 @@ module ISM
             private def excludedBootstrapPath?(path : String, allowWorkspaceRoots : Bool) : Bool
                 normalized = path.squeeze('/').rstrip('/')
                 return {Path::TemporaryDirectory, Path::RuntimeDataDirectory, Path::LogsDirectory}.any? do |directory|
-                    prefix = "/" + directory.rstrip('/')
-                    normalized.starts_with?(prefix + "/") || (normalized == prefix && !allowWorkspaceRoots)
+                    prefix = "/#{directory.rstrip('/')}"
+                    normalized.starts_with?("#{prefix}/") || (normalized == prefix && !allowWorkspaceRoots)
                 end
             end
 
@@ -567,7 +567,7 @@ module ISM
             end
 
             private def quote(value : String) : String
-                return "'" + value.gsub("'", "'\\''") + "'"
+                return "'#{value.gsub("'", "'\\''")}'"
             end
 
             private def run(command : String)

@@ -86,7 +86,7 @@ module ISM
                     print name.colorize(Colour::Default::Green).back(background)
                     print " /".colorize(Colour::Default::White).back(background)
                     print version.colorize(Colour::Default::SoftwareVersion).back(background)
-                    puts ("/" + " " * padding).colorize(Colour::Default::White).back(background)
+                    puts ("/#{" " * padding}").colorize(Colour::Default::White).back(background)
                 end
 
                 private def heading(text : String)
@@ -103,8 +103,7 @@ module ISM
                     wide = columns >= 24 + ownerWidth + groupWidth
 
                     if wide
-                        puts Default::Indent + Default::TypeTitle.ljust(15) + Default::Owner.ljust(ownerWidth) +
-                             Default::Group.ljust(groupWidth) + Default::Mode
+                        puts "#{Default::Indent}#{Default::TypeTitle.ljust(15)}#{Default::Owner.ljust(ownerWidth)}#{Default::Group.ljust(groupWidth)}#{Default::Mode}"
                     end
 
                     defaultRow(Default::FileType, configuration.fileUser, configuration.fileGroup, configuration.fileMode,
@@ -118,7 +117,7 @@ module ISM
                 private def defaultRow(type : String, user : String, group : String, mode : String,
                                        wide : Bool, ownerWidth : Int32, groupWidth : Int32)
                     if wide
-                        print Default::Indent + type.capitalize.ljust(15)
+                        print "#{Default::Indent}#{type.capitalize.ljust(15)}"
                         print printable(user).ljust(ownerWidth).colorize(Colour::Default::Purple)
                         print printable(group).ljust(groupWidth).colorize(Colour::Default::Blue)
                         puts colouredMode(mode: mode)
@@ -183,7 +182,7 @@ module ISM
                 private def showGroup(entries : Array(ISM::Software::SecurityDescriptor))
                     first = entries.first
                     puts
-                    puts Default::Indent + permissions(user: first.user, group: first.group, mode: first.mode)
+                    puts "#{Default::Indent}#{permissions(user: first.user, group: first.group, mode: first.mode)}"
                     attributes(configuration: first, indent: Default::TargetsIndent)
                     paths = entries.map do |entry|
                         printable(@map.exactTarget(entry) || entry.target.to_s)
@@ -230,8 +229,8 @@ module ISM
                     end
 
                     if !fields.empty?
-                        separator = columns >= 72 ? "      " : "\n" + indent
-                        puts indent + fields.join(separator)
+                        separator = columns >= 72 ? "      " : "\n#{indent}"
+                        puts "#{indent}#{fields.join(separator)}"
                     end
                 end
 
@@ -253,7 +252,7 @@ module ISM
 
                     paths.each_slice(count) do |row|
                         text = row.map_with_index { |path, index| index == row.size - 1 ? path : path.ljust(width) }.join
-                        puts Default::TargetsIndent + text.gsub(Default::Pattern) { |suffix| suffix.colorize(Colour::Default::SoftRed).to_s }
+                        puts "#{Default::TargetsIndent}#{text.gsub(Default::Pattern) { |suffix| suffix.colorize(Colour::Default::SoftRed).to_s }}"
                     end
                 end
 

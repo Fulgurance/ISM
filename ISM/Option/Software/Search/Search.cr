@@ -50,7 +50,7 @@ module ISM
                         end
 
                         if matchingSoftwaresArray.empty?
-                            puts Default::NoMatchFound + "#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
+                            puts "#{Default::NoMatchFound}#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
                             puts "\n"
@@ -59,179 +59,160 @@ module ISM
                                 greatestVersion = software.greatestVersion
 
                                 #TYPE
-                                puts    Default::TypeField +
-                                            "#{(greatestVersion.type).colorize(ISM::Core::Colour::Default::Magenta)}"
+                                puts    "#{Default::TypeField}#{(greatestVersion.type).colorize(ISM::Core::Colour::Default::Magenta)}"
                                 #PORT
                                 port = Ism.ports.find { |entry| entry.name == greatestVersion.port }
-                                puts    Default::PortField +
-                                            "#{ISM::Port.colouredDisplayName(name: greatestVersion.port, remoteColour: ISM::Core::Colour::Default::PortName)}"
+                                puts    "#{Default::PortField}#{ISM::Port.colouredDisplayName(name: greatestVersion.port, remoteColour: ISM::Core::Colour::Default::PortName)}"
 
                                 if port && port.local?
-                                    puts Default::LocalPortPathField.colorize(ISM::Core::Colour::Default::White).to_s + port.colouredLocalPath
+                                    puts "#{Default::LocalPortPathField.colorize(ISM::Core::Colour::Default::White).to_s}#{port.colouredLocalPath}"
                                 end
                                 #NAME
-                                puts    Default::NameField +
-                                            "#{greatestVersion.name.colorize(ISM::Core::Colour::Default::Green)}"
+                                puts    "#{Default::NameField}#{greatestVersion.name.colorize(ISM::Core::Colour::Default::Green)}"
                                 #DESCRIPTION
-                                puts    Default::DescriptionField +
-                                            "#{greatestVersion.description.colorize(ISM::Core::Colour::Default::Green)}"
+                                puts    "#{Default::DescriptionField}#{greatestVersion.description.colorize(ISM::Core::Colour::Default::Green)}"
 
                                 #ARCHITECTURE
-                                architecturesText = ""
-                                greatestVersion.architectures.each_with_index do |architecture, index|
-                                    architecturesText += architecture
-                                    if index+1 < greatestVersion.architectures.size
-                                        architecturesText += " | "
-                                    end
-                                end
+                                architecturesText = greatestVersion.architectures.join(" | ")
+
                                 if architecturesText.empty?
                                     architecturesText = Default::None
                                 end
-                                puts    Default::AvailablesArchitecturesField +
-                                            "#{architecturesText.colorize(ISM::Core::Colour::Default::Amber)}"
+                                puts    "#{Default::AvailablesArchitecturesField}#{architecturesText.colorize(ISM::Core::Colour::Default::Amber)}"
 
                                 #WEBSITE
-                                puts    Default::WebsiteField +
-                                            "#{greatestVersion.website.colorize(ISM::Core::Colour::Default::Green)}"
+                                puts    "#{Default::WebsiteField}#{greatestVersion.website.colorize(ISM::Core::Colour::Default::Green)}"
 
                                 #AVAILABLE VERSIONS
-                                versionsText = ""
-
                                 versionArray = software.versions.sort { |a, b| SemanticVersion.parse(a.version) <=> SemanticVersion.parse(b.version) }
 
-                                versionArray.each_with_index do |version, index|
-                                    versionsText += "#{version.version.colorize(ISM::Core::Colour::Default::Green)}"
-
-                                    if index+1 < software.versions.size
-                                            versionsText += " | "
-                                    end
+                                versionsText = versionArray.join(" | ") do |version|
+                                    version.version.colorize(ISM::Core::Colour::Default::Green)
                                 end
-                                puts    Default::AvailablesVersionsField +
-                                            "#{versionsText}"
+
+                                puts    "#{Default::AvailablesVersionsField}#{versionsText}"
 
                                 #INSTALLED VERSIONS
-                                installedVersionText = ""
+                                installedVersionText = String::Builder.new
 
                                 versionArray = Ism.installedSoftwares.select { |entry| software.fullName == entry.fullName}.sort { |a, b| SemanticVersion.parse(a.version) <=> SemanticVersion.parse(b.version) }
 
                                 versionArray.each do |installed|
 
-                                    installedVersionText += "#{"\n\t| ".colorize(ISM::Core::Colour::Default::Green)}"
+                                    installedVersionText << "#{"\n\t| ".colorize(ISM::Core::Colour::Default::Green)}"
 
                                     #TO DO
                                     #.colorize(ISM::Core::Colour::Default::SoftRed).back(ISM::Core::Colour::Default::Green).bold
-                                    installedVersionText += "#{installed.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}"
+                                    installedVersionText << "#{installed.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}"
 
-                                    installedVersionText += " { "
+                                    installedVersionText << " { "
 
                                     if installed.options.empty?
-                                        installedVersionText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(ISM::Core::Colour::Default::DarkGray)}"
+                                        installedVersionText << "#{"#{CommandLine::Default::NoOptionText} ".colorize(ISM::Core::Colour::Default::DarkGray)}"
                                     end
 
                                     installed.options.each do |option|
 
                                         if option.active
-                                            installedVersionText += "#{option.name.colorize(ISM::Core::Colour::Default::Red)}"
+                                            installedVersionText << "#{option.name.colorize(ISM::Core::Colour::Default::Red)}"
                                         else
-                                            installedVersionText += "#{option.name.colorize(ISM::Core::Colour::Default::Blue)}"
+                                            installedVersionText << "#{option.name.colorize(ISM::Core::Colour::Default::Blue)}"
                                         end
 
-                                        installedVersionText += " "
+                                        installedVersionText << " "
                                     end
 
-                                    installedVersionText += "}"
+                                    installedVersionText << "}"
 
                                 end
 
-                                if installedVersionText.empty?
-                                    installedVersionText = "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}"
+                                if installedVersionText.bytesize == 0
+                                    installedVersionText << "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}"
                                 end
 
-                                puts    Default::InstalledVersionField +
-                                            "#{installedVersionText.colorize(ISM::Core::Colour::Default::Green)}"
+                                puts    "#{Default::InstalledVersionField}#{installedVersionText.to_s.colorize(ISM::Core::Colour::Default::Green)}"
 
-                                optionsText = String.new
+                                optionsText = String::Builder.new
 
                                 greatestVersion.options.each do |option|
 
                                     if !greatestVersion.optionGroups.any? { |group| group.options.includes?(option.name) }
-                                        optionsText += "\n[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}"
+                                        optionsText << "\n[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}"
                                     end
                                 end
 
                                 #UNIQUE DEPENDENCIES
-                                uniqueDependenciesSettedText = String.new
+                                uniqueDependenciesSettedText = String::Builder.new
 
                                 greatestVersion.uniqueDependencies.each do |uniqueGroup|
 
-                                    uniqueDependenciesSettedText += "\n\t"
+                                    uniqueDependenciesSettedText << "\n\t"
 
                                     uniqueGroup.each_with_index do |dependency, index|
 
-                                        uniqueDependenciesSettedText += "#{dependency.colorize(greatestVersion.uniqueDependencyIsEnabled(dependency) ? ISM::Core::Colour::Default::SoftRed : ISM::Core::Colour::Default::DarkGray)}"
+                                        uniqueDependenciesSettedText << "#{dependency.colorize(greatestVersion.uniqueDependencyIsEnabled(dependency) ? ISM::Core::Colour::Default::SoftRed : ISM::Core::Colour::Default::DarkGray)}"
 
                                         if index+1 < uniqueGroup.size
-                                            uniqueDependenciesSettedText += " | "
+                                            uniqueDependenciesSettedText << " | "
                                         end
 
                                     end
 
                                 end
 
-                                puts    Default::UniqueDependenciesField +
-                                        (uniqueDependenciesSettedText.empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}" : uniqueDependenciesSettedText)
+                                puts    "#{Default::UniqueDependenciesField}#{(uniqueDependenciesSettedText.bytesize == 0 ? "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}" : uniqueDependenciesSettedText.to_s)}"
 
                                 #OPTIONS
-                                optionGroupText = String.new
+                                optionGroupText = String::Builder.new
 
                                 greatestVersion.optionGroups.each do |group|
                                     fallback = group.defaultOption.empty? ? Default::None : group.defaultOption
                                     title = Default::OptionSelectorField % {group.name, fallback, group.minimum, group.maximumText}
 
-                                    optionGroupText += "\n[#{title.colorize(ISM::Core::Colour::Default::SoftRed)}] ("
+                                    optionGroupText << "\n[#{title.colorize(ISM::Core::Colour::Default::SoftRed)}] ("
 
                                     group.options.each_with_index do |member, index|
-                                        optionGroupText += "#{member.colorize(ISM::Core::Colour::Default::Green)}"
+                                        optionGroupText << "#{member.colorize(ISM::Core::Colour::Default::Green)}"
 
                                         if index+1 < group.options.size
-                                            optionGroupText += " | "
+                                            optionGroupText << " | "
                                         else
-                                            optionGroupText += ")\n"
+                                            optionGroupText << ")\n"
                                         end
                                     end
 
                                     greatestVersion.options.each do |option|
 
                                         if group.options.includes?(option.name)
-                                            optionGroupText += "\t[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}\n"
+                                            optionGroupText << "\t[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}\n"
                                         end
 
                                     end
 
                                 end
 
-                                if optionsText.empty? && optionGroupText.empty?
+                                if optionsText.bytesize == 0 && optionGroupText.bytesize == 0
                                     optionSettedText = "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}"
                                 else
-                                    optionSettedText = optionsText+optionGroupText
+                                    optionSettedText = "#{optionsText.to_s}#{optionGroupText.to_s}"
                                 end
 
-                                puts    Default::OptionsField + optionSettedText
+                                puts    "#{Default::OptionsField}#{optionSettedText}"
 
                                 #LOCAL PATCHES
-                                localPatchesText = String.new
+                                localPatchesText = String::Builder.new
 
-                                Dir[Ism.settings.rootPath+Path::PatchesDirectory+"/#{greatestVersion.versionName}/*"].each do |patch|
+                                Dir["#{Ism.settings.rootPath}#{Path::PatchesDirectory}/#{greatestVersion.versionName}/*"].each do |patch|
                                     patchName = patch.lchop(patch[0..patch.rindex("/")])
 
-                                    localPatchesText += "#{"\n\t| ".colorize(ISM::Core::Colour::Default::Green)}#{patchName.colorize(ISM::Core::Colour::Default::SoftRed)}"
+                                    localPatchesText << "#{"\n\t| ".colorize(ISM::Core::Colour::Default::Green)}#{patchName.colorize(ISM::Core::Colour::Default::SoftRed)}"
                                 end
 
-                                if localPatchesText.empty?
-                                    localPatchesText = "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}"
+                                if localPatchesText.bytesize == 0
+                                    localPatchesText << "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}"
                                 end
 
-                                puts    Default::LocalPatchesField + localPatchesText
+                                puts    "#{Default::LocalPatchesField}#{localPatchesText.to_s}"
 
                                 if index < matchingSoftwaresArray.size-1
                                     ISM::Core::Notification.separator

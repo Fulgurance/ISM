@@ -11,7 +11,7 @@ module ISM
                 UnsafePathText = "The ISM operation lock path is unsafe: %s"
                 BusyExitCode = 75
 
-                enum Resource
+                enum Resource : UInt8
                     Settings
                     Catalogue
                     Installed

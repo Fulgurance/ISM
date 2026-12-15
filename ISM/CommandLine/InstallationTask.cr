@@ -6,7 +6,7 @@ module ISM
         # Example: a failure in Software.cr keeps that filename in the task backtrace.
         private def getRequiredLibraries(taskDirectory : String) : String
             requireFileContent = File.read_lines("/#{Path::LibraryDirectory}#{Filename::RequiredLibraries}")
-            requiredLibraries = String.new
+            requiredLibraries = String::Builder.new
 
             requireFileContent.each do |line|
                 if line == "# Command-line commands"
@@ -17,13 +17,13 @@ module ISM
                     library = line.split('"')[1]
                     absolutePath = ::Path.new("/", Path::LibraryDirectory, library).normalize
                     relativePath = absolutePath.relative_to(::Path.new(taskDirectory))
-                    requiredLibraries += "require #{("./" + relativePath.to_s).inspect}\n"
+                    requiredLibraries << "require #{("./#{relativePath.to_s}").inspect}\n"
                 else
-                    requiredLibraries += line+"\n"
+                    requiredLibraries << line << '\n'
                 end
             end
 
-            return requiredLibraries
+            return requiredLibraries.to_s
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -34,25 +34,26 @@ module ISM
         end
 
         private def getRequestedSoftwareFullVersionNames
-            result = "requestedSoftwareFullVersionNames = ["
+            result = String::Builder.new
+            result << "requestedSoftwareFullVersionNames = ["
 
             @requestedSoftwares.each_with_index do |software, index|
 
                 if @requestedSoftwares.size == 1
-                    result = "requestedSoftwareFullVersionNames = [\"#{software.fullVersionName}\"]"
+                    result << "\"#{software.fullVersionName}\"]"
                 else
                     if index == 0
-                        result += "\t\"#{software.fullVersionName}\",\n"
+                        result << "\t\"#{software.fullVersionName}\",\n"
                     elsif index != @requestedSoftwares.size-1
-                        result += "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\",\n"
+                        result << "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\",\n"
                     else
-                        result += "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\"]\n"
+                        result << "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\"]\n"
                     end
                 end
 
             end
 
-            return result
+            return result.to_s
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -63,33 +64,36 @@ module ISM
         end
 
         private def getRequiredTargets(neededSoftwares : Array(Software::Information), sourceMap : Core::TaskSourceMap, firstLine : Int32) : String
-            requiredTargetArrayResult = "targets = ["
-            requiredTargetOptionsResult = "\n"
+            requiredTargetArrayResult = String::Builder.new
+            requiredTargetArrayResult << "targets = ["
+            requiredTargetOptionsResult = String::Builder.new
+            requiredTargetOptionsResult << "\n"
             targetLines = Array(String).new
 
             additionalInformationNumber = 0
-            indexResult = "targetsAdditionalInformationIndex = ["
+            indexResult = String::Builder.new
+            indexResult << "targetsAdditionalInformationIndex = ["
 
             neededSoftwares.each_with_index do |software, index|
                 #GENERATE TARGET ARRAY
                 if neededSoftwares.size == 1
-                    requiredTargetArrayResult += "Target#{index}.new(\"#{software.filePath}\")]"
+                    requiredTargetArrayResult << "Target#{index}.new(\"#{software.filePath}\")]"
                 else
                     if index == 0
-                        requiredTargetArrayResult += "\tTarget#{index}.new(\"#{software.filePath}\"),\n"
+                        requiredTargetArrayResult << "\tTarget#{index}.new(\"#{software.filePath}\"),\n"
                     elsif index != neededSoftwares.size-1
-                        requiredTargetArrayResult += "\t\t\tTarget#{index}.new(\"#{software.filePath}\"),\n"
+                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(\"#{software.filePath}\"),\n"
                     else
-                        requiredTargetArrayResult += "\t\t\tTarget#{index}.new(\"#{software.filePath}\")]\n"
+                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(\"#{software.filePath}\")]\n"
                     end
                 end
 
                 #GENERATE TARGET OPTION ARRAY
                 software.options.each do |option|
                     if option.active
-                        requiredTargetOptionsResult += "targets[#{index}].information.enableOption(\"#{option.name}\")\n"
+                        requiredTargetOptionsResult << "targets[#{index}].information.enableOption(\"#{option.name}\")\n"
                     else
-                        requiredTargetOptionsResult += "targets[#{index}].information.disableOption(\"#{option.name}\")\n"
+                        requiredTargetOptionsResult << "targets[#{index}].information.disableOption(\"#{option.name}\")\n"
                     end
                 end
 
@@ -103,15 +107,15 @@ module ISM
                     if line.includes?("def showInformations")
 
                         if additionalInformationNumber >= 1
-                            indexResult += ",\n"
+                            indexResult << ",\n"
                         end
 
                         if additionalInformationNumber == 0
-                            indexResult += "\t#{index}"
+                            indexResult << "\t#{index}"
                         elsif index != neededSoftwares.size-1
-                            indexResult += "\t\t\t#{index}"
+                            indexResult << "\t\t\t#{index}"
                         else
-                            indexResult += "\t\t\t#{index}"
+                            indexResult << "\t\t\t#{index}"
                         end
 
                         additionalInformationNumber += 1
@@ -122,16 +126,18 @@ module ISM
                 targetLines << String.new
             end
 
-            indexResult += "]\n"
+            indexResult << "]\n"
 
-            if additionalInformationNumber == 0
-                indexResult = "targetsAdditionalInformationIndex = Array(Int32).new\n"
+            return String.build do |output|
+                targetLines.join(output, "\n")
+                output << '\n' << requiredTargetArrayResult.to_s << requiredTargetOptionsResult.to_s
+
+                if additionalInformationNumber == 0
+                    output << "targetsAdditionalInformationIndex = Array(Int32).new\n"
+                else
+                    output << indexResult.to_s
+                end
             end
-
-            return  targetLines.join("\n") + "\n" +
-                    requiredTargetArrayResult +
-                    requiredTargetOptionsResult +
-                    indexResult
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -154,7 +160,7 @@ module ISM
             Dir.mkdir_p(taskDirectory)
             taskDirectory = File.realpath(taskDirectory)
             sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
-            tasks = <<-CODE
+            header = <<-CODE
                     puts
 
                     #LOADING LIBRARIES
@@ -182,9 +188,8 @@ module ISM
                     #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
                     CODE
 
-            tasks += "\n"
-            tasks += getRequiredTargets(neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: tasks.count('\n') + 1)
-            tasks += <<-CODE
+            targets = getRequiredTargets(neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: header.count('\n') + 2)
+            body = <<-CODE
 
                     #LOADING DATABASE
                     Ism = ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new)
@@ -411,6 +416,7 @@ module ISM
 
                     CODE
 
+            tasks = "#{header}\n#{targets}#{body}"
             sourceMap.taskLines = tasks.lines
             generateTasksFile(tasks)
 

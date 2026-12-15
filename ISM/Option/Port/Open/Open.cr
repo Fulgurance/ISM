@@ -56,8 +56,7 @@ module ISM
                 # Example: reopening a port uses the same colours as opening it.
                 private def localPortNotice(prefix : String, port : ISM::Port) : String
                     colour = ISM::Core::Colour::Default::White
-                    return prefix.colorize(colour).to_s + port.colouredDisplayName +
-                           ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s + port.colouredLocalPath
+                    return "#{prefix.colorize(colour).to_s}#{port.colouredDisplayName}#{ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s}#{port.colouredLocalPath}"
                 end
 
                 # Opens the requested port and identifies local sources in the notification.
@@ -84,7 +83,7 @@ module ISM
                         end
                     when .already_open?
                         if port.local?
-                            ISM::Core::Notification.runningProcess(localPortNotice(prefix: Default::LocalPortAlreadyOpenText, port: port) + Default::LocalAlreadyOpenText.colorize(ISM::Core::Colour::Default::White).to_s + skipping.to_s)
+                            ISM::Core::Notification.runningProcess("#{localPortNotice(prefix: Default::LocalPortAlreadyOpenText, port: port)}#{Default::LocalAlreadyOpenText.colorize(ISM::Core::Colour::Default::White).to_s}#{skipping.to_s}")
                         else
                             ISM::Core::Notification.runningProcess(Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText.colorize(ISM::Core::Colour::Default::White), skipping})
                         end

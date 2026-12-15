@@ -46,9 +46,7 @@ module ISM
 
                             matchingComponent.writeConfiguration(matchingComponent.settingsFilePath)
 
-                            ISM::Core::Notification.runningProcess(   Default::Text1 +
-                                                            "#{("@"+matchingComponent.port).colorize(ISM::Core::Colour::Default::Red)}:#{matchingComponent.name.colorize(ISM::Core::Colour::Default::Green)}" +
-                                                            Default::Text2)
+                            ISM::Core::Notification.runningProcess(   "#{Default::Text1}#{("@#{matchingComponent.port}").colorize(ISM::Core::Colour::Default::Red)}:#{matchingComponent.name.colorize(ISM::Core::Colour::Default::Green)}#{Default::Text2}")
                         end
 
                     end

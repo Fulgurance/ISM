@@ -20,7 +20,7 @@ module ISM
             KernelValueMismatch = "CONFIG_%s could not be set to %s"
             KernelSymbolReference = "CONFIG_%s"
 
-            enum FailureKind
+            enum FailureKind : UInt8
                 Conflict
                 MissingSymbol
                 AmbiguousMigration
@@ -264,7 +264,7 @@ module ISM
 
         # Formats a symbol reference with the software versions and saved option that request it.
         def self.requirementReference(name : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption)) : String
-            return (Default::KernelSymbolReference % {name}) + requirementOrigins(name: name, packages: packages, recorded: recorded)
+            return "#{(Default::KernelSymbolReference % {name})}#{requirementOrigins(name: name, packages: packages, recorded: recorded)}"
         end
 
         # Identifies the source of a missing requirement using the original symbol name.

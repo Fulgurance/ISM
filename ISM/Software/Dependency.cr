@@ -73,7 +73,7 @@ module ISM
             end
 
             def versionName
-                return @name+"-"+version
+                return "#{@name}-#{version}"
             end
 
             def version
@@ -92,14 +92,13 @@ module ISM
             # Builds the package key using a version the resolver already selected.
             # Example: version 1.2.0 with Pass1 becomes @port:name-1.2.0-Pass1.
             def hiddenName(resolvedVersion : String) : String
-                key = "#{fullName}-#{resolvedVersion}"
                 passName = getEnabledPass
 
                 if !passName.empty?
-                    key += "-#{passName}"
+                    return "#{fullName}-#{resolvedVersion}-#{passName}"
                 end
 
-                return key
+                return "#{fullName}-#{resolvedVersion}"
             end
 
             def information : Software::Information

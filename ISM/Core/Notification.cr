@@ -19,9 +19,7 @@ module ISM
                 }
                 OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
-                CalculationBlockStart = "\e[0;7m"
-                CalculationBlockEnd = "\e[0m"
-                CalculationCellPattern = /\e\[[0-9;]*m|./
+
                 KernelExploreQuestion = "Explore solutions?"
                 KernelApplyQuestion = "Use this verified kernel configuration?"
                 KernelReplaceQuestion = "Choose a replacement symbol?"
@@ -214,10 +212,8 @@ module ISM
             end
 
             def self.unknownArgumentError
-                puts "#{Default::ErrorUnknowArgument.colorize(ISM::Core::Colour::Default::Yellow)}" + "#{ARGV[0].colorize(ISM::Core::Colour::Default::White)}"
-                puts    "#{Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}" +
-                        "#{Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}" +
-                        "#{Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
+                puts "#{Default::ErrorUnknowArgument.colorize(ISM::Core::Colour::Default::Yellow)}#{ARGV[0].colorize(ISM::Core::Colour::Default::White)}"
+                puts    "#{Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}#{Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}#{Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
             end
 
             # Reports contention without touching logs, the terminal title or target state.
@@ -274,7 +270,7 @@ module ISM
                 report = "\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] #{message.colorize(ISM::Core::Colour::Default::ErrorDetails)}"
 
                 if typeof(error) == Exception
-                    report += "\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] \n#{error.colorize(ISM::Core::Colour::Default::ErrorDetails)}"
+                    report = "#{report}\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] \n#{error.colorize(ISM::Core::Colour::Default::ErrorDetails)}"
                 end
 
                 printTaskNotification(message: report)
@@ -293,7 +289,7 @@ module ISM
             def self.kernelResolutionMessage(message : String)
                 text = colourKernelSymbols(text: message)
                 white = Colorize.with.fore(ISM::Core::Colour::Default::White)
-                text = text.gsub(Default::ForegroundColourReset, Default::ForegroundColourReset + white.ansi_escape)
+                text = text.gsub(Default::ForegroundColourReset, "#{Default::ForegroundColourReset}#{white.ansi_escape}")
                 printTaskNotification(message: text.colorize(ISM::Core::Colour::Default::White).to_s)
             end
 
@@ -372,7 +368,7 @@ module ISM
             # Example: a green square precedes Enabled CONFIG_USB with value m.
             def self.kernelOptionChangeStatus(symbol : String, value : String?, enabled : Bool, saved : Bool)
                 colour = ISM::Core::Colour::Default::SoftwareVersion
-                label = ("CONFIG_" + symbol.lchop("CONFIG_")).colorize(colour)
+                label = ("CONFIG_#{symbol.lchop("CONFIG_")}").colorize(colour)
 
                 if value
                     setting = value.colorize(colour)
@@ -568,12 +564,7 @@ module ISM
                 limit = name.size+version.size+2
                 text = "#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
 
-                separatorText = String.new
-
-                (0..limit).each do |index|
-                    separatorText += "-"
-                end
-
+                separatorText = "-" * (limit + 1)
                 separatorText = "#{separatorText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 puts
@@ -591,7 +582,7 @@ module ISM
             end
 
             def self.download(softwareInformation : Software::Information)
-                runningProcess(Default::DownloadText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::DownloadText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.downloadAdditions
@@ -631,7 +622,7 @@ module ISM
             end
 
             def self.check(softwareInformation : Software::Information)
-                runningProcess(Default::CheckText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::CheckText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.checkIntegrity
@@ -643,15 +634,15 @@ module ISM
             end
 
             def self.checkIntegrityFile(file : String)
-                runningSubProcess(Default::CheckIntegrityFileText+" #{file.colorize(ISM::Core::Colour::Default::Green)}")
+                runningSubProcess("#{Default::CheckIntegrityFileText} #{file.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.checkAuthenticityFile(file : String)
-                runningSubProcess(Default::CheckAuthenticityFileText+" #{file.colorize(ISM::Core::Colour::Default::Green)}")
+                runningSubProcess("#{Default::CheckAuthenticityFileText} #{file.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.extract(softwareInformation : Software::Information)
-                runningProcess(Default::ExtractText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::ExtractText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.extractAdditions
@@ -659,27 +650,27 @@ module ISM
             end
 
             def self.patch(softwareInformation : Software::Information)
-                runningProcess(Default::PatchText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::PatchText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.localPatch(patchName : String)
-                runningSubProcess(Default::LocalPatchText+"#{patchName.colorize(ISM::Core::Colour::Default::Yellow)}")
+                runningSubProcess("#{Default::LocalPatchText}#{patchName.colorize(ISM::Core::Colour::Default::Yellow)}")
             end
 
             def self.prepare(softwareInformation : Software::Information)
-                runningProcess(Default::PrepareText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::PrepareText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.configure(softwareInformation : Software::Information)
-                runningProcess(Default::ConfigureText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::ConfigureText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.build(softwareInformation : Software::Information)
-                runningProcess(Default::BuildText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::BuildText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.prepareInstallation(softwareInformation : Software::Information)
-                runningProcess(Default::PrepareInstallationText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::PrepareInstallationText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.stripFiles
@@ -699,7 +690,7 @@ module ISM
             end
 
             def self.install(softwareInformation : Software::Information)
-                runningProcess(Default::InstallText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::InstallText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.updateKernelOptionsDatabase(softwareInformation : Software::Information)
@@ -712,19 +703,19 @@ module ISM
             def self.recordNeededKernelOptions
                 kernelName = (Ism.selectedKernel.name == "" ? Default::FuturKernelText : Ism.selectedKernel.name )
 
-                runningProcess(Default::RecordNeededKernelOptionsText+"#{kernelName.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::RecordNeededKernelOptionsText}#{kernelName.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.clean(softwareInformation : Software::Information)
-                runningProcess(Default::CleanText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::CleanText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.uninstall(softwareInformation : Software::Information)
-                runningProcess(Default::UninstallText+"#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+                runningProcess("#{Default::UninstallText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
             def self.downloadError(link : String, error = nil)
-                error(Default::ErrorDownloadText+link, error)
+                error("#{Default::ErrorDownloadText}#{link}", error)
             end
 
             def self.runSystemCommandError(arguments : String, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, error = nil)
@@ -757,20 +748,20 @@ module ISM
             end
 
             def self.noMatchFound(wrongArguments : Array(String))
-                puts Default::NoMatchFound + "#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
+                puts "#{Default::NoMatchFound}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
                 puts Default::NoMatchFoundAdvice
                 puts
                 puts "#{Default::DoesntExistText.colorize(ISM::Core::Colour::Default::Green)}"
             end
 
             def self.softwareNotInstalled(wrongArguments : Array(String))
-                puts Default::SoftwareNotInstalled + "#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
+                puts "#{Default::SoftwareNotInstalled}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
                 puts
                 puts "#{Default::NotInstalledText.colorize(ISM::Core::Colour::Default::Green)}"
             end
 
             def self.noVersionAvailable(wrongArguments : Array(String))
-                puts Default::NoVersionAvailable + "#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
+                puts "#{Default::NoVersionAvailable}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
                 puts Default::NoVersionAvailableAdvice
                 puts
                 puts "#{Default::DoesntExistText.colorize(ISM::Core::Colour::Default::Green)}"
@@ -785,7 +776,7 @@ module ISM
             end
 
             def self.softwareStillRequired(wrongArguments : Array(String))
-                puts Default::SoftwareNeeded + "#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
+                puts "#{Default::SoftwareNeeded}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
                 puts
                 puts "#{Default::NeededText.colorize(ISM::Core::Colour::Default::Green)}"
             end
@@ -795,22 +786,41 @@ module ISM
                 puts
             end
 
+            # Formats the options for one dependency or installation plan entry.
+            # Example: active options appear in red inside the braces.
+            private def self.colouredOptions(options) : String
+                return String.build do |output|
+                    output << "{ "
+
+                    if options.empty?
+                        output << "#{CommandLine::Default::NoOptionText} ".colorize(ISM::Core::Colour::Default::DarkGray)
+                    end
+
+                    options.each do |option|
+                        colour = option.active ? ISM::Core::Colour::Default::Red : ISM::Core::Colour::Default::Blue
+                        output << option.name.colorize(colour) << ' '
+                    end
+
+                    output << '}'
+                end
+            end
+
             def self.ambiguousSearch(matches : Array(String))
-                names = String.new
+                names = String::Builder.new
 
                 puts
                 puts "#{Default::AmbiguousSearchTitle.colorize(ISM::Core::Colour::Default::Yellow)}"
                 puts "\n"
 
                 matches.each_with_index do |name, index|
-                    names += "#{name.colorize(ISM::Core::Colour::Default::Red)}#{index < matches.size-1 ? ", " : "."}"
+                    names << "#{name.colorize(ISM::Core::Colour::Default::Red)}#{index < matches.size-1 ? ", " : "."}"
                 end
 
-                puts "#{Default::AmbiguousSearchText.colorize(ISM::Core::Colour::Default::Green)} #{names}"
+                puts "#{Default::AmbiguousSearchText.colorize(ISM::Core::Colour::Default::Green)} #{names.to_s}"
             end
 
             def self.unconfiguredSystemComponent(component : Software::Information)
-                componentText = "#{("@"+component.port).colorize(ISM::Core::Colour::Default::Red)}:#{component.name.colorize(ISM::Core::Colour::Default::Green)}"
+                componentText = "#{("@#{component.port}").colorize(ISM::Core::Colour::Default::Red)}:#{component.name.colorize(ISM::Core::Colour::Default::Green)}"
 
                 puts
                 puts "#{Default::UnconfiguredSystemComponentText1.colorize(ISM::Core::Colour::Default::Yellow)}#{componentText}#{Default::UnconfiguredSystemComponentText2.colorize(ISM::Core::Colour::Default::Yellow)}"
@@ -824,29 +834,15 @@ module ISM
                     puts "\n"
                 end
 
-                dependencyText = "#{dependency.fullName.colorize(ISM::Core::Colour::Default::Magenta)}" + " /" + "#{dependency.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}" + "/ "
+                dependencyText = "#{dependency.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{dependency.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
 
-                optionsText = "{ "
-
-                if dependency.options.empty?
-                    optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(ISM::Core::Colour::Default::DarkGray)}"
-                end
-
-                dependency.options.each do |option|
-                    if option.active
-                        optionsText += "#{option.name.colorize(ISM::Core::Colour::Default::Red)}"
-                    else
-                        optionsText += "#{option.name.colorize(ISM::Core::Colour::Default::Blue)}"
-                    end
-                    optionsText += " "
-                end
-                optionsText += "}"
+                optionsText = colouredOptions(options: dependency.options)
 
                 missingDependencyText = "#{Default::UnavailableText2.colorize(ISM::Core::Colour::Default::Red)}"
 
-                softwareText = "#{software.fullName.colorize(ISM::Core::Colour::Default::Green)}" + " /" + "#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}" + "/"
+                softwareText = "#{software.fullName.colorize(ISM::Core::Colour::Default::Green)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
 
-                puts "\t" + dependencyText + optionsText + missingDependencyText + softwareText + "\n"
+                puts "\t#{dependencyText}#{optionsText}#{missingDependencyText}#{softwareText}\n"
 
                 if allowTitle
                     puts "\n"
@@ -874,21 +870,7 @@ module ISM
                             end
 
                             softwareText = "#{software.fullName.colorize(color)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
-                            optionsText = "{ "
-
-                            if software.options.empty?
-                                optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(ISM::Core::Colour::Default::DarkGray)}"
-                            end
-
-                            software.options.each do |option|
-                                if option.active
-                                    optionsText += "#{option.name.colorize(ISM::Core::Colour::Default::Red)}"
-                                else
-                                    optionsText += "#{option.name.colorize(ISM::Core::Colour::Default::Blue)}"
-                                end
-                                optionsText += " "
-                            end
-                            optionsText += "}"
+                            optionsText = colouredOptions(options: software.options)
 
                             puts "\t#{softwareText} #{optionsText}\n"
                         end
@@ -904,7 +886,7 @@ module ISM
                 puts "#{Default::MissingSelectedDependenciesText.colorize(ISM::Core::Colour::Default::Yellow)}"
                 puts "\n"
 
-                puts "#{fullName.colorize(ISM::Core::Colour::Default::Magenta)}" + " /" + "#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}" + "/ "
+                puts "#{fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
 
                 dependencySelection.each do |selection|
                     dependencySet = selection.map { |entry| "#{(entry[0..entry.index(":")])[0..-2].colorize(ISM::Core::Colour::Default::Red)}:#{entry.gsub(entry[0..entry.index(":")],"").colorize(ISM::Core::Colour::Default::Green)}" }
@@ -925,39 +907,16 @@ module ISM
                 while index < neededSoftwares.size
                     software = neededSoftwares[index]
                     softwareText = "#{ISM::Port.colouredDisplayName(name: software.port)}:#{software.name.colorize(ISM::Core::Colour::Default::Green)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
-                    optionsText = "{ "
-
-                    if software.options.empty?
-                        optionsText += "#{"#{CommandLine::Default::NoOptionText} ".colorize(ISM::Core::Colour::Default::DarkGray)}"
-                    end
-
-                    optionIndex = 0
-
-                    while optionIndex < software.options.size
-                        option = software.options[optionIndex]
-
-                        if option.active
-                            optionsText += "#{option.name.colorize(ISM::Core::Colour::Default::Red)}"
-                        else
-                            optionsText += "#{option.name.colorize(ISM::Core::Colour::Default::Blue)}"
-                        end
-
-                        optionsText += " "
-                        optionIndex += 1
-                    end
-
-                    optionsText += "}"
+                    optionsText = colouredOptions(options: software.options)
 
                     additionalText = ""
 
                     if installationStatuses
-                        additionalText += "(#{(software.type+":").colorize(ISM::Core::Colour::Default::BrightMagenta)} "
-
-                        additionalText += installationSoftwareStatusText(software: software, status: installationStatuses[index])
-                        additionalText += ")"
+                        status = installationSoftwareStatusText(software: software, status: installationStatuses[index])
+                        additionalText = "(#{"#{software.type}:".colorize(ISM::Core::Colour::Default::BrightMagenta)} #{status})"
                     end
 
-                    puts "\t" + softwareText + " " + optionsText + " " + additionalText + "\n"
+                    puts "\t#{softwareText} #{optionsText} #{additionalText}\n"
                     index += 1
                 end
 
@@ -1044,7 +1003,7 @@ module ISM
 
             # Formats a confirmation summary while retaining its blank line before the prompt.
             private def self.softwareCountSummary(count : Int32, format : String) : String
-                return (format % {count, softwareCountNoun(count: count)}) + "\n"
+                return "#{(format % {count, softwareCountNoun(count: count)})}\n"
             end
 
             def self.installationQuestion(softwareNumber : Int32)
@@ -1106,22 +1065,12 @@ module ISM
             end
 
             def self.softwareUninstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String)
-                puts    "\n#{"<<".colorize(ISM::Core::Colour::Default::BrightMagenta)}" +
-                        " ["+"#{(index+1).to_s.colorize(ISM::Core::Colour::Default::Amber)}" +
-                        " / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}" +
-                        "] #{CommandLine::Default::UninstallingText} " +
-                        "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/" +
-                        "\n\n"
+                puts    "\n#{"<<".colorize(ISM::Core::Colour::Default::BrightMagenta)} [#{(index + 1).to_s.colorize(ISM::Core::Colour::Default::Amber)} / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}] #{CommandLine::Default::UninstallingText} #{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/\n\n"
             end
 
             def self.softwareUninstallationCompleted(index : Int32, limit : Int32, port : String, name : String, version : String)
                 puts
-                puts    "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/" +
-                        " #{Default::UninstalledText} " +
-                        "["+"#{(index+1).to_s.colorize(ISM::Core::Colour::Default::Amber)}" +
-                        " / "+"#{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}"+"] " +
-                        "#{">>".colorize(ISM::Core::Colour::Default::BrightMagenta)}" +
-                        "\n"
+                puts    "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ #{Default::UninstalledText} [#{(index + 1).to_s.colorize(ISM::Core::Colour::Default::Amber)} / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}] #{">>".colorize(ISM::Core::Colour::Default::BrightMagenta)}\n"
             end
 
             struct InstallationResult
@@ -1292,7 +1241,7 @@ module ISM
                 if port.local?
                     colour = ISM::Core::Colour::Default::White
                     heading = (Default::NewPublicKeyForText % {""}).colorize(colour).to_s
-                    puts heading + port.colouredDisplayName + ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s + port.colouredLocalPath
+                    puts "#{heading}#{port.colouredDisplayName}#{ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s}#{port.colouredLocalPath}"
                 else
                     puts (Default::NewPublicKeyForText % {port.colouredDisplayName})
                 end
@@ -1328,7 +1277,7 @@ module ISM
 
             # Redraws the whole animation to fit the available terminal columns.
             # Example: a narrow terminal shows shortened waiting text without the heading.
-            def self.calculationProgress(title : String, text : String, frame : Int32, drawBlockCursor : Bool = false)
+            def self.calculationProgress(title : String, text : String, frame : Int32)
                 if !STDOUT.tty?
                     return
                 end
@@ -1338,7 +1287,7 @@ module ISM
                 text = fitCalculationText(text: text, width: width - prefix.size)
 
                 if text.empty?
-                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}")
+                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}\e[?25h")
                     STDOUT.flush
                     return
                 end
@@ -1350,46 +1299,10 @@ module ISM
                     cursorOffset = 0
                 end
 
-                if drawBlockCursor
-                    # The reserved terminal column keeps the block off the final coloured letter.
-                    cursorIndex = (highlightedIndex + cursorOffset - 1).clamp(0, text.size)
-                    frameText = calculationBlockFrame(text: frameText, cursorIndex: cursorIndex)
-                    STDOUT.print("\r#{Default::CalculationTextColourReset}#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[K")
-                else
-                    cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
-                    # Hide the hardware cursor while it crosses the coloured trail during a redraw.
-                    STDOUT.print("\e[?25l\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G\e[?25h")
-                end
-
+                # Position the terminal cursor next to the highlight so its profile controls the colour.
+                cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
+                STDOUT.print("\e[?25l\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G\e[?25h")
                 STDOUT.flush
-            end
-
-            # Draws the block as part of the frame, keeping ANSI colour escapes out of the column count.
-            # Example: a rightward sweep can put the block on the space following the final letter.
-            private def self.calculationBlockFrame(text : String, cursorIndex : Int32) : String
-                index = 0
-
-                return String.build do |output|
-                    text.scan(Default::CalculationCellPattern) do |match|
-                        cell = match[0]
-
-                        if cell.starts_with?('\e')
-                            output << cell
-                        else
-                            if index == cursorIndex
-                                output << Default::CalculationBlockStart << cell << Default::CalculationBlockEnd
-                            else
-                                output << cell
-                            end
-
-                            index += 1
-                        end
-                    end
-
-                    if index == cursorIndex
-                        output << Default::CalculationBlockStart << ' ' << Default::CalculationBlockEnd
-                    end
-                end
             end
 
             # Returns the rendered text, the highlighted character index and whether the sweep is moving left.
@@ -1463,7 +1376,7 @@ module ISM
             def self.clearCalculationProgress(title : String)
                 width = calculationWidth
                 prefix = calculationPrefix(title: title, width: width, minimumTextWidth: Default::CalculationDoneText.size)
-                STDOUT.print("\r\e[2K#{prefix}")
+                STDOUT.print("\r\e[2K#{prefix}\e[?25h")
                 STDOUT.flush
             end
 
@@ -1541,7 +1454,7 @@ module ISM
                     return text[0, width]
                 end
 
-                return text[0, width - 3] + "..."
+                return "#{text[0, width - 3]}..."
             end
 
             def self.taskBuildError(error : String, path : String)
@@ -1628,7 +1541,6 @@ module ISM
                     InstallationOutput.signalTaskNotification(event: Default::StartEvent)
                 elsif @terminal
                     KernelCalculationOutput.activeTerminalDisplay = self
-                    STDOUT.print(Default::HideCursor)
 
                     begin
                         draw
@@ -1638,7 +1550,7 @@ module ISM
                         raise exception
                     end
                 else
-                    STDOUT.puts(calculationTitle + Default::AnimationText)
+                    STDOUT.puts("#{calculationTitle}#{Default::AnimationText}")
                 end
             end
 
@@ -1655,7 +1567,7 @@ module ISM
                 @value = value
 
                 if @forwarded
-                    InstallationOutput.signalTaskNotification(event: Default::SymbolEvent + symbol + "=" + value)
+                    InstallationOutput.signalTaskNotification(event: "#{Default::SymbolEvent}#{symbol}=#{value}")
                 elsif @terminal
                     Fiber.yield
                 end
@@ -1679,9 +1591,13 @@ module ISM
             # Draws the animation above a separate set of labelled details.
             # Example: elapsed time stays visible while the highlight sweeps across Calculating...
             private def draw
+                STDOUT.print(Default::HideCursor)
                 refreshDetails
-                Notification.calculationProgress(title: calculationTitle, text: Default::AnimationText, frame: @frame, drawBlockCursor: true)
+                Notification.calculationProgress(title: calculationTitle, text: Default::AnimationText, frame: @frame)
                 @frame += 1
+            rescue exception
+                restoreCursor
+                raise exception
             end
 
             # Rewrites only changed details and erases the unused end after writing their new values.
@@ -1771,7 +1687,7 @@ module ISM
 
             # Clears all calculation rows so the next question starts at the heading.
             private def clear
-                STDOUT.print("\r#{Default::ClearLine}")
+                STDOUT.print("#{Default::HideCursor}\r#{Default::ClearLine}")
                 @detailsRows.times do
                     STDOUT.print("\r\n#{Default::ClearLine}")
                 end
@@ -2080,7 +1996,7 @@ module ISM
 
                 while offset < data.size
                     length = Math.min(Default::TraceChunkSize, data.size - offset)
-                    signal(token: token, event: Default::TracePart + data[offset, length].hexstring)
+                    signal(token: token, event: "#{Default::TracePart}#{data[offset, length].hexstring}")
                     offset += length
                 end
 
@@ -2484,10 +2400,10 @@ module ISM
             # Example: the green Configuring notification stays above the latest configure output.
             private def stageHeading?(line : String) : Bool
                 plain = line.gsub(Default::TerminalEscapePattern, "")
-                marker = Notification::Default::ProcessNotificationCharacters + " "
-                return plain.starts_with?(marker + Notification::Default::ConfigureText) ||
-                       plain.starts_with?(marker + Notification::Default::BuildText) ||
-                       plain.starts_with?(marker + Notification::Default::InstallText)
+                marker = "#{Notification::Default::ProcessNotificationCharacters} "
+                return plain.starts_with?("#{marker}#{Notification::Default::ConfigureText}") ||
+                       plain.starts_with?("#{marker}#{Notification::Default::BuildText}") ||
+                       plain.starts_with?("#{marker}#{Notification::Default::InstallText}")
             end
 
             # Retains only the latest lines for display and redraws at most ten times per second.
