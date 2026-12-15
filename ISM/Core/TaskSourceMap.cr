@@ -244,7 +244,7 @@ module ISM
                         showLocation(text: text, position: installer)
                     end
 
-                    text << '\n' << Default::Reason.colorize(Colour::Default::Green)
+                    text << '\n' << Default::Reason.colorize(Colour::Default::White)
                     text << reason.colorize(Colour::Default::ErrorDetails) << "\n\n"
                 end
             end
