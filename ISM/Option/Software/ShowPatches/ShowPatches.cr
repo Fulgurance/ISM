@@ -13,12 +13,7 @@ module ISM
                     Description = "Show patch descriptors and installed patch records for one software version"
                     Usage = "Usage: #{CommandLine::Default::Name} software showpatches [softwarename-version]"
                     Unknown = "No software matches %s."
-                    None = "No patches."
-                    Applied = "Installed patch sequence"
                     Failure = "Cannot read patches for %s. %s"
-                    Active = "Selected"
-                    Inactive = "Excluded"
-                    UnsafeOutput = /[[:cntrl:]]/
 
                 end
 
@@ -67,35 +62,11 @@ module ISM
                     end
 
                     software = ShowPatches.resolve(request: ARGV[2])
-                    puts software.colouredFullVersionName
-                    entries = PatchInformation.ordered(entries: PatchInformation.entries(software: software))
-                    selected = PatchInformation.selectEntries(all: entries, software: software)
-
-                    if entries.empty?
-                        puts Default::None
-                    end
-
-                    (selected + (entries - selected)).each do |entry|
-                        state = selected.includes?(entry) ? Default::Active : Default::Inactive
-                        origin = entry.local ? PatchInformation::Default::Local : PatchInformation::Default::Port
-                        puts
-                        puts "#{state.colorize(Core::Colour::Default::Green)} (#{origin})"
-                        entry.descriptor.each_line do |line|
-                            puts line.gsub(Default::UnsafeOutput, "")
-                        end
-                    end
-
                     installed = Ism.installedSoftwares.find { |entry| entry.fullVersionName == software.fullVersionName }
-                    if installed
-                        puts
-                        puts Default::Applied
-                        if installed.appliedPatches.empty?
-                            puts Default::None
-                        end
+                    verified = Core::Notification.showPatches(software: software, installed: installed)
 
-                        installed.appliedPatches.each do |record|
-                            puts record.toData
-                        end
+                    if !verified
+                        Ism.exitProgram(code: 1)
                     end
                 rescue exception
                     Core::Notification.error(message: Default::Failure % {ARGV[2]?.inspect, exception.message.to_s.inspect}, error: nil)

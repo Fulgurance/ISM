@@ -222,19 +222,26 @@ module ISM
             end
         end
 
-        # A legacy directory cannot identify its port. Refuse to guess which release owns it.
+        # Only installation and import receive Entry objects with verified payloads.
         def self.entries(software : Software::Information, importing : Bool = false) : Array(Entry)
+            return patchFiles(software: software, importing: importing).map do |path, local|
+                Entry.new(path: path, local: local)
+            end
+        end
+
+        # A legacy directory cannot identify its port. Refuse to guess which release owns it.
+        def self.patchFiles(software : Software::Information, importing : Bool = false) : Array(Tuple(String, Bool))
             local = localDirectory(software: software)
             legacy = File.join(Ism.settings.rootPath, Path::PatchesDirectory, software.versionName)
             if !importing && Dir.exists?(legacy) && Dir.children(legacy).any? { |name| name.ends_with?(Default::PatchExtension) }
                 raise ArgumentError.new(Default::Legacy % legacy)
             end
 
-            result = Array(Entry).new
+            result = Array(Tuple(String, Bool)).new
             port = File.join(software.mainDirectoryPath, Default::Directory)
             [port, local].each do |directory|
                 files(directory: directory).each do |name|
-                    result << Entry.new(path: File.join(directory, name), local: directory == local)
+                    result << {File.join(directory, name), directory == local}
                 end
             end
 
@@ -246,7 +253,7 @@ module ISM
         end
 
         # A prerequisite precedes its dependent even when it has a larger ORDER.
-        def self.ordered(entries : Array(Entry)) : Array(Entry)
+        def self.ordered(entries : Array(T)) : Array(T) forall T
             ids = Set(String).new
             entries.each do |entry|
                 if !ids.add?(entry.information.id)
@@ -264,7 +271,7 @@ module ISM
 
             pending = entries.sort_by { |entry| {entry.local ? 1 : 0, entry.information.order, entry.information.id} }
             applied = Set(String).new
-            result = Array(Entry).new
+            result = Array(T).new
 
             until pending.empty?
                 index = pending.index do |entry|
@@ -294,7 +301,7 @@ module ISM
             return selectEntries(all: all, software: software)
         end
 
-        def self.selectEntries(all : Array(Entry), software : Software::Information) : Array(Entry)
+        def self.selectEntries(all : Array(T), software : Software::Information) : Array(T) forall T
             if all.empty?
                 return all
             end

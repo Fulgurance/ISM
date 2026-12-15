@@ -9,51 +9,17 @@ module ISM
                 SecurityMapDisplay.new(map: map).show(software: software)
             end
 
-            class SecurityMapDisplay
+            module CatalogueDisplay
 
                 module Default
 
-                    Configuration = "Default configuration"
-                    DirectoryHeading = "Directory descriptors"
-                    FileHeading = "File descriptors"
-                    UntypedHeading = "Descriptors without a specified type"
-                    DirectoryType = "directory"
-                    FileType = "file"
-                    TypeTitle = "Type"
-                    Owner = "Owner"
-                    Group = "Group"
-                    Mode = "Mode"
-                    Capabilities = "Capabilities"
-                    Access = "ACL"
-                    Children = "Default child ACL"
-                    Label = "SELinux"
-                    None = "None"
-                    Indent = "    "
-                    TargetsIndent = "        "
-                    Pattern = /[?*]+(?:\.[^\/\s*?]+)?/
                     Control = /[[:cntrl:]]/
-                    CommonMode = "0755"
-                    DirectoryWidth = 21
-                    FileWidth = 29
 
-                end
-
-                def initialize(@map : ISM::Software::SecurityMap)
-                end
-
-                def show(software : ISM::Software::Information)
-                    puts
-                    title(software: software)
-                    defaults(configuration: @map.defaultConfiguration)
-                    section(type: Default::DirectoryType, heading: Default::DirectoryHeading)
-                    section(type: Default::FileType, heading: Default::FileHeading)
-                    section(type: nil, heading: Default::UntypedHeading)
-                    puts
                 end
 
                 # Keep terminal control characters in metadata visible as escaped text.
                 private def printable(value : String) : String
-                    if Default::Control.matches?(value)
+                    if CatalogueDisplay::Default::Control.matches?(value)
                         return value.inspect
                     end
 
@@ -87,6 +53,51 @@ module ISM
                     print " /".colorize(Colour::Default::White).back(background)
                     print version.colorize(Colour::Default::SoftwareVersion).back(background)
                     puts ("/#{" " * padding}").colorize(Colour::Default::White).back(background)
+                end
+
+            end
+
+            class SecurityMapDisplay
+
+                include CatalogueDisplay
+
+                module Default
+
+                    Configuration = "Default configuration"
+                    DirectoryHeading = "Directory descriptors"
+                    FileHeading = "File descriptors"
+                    UntypedHeading = "Descriptors without a specified type"
+                    DirectoryType = "directory"
+                    FileType = "file"
+                    TypeTitle = "Type"
+                    Owner = "Owner"
+                    Group = "Group"
+                    Mode = "Mode"
+                    Capabilities = "Capabilities"
+                    Access = "ACL"
+                    Children = "Default child ACL"
+                    Label = "SELinux"
+                    None = "None"
+                    Indent = "    "
+                    TargetsIndent = "        "
+                    Pattern = /[?*]+(?:\.[^\/\s*?]+)?/
+                    CommonMode = "0755"
+                    DirectoryWidth = 21
+                    FileWidth = 29
+
+                end
+
+                def initialize(@map : ISM::Software::SecurityMap)
+                end
+
+                def show(software : ISM::Software::Information)
+                    puts
+                    title(software: software)
+                    defaults(configuration: @map.defaultConfiguration)
+                    section(type: Default::DirectoryType, heading: Default::DirectoryHeading)
+                    section(type: Default::FileType, heading: Default::FileHeading)
+                    section(type: nil, heading: Default::UntypedHeading)
+                    puts
                 end
 
                 private def heading(text : String)
