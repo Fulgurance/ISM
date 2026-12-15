@@ -15,6 +15,134 @@ module ISM
 
             end
 
+            # Describes one set of selectable options. A nil maximum means unlimited.
+            # Example: Python can require at least one interpreter and allow both.
+            class OptionGroup
+
+                module Default
+
+                    Unlimited = "unlimited"
+                    InvalidGroup = "Invalid option group in %s at line %d. Check its fields, limits and option names."
+                    InvalidSelection = "%s requires between %d and %s options in the %s group. Selected %d."
+                    Header = "    name: "
+                    Fallback = "    default:"
+                    Minimum = "    minimum: "
+                    Maximum = "    maximum: "
+                    Members = "    options:"
+                    Member = "        "
+                    Number = /\A[0-9]+\z/
+
+                end
+
+                def_clone
+
+                getter name : String
+                getter defaultOption : String
+                getter minimum : Int32
+                getter maximum : Int32?
+                getter options : Array(String)
+
+                def initialize(@name, @defaultOption, @minimum, @maximum, @options)
+                end
+
+                # Read one declaration and reject incomplete or ambiguous definitions.
+                # Example: a default must belong to the declared group.
+                def self.parse(lines : Array(String), path : String, number : Int32,
+                               available : Array(Option), previous : Array(OptionGroup)) : OptionGroup
+                    error = ArgumentError.new(Default::InvalidGroup % {path, number})
+
+                    if lines.size < 6 || lines[4] != Default::Members
+                        raise error
+                    end
+
+                    name = field(lines[0], Default::Header, error)
+                    fallback = field(lines[1], Default::Fallback, error)
+                    minimum = field(lines[2], Default::Minimum, error)
+                    maximum = field(lines[3], Default::Maximum, error)
+                    members = lines[5..].map { |line| field(line, Default::Member, error) }
+
+                    if name.empty? || previous.any? { |group| group.name == name } || members.uniq != members
+                        raise error
+                    end
+
+                    if !fallback.empty? && !members.includes?(fallback)
+                        raise error
+                    end
+
+                    members.each do |member|
+                        if !available.any? { |option| option.name == member && !option.isPass } ||
+                           previous.any? { |group| group.options.includes?(member) }
+                            raise error
+                        end
+                    end
+
+                    lower = minimum.to_i?
+                    upper = maximum.to_i?
+
+                    if !Default::Number.matches?(minimum) || !lower || lower > members.size
+                        raise error
+                    end
+
+                    if maximum != Default::Unlimited
+                        if !Default::Number.matches?(maximum) || !upper || upper < 1 || upper < lower || upper > members.size
+                            raise error
+                        end
+                    end
+
+                    return new(name, fallback, lower, upper, members)
+                end
+
+                private def self.field(line : String, prefix : String, error : ArgumentError) : String
+                    if !line.starts_with?(prefix)
+                        raise error
+                    end
+
+                    return line.lchop(prefix).strip
+                end
+
+                # Preserve the same indentation when saving an installation or settings.
+                def lines : Array(String)
+                    fallback = Default::Fallback
+
+                    if !@defaultOption.empty?
+                        fallback += " " + @defaultOption
+                    end
+
+                    result = [Default::Header + @name, fallback, Default::Minimum + @minimum.to_s,
+                              Default::Maximum + maximumText, Default::Members]
+
+                    @options.each do |member|
+                        result << Default::Member + member
+                    end
+
+                    return result
+                end
+
+                def maximumText : String
+                    return @maximum.try { |limit| limit.to_s } || Default::Unlimited
+                end
+
+                # A default only applies when there is no selection for this group.
+                def selection(requested : Set(String)) : Array(String)
+                    selected = @options.select { |member| requested.includes?(member) }
+
+                    if selected.empty? && !@defaultOption.empty?
+                        selected << @defaultOption
+                    end
+
+                    return selected
+                end
+
+                def conflict(software : String, selected : Array(String)) : String?
+                    if selected.size < @minimum || selected.size > (@maximum || @options.size)
+                        return Default::InvalidSelection % {software, @minimum, maximumText, @name, selected.size}
+                    end
+
+                    return nil
+                end
+
+            end
+
             class InstalledFile
 
                 module Default
@@ -98,7 +226,7 @@ module ISM
             setter kernelDependencies : Array(String)
             property options : Array(Software::Option)
             property uniqueDependencies : Array(Array(String))
-            property uniqueOptions : Array(Array(String))
+            property optionGroups : Array(OptionGroup)
             property selectedDependencies : Array(String)
             property allowCodependencies : Array(String)
 
@@ -113,7 +241,7 @@ module ISM
                             @kernelDependencies = Array(String).new,
                             @options = Array(Software::Option).new,
                             @uniqueDependencies = Array(Array(String)).new,
-                            @uniqueOptions = Array(Array(String)).new,
+                            @optionGroups = Array(OptionGroup).new,
                             @selectedDependencies = Array(String).new,
                             @allowCodependencies = Array(String).new)
             end
@@ -330,6 +458,19 @@ module ISM
                                         exception: exception)
             end
 
+            # Check a manual change before saving settings. Switching an exclusive
+            # group is done by enabling the replacement, for example GTK instead of Qt.
+            def optionGroupConflict(optionName : String) : String?
+                @optionGroups.each do |group|
+                    if group.options.includes?(optionName)
+                        selected = group.options.select { |member| option(member) }
+                        return group.conflict(fullVersionName, selected)
+                    end
+                end
+
+                return nil
+            end
+
             def enableOption(optionName : String)
                 @options.each_with_index do |option, index|
                     if optionName == option.name
@@ -346,12 +487,12 @@ module ISM
 
                         @options[index].active = true
 
-                        #Check if the requested option is suppose to be unique
-                        @uniqueOptions.each do |uniqueArray|
-                            if uniqueArray.includes?(optionName)
-                                uniqueArray.each do |option|
-                                    if option != optionName
-                                        disableOption(option)
+                        # Switching an exclusive choice replaces its previous selection.
+                        @optionGroups.each do |group|
+                            if group.maximum == 1 && group.options.includes?(optionName)
+                                group.options.each do |member|
+                                    if member != optionName
+                                        disableOption(member)
                                     end
                                 end
                             end

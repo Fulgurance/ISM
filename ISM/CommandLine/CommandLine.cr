@@ -34,8 +34,7 @@ module ISM
             InvalidBuildWorkspaceText = "Invalid build workspace path %s."
             InvalidInstalledPathText = "Invalid installed path: %s"
             InstalledPathIsOutsideTheTargetRootText = "Installed path is outside the target root: %s"
-            ExclusiveOptionsConflictPrefix = "%s requires mutually exclusive options: %s"
-            InstalledSoftwareRequirementSuffix = "%s (required by installed %s)"
+            OptionSelectionCycle = "The option requirements cannot be resolved because the same selections keep recurring."
             KernelSourcesAreMissingUnmetRequirementsText = "Kernel sources are missing. Unmet requirements: %s"
             KernelRebuildFailedText = "Kernel rebuild failed"
             InstalledKernelRequirementsFailure = "Could not apply kernel options required by the installed packages"
@@ -333,7 +332,6 @@ module ISM
                 end
 
                 software.uniqueDependencies = softwareSettings.uniqueDependencies
-                software.uniqueOptions = softwareSettings.uniqueOptions
                 software.selectedDependencies = softwareSettings.selectedDependencies
 
             end
@@ -695,7 +693,11 @@ module ISM
                 softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
                 removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
-                @installedSoftwares << softwareInformation
+                # Keep the saved selection independent of later changes to the installer.
+                # For example, disabling Pass1 after recording must not alter the database.
+                installed = softwareInformation.dup
+                installed.options = softwareInformation.options.clone
+                @installedSoftwares << installed
             end
 
             rescue exception

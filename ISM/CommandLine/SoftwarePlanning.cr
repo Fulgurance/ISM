@@ -4,12 +4,50 @@ module ISM
 
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
 
+            choices = Hash(String, Array(String)).new
+            visited = Set(Hash(String, Array(String))).new
+
+            loop do
+                if !visited.add?(choices)
+                    return rejectPackageChoice(Default::OptionSelectionCycle, allowSkipUnavailable)
+                end
+
+                optionPlan = PackageChoices::OptionPlan.new(choices)
+                plan, invalid = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan)
+                preserveInstalledOptions(plan, optionPlan)
+                selected = optionPlan.resolve
+
+                if selected != choices
+                    choices = selected
+                    next
+                end
+
+                conflict = optionPlan.conflict
+
+                if conflict
+                    return rejectPackageChoice(conflict, allowSkipUnavailable)
+                end
+
+                return validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
+            end
+
+            rescue exception
+                ISM::Error.show(className: "ISM::CommandLine",
+                                functionName: "getRequiredDependencies",
+                                errorTitle: "Execution failure",
+                                error: "Failed to execute the function",
+                                exception: exception)
+        end
+
+        # Rebuild the reachable graph from its roots so replaced defaults leave no stale dependencies.
+        private def expandDependencies(softwares : Array(Software::Information), allowRebuild : Bool,
+                                       allowDeepSearch : Bool, skipSystemComponents : Bool,
+                                       checkPackageChoices : Bool, optionPlan : PackageChoices::OptionPlan)
             progress = @softwareCalculation
             dependencyHash = Hash(String, Software::Information).new
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
             nextDependencies = Array(Software::Dependency).new
             invalidDependencies = Array(Software::Information).new
-            optionRequests = Hash(String, Set(String)).new
             resolvedVersions = Hash(Tuple(String, String), String).new
             processedRequests = Set(Tuple(String, Array(String))).new
             rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
@@ -51,7 +89,7 @@ module ISM
                         next
                     end
 
-                    dependencyInformation = dependency.information(resolvedVersion)
+                    dependencyInformation = dependency.information(resolvedVersion, deferGroups: true)
                     if root = rootsByKey[key]?
                         root.options.each do |option|
                             if !option.active && dependencyInformation.optionExist(option.name)
@@ -64,10 +102,8 @@ module ISM
                         progress.checked(key: key)
                     end
 
-                    if checkPackageChoices && dependencyInformation.isValid
-                        if conflict = recordPackageOptions(optionRequests, key, dependency, dependencyInformation)
-                            return rejectPackageChoice(conflict, allowSkipUnavailable)
-                        end
+                    if dependencyInformation.isValid
+                        optionPlan.apply(key, dependencyInformation, dependency)
                     end
 
                     installed = softwareIsInstalled(dependencyInformation)
@@ -83,7 +119,7 @@ module ISM
                         if dependencyHash.has_key?(key)
 
                             hashOptions = dependencyHash[key].toSoftwareDependency.options.uniq
-                            dependencyOptions = dependency.options.uniq
+                            dependencyOptions = dependency.options.uniq.reject { |name| optionPlan.grouped(key, name) }
 
                             differentOptions = !((hashOptions - dependencyOptions | dependencyOptions - hashOptions).empty?)
 
@@ -91,7 +127,7 @@ module ISM
 
                             if differentOptions && needToEnableNewOnes
 
-                                dependency.options.each do |option|
+                                dependencyOptions.each do |option|
                                     playCalculationAnimation
 
                                     dependencyHash[key].enableOption(option)
@@ -114,6 +150,15 @@ module ISM
                 nextDependencies.clear
 
             end
+
+            return {dependencyHash, invalidDependencies}
+        end
+
+        # Report missing dependencies only for the final choices.
+        private def validateDependencies(dependencyHash : Hash(String, Software::Information),
+                                         invalidDependencies : Array(Software::Information),
+                                         allowSkipUnavailable : Bool, checkPackageChoices : Bool)
+            progress = @softwareCalculation
 
             if progress
                 progress.checkConflicts(planned: dependencyHash.size)
@@ -160,56 +205,27 @@ module ISM
             end
 
             if checkPackageChoices
-                if conflict = findInstalledOptionConflict(dependencyHash, optionRequests, resolvedVersions)
-                    return rejectPackageChoice(conflict, allowSkipUnavailable)
-                end
+                conflict = findProviderConflict(dependencyHash.values)
 
-                if conflict = findProviderConflict(dependencyHash.values)
+                if conflict
                     return rejectPackageChoice(conflict, allowSkipUnavailable)
                 end
             end
 
             return dependencyHash
 
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getRequiredDependencies",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
 
-        # Accumulates option demands before ISM's option setters can hide a conflict.
-        # Example: two parents requesting different init options on the same build fail.
-        private def recordPackageOptions(requests : Hash(String, Set(String)), key : String,
-                                         dependency : Software::Dependency, software : Software::Information) : String?
-            if software.uniqueOptions.empty? || dependency.options.empty?
-                return nil
-            end
-
-            options = requests[key] ||= Set(String).new
-            options.concat(dependency.options)
-
-            if conflict = PackageChoices.optionConflict(software.uniqueOptions, options)
-                return (ISM::CommandLine::Default::ExclusiveOptionsConflictPrefix % {key, conflict.join(" and ")})
-            end
-
-            return nil
-        end
-
-        # Checks retained packages whose option requirements affect a planned build.
-        # Example: rebuilding a shared library with Openrc cannot discard Systemd
-        # when a retained installed package still requires it.
-        private def findInstalledOptionConflict(plan : Hash(String, Software::Information),
-                                                 requests : Hash(String, Set(String)),
-                                                 versions : Hash(Tuple(String, String), String)) : String?
-            names = plan.values.reject(&.uniqueOptions.empty?).map(&.fullName).to_set
-
-            if names.empty?
-                return nil
+        # A consumer outside the plan can still require one of the selected options.
+        # Example: keep Pip for 3.12 when an installed Ply requires it and another needs 3.13.
+        private def preserveInstalledOptions(plan : Hash(String, Software::Information), optionPlan : PackageChoices::OptionPlan)
+            if optionPlan.groups.empty?
+                return
             end
 
             retiring = @versionReplacements.values.to_set
+            names = optionPlan.names
+
             @installedSoftwares.each do |software|
                 if plan.has_key?(software.hiddenName) || retiring.includes?(software.fullVersionName)
                     next
@@ -220,22 +236,14 @@ module ISM
                         next
                     end
 
-                    versionKey = {dependency.fullName, dependency.versionDescriptor}
-                    version = versions[versionKey] ||= dependency.version
-                    key = dependency.hiddenName(version)
+                    key = dependency.hiddenName
+                    requested = optionPlan.requests[key]?
 
-                    if target = plan[key]?
-                        options = requests[key] ||= Set(String).new
-                        options.concat(target.toSoftwareDependency.options)
-
-                        if conflict = recordPackageOptions(requests, key, dependency, target)
-                            return (ISM::CommandLine::Default::InstalledSoftwareRequirementSuffix % {conflict, software.fullVersionName})
-                        end
+                    if requested
+                        requested.concat(dependency.options)
                     end
                 end
             end
-
-            return nil
         end
 
         # Checks the proposed inventory using provider groups declared by package metadata.
@@ -499,6 +507,8 @@ module ISM
 
             if softwareHash.values.any? { |software| !software.passEnabled && installedByName.has_key?(software.fullName) }
                 reverseLinks = ISM::Core::LibraryDependencies.new(root: @settings.rootPath, installed: installed).reverseDependencies
+                includePythonConsumers(softwareHash.values, installed, reverseLinks)
+
                 loop do
                     rebuilds, _ = libraryRebuildPlan(plan: softwareHash.values, installedByName: installedByName, reverseLinks: reverseLinks)
                     break if rebuilds.empty?
@@ -523,6 +533,37 @@ module ISM
                                 exception: exception)
             ensure
                 stopSoftwareCalculation
+        end
+
+        # Pure Python files have no ELF link. Rebuild their owners when a replacement
+        # moves the private prefix, for example from Python 3.12.7 to 3.12.8.
+        private def includePythonConsumers(plan : Array(Software::Information), installed : Array(Software::Information),
+                                           links : Hash(String, Array(Software::Information)))
+            plan.each do |incoming|
+                if incoming.passEnabled || incoming.fullName != PythonDependency::Default::PackageFullName
+                    next
+                end
+
+                previous = @versionReplacements[incoming.fullVersionName]?
+                provider = installed.find { |entry| entry.fullVersionName == previous }
+
+                if !provider
+                    next
+                end
+
+                prefix = (PythonDependency::Default::PrivatePrefixFormat % {provider.version}) + File::SEPARATOR_STRING
+                consumers = links[provider.fullVersionName] ||= Array(Software::Information).new
+
+                installed.each do |consumer|
+                    if consumer.optionGroups.empty? || !consumer.installedFiles.any? { |file| file.path.starts_with?(prefix) }
+                        next
+                    end
+
+                    if consumer.installedChoiceDependencies.any? { |dependency| dependency.fullName == incoming.fullName }
+                        consumers << consumer
+                    end
+                end
+            end
         end
 
         # Follows ELF links from owners being updated to their installed consumers.

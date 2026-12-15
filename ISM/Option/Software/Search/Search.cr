@@ -25,7 +25,7 @@ module ISM
                     InstalledVersionField = "Installed Version(s): "
                     UniqueDependenciesField = "Unique dependencies setted: "
                     OptionsField = "Current options setted: "
-                    OptionSelectorField = "Selector"
+                    OptionSelectorField = "%s, default: %s, minimum: %d, maximum: %s"
                     LocalPatchesField = "Current local patches: "
 
                 end
@@ -154,17 +154,8 @@ module ISM
 
                                 greatestVersion.options.each do |option|
 
-                                    if greatestVersion.uniqueOptions.empty?
+                                    if !greatestVersion.optionGroups.any? { |group| group.options.includes?(option.name) }
                                         optionsText += "\n[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}"
-                                    else
-
-                                        greatestVersion.uniqueOptions.each do |uniqueOptionGroup|
-
-                                            if !uniqueOptionGroup.includes?(option.name)
-                                                optionsText += "\n[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}"
-                                            end
-
-                                        end
                                     end
                                 end
 
@@ -191,36 +182,38 @@ module ISM
                                         (uniqueDependenciesSettedText.empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}" : uniqueDependenciesSettedText)
 
                                 #OPTIONS
-                                uniqueGroupText = String.new
+                                optionGroupText = String.new
 
-                                greatestVersion.uniqueOptions.each do |uniqueOptionGroup|
+                                greatestVersion.optionGroups.each do |group|
+                                    fallback = group.defaultOption.empty? ? Default::None : group.defaultOption
+                                    title = Default::OptionSelectorField % {group.name, fallback, group.minimum, group.maximumText}
 
-                                    uniqueGroupText += "\n[#{Default::OptionSelectorField.colorize(ISM::Core::Colour::Default::SoftRed)}] ("
+                                    optionGroupText += "\n[#{title.colorize(ISM::Core::Colour::Default::SoftRed)}] ("
 
-                                    uniqueOptionGroup.each_with_index do |uniqueOption, index|
-                                        uniqueGroupText += "#{uniqueOption.colorize(ISM::Core::Colour::Default::Green)}"
+                                    group.options.each_with_index do |member, index|
+                                        optionGroupText += "#{member.colorize(ISM::Core::Colour::Default::Green)}"
 
-                                        if index+1 < uniqueOptionGroup.size
-                                            uniqueGroupText += " | "
+                                        if index+1 < group.options.size
+                                            optionGroupText += " | "
                                         else
-                                            uniqueGroupText += ")\n"
+                                            optionGroupText += ")\n"
                                         end
                                     end
 
                                     greatestVersion.options.each do |option|
 
-                                        if uniqueOptionGroup.includes?(option.name)
-                                            uniqueGroupText += "\t[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}\n"
+                                        if group.options.includes?(option.name)
+                                            optionGroupText += "\t[#{option.active ? "*".colorize(ISM::Core::Colour::Default::Green) : " "}] #{option.name.colorize(ISM::Core::Colour::Default::Green)}: #{option.description}\n"
                                         end
 
                                     end
 
                                 end
 
-                                if optionsText.empty? && uniqueGroupText.empty?
+                                if optionsText.empty? && optionGroupText.empty?
                                     optionSettedText = "#{Default::None.colorize(ISM::Core::Colour::Default::Green)}"
                                 else
-                                    optionSettedText = optionsText+uniqueGroupText
+                                    optionSettedText = optionsText+optionGroupText
                                 end
 
                                 puts    Default::OptionsField + optionSettedText

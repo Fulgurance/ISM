@@ -51,7 +51,20 @@ module ISM
             def prepareInstallation
                 super
 
-                installPythonPackage(source: mainWorkDirectoryPath)
+                # Legacy source recipes without a Python group use their direct dependency.
+                prefix = ISM::PythonPackageSoftware::Default::PythonOptionPrefix
+
+                if !@information.optionGroups.any? { |group| group.options.any? { |name| name.starts_with?(prefix) } }
+                    installPythonPackage(source: mainWorkDirectoryPath)
+                    return
+                end
+
+                # For example, install Pycpio into both selected Python prefixes.
+                @information.options.each do |option|
+                    if option.active && option.name.starts_with?(prefix)
+                        installPythonPackage(source: mainWorkDirectoryPath, version: option.name.lchop(prefix))
+                    end
+                end
             end
 
         end

@@ -83,6 +83,7 @@ module ISM
                         @options.each do |option|
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:name]}: #{option.name}", path: path)
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:description]}: #{option.description}", path: path)
+                            # Always save the resolved state, including disabled options.
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:active]}: #{option.active ? Parser::BoleanKeywords[:true] : Parser::BoleanKeywords[:false]}", path: path)
 
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:dependencies]}:", path: path)
@@ -103,11 +104,15 @@ module ISM
                         @uniqueDependencies.each do |uniqueSet|
                             Parser.appendLineToFile(line: "    #{uniqueSet.join(",")}", path: path)
                         end
-                    when Parser::SectionKeywords[:uniqueOptions]
+                    when Parser::SectionKeywords[:optionGroups]
                         Parser.appendLineToFile(line: section, path: path)
 
-                        @uniqueOptions.each do |uniqueSet|
-                            Parser.appendLineToFile(line: "    #{uniqueSet.join(",")}", path: path)
+                        @optionGroups.each do |group|
+                            group.lines.each do |line|
+                                Parser.appendLineToFile(line: line, path: path)
+                            end
+
+                            Parser.appendLineToFile(line: "", path: path)
                         end
                     when Parser::SectionKeywords[:selectedDependencies]
                         Parser.appendLineToFile(line: section, path: path)
@@ -145,8 +150,9 @@ module ISM
                     InvalidKernelDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency list contains an invalid character or is incorrectly formatted."
                     InvalidKernelDependencyMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency contains an invalid character or is incorrectly formatted."
                     InvalidOptionListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared option list contains an invalid character or is incorrectly formatted."
+                    EmptyHeading = /\A[A-Z]+\z/
                     InvalidUniqueDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared unique dependency list contains an invalid character, references an invalid dependency, or is incorrectly formatted."
-                    InvalidUniqueOptionListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared unique option list contains an invalid character, references an unknown option, or is incorrectly formatted."
+
                     InvalidSelectedDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared selected dependency list contains an invalid character, references an unknown dependency, or is incorrectly formatted."
                     InvalidAllowedCodependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared allowed codependency list contains an invalid character or is incorrectly formatted."
                     AmbiguousComparisonValueMessage = "Ambiguous value: %s\n for comparison: %s"
@@ -166,7 +172,7 @@ module ISM
                                     :kernelDependencies => "KERNELDEPENDENCIES",
                                     :options => "OPTIONS",
                                     :uniqueDependencies => "UNIQUEDEPENDENCIES",
-                                    :uniqueOptions => "UNIQUEOPTIONS",
+                                    :optionGroups => "OPTIONGROUPS",
                                     :selectedDependencies => "SELECTEDDEPENDENCIES",
                                     :allowCodependencies => "ALLOWCODEPENDENCIES"}
 
@@ -237,7 +243,7 @@ module ISM
                                         :kernelDependencies => "kernelDependencies"}
                 OptionNameFilter = /#{OptionFieldKeywords[:name]}:\s+[\w-]/
                 OptionDescriptionFilter = /#{OptionFieldKeywords[:description]}:\s+[\w-]/
-                OptionActiveFilter = /#{OptionFieldKeywords[:active]}:\s+(#{BoleanGroupFilter})/
+                OptionActiveFilter = /\A#{OptionFieldKeywords[:active]}:\s+(#{BoleanGroupFilter})\z/
                 OptionDependenciesFilter = /#{OptionFieldKeywords[:dependencies]}:\s*/
                 OptionKernelDependenciesFilter = /#{OptionFieldKeywords[:kernelDependencies]}:\s*/
 
@@ -267,30 +273,36 @@ module ISM
                     kernelDependencies = Array(String).new
                     options = Array(Option).new
                     uniqueDependencies = Array(Array(String)).new
-                    uniqueOptions = Array(Array(String)).new
+                    optionGroups = Array(OptionGroup).new
+                    groupLines = Array(String).new
+                    groupStart = 0
                     selectedDependencies = Array(String).new
                     allowCodependencies = Array(String).new
 
+                    # A final sentinel also closes a group at the end of the file.
+                    file << String.new
                     file.each_with_index do |line, index|
+                        if !groupLines.empty? && (line.starts_with?(OptionGroup::Default::Header) ||
+                           Parser::SectionKeywords.values.includes?(line) || index == file.size - 1)
+                            optionGroups << OptionGroup.parse(groupLines, path, groupStart, options, optionGroups)
+                            groupLines.clear
+                        end
 
                         strippedLine = line.strip
 
+                        # Close the previous option at the next name, section or end of file.
+                        if currentSection == Parser::SectionKeywords[:options] && !currentOption.empty? &&
+                           (Parser::OptionNameFilter.matches?(strippedLine) || Parser::SectionKeywords.values.includes?(line) || index == file.size - 1)
+                            options << parseOption(currentOption, currentOptionDependencies, currentOptionKernelDependencies)
+                            currentOption.clear
+                            currentOptionDependencies.clear
+                            currentOptionKernelDependencies.clear
+                        end
+
                         if !strippedLine.empty?
 
-                            #Update the current section
-                            if Parser::SectionKeywords.values.any? { |entry| entry == line}
+                            if Parser::SectionKeywords.values.includes?(line)
                                 currentSection = line
-
-                                #We ensure the last option from the previous section is added if there is any
-                                if Parser::SectionKeywords[:uniqueDependencies] == line
-                                    if !currentOption.empty?
-                                        options.push(Option.new(currentOption[Parser::OptionFieldKeywords[:name]],
-                                                                currentOption[Parser::OptionFieldKeywords[:description]],
-                                                                (currentOption[Parser::OptionFieldKeywords[:active]] == Parser::BoleanKeywords[:true]),
-                                                                currentOptionDependencies.dup,
-                                                                currentOptionKernelDependencies.dup))
-                                    end
-                                end
                             end
 
                             #Error if the first line is not a section
@@ -411,14 +423,6 @@ module ISM
                                         raise((ISM::Software::Information::Parser::Default::InvalidKernelDependencyListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:options]
-                                    if currentOption.has_key?(Parser::OptionFieldKeywords[:name]) && currentOption.has_key?(Parser::OptionFieldKeywords[:description]) && currentOption.has_key?(Parser::OptionFieldKeywords[:active]) && Parser::OptionNameFilter.matches?(strippedLine)
-                                        options.push(Option.new(currentOption[Parser::OptionFieldKeywords[:name]],
-                                                                currentOption[Parser::OptionFieldKeywords[:description]],
-                                                                (currentOption[Parser::OptionFieldKeywords[:active]] == Parser::BoleanKeywords[:true]),
-                                                                currentOptionDependencies.dup,
-                                                                currentOptionKernelDependencies.dup))
-                                    end
-
                                     if Parser::OptionNameFilter.matches?(strippedLine)
                                         underOptionDependenciesSubSection = false
                                         underOptionKernelDependenciesSubSection = false
@@ -461,13 +465,9 @@ module ISM
                                         raise((ISM::Software::Information::Parser::Default::InvalidOptionListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:uniqueDependencies]
-                                    #We first ensure the last previous option from the previous section is added if there is any
-                                    if !currentOption.empty?
-                                        options.push(Option.new(currentOption[Parser::OptionFieldKeywords[:name]],
-                                                                currentOption[Parser::OptionFieldKeywords[:description]],
-                                                                (currentOption[Parser::OptionFieldKeywords[:active]] == Parser::BoleanKeywords[:true]),
-                                                                currentOptionDependencies.dup,
-                                                                currentOptionKernelDependencies.dup))
+                                    # Older records may have an empty, retired section before the next header.
+                                    if Default::EmptyHeading.matches?(line) && Parser::SectionKeywords.values.includes?(file[index + 1])
+                                        next
                                     end
 
                                     #Special case: filter generated dynamically to check if we pass a valid dependency
@@ -479,16 +479,12 @@ module ISM
                                     else
                                         raise((ISM::Software::Information::Parser::Default::InvalidUniqueDependencyListMessage % {index + 1, path, line}))
                                     end
-                                when Parser::SectionKeywords[:uniqueOptions]
-                                    #Special case: filter generated dynamically to check if we pass a valid option
-                                    optionsFilter = /(#{options.map {|option| option.name}.join("|")})/
-                                    filter = /\A#{optionsFilter}(,#{optionsFilter})*\z/
-
-                                    if filter.matches?(strippedLine)
-                                        uniqueOptions.push(strippedLine.split(","))
-                                    else
-                                        raise((ISM::Software::Information::Parser::Default::InvalidUniqueOptionListMessage % {index + 1, path, line}))
+                                when Parser::SectionKeywords[:optionGroups]
+                                    if groupLines.empty?
+                                        groupStart = index + 1
                                     end
+
+                                    groupLines << line.rstrip
                                 when Parser::SectionKeywords[:selectedDependencies]
                                     #Special case: filter generated dynamically to check if we pass a valid unique dependency
                                     dependenciesFilter = /(#{uniqueDependencies.flatten.uniq.join("|")})/
@@ -527,9 +523,22 @@ module ISM
                                             kernelDependencies,
                                             options,
                                             uniqueDependencies,
-                                            uniqueOptions,
+                                            optionGroups,
                                             selectedDependencies,
                                             allowCodependencies)
+                end
+
+                # An omitted active field starts disabled, even after an enabled option.
+                # For example, Python-3.12 can be selected later by a dependency.
+                private def self.parseOption(fields : Hash(String, String), dependencies : Array(Dependency),
+                                             kernelDependencies : Array(String)) : Option
+                    active = fields[OptionFieldKeywords[:active]]? == BoleanKeywords[:true]
+
+                    return Option.new(name: fields[OptionFieldKeywords[:name]],
+                                      description: fields[OptionFieldKeywords[:description]],
+                                      active: active,
+                                      dependencies: dependencies.dup,
+                                      kernelDependencies: kernelDependencies.dup)
                 end
 
                 # Reads the path, checksum and installation pass. Legacy entries have an unknown pass.

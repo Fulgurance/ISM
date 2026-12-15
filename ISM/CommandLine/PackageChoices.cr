@@ -10,19 +10,62 @@ module ISM
 
         end
 
-        # Finds mutually exclusive options requested for one build.
-        # Example: requesting both "Systemd" and "Openrc" in the same group
-        # returns their names even if enabling the later option disabled the first.
-        def self.optionConflict(groups : Array(Array(String)), requested : Set(String)) : Array(String)?
-            groups.each do |group|
-                choices = group.uniq.select { |option| requested.includes?(option) }
+        # Collect all demands for one installation plan before expanding group defaults.
+        # Example: a later Python-3.12 request must replace a tentative 3.13 default.
+        class OptionPlan
 
-                if choices.size > 1
-                    return choices
+            getter names = Set(String).new
+            getter groups = Hash(String, Array(Software::Information::OptionGroup)).new
+            getter requests = Hash(String, Set(String)).new
+            getter conflict : String? = nil
+
+            def initialize(@previous : Hash(String, Array(String)))
+            end
+
+            # Each visit uses the same choices so traversal order cannot select a winner.
+            def apply(key : String, software : Software::Information, dependency : Software::Dependency)
+                if software.optionGroups.empty? || dependency.passEnabled
+                    return
+                end
+
+                @names << software.fullName
+                @groups[key] = software.optionGroups
+                requested = @requests[key] ||= Set(String).new
+                requested.concat(software.toSoftwareDependency.options)
+                requested.concat(dependency.options)
+                selected = @previous[key]?
+
+                software.options.each do |option|
+                    if grouped(key, option.name)
+                        option.active = !selected.nil? && selected.includes?(option.name)
+                    end
                 end
             end
 
-            return nil
+            def grouped(key : String, name : String) : Bool
+                definitions = @groups[key]?
+                return !definitions.nil? && definitions.any? { |group| group.options.includes?(name) }
+            end
+
+            # Keep different groups independent and evaluate their limits after merging.
+            def resolve : Hash(String, Array(String))
+                result = Hash(String, Array(String)).new
+
+                @groups.each do |key, definitions|
+                    selected = Array(String).new
+
+                    definitions.each do |group|
+                        members = group.selection(@requests[key])
+                        @conflict ||= group.conflict(key, members)
+                        selected.concat(members)
+                    end
+
+                    result[key] = selected
+                end
+
+                return result
+            end
+
         end
 
         # Validates provider groups against the packages that would coexist.

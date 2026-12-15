@@ -54,6 +54,20 @@ module ISM
                                 matchingSoftwareText = "#{("@"+matchingSoftware.port).colorize(ISM::Core::Colour::Default::Red)}:#{matchingSoftware.name.colorize(ISM::Core::Colour::Default::Green)}"
 
                                 if match
+                                    conflict = matchingSoftware.optionGroupConflict(matchingOption.name)
+
+                                    if conflict
+                                        ISM::Core::Notification.error(conflict, nil)
+                                        Ism.exitProgram(code: 1)
+                                    end
+
+                                    conflict = matchingSoftware.optionGroupConflict(matchingOption.name)
+
+                                    if conflict
+                                        ISM::Core::Notification.error(conflict, nil)
+                                        Ism.exitProgram(code: 1)
+                                    end
+
                                     matchingSoftware.writeConfiguration(matchingSoftware.settingsFilePath)
                                     ISM::Core::Notification.runningProcess(   Default::SetText1 +
                                                                 "#{matchingOption.name.colorize(ISM::Core::Colour::Default::Green)}" +

@@ -39,6 +39,13 @@ module ISM
                 @executable = commandPath(minorExecutable)
                 @sitePackagesDirectory = ISM::PythonDependency::Default::LegacySitePackagesFormat % {series}
             else
+                # A versioned Pip launcher must not follow a later change to /usr/bin/python3.
+                if !versionSeries.empty? && selected.installedFilePaths.includes?(privateExecutable)
+                    @executable = commandPath(privateExecutable)
+                    @sitePackagesDirectory = File.join(prefix, ISM::PythonDependency::Default::PrivateSitePackagesFormat % {series})
+                    return
+                end
+
                 majorExecutable = ISM::PythonDependency::Default::GlobalMajorExecutableFormat % {release.major}
                 candidates = [majorExecutable, minorExecutable, ISM::PythonDependency::Default::GlobalExecutable]
                 linked = candidates.find { |candidate| linkTargets?(path: candidate, target: privateExecutable) }
