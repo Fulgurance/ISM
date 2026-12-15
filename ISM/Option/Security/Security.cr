@@ -6,11 +6,11 @@ module ISM
 
             module Default
 
-                UnknownSecurityOptionText = "Unknown security option %s"
-
                 ShortText = "-sc"
                 LongText = "security"
-                Description = "Manage system security"
+                Description = "Manage system security."
+                Usage = "#{CommandLine::Default::Name} security [command]"
+                Examples = Array(String){"#{CommandLine::Default::Name} security keyring list"}
                 Options = Array(CommandLine::Option){
                     Security::Keyring.new,
                     Security::ShowSecurityMap.new,
@@ -24,28 +24,9 @@ module ISM
                 super(  Default::ShortText,
                         Default::LongText,
                         Default::Description,
-                        Default::Options)
-            end
-
-            # Runs the matching subcommand or displays this command's help.
-            # Example: security keyring dispatches to Keyring.
-            def start
-                argument = ARGV[1]?
-
-                if !argument
-                    showHelp
-                    return
-                end
-
-                @options.each do |option|
-                    if argument == option.shortText || argument == option.longText
-                        option.start
-                        return
-                    end
-                end
-
-                ISM::Core::Notification.error((ISM::Option::Security::Default::UnknownSecurityOptionText % {argument.inspect}), nil)
-                showHelp
+                        Default::Options,
+                        usage: Default::Usage,
+                        examples: Default::Examples)
             end
 
         end

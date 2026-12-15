@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-u"
                     LongText = "update"
-                    Description = "Apply available software updates"
+                    Description = "Review available updates for installed software and confirm the installation plan."
+                    Usage = "#{CommandLine::Default::Name} software update"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software update"}
                     UpdateTitle = "Checking for available updates: "
 
                 end
@@ -18,7 +20,9 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
                 def start

@@ -10,7 +10,16 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "component"
-                    Description = "Manage and configure system components"
+                    Description = "Manage and configure system components."
+                    Usage = "#{CommandLine::Default::Name} system component [command]"
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} system component list",
+                        "#{CommandLine::Default::Name} system component DisplayManager activate Sddm"
+                    }
+                    UnknownComponent = "No component named %s was found. Run #{CommandLine::Default::Name} system component list."
+                    UnknownOption = "No option named %s was found for %s."
+                    Enabled = "Enabling the option %s for the component %s"
+                    Disabled = "Disabling the option %s for the component %s"
                     Options = [ Option::System::Component::List.new,
                                 Option::System::Component::Setup.new,
                                 Option::System::Component::SetupAll.new,
@@ -23,46 +32,49 @@ module ISM
                     super(  Default::ShortText,
                             Default::LongText,
                             Default::Description,
-                            Default::Options)
+                            Default::Options,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
-                def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        matchingOption = false
+                # Only change a component option after both names have been resolved.
+                # Example: DisplayManager activate Sddm updates the DisplayManager settings.
+                def self.changeOption(componentName : String, optionName : String, enabled : Bool)
+                    component = Ism.getSoftwareInformation(userEntry: componentName, allowSearchByNameOnly: true, searchComponentsOnly: true)
 
-                        @options.each_with_index do |argument, index|
-                            if ARGV[2] == argument.shortText || ARGV[2] == argument.longText
-                                matchingOption = true
-                                @options[index].start
-                                break
-                            end
-                        end
-
-                        if  !matchingOption && ARGV.size > 3 && ARGV[3] == Option::System::Component::Activate::Default::ShortText ||
-                            !matchingOption && ARGV.size > 3 && ARGV[3] == Option::System::Component::Activate::Default::LongText
-                            matchingOption = true
-                            @options[-1].start
-                        end
-
-                        if  !matchingOption && ARGV.size > 3 && ARGV[3] == Option::System::Component::Desactivate::Default::ShortText ||
-                            !matchingOption && ARGV.size > 3 && ARGV[3] == Option::System::Component::Desactivate::Default::LongText
-                            matchingOption = true
-                            @options[-2].start
-                        end
-
-                        if !matchingOption
-                            puts "#{ISM::Core::Notification::Default::ErrorUnknowArgument.colorize(ISM::Core::Colour::Default::Yellow)}#{ARGV[1].colorize(ISM::Core::Colour::Default::White)}"
-                            puts    "#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}#{ISM::Core::Notification::Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
-                        end
+                    if !component.isValid
+                        Core::Notification.error(message: Default::UnknownComponent % componentName.inspect, error: nil)
+                        Ism.exitProgram(code: 1)
+                        return
                     end
+
+                    selection = component.options.find do |entry|
+                        entry.name.downcase == optionName.downcase
+                    end
+
+                    if !selection
+                        Core::Notification.error(message: Default::UnknownOption % {optionName.inspect, component.name}, error: nil)
+                        Ism.exitProgram(code: 1)
+                        return
+                    end
+
+                    if enabled
+                        component.enableOption(selection.name)
+                    else
+                        component.disableOption(selection.name)
+                    end
+
+                    component.writeConfiguration(component.settingsFilePath)
+                    message = enabled ? Default::Enabled : Default::Disabled
+                    port = ISM::Port.colouredDisplayName(name: component.port, remoteColour: Core::Colour::Default::Red)
+                    software = "#{port}:#{component.name.colorize(Core::Colour::Default::Green)}"
+                    Core::Notification.runningProcess(message % {selection.name.colorize(Core::Colour::Default::Green), software})
                 end
 
             end
 
         end
-        
+
     end
 
 end

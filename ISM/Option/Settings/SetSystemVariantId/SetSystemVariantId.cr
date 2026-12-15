@@ -8,9 +8,12 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ssvi"
-                    LongText = "setsystemvariantid"
-                    Description = "Set the variant id of the system to be installed"
+                    ShortText = "-svai"
+                    LongText = "setvariantid"
+                    Description = "Set the variant ID for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setvariantid [variantid]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setvariantid desktop"}
+                    LegacyName = "setsystemvariantid"
                     SetText = "Setting the system variant id to "
 
                 end
@@ -18,22 +21,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemVariantId(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemVariantId(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

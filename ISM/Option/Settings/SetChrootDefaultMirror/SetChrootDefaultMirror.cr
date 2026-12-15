@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scdm"
-                    LongText = "setchrootdefaultmirror"
-                    Description = "Set the default mirror for the chroot"
+                    ShortText = "-sdm"
+                    LongText = "setdefaultmirror"
+                    Description = "Set the mirror name for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setdefaultmirror [mirror]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setdefaultmirror Uk"}
+                    LegacyName = "setchrootdefaultmirror"
+                    LegacyShortcut = "-scdm"
                     SetText = "Setting the default mirror for the chroot to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootDefaultMirror(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootDefaultMirror(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scr"
-                    LongText = "setchrootsystemrelease"
-                    Description = "Set the system release of the system to be installed in the chroot"
+                    ShortText = "-sr"
+                    LongText = "setrelease"
+                    Description = "Set the release for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setrelease [release]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setrelease 1"}
+                    LegacyName = "setchrootsystemrelease"
+                    LegacyShortcut = "-scr"
                     SetText = "Setting chroot system release to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemRelease(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemRelease(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

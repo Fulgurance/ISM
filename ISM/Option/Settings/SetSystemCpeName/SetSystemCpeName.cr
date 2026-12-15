@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-sscpen"
-                    LongText = "setsystemcpename"
-                    Description = "Set the CPE name of the system to be installed"
+                    ShortText = "-scpe"
+                    LongText = "setcpename"
+                    Description = "Set the CPE name for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setcpename [cpename]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setcpename cpe:/o:example:mylinux:1.0"}
+                    LegacyName = "setsystemcpename"
+                    LegacyShortcut = "-sscpen"
                     SetText = "Setting the system CPE name to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemCpeName(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemCpeName(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

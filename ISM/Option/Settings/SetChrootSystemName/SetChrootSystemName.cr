@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsn"
-                    LongText = "setchrootsystemname"
-                    Description = "Set the system name of the system to be installed in the chroot"
+                    ShortText = "-sn"
+                    LongText = "setname"
+                    Description = "Set the name for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setname [name]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setname MyLinux"}
+                    LegacyName = "setchrootsystemname"
+                    LegacyShortcut = "-scsn"
                     SetText = "Setting chroot system name to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemName(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemName(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

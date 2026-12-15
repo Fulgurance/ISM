@@ -8,9 +8,12 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsvi"
-                    LongText = "setchrootsystemvariantid"
-                    Description = "Set the system variant id of the system to be installed in the chroot"
+                    ShortText = "-svai"
+                    LongText = "setvariantid"
+                    Description = "Set the variant ID for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setvariantid [variantid]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setvariantid desktop"}
+                    LegacyName = "setchrootsystemvariantid"
                     SetText = "Setting chroot system variant id to "
 
                 end
@@ -18,22 +21,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemVariantId(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemVariantId(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

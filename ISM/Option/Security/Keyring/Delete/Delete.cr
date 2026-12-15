@@ -15,8 +15,9 @@ module ISM
 
                         ShortText = "-d"
                         LongText = "delete"
-                        Description = "Delete a public key by its number from keyring list"
-                        Usage = "Usage: #{CommandLine::Default::Name} security keyring #{LongText} <number>"
+                        Description = "Delete a key by its number. Run #{CommandLine::Default::Name} security keyring list first."
+                        Usage = "#{CommandLine::Default::Name} security keyring delete [number]"
+                        Examples = Array(String){"#{CommandLine::Default::Name} security keyring delete 2"}
                         IndexInstructions = "Run #{CommandLine::Default::Name} security keyring list first. If the key is shown as [2], enter 2."
                         MissingText = "No accepted public key at entry "
                         DeletedText = "Public key deleted."
@@ -26,14 +27,17 @@ module ISM
                     def initialize
                         super(  Default::ShortText,
                                 Default::LongText,
-                                Default::Description)
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples,
+                                minimumArguments: 1)
                     end
 
                     # Delete a public key by its number from keyring list.
                     # Example: delete 2 removes the second entry shown by list.
                     def start
                         if ARGV.size != 4
-                            puts Default::Usage
+                            showHelp
                             puts Default::IndexInstructions
                             return
                         end

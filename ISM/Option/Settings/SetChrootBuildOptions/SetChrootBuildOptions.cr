@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scbo"
-                    LongText = "setchrootbuildoptions"
-                    Description = "Set the default chroot CPU flags for the compiler"
+                    ShortText = "-sbo"
+                    LongText = "setbuildoptions"
+                    Description = "Set the compiler flags for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setbuildoptions [flags]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setbuildoptions \"-O2 -march=native -pipe\""}
+                    LegacyName = "setchrootbuildoptions"
+                    LegacyShortcut = "-scbo"
                     SetText = "Setting chroot build options to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootBuildOptions(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootBuildOptions(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

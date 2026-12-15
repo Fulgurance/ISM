@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ecbkoam"
-                    LongText = "enablechrootbuildkerneloptionsasmodule"
-                    Description = "Enable the preference for building kernel options as loadable modules for the chroot"
+                    ShortText = "-ebkoam"
+                    LongText = "enablebuildkerneloptionsasmodule"
+                    Description = "Enable the preference for loadable modules for the chroot. Explicit requirements take priority."
+                    Usage = "#{CommandLine::Default::Name} settings chroot enablebuildkerneloptionsasmodule"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot enablebuildkerneloptionsasmodule"}
+                    LegacyName = "enablechrootbuildkerneloptionsasmodule"
+                    LegacyShortcut = "-ecbkoam"
                     SetText = "Enabling the preference for building kernel options as loadable modules for the chroot"
 
                 end
@@ -18,20 +22,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        Ism.settings.setChrootBuildKernelOptionsAsModule(true)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
-                    end
+                    Ism.settings.setChrootBuildKernelOptionsAsModule(true)
+                    ISM::Core::Notification.runningProcess(Default::SetText)
                 end
 
             end
 
         end
-        
+
     end
 
 end

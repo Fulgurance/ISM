@@ -12,7 +12,9 @@ module ISM
 
                         ShortText = "-s"
                         LongText = "setup"
-                        Description = "Set up one component with default values, overwriting its existing configuration."
+                        Description = "Reset one component to its defaults, overwriting its configuration."
+                        Usage = "#{CommandLine::Default::Name} system component setup [componentname]"
+                        Examples = Array(String){"#{CommandLine::Default::Name} system component setup DisplayManager"}
                         Text1 = "Setting up "
                         Text2 = ". The component is ready."
 
@@ -21,7 +23,10 @@ module ISM
                     def initialize
                         super(  Default::ShortText,
                                 Default::LongText,
-                                Default::Description)
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples,
+                                minimumArguments: 1)
                     end
 
                     def start

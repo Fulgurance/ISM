@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-sstv"
-                    LongText = "setsystemtargetvendor"
-                    Description = "Set the default machine target vendor for the compiler"
+                    ShortText = "-stv"
+                    LongText = "settargetvendor"
+                    Description = "Set the target vendor for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system settargetvendor [targetvendor]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system settargetvendor pc"}
+                    LegacyName = "setsystemtargetvendor"
+                    LegacyShortcut = "-sstv"
                     SetText = "Setting system target vendor to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemTargetVendor(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemTargetVendor(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

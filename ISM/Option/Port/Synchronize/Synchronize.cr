@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-sy"
                     LongText = "synchronize"
-                    Description = "Synchronize the port database"
+                    Description = "Refresh the software catalogue from remote ports and local directories."
+                    Usage = "#{CommandLine::Default::Name} port synchronize"
+                    Examples = Array(String){"#{CommandLine::Default::Name} port synchronize"}
                     SynchronizationTitle = "#{CommandLine::Default::Name.capitalize} start to synchronizing: "
                     SynchronizationDoneText = "Done!"
                     SynchronizedText = "The database is synchronized"
@@ -33,7 +35,9 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
                 # Compares checkout state before and after the Git commands finish.

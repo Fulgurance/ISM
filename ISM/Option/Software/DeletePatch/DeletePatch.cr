@@ -10,10 +10,9 @@ module ISM
 
                     ShortText = "-dp"
                     LongText = "deletepatch"
-                    Description = "Delete a local patch and its descriptor for this version\n\t\t\t\tUsage:\n\t\t\t\t#{CommandLine::Default::Name} software [softwarename-softwareversion] deletepatch [patchname]"
-                    ShowHelpDescription = "Delete a local patch and its descriptor for this version"
-                    ShowHelpExampleText1 = "Usage:"
-                    ShowHelpExampleText2 = "#{CommandLine::Default::Name} software [softwarename-softwareversion] deletepatch [patchname]"
+                    Description = "Remove a local patch and its descriptor for this version."
+                    Usage = "#{CommandLine::Default::Name} software [softwarename-version] deletepatch [patchname]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software Python-3.13.0 deletepatch Fix.patch"}
                     Failure = "Patch operation failed. %s"
                     Text1 = "Deleting patch "
                     Text2 = " for the software "
@@ -22,7 +21,11 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 2,
+                            subjectFirst: true)
                 end
 
                 def start
@@ -37,10 +40,6 @@ module ISM
                 rescue exception
                     Core::Notification.error(message: Default::Failure % exception.message.to_s.inspect, error: nil)
                     Ism.exitProgram(code: 1)
-                end
-
-                def showHelp
-                    puts    "#{Default::ShowHelpDescription}\n\n\t#{Default::ShowHelpExampleText1}\n\t#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
                 end
 
             end

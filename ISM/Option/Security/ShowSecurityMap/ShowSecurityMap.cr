@@ -10,8 +10,12 @@ module ISM
 
                     ShortText = "-ssm"
                     LongText = "showsecuritymap"
-                    Description = "Display the security map of a software"
-                    Usage = "Usage: #{CommandLine::Default::Name} security #{LongText} [softwarename]"
+                    Description = "Display the security map for a software name or version."
+                    Usage = "#{CommandLine::Default::Name} security showsecuritymap [softwarename]"
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} security showsecuritymap Python",
+                        "#{CommandLine::Default::Name} security showsecuritymap Python-3.13.0"
+                    }
                     UnknownSoftware = "No software matches %s."
                     MissingMap = "No security map is available for %s."
                     ReadFailure = "Could not display the security map for %s. %s"
@@ -21,15 +25,17 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 # Read the declared rules without applying permissions to the target.
                 # Example: ism security showsecuritymap SystemBase
                 def start
                     if ARGV.size != 3
-                        puts Default::Description
-                        puts Default::Usage
+                        showHelp
 
                         if ARGV.size > 3
                             Ism.exitProgram(code: 1)

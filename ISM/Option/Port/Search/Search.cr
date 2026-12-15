@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-s"
                     LongText = "search"
-                    Description = "Search for a port in the database"
+                    Description = "Search registered ports by full or partial name."
+                    Usage = "#{CommandLine::Default::Name} port search [portname]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} port search Web"}
                     NoMatchFound = "No match found with the database for "
                     NoMatchFoundAdvice = "Try synchronizing the port database."
                     NameText = "Name:"
@@ -25,7 +27,10 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 def start

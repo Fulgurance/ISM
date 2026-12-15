@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-dcads"
-                    LongText = "disablechrootautodeployservices"
-                    Description = "Disable automatic service deployment for the chroot"
+                    ShortText = "-dads"
+                    LongText = "disableautodeployservices"
+                    Description = "Disable automatic service deployment for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot disableautodeployservices"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot disableautodeployservices"}
+                    LegacyName = "disablechrootautodeployservices"
+                    LegacyShortcut = "-dcads"
                     SetText = "Disabling automatic service deployment for the chroot"
 
                 end
@@ -18,20 +22,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        Ism.settings.setChrootAutoDeployServices(false)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
-                    end
+                    Ism.settings.setChrootAutoDeployServices(false)
+                    ISM::Core::Notification.runningProcess(Default::SetText)
                 end
 
             end
 
         end
-        
+
     end
 
 end

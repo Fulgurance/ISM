@@ -10,7 +10,11 @@ module ISM
 
                     ShortText = "-sdm"
                     LongText = "setdefaultmirror"
-                    Description = "Set the default mirror for the system"
+                    Description = "Set the mirror name for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setdefaultmirror [mirror]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setdefaultmirror Uk"}
+                    LegacyName = "setdefaultmirror"
+                    LegacyShortcut = "-sdm"
                     SetText = "Setting the default mirror for the system to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setDefaultMirror(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setDefaultMirror(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

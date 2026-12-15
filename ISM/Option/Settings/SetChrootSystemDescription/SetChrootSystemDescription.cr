@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsd"
-                    LongText = "setchrootsystemdescription"
-                    Description = "Set the system description of the system to be installed in the chroot"
+                    ShortText = "-sd"
+                    LongText = "setdescription"
+                    Description = "Set the description for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setdescription [description]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setdescription \"My Linux Distribution\""}
+                    LegacyName = "setchrootsystemdescription"
+                    LegacyShortcut = "-scsd"
                     SetText = "Setting chroot system description to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemDescription(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemDescription(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

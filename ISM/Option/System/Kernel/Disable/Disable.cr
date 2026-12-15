@@ -12,14 +12,19 @@ module ISM
 
                         ShortText = "-d"
                         LongText = "disable"
-                        Description = "Disable a Boolean or tristate kernel option if requirements allow it"
-                        Usage = "Usage: #{CommandLine::Default::Name} system kernel #{LongText} KERNEL_OPTION"
+                        Description = "Disable a Boolean or tristate kernel option if software requirements allow it."
+                        Usage = "#{CommandLine::Default::Name} system kernel disable [kerneloption]"
+                        Examples = Array(String){"#{CommandLine::Default::Name} system kernel disable CONFIG_BTRFS_FS"}
 
                     end
 
                     def initialize
-                        super(shortText: Default::ShortText, longText: Default::LongText, description: Default::Description,
-                              usage: Default::Usage, enabled: false)
+                        super(  Default::ShortText,
+                                Default::LongText,
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples,
+                                enabled: false)
                     end
 
                 end

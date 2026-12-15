@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-dcbkoam"
-                    LongText = "disablechrootbuildkerneloptionsasmodule"
-                    Description = "Disable the preference for building kernel options as loadable modules for the chroot"
+                    ShortText = "-dbkoam"
+                    LongText = "disablebuildkerneloptionsasmodule"
+                    Description = "Disable the preference for loadable modules for the chroot. Explicit requirements take priority."
+                    Usage = "#{CommandLine::Default::Name} settings chroot disablebuildkerneloptionsasmodule"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot disablebuildkerneloptionsasmodule"}
+                    LegacyName = "disablechrootbuildkerneloptionsasmodule"
+                    LegacyShortcut = "-dcbkoam"
                     SetText = "Disabling the preference for building kernel options as loadable modules for the chroot"
 
                 end
@@ -18,20 +22,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        Ism.settings.setChrootBuildKernelOptionsAsModule(false)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
-                    end
+                    Ism.settings.setChrootBuildKernelOptionsAsModule(false)
+                    ISM::Core::Notification.runningProcess(Default::SetText)
                 end
 
             end
 
         end
-        
+
     end
 
 end

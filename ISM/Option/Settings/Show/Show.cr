@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-s"
                     LongText = "show"
-                    Description = "Show the current settings"
+                    Description = "Display current settings for the system and chroot."
+                    Usage = "#{CommandLine::Default::Name} settings show"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings show"}
                     TitleText = "Current #{CommandLine::Default::Name} settings"
 
                     #Generic titles
@@ -86,7 +88,9 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
                 def start

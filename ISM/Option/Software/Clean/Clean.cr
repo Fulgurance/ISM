@@ -10,14 +10,18 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "clean"
-                    Description = "Clean up unneeded software"
+                    Description = "Review and remove software no longer needed by favourites or their dependencies."
+                    Usage = "#{CommandLine::Default::Name} software clean"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software clean"}
 
                 end
 
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
                 def start

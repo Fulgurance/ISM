@@ -14,25 +14,117 @@ module ISM
             initialize(options: Default::Options)
         end
 
-        # Finds the action selected by the declared command names or their short aliases.
-        # An unmatched nested argument may use a legacy positional writer route.
+        # Recognise help before acquiring privileges or loading the catalogue.
+        # Example: "help software clean" must never execute the cleanup action.
         def operationOption(arguments : Array(String)) : CommandLine::Option?
+            command = arguments.first?
+            explicitHelp = command == ISM::Option::Help::Default::LongText || command == ISM::Option::Help::Default::ShortText
+            index = explicitHelp ? 1 : 0
+
+            if index == arguments.size || (explicitHelp && arguments[index] == ISM::Option::Help::Default::LongText)
+                showCommandList
+                return nil
+            end
+
             options = @options
-            option = nil
+            parent = nil
 
-            arguments.each do |argument|
-                option = options.find do |candidate|
-                    candidate.shortText == argument || candidate.longText == argument
+            loop do
+                argument = arguments[index]
+                option = options.find { |entry| entry.matches(argument: argument) }
+                subjectProvided = false
+
+                if !option && parent.is_a?(ISM::Option::Settings)
+                    option = previousSetting(groups: options, argument: argument)
                 end
 
-                if !option || option.options.empty?
-                    return option
+                # A component or software name may precede its action.
+                # Example: system component DisplayManager activate Sddm.
+                if !option && index + 1 < arguments.size
+                    action = arguments[index + 1]
+                    option = options.find { |entry| entry.subjectFirst && entry.matches(argument: action) }
+                    if option
+                        subjectProvided = true
+                        index += 1
+                    end
                 end
 
+                if !option
+                    invalidCommand(parent: parent, argument: argument)
+                end
+
+                index += 1
+
+                if option.options.empty?
+                    count = arguments.size - index
+                    if subjectProvided
+                        count += 1
+                    end
+
+                    return checkedAction(option: option, count: count, explicitHelp: explicitHelp, subjectProvided: subjectProvided)
+                end
+
+                if index == arguments.size
+                    option.showHelp
+                    return nil
+                end
+
+                parent = option
                 options = option.options
+            end
+        end
+
+        # Keep flat settings commands working without repeating them in the menus.
+        # Example: settings setsystemname still selects system setname.
+        private def previousSetting(groups : Array(Option), argument : String) : Option?
+            groups.each do |group|
+                group.options.each do |entry|
+                    if entry.legacyName == argument || entry.legacyShortcut == argument
+                        return entry
+                    end
+                end
+            end
+
+            return nil
+        end
+
+        # Only a complete action can reach the execution and locking code.
+        # Example: install accepts several names, while update accepts none.
+        private def checkedAction(option : Option, count : Int32, explicitHelp : Bool, subjectProvided : Bool) : Option?
+            if explicitHelp || option.is_a?(ISM::Option::Tools)
+                option.showHelp
+                return nil
+            end
+
+            if count > option.minimumArguments && !option.multiple
+                option.showHelp
+                exit 1
+            end
+
+            if count < option.minimumArguments || option.subjectFirst != subjectProvided
+                option.showHelp
+                return nil
             end
 
             return option
+        end
+
+        # Show the available names at the level where the lookup failed.
+        private def invalidCommand(parent : Option?, argument : String) : NoReturn
+            puts (Option::Default::UnknownArgument % argument.inspect).colorize(Core::Colour::Default::Red)
+
+            if parent
+                parent.showHelp
+            else
+                showCommandList
+            end
+
+            exit 1
+        end
+
+        private def showCommandList
+            puts Default::Title
+            ISM::Option::Help.new(options: @options).showHelp
         end
 
         # Lists the shared files each read-only action needs while it runs.
@@ -121,7 +213,7 @@ module ISM
                 @systemInformation = SystemInformation.loadConfiguration(createMissing: false)
             end
 
-            checkEnteredArguments
+            executeOption(option: option)
         end
 
         private def loadReadOnlySoftwareDatabases
@@ -143,7 +235,7 @@ module ISM
             end
         end
 
-        def start
+        def start(option : Option)
             loadSettingsFiles
             loadSystemInformationFile
             loadBaseDirectories
@@ -155,7 +247,7 @@ module ISM
             loadPortsDatabase
             loadMirrorsDatabase
             loadFavouriteGroupsDatabase
-            checkEnteredArguments
+            executeOption(option: option)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -165,39 +257,12 @@ module ISM
                                 exception: exception)
         end
 
-        private def checkEnteredArguments
-            matchingOption = false
-
-            terminalTitleArguments = (ARGV.empty? ? "" : ARGV.join(" "))
-            setTerminalTitle("#{Default::Name.capitalize} #{terminalTitleArguments}")
-
-            if ARGV.empty?
-                matchingOption = true
-                ISM::Option::Help.new.start
-                resetTerminalTitle
-            else
-                @options.each_with_index do |argument, index|
-
-                    if ARGV[0] == argument.shortText || ARGV[0] == argument.longText
-                        matchingOption = true
-                        @options[index].start
-                        resetTerminalTitle
-                        break
-                    end
-
-                end
-            end
-
-            if !matchingOption
-                ISM::Core::Notification.unknownArgumentError
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "checkEnteredArguments",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+        # Execute the same action used to select resource locks.
+        private def executeOption(option : Option)
+            setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
+            option.start
+        ensure
+            resetTerminalTitle
         end
 
     end

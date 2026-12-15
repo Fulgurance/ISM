@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsbru"
-                    LongText = "setchrootsystembugreporturl"
-                    Description = "Set the system bug report url of the system to be installed in the chroot"
+                    ShortText = "-sbru"
+                    LongText = "setbugreporturl"
+                    Description = "Set the bug report URL for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setbugreporturl [bugreporturl]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setbugreporturl https://example.org/issues"}
+                    LegacyName = "setchrootsystembugreporturl"
+                    LegacyShortcut = "-scsbru"
                     SetText = "Setting the chroot system bug report url to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemBugReportUrl(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemBugReportUrl(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

@@ -12,9 +12,12 @@ module ISM
 
                         ShortText = "-s"
                         LongText = "search"
-                        Description = "Search the selected kernel for symbols, states and descriptions"
-                        UsageLabel = "Usage:"
-                        Usage = "#{CommandLine::Default::Name} system kernel #{LongText} KERNEL_OPTION"
+                        Description = "Search kernel symbols and show their descriptions, supported states and current values."
+                        Usage = "#{CommandLine::Default::Name} system kernel search [kerneloption]"
+                        Examples = Array(String){
+                            "#{CommandLine::Default::Name} system kernel search CONFIG_USB",
+                            "#{CommandLine::Default::Name} system kernel search CONFIG_USB_XHCI_HCD"
+                        }
                         NoKernelText = "Select a kernel before searching its symbols."
                         NoMatchesText = "No kernel symbols match %s."
                         SymbolText = "Symbol: CONFIG_%s"
@@ -42,7 +45,12 @@ module ISM
                     end
 
                     def initialize
-                        super(shortText: Default::ShortText, longText: Default::LongText, description: Default::Description)
+                        super(  Default::ShortText,
+                                Default::LongText,
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples,
+                                minimumArguments: 1)
                     end
 
                     # Searches by symbol name, accepting both USB and CONFIG_USB.
@@ -50,13 +58,13 @@ module ISM
                         argument = ARGV[3]?
 
                         if !argument
-                            showUsage
+                            showHelp
                             return
                         end
 
                         query = argument.strip.upcase.lchop("CONFIG_")
                         if ARGV.size != 4 || query.empty?
-                            showUsage
+                            showHelp
                             Ism.exitProgram(code: 1)
                         end
 
@@ -86,14 +94,6 @@ module ISM
                         showFailure(query: argument.to_s, reason: exception.message || exception.class.name)
                     end
 
-                    # Prints white help labels and keeps the usage command in green.
-                    private def showUsage
-                        white = ISM::Core::Colour::Default::White
-                        label = Default::UsageLabel.colorize(white)
-                        command = Default::Usage.colorize(ISM::Core::Colour::Default::Green)
-                        puts Default::Description.colorize(white)
-                        puts "#{label} #{command}"
-                    end
 
                     # Shows declared states, the saved value, and the kernel description.
                     private def showSymbol(catalog : KernelOptionCatalog, name : String, values : Hash(String, String)?)

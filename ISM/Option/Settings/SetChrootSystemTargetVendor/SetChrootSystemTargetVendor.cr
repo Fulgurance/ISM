@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scstv"
-                    LongText = "setchrootsystemtargetvendor"
-                    Description = "Set the default chroot system target vendor for the compiler"
+                    ShortText = "-stv"
+                    LongText = "settargetvendor"
+                    Description = "Set the target vendor for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot settargetvendor [targetvendor]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot settargetvendor pc"}
+                    LegacyName = "setchrootsystemtargetvendor"
+                    LegacyShortcut = "-scstv"
                     SetText = "Setting chroot system target vendor to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemTargetVendor(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemTargetVendor(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

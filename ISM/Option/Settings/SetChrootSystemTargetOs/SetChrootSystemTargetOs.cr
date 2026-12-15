@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsto"
-                    LongText = "setchrootsystemtargetos"
-                    Description = "Set the default chroot system target OS for the compiler"
+                    ShortText = "-sto"
+                    LongText = "settargetos"
+                    Description = "Set the target operating system for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot settargetos [targetos]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot settargetos linux"}
+                    LegacyName = "setchrootsystemtargetos"
+                    LegacyShortcut = "-scsto"
                     SetText = "Setting chroot system target OS to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemTargetOs(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemTargetOs(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

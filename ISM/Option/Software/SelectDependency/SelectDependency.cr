@@ -10,10 +10,9 @@ module ISM
 
                     ShortText = "-sd"
                     LongText = "selectdependency"
-                    Description = "Select a dependency from a group of mutually exclusive choices\n\t\t\t\tUsage:\n\t\t\t\t#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"
-                    ShowHelpDescription = "Select a software dependency"
-                    ShowHelpExampleText1 = "Usage:"
-                    ShowHelpExampleText2 = "#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"
+                    Description = "Select one of the mutually exclusive dependencies."
+                    Usage = "#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software Kernel-Sources selectdependency Linux-Kernel-Sources"}
                     NoMatchFound = "No match found with the database for "
                     NoMatchFoundAdvice = "Try synchronizing the port database."
                     SetText1 = "Enabling the dependency "
@@ -26,7 +25,11 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 2,
+                            subjectFirst: true)
                 end
 
                 def start
@@ -59,10 +62,6 @@ module ISM
                         end
                     end
 
-                end
-
-                def showHelp
-                    puts    "#{Default::ShowHelpDescription}\n\n\t#{Default::ShowHelpExampleText1}\n\t#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
                 end
 
             end

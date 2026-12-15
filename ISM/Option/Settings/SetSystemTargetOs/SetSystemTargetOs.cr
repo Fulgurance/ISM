@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ssto"
-                    LongText = "setsystemtargetos"
-                    Description = "Set the default system target OS for the compiler"
+                    ShortText = "-sto"
+                    LongText = "settargetos"
+                    Description = "Set the target operating system for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system settargetos [targetos]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system settargetos linux"}
+                    LegacyName = "setsystemtargetos"
+                    LegacyShortcut = "-ssto"
                     SetText = "Setting system target OS to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemTargetOs(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemTargetOs(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

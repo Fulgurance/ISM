@@ -10,10 +10,9 @@ module ISM
 
                     ShortText = "-do"
                     LongText = "disableoption"
-                    Description = "Disable a specific software option\n\t\t\t\tUsage:\n\t\t\t\t#{CommandLine::Default::Name} software [softwarename] disableoption [optionname]"
-                    ShowHelpDescription = "Disable a specific software option"
-                    ShowHelpExampleText1 = "Usage:"
-                    ShowHelpExampleText2 = "#{CommandLine::Default::Name} software [softwarename] disableoption [optionname]"
+                    Description = "Disable a software option."
+                    Usage = "#{CommandLine::Default::Name} software [softwarename] disableoption [optionname]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software Python disableoption Sqlite"}
                     NoMatchFound = "No match found with the database for "
                     NoMatchFoundAdvice = "Try synchronizing the port database."
                     SetText1 = "Disabling the option "
@@ -26,7 +25,11 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 2,
+                            subjectFirst: true)
                 end
 
                 def start
@@ -79,10 +82,6 @@ module ISM
                         end
                     end
 
-                end
-
-                def showHelp
-                    puts    "#{Default::ShowHelpDescription}\n\n\t#{Default::ShowHelpExampleText1}\t#{Default::ShowHelpExampleText2.colorize(ISM::Core::Colour::Default::Green)}"
                 end
 
             end

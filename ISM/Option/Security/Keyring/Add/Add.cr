@@ -14,8 +14,12 @@ module ISM
 
                         ShortText = "-a"
                         LongText = "add"
-                        Description = "Add a public key from a INF file or URL"
-                        Usage = "Usage: #{CommandLine::Default::Name} security keyring #{LongText} <PublicKey.inf or URL>"
+                        Description = "Import a public key from a local INF file or a URL."
+                        Usage = "#{CommandLine::Default::Name} security keyring add [path or url]"
+                        Examples = Array(String){
+                            "#{CommandLine::Default::Name} security keyring add ./PublicKey.inf",
+                            "#{CommandLine::Default::Name} security keyring add https://example.org/PublicKey.inf"
+                        }
                         ExistingText = "Public key already accepted."
                         AddedText = "Public key accepted."
 
@@ -24,14 +28,17 @@ module ISM
                     def initialize
                         super(  Default::ShortText,
                                 Default::LongText,
-                                Default::Description)
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples,
+                                minimumArguments: 1)
                     end
 
                     # Add a public key from a INF file or URL.
                     # Example: add ./PublicKey.inf accepts the description in that file.
                     def start
                         if ARGV.size != 4
-                            puts Default::Usage
+                            showHelp
                             return
                         end
 

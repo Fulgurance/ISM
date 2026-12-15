@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ssd"
-                    LongText = "setsystemdescription"
-                    Description = "Set the description of the system to be installed"
+                    ShortText = "-sd"
+                    LongText = "setdescription"
+                    Description = "Set the description for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setdescription [description]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setdescription \"My Linux Distribution\""}
+                    LegacyName = "setsystemdescription"
+                    LegacyShortcut = "-ssd"
                     SetText = "Setting the system description to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemDescription(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemDescription(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

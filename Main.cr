@@ -10,13 +10,9 @@ begin
         ISM::Core::Notification.notRanAsMemberOfIsmGroupError
         Ism.exitProgram(code: 3)
     else
-        command = ARGV.first?
         option = Ism.operationOption(arguments: ARGV)
-        if !command || command == ISM::Option::Help::Default::ShortText || command == ISM::Option::Help::Default::LongText
-            ISM::Option::Help.new.start
-        elsif option && (!option.options.empty? || option.is_a?(ISM::Option::Tools))
-            option.showHelp
-        else
+
+        if option
             readResources = Ism.readOperationResources(option: option)
 
             if LibC.setuid(id: 0).negative?
@@ -65,10 +61,10 @@ begin
 
             ISM::Core::Security.dropToIsm
 
-            if readResources && option
+            if readResources
                 Ism.startReadOnly(option: option)
             else
-                Ism.start
+                Ism.start(option: option)
             end
         end
     end

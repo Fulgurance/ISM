@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ssvi"
-                    LongText = "setsystemversionid"
-                    Description = "Set the version ID of the system to be installed"
+                    ShortText = "-svi"
+                    LongText = "setversionid"
+                    Description = "Set the version ID for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setversionid [versionid]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setversionid 1.0"}
+                    LegacyName = "setsystemversionid"
+                    LegacyShortcut = "-ssvi"
                     SetText = "Setting the system version ID to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemVersion(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemVersion(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

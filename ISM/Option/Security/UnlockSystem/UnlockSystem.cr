@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-u"
                     LongText = "unlocksystem"
-                    Description = "Unlock access to the system"
+                    Description = "Unlock access to protected library and executable directories."
+                    Usage = "#{CommandLine::Default::Name} security unlocksystem"
+                    Examples = Array(String){"#{CommandLine::Default::Name} security unlocksystem"}
                     SetText = "Unlocking access to the system"
 
                 end
@@ -18,7 +20,9 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
                 def start

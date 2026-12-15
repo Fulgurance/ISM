@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsi"
-                    LongText = "setchrootsystemid"
-                    Description = "Set the system id of the system to be installed in the chroot"
+                    ShortText = "-si"
+                    LongText = "setid"
+                    Description = "Set the ID for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setid [id]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setid mylinux"}
+                    LegacyName = "setchrootsystemid"
+                    LegacyShortcut = "-scsi"
                     SetText = "Setting chroot system id to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemId(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemId(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

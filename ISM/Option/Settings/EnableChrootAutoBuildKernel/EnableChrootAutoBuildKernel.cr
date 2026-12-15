@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ecabk"
-                    LongText = "enablechrootautobuildkernel"
-                    Description = "Enable automatic kernel building for the chroot"
+                    ShortText = "-eabk"
+                    LongText = "enableautobuildkernel"
+                    Description = "Enable automatic kernel rebuilds when software requirements change for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot enableautobuildkernel"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot enableautobuildkernel"}
+                    LegacyName = "enablechrootautobuildkernel"
+                    LegacyShortcut = "-ecabk"
                     SetText = "Enabling automatic kernel building for the chroot"
 
                 end
@@ -18,20 +22,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        Ism.settings.setChrootAutoBuildKernel(true)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
-                    end
+                    Ism.settings.setChrootAutoBuildKernel(true)
+                    ISM::Core::Notification.runningProcess(Default::SetText)
                 end
 
             end
 
         end
-        
+
     end
 
 end

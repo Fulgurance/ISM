@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-sscn"
-                    LongText = "setsystemcodename"
-                    Description = "Set the code name of the system to be installed"
+                    ShortText = "-scn"
+                    LongText = "setcodename"
+                    Description = "Set the code name for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setcodename [codename]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setcodename Aurora"}
+                    LegacyName = "setsystemcodename"
+                    LegacyShortcut = "-sscn"
                     SetText = "Setting the system code name to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemCodeName(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemCodeName(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

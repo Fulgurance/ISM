@@ -10,14 +10,25 @@ module ISM
 
                     ShortText = "-i"
                     LongText = "install"
-                    Description = "Install the specified software"
+                    Description = "Install one or more softwares and their dependencies."
+                    Usage = "#{CommandLine::Default::Name} software install [softwarename] ..."
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} software install Python",
+                        "#{CommandLine::Default::Name} software install Python-3.13.0",
+                        "#{CommandLine::Default::Name} software install Python Firefox",
+                        "#{CommandLine::Default::Name} software install @ProgrammingLanguages-Main:Python"
+                    }
 
                 end
 
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            multiple: true)
                 end
 
                 def start

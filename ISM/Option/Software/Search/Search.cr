@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-se"
                     LongText = "search"
-                    Description = "Search for software"
+                    Description = "Search for software by its full or partial name."
+                    Usage = "#{CommandLine::Default::Name} software search [softwarename]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software search python"}
                     NoMatchFound = "No match found with the database for "
                     NoMatchFoundAdvice = "Try synchronizing the port database."
                     None = "None"
@@ -33,7 +35,10 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 def start

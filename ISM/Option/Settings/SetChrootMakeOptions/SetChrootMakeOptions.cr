@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scmo"
-                    LongText = "setchrootmakeoptions"
-                    Description = "Set the default number of parallel make jobs for chroot builds"
+                    ShortText = "-smo"
+                    LongText = "setmakeoptions"
+                    Description = "Set parallel make jobs for the chroot. Use -j followed by the job count."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setmakeoptions [-jN]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setmakeoptions -j8"}
+                    LegacyName = "setchrootmakeoptions"
+                    LegacyShortcut = "-scmo"
                     SetText = "Setting chroot make options to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootMakeOptions(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootMakeOptions(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

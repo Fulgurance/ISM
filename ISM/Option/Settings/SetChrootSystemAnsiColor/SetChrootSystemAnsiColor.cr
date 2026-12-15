@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsac"
-                    LongText = "setchrootsystemansicolor"
-                    Description = "Set the ANSI color of the system to be installed in the chroot"
+                    ShortText = "-sac"
+                    LongText = "setansicolor"
+                    Description = "Set the ANSI colour for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setansicolor [ansicolor]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setansicolor \"1;32\""}
+                    LegacyName = "setchrootsystemansicolor"
+                    LegacyShortcut = "-scsac"
                     SetText = "Setting chroot system ANSI color to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemAnsiColor(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemAnsiColor(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

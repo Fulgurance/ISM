@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ssta"
-                    LongText = "setsystemtargetabi"
-                    Description = "Set the default system target ABI for the compiler"
+                    ShortText = "-sta"
+                    LongText = "settargetabi"
+                    Description = "Set the target ABI for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system settargetabi [targetabi]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system settargetabi gnu"}
+                    LegacyName = "setsystemtargetabi"
+                    LegacyShortcut = "-ssta"
                     SetText = "Setting system target ABI to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemTargetAbi(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemTargetAbi(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

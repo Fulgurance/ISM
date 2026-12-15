@@ -10,70 +10,39 @@ module ISM
 
                     ShortText = "-k"
                     LongText = "kernel"
-                    Description = "Manage the selected kernel configuration"
+                    Description = "Manage the selected kernel configuration."
+                    Usage = "#{CommandLine::Default::Name} system kernel [command]"
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} system kernel search CONFIG_USB",
+                        "#{CommandLine::Default::Name} system kernel enable CONFIG_BTRFS_FS"
+                    }
                     Options = Array(CommandLine::Option){
                         Kernel::Enable.new,
                         Kernel::Disable.new,
                         Kernel::Search.new
                     }
-                    UnknownOptionText = "Unknown kernel option command: %s"
-
                 end
 
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
                             Default::Description,
-                            Default::Options)
+                            Default::Options,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
-                # Routes the kernel subcommand, or lists the available actions.
-                # Example: ism system kernel enable CONFIG_USB starts Enable.
-                def start
-                    action = ARGV[2]?
-
-                    if !action
-                        showHelp
-                        return
-                    end
-
-                    option = @options.find do |entry|
-                        action == entry.shortText || action == entry.longText
-                    end
-
-                    if option
-                        option.start
-                    else
-                        puts (Default::UnknownOptionText % {action}).colorize(ISM::Core::Colour::Default::Red)
-                        showHelp
-                        Ism.exitProgram(code: 1)
-                    end
-                end
-
+                # Both kernel actions validate a single symbol before changing its state.
                 abstract class Change < CommandLine::Option
 
-                    @usage : String
-                    @enabled : Bool
-
-                    def initialize(shortText : String, longText : String, description : String, @usage : String, @enabled : Bool)
-                        super(shortText: shortText, longText: longText, description: description)
+                    def initialize(shortText : String, longText : String, description : String,
+                                   usage : String, examples : Array(String), @enabled : Bool)
+                        super(shortText, longText, description, usage: usage, examples: examples, minimumArguments: 1)
                     end
 
-                    # Accepts exactly one kernel symbol and shares validation between both actions.
                     def start
-                        symbol = ARGV[3]?
-
-                        if ARGV.size == 4 && symbol
-                            unless Ism.changeKernelConfigurationOption(symbol: symbol, enabled: @enabled)
-                                Ism.exitProgram(code: 1)
-                            end
-                        else
-                            showHelp
-                            puts @usage
-
-                            if symbol
-                                Ism.exitProgram(code: 1)
-                            end
+                        if !Ism.changeKernelConfigurationOption(symbol: ARGV[3], enabled: @enabled)
+                            Ism.exitProgram(code: 1)
                         end
                     end
 

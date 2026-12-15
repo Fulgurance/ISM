@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-sshu"
-                    LongText = "setsystemhomeurl"
-                    Description = "Set the home url of the system to be installed"
+                    ShortText = "-shu"
+                    LongText = "sethomeurl"
+                    Description = "Set the home URL for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system sethomeurl [homeurl]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system sethomeurl https://example.org"}
+                    LegacyName = "setsystemhomeurl"
+                    LegacyShortcut = "-sshu"
                     SetText = "Setting the system home url to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemHomeUrl(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemHomeUrl(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

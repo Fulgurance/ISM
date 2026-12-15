@@ -10,14 +10,24 @@ module ISM
 
                     ShortText = "-ui"
                     LongText = "uninstall"
-                    Description = "Uninstall the specified software"
+                    Description = "Remove one or more installed softwares. Specify a version to select it explicitly."
+                    Usage = "#{CommandLine::Default::Name} software uninstall [softwarename] ..."
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} software uninstall Python",
+                        "#{CommandLine::Default::Name} software uninstall Python-3.12.7",
+                        "#{CommandLine::Default::Name} software uninstall Python Firefox"
+                    }
 
                 end
 
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            multiple: true)
                 end
 
                 def start

@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-ssbi"
-                    LongText = "setsystembuildid"
-                    Description = "Set the build id of the system to be installed"
+                    ShortText = "-sbi"
+                    LongText = "setbuildid"
+                    Description = "Set the build ID for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setbuildid [buildid]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setbuildid 20261215"}
+                    LegacyName = "setsystembuildid"
+                    LegacyShortcut = "-ssbi"
                     SetText = "Setting the system build id to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemBuildId(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemBuildId(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

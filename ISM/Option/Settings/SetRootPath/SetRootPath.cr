@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-srp"
                     LongText = "setrootpath"
-                    Description = "Set the default root path for software installation"
+                    Description = "Set the installation root directory."
+                    Usage = "#{CommandLine::Default::Name} settings setrootpath [path]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings setrootpath /mnt/ism"}
                     SetText = "Setting the root path to "
 
                 end
@@ -18,11 +20,14 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 def start
-                    if ARGV.size == 2
+                    if ARGV.size == 2 || ARGV[2].empty?
                         showHelp
                     else
                         path = ARGV[2]

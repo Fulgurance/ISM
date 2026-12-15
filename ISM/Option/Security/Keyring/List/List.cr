@@ -14,8 +14,9 @@ module ISM
 
                         ShortText = "-l"
                         LongText = "list"
-                        Description = "List accepted public keys"
-                        Usage = "Usage: #{CommandLine::Default::Name} security keyring #{LongText}"
+                        Description = "List accepted public keys and their numbers."
+                        Usage = "#{CommandLine::Default::Name} security keyring list"
+                        Examples = Array(String){"#{CommandLine::Default::Name} security keyring list"}
                         EmptyText = "The keyring is empty."
 
                     end
@@ -23,14 +24,16 @@ module ISM
                     def initialize
                         super(  Default::ShortText,
                                 Default::LongText,
-                                Default::Description)
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples)
                     end
 
                     # List accepted public keys.
                     # Example: list displays the current entry numbers used by delete.
                     def start
                         if ARGV.size != 3
-                            puts Default::Usage
+                            showHelp
                             return
                         end
 

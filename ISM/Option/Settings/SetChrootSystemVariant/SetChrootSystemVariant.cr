@@ -8,9 +8,12 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scsv"
-                    LongText = "setchrootsystemvariant"
-                    Description = "Set the system variant of the system to be installed in the chroot"
+                    ShortText = "-sva"
+                    LongText = "setvariant"
+                    Description = "Set the variant for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setvariant [variant]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setvariant Desktop"}
+                    LegacyName = "setchrootsystemvariant"
                     SetText = "Setting chroot system variant to "
 
                 end
@@ -18,22 +21,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemVariant(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemVariant(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

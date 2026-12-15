@@ -10,7 +10,11 @@ module ISM
 
                     ShortText = "-smo"
                     LongText = "setmakeoptions"
-                    Description = "Set the default number of parallel make jobs"
+                    Description = "Set parallel make jobs for the system. Use -j followed by the job count."
+                    Usage = "#{CommandLine::Default::Name} settings system setmakeoptions [-jN]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setmakeoptions -j8"}
+                    LegacyName = "setmakeoptions"
+                    LegacyShortcut = "-smo"
                     SetText = "Setting make options to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setMakeOptions(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setMakeOptions(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

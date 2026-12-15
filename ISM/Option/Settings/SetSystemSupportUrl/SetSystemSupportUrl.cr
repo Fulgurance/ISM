@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-sssu"
-                    LongText = "setsystemsupporturl"
-                    Description = "Set the support url of the system to be installed"
+                    ShortText = "-ssu"
+                    LongText = "setsupporturl"
+                    Description = "Set the support URL for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setsupporturl [supporturl]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setsupporturl https://example.org/support"}
+                    LegacyName = "setsystemsupporturl"
+                    LegacyShortcut = "-sssu"
                     SetText = "Setting the system support url to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setSystemSupportUrl(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setSystemSupportUrl(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

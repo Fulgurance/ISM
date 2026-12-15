@@ -10,14 +10,22 @@ module ISM
 
                     ShortText = "-sw"
                     LongText = "switch"
-                    Description = "Switch #{CommandLine::Default::Name} to another version"
+                    Description = "Switch to a Git revision and rebuild #{CommandLine::Default::Name}."
+                    Usage = "#{CommandLine::Default::Name} version switch [revision]"
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} version switch master",
+                        "#{CommandLine::Default::Name} version switch 8c208f1"
+                    }
 
                 end
 
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 def start

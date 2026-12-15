@@ -12,7 +12,12 @@ module ISM
 
                     ShortText = "-o"
                     LongText = "open"
-                    Description = "Open the specified port"
+                    Description = "Register a remote port by URL or a local port by directory."
+                    Usage = "#{CommandLine::Default::Name} port open [url or path]"
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} port open https://github.com/Fulgurance/WebBrowsers-Main",
+                        "#{CommandLine::Default::Name} port open /home/zohran/Ports/WebBrowsers-Main"
+                    }
                     OpenText = "Opening port "
                     OpenLocalPortText = "Opening local port "
                     LocalPortAlreadyOpenText = "Local port "
@@ -20,7 +25,6 @@ module ISM
                     InvalidSourceText = "Could not open port source %s. Reason: %s"
                     ExpectedLocalDirectoryText = "The local port path is not a directory: %s"
                     RemoteSourcePattern = /\A(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|[^\/]+@[^\/:]+:)/
-                    SourceUsageText = "Usage: #{CommandLine::Default::Name} port open <URL or local path>"
                     AlreadyOpenText = " already open."
                     SkippingText = "Skipping."
 
@@ -29,7 +33,10 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 # Converts a repository URL or a local directory to a port registration.
@@ -64,7 +71,6 @@ module ISM
                 def start
                     if ARGV.size != 3
                         showHelp
-                        puts Default::SourceUsageText
                         return
                     end
 

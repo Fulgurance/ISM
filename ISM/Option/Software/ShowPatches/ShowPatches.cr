@@ -10,15 +10,24 @@ module ISM
 
                     ShortText = "-sp"
                     LongText = "showpatches"
-                    Description = "Show patch descriptors and installed patch records for one software version"
-                    Usage = "Usage: #{CommandLine::Default::Name} software showpatches [softwarename-version]"
+                    Description = "Show patch details and installation records. A name alone selects the latest available version."
+                    Usage = "#{CommandLine::Default::Name} software showpatches [softwarename]"
+                    Examples = Array(String){
+                        "#{CommandLine::Default::Name} software showpatches Python",
+                        "#{CommandLine::Default::Name} software showpatches Python-3.13.0"
+                    }
                     Unknown = "No software matches %s."
                     Failure = "Cannot read patches for %s. %s"
 
                 end
 
                 def initialize
-                    super(Default::ShortText, Default::LongText, Default::Description)
+                    super(  Default::ShortText,
+                            Default::LongText,
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 # Exact versions never fall back to a newer release. A bare name selects the latest.
@@ -51,8 +60,7 @@ module ISM
                 # Example: ism software showpatches @Archivers-Main:Unzip-6.0.0
                 def start
                     if ARGV.size != 3
-                        puts Default::Description
-                        puts Default::Usage
+                        showHelp
 
                         if ARGV.size > 3
                             Ism.exitProgram(code: 1)

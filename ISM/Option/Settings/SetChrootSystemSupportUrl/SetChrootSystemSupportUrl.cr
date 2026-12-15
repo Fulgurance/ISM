@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scssu"
-                    LongText = "setchrootsystemsupporturl"
-                    Description = "Set the system support url of the system to be installed in the chroot"
+                    ShortText = "-ssu"
+                    LongText = "setsupporturl"
+                    Description = "Set the support URL for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot setsupporturl [supporturl]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setsupporturl https://example.org/support"}
+                    LegacyName = "setchrootsystemsupporturl"
+                    LegacyShortcut = "-scssu"
                     SetText = "Setting the chroot system support url to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemSupportUrl(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemSupportUrl(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

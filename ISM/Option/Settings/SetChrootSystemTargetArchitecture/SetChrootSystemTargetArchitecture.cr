@@ -8,9 +8,13 @@ module ISM
 
                 module Default
 
-                    ShortText = "-scstar"
-                    LongText = "setchrootsystemtargetarchitecture"
-                    Description = "Set the default chroot system target architecture for the compiler"
+                    ShortText = "-star"
+                    LongText = "settargetarchitecture"
+                    Description = "Set the target architecture for the chroot."
+                    Usage = "#{CommandLine::Default::Name} settings chroot settargetarchitecture [targetarchitecture]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings chroot settargetarchitecture x86_64"}
+                    LegacyName = "setchrootsystemtargetarchitecture"
+                    LegacyShortcut = "-scstar"
                     SetText = "Setting chroot system target architecture to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setChrootSystemTargetArchitecture(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setChrootSystemTargetArchitecture(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end

@@ -8,32 +8,27 @@ module ISM
 
                 ShortText = "-h"
                 LongText = "help"
-                Description = "Show help for #{CommandLine::Default::Name}"
+                Description = "Show available commands or read the help for a specific command."
+                Usage = "#{CommandLine::Default::Name} help [command] ..."
+                Examples = Array(String){
+                    "#{CommandLine::Default::Name} help",
+                    "#{CommandLine::Default::Name} help software install",
+                    "#{CommandLine::Default::Name} help settings system setname"
+                }
 
             end
 
-            def initialize
+            def initialize(options : Array(CommandLine::Option))
                 super(  Default::ShortText,
                         Default::LongText,
-                        Default::Description)
-            end
-
-            def start
-                puts CommandLine::Default::Title
-
-                shortWidth = Ism.options.max_of { |option| option.shortText.size }
-                longWidth = Ism.options.max_of { |option| option.longText.size }
-
-                Ism.options.each do |option|
-                    shortTextPadding = "#{CommandLine::Option::Default::Padding}#{" " * (shortWidth - option.shortText.size)}"
-                    longTextPadding = "#{CommandLine::Option::Default::Padding}#{" " * (longWidth - option.longText.size)}"
-
-                    puts    " #{option.shortText.colorize(ISM::Core::Colour::Default::White)}#{shortTextPadding}#{option.longText.colorize(ISM::Core::Colour::Default::White)}#{longTextPadding}#{option.description.colorize(ISM::Core::Colour::Default::Green)}"
-                end
+                        Default::Description,
+                        options,
+                        usage: Default::Usage,
+                        examples: Default::Examples)
             end
 
         end
-        
+
     end
 
 end

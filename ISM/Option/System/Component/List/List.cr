@@ -12,7 +12,9 @@ module ISM
 
                         ShortText = "-l"
                         LongText = "list"
-                        Description = "List all available components"
+                        Description = "List available components, their status and active options."
+                        Usage = "#{CommandLine::Default::Name} system component list"
+                        Examples = Array(String){"#{CommandLine::Default::Name} system component list"}
                         NoMatchFound = "No match found with the database for "
                         NoMatchFoundAdvice = "Try synchronizing the port database."
                         Title = "Available system components:"
@@ -24,7 +26,9 @@ module ISM
                     def initialize
                         super(  Default::ShortText,
                                 Default::LongText,
-                                Default::Description)
+                                Default::Description,
+                                usage: Default::Usage,
+                                examples: Default::Examples)
                     end
 
                     def start

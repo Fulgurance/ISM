@@ -10,14 +10,18 @@ module ISM
 
                     ShortText = "-s"
                     LongText = "show"
-                    Description = "Show the current #{CommandLine::Default::Name} version"
+                    Description = "Display the current #{CommandLine::Default::Name} version."
+                    Usage = "#{CommandLine::Default::Name} version show"
+                    Examples = Array(String){"#{CommandLine::Default::Name} version show"}
 
                 end
 
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples)
                 end
 
                 def start

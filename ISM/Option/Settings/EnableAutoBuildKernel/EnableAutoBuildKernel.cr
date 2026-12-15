@@ -10,7 +10,11 @@ module ISM
 
                     ShortText = "-eabk"
                     LongText = "enableautobuildkernel"
-                    Description = "Enable automatic kernel building for the system"
+                    Description = "Enable automatic kernel rebuilds when software requirements change for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system enableautobuildkernel"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system enableautobuildkernel"}
+                    LegacyName = "enableautobuildkernel"
+                    LegacyShortcut = "-eabk"
                     SetText = "Enabling automatic kernel building for the system"
 
                 end
@@ -18,20 +22,22 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        Ism.settings.setAutoBuildKernel(true)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
-                    end
+                    Ism.settings.setAutoBuildKernel(true)
+                    ISM::Core::Notification.runningProcess(Default::SetText)
                 end
 
             end
 
         end
-        
+
     end
 
 end

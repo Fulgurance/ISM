@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "close"
-                    Description = "Close the specified port"
+                    Description = "Close a registered port by name."
+                    Usage = "#{CommandLine::Default::Name} port close [portname]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} port close WebBrowsers-Main"}
                     CloseText = "Closing port "
                     CloseLocalPortText = "Closing local port "
                     NoMatchFoundText1 = "The port "
@@ -21,7 +23,10 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1)
                 end
 
                 def start

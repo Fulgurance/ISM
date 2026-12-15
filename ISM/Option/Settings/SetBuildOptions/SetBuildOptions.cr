@@ -10,7 +10,11 @@ module ISM
 
                     ShortText = "-sbo"
                     LongText = "setbuildoptions"
-                    Description = "Set the default CPU flags for the compiler"
+                    Description = "Set the compiler flags for the system."
+                    Usage = "#{CommandLine::Default::Name} settings system setbuildoptions [flags]"
+                    Examples = Array(String){"#{CommandLine::Default::Name} settings system setbuildoptions \"-O2 -march=native -pipe\""}
+                    LegacyName = "setbuildoptions"
+                    LegacyShortcut = "-sbo"
                     SetText = "Setting build options to "
 
                 end
@@ -18,22 +22,23 @@ module ISM
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
-                            Default::Description)
+                            Default::Description,
+                            usage: Default::Usage,
+                            examples: Default::Examples,
+                            minimumArguments: 1,
+                            legacyName: Default::LegacyName,
+                            legacyShortcut: Default::LegacyShortcut)
                 end
 
                 def start
-                    if ARGV.size == 2
-                        showHelp
-                    else
-                        Ism.settings.setBuildOptions(ARGV[2])
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV[2]}")
-                    end
+                    Ism.settings.setBuildOptions(ARGV.last)
+                    ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
                 end
 
             end
 
         end
-        
+
     end
 
 end
