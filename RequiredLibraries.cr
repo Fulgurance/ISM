@@ -59,6 +59,7 @@ require "./ISM/AvailableSoftware"
 require "./ISM/FavouriteGroup"
 
 # Command-line commands
+require "./ISM/Core/TaskSourceMap"
 require "./ISM/TaskBuildingProcessError"
 require "./ISM/CommandLine/PackageChoices"
 require "./ISM/Option/Help/Help"

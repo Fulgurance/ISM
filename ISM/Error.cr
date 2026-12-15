@@ -8,6 +8,7 @@ module ISM
             InstallerTitle = "Installer failure"
             Help = "#{CommandLine::Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
             SystemCommandFailure = "The following system command failed to run: "
+            CommandStatus = "%s returned status %s"
             None = "(none)"
 
         end
@@ -19,7 +20,8 @@ module ISM
                         exception = Exception.new,
                         information = String.new,
                         errorCode = 1,
-                        kernelSymbols = false)
+                        kernelSymbols = false,
+                        failedProcess : Process::Status? = nil)
 
             fullLog = "#{exception.message}\n#{exception.backtrace? ? exception.backtrace.join("\n") : ""}"
 
@@ -50,7 +52,18 @@ module ISM
 
             Ism.clearInterruptedProgress
             Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
+            if Core::InstallationOutput.taskToken
+                frames = exception.backtrace? || caller
+                reason = exception.message || error
+                if failedProcess
+                    reason = "#{error} (#{Default::CommandStatus % {functionName, failedProcess}})"
+                end
+
+                Core::InstallationOutput.sendTaskTrace(frames: frames, reason: reason, command: !failedProcess.nil?)
+            end
+
             puts "\n#{errorReport}\n"
+            Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::ReportEnd)
 
             Ism.exitProgram(code: errorCode)
 

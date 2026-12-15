@@ -2,7 +2,9 @@ module ISM
 
     class CommandLine
 
-        private def getRequiredLibraries : String
+        # Require the API by its real path so Crystal preserves its file and line numbers.
+        # Example: a failure in Software.cr keeps that filename in the task backtrace.
+        private def getRequiredLibraries(taskDirectory : String) : String
             requireFileContent = File.read_lines("/#{Path::LibraryDirectory}#{Filename::RequiredLibraries}")
             requiredLibraries = String.new
 
@@ -12,9 +14,10 @@ module ISM
                 end
 
                 if line.includes?("require \".")
-                    newLine = line.gsub("require \".","{{ read_file(\"/#{Path::LibraryDirectory}")+"\n"
-                    newLine = newLine.insert(-3,".cr")+").id }}"+"\n"
-                    requiredLibraries += newLine
+                    library = line.split('"')[1]
+                    absolutePath = ::Path.new("/", Path::LibraryDirectory, library).normalize
+                    relativePath = absolutePath.relative_to(::Path.new(taskDirectory))
+                    requiredLibraries += "require #{("./" + relativePath.to_s).inspect}\n"
                 else
                     requiredLibraries += line+"\n"
                 end
@@ -59,10 +62,10 @@ module ISM
                                 exception: exception)
         end
 
-        private def getRequiredTargets(neededSoftwares : Array(Software::Information)) : String
+        private def getRequiredTargets(neededSoftwares : Array(Software::Information), sourceMap : Core::TaskSourceMap, firstLine : Int32) : String
             requiredTargetArrayResult = "targets = ["
             requiredTargetOptionsResult = "\n"
-            requiredTargetClassResult = String.new
+            targetLines = Array(String).new
 
             additionalInformationNumber = 0
             indexResult = "targetsAdditionalInformationIndex = ["
@@ -90,20 +93,12 @@ module ISM
                     end
                 end
 
-                #ITERATE ALL CLASS FILES
+                # Record the exact interval before adding the next installer.
                 fileContent = File.read_lines(software.requireFilePath)
+                sourceMap.appendInstaller(software: software, lines: fileContent, index: index,
+                                          firstLine: firstLine + targetLines.size, output: targetLines)
 
-                fileContent.each_with_index do |line, lineIndex|
-
-                    #GENERATE TARGET CLASS BY INDEX
-                    if lineIndex == 0
-                        #Mark point for the task error parsor
-                        requiredTargetClassResult += "\n#TARGET#{index}##{software.filePath}"
-                        requiredTargetClassResult += "\n#{line.gsub("Target","Target#{index}")}"
-                    else
-                        requiredTargetClassResult += "\n#{line}"
-                    end
-
+                fileContent.each do |line|
                     #GENERATE ADDITIONAL INFORMATION INDEX ARRAY
                     if line.includes?("def showInformations")
 
@@ -124,7 +119,7 @@ module ISM
 
                 end
 
-                requiredTargetClassResult += "\n"
+                targetLines << String.new
             end
 
             indexResult += "]\n"
@@ -133,8 +128,7 @@ module ISM
                 indexResult = "targetsAdditionalInformationIndex = Array(Int32).new\n"
             end
 
-            return  requiredTargetClassResult +
-                    "#END TARGET SECTION\n" +
+            return  targetLines.join("\n") + "\n" +
                     requiredTargetArrayResult +
                     requiredTargetOptionsResult +
                     indexResult
@@ -156,11 +150,15 @@ module ISM
 
         def startInstallationProcess(neededSoftwares : Array(Software::Information))
             outputToken = Random::Secure.hex(16)
+            taskDirectory = File.expand_path(File.join(@settings.rootPath, Path::RuntimeDataDirectory))
+            Dir.mkdir_p(taskDirectory)
+            taskDirectory = File.realpath(taskDirectory)
+            sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
             tasks = <<-CODE
                     puts
 
                     #LOADING LIBRARIES
-                    #{getRequiredLibraries}
+                    #{getRequiredLibraries(taskDirectory: taskDirectory)}
 
                     # Start ordinary task work with the service account's credentials.
                     ISM::Core::Security.dropToIsm
@@ -169,11 +167,24 @@ module ISM
                     STDOUT.sync = true
                     ISM::Core::InstallationOutput.taskToken = "#{outputToken}"
 
+                    # Report uncaught task failures outside the individual installation steps.
+                    at_exit do |status, failure|
+                        if failure
+                            ISM::Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
+                            ISM::Core::InstallationOutput.sendTaskTrace(frames: failure.backtrace, reason: failure.message.to_s)
+                            ISM::Core::InstallationOutput.signalTaskNotification(event: ISM::Core::InstallationOutput::Default::ReportEnd)
+                        end
+                    end
+
                     #LOADING REQUESTED SOFTWARE VERSION NAMES
                     #{getRequestedSoftwareFullVersionNames}
 
                     #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
-                    #{getRequiredTargets(neededSoftwares)}
+                    CODE
+
+            tasks += "\n"
+            tasks += getRequiredTargets(neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: tasks.count('\n') + 1)
+            tasks += <<-CODE
 
                     #LOADING DATABASE
                     Ism = ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new)
@@ -400,11 +411,12 @@ module ISM
 
                     CODE
 
+            sourceMap.taskLines = tasks.lines
             generateTasksFile(tasks)
 
-            buildTasksFile
+            buildTasksFile(sourceMap: sourceMap)
 
-            runTasksFile(softwareList: neededSoftwares, outputToken: outputToken)
+            runTasksFile(softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -414,7 +426,7 @@ module ISM
                                 exception: exception)
         end
 
-        private def buildTasksFile
+        private def buildTasksFile(sourceMap : Core::TaskSourceMap)
             if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}")
                 Core::Security.runAsSuperUser {
                     Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
@@ -425,7 +437,7 @@ module ISM
                 }
             end
 
-            taskDirectory = File.join(@settings.rootPath, Path::RuntimeDataDirectory)
+            taskDirectory = File.realpath(File.join(@settings.rootPath, Path::RuntimeDataDirectory))
             sourcePath = File.join(taskDirectory, "#{Filename::Task}.cr")
             binaryPath = File.join(taskDirectory, Filename::Task)
             puts
@@ -434,7 +446,7 @@ module ISM
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
-                ISM::Core::Notification.taskBuildError(error: diagnostics, path: sourcePath)
+                sourceMap.reportCompilation(diagnostics: diagnostics, logDirectory: File.join(@settings.rootPath, Path::LogsDirectory))
                 exitProgram(code: 1)
             end
 
@@ -459,7 +471,7 @@ module ISM
                 Core::Notification.taskCompilationProgress(frame: 0)
                 compilerOutput = IO::Memory.new
                 compiler = Process.new(command: "crystal",
-                                       args: ["build", sourcePath, "-o", binaryPath],
+                                       args: ["build", sourcePath, "--no-color", "--error-trace", "-o", binaryPath],
                                        env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
                                        error: compilerOutput,
                                        chdir: taskDirectory)
@@ -482,7 +494,7 @@ module ISM
             end
         end
 
-        private def runTasksFile(softwareList : Array(Software::Information), outputToken : String)
+        private def runTasksFile(softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
             # We first set proper rights for the binary and task file:
             #   -owned by root (uid 0 and gid 0)
             #   -suid bit set
@@ -510,7 +522,7 @@ module ISM
                 File.join(directory, installationLogFilename(software: software))
             end
 
-            process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken)
+            process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
                 exitProgram(code: 1)
@@ -537,8 +549,8 @@ module ISM
 
         # Streams a generated task with stdout and stderr in a single ordered pipe.
         # Example: a compiler diagnostic reaches the same log as the compiler's regular output.
-        private def streamInstallationTask(logPaths : Array(String), outputToken : String) : Process::Status
-            display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths)
+        private def streamInstallationTask(logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
+            display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
             process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
                                   shell: true,
@@ -572,10 +584,6 @@ module ISM
         # Synchronizes distinct ports concurrently and returns successes in registration order.
         # Example: with five ports, the fifth starts after one of four workers finishes.
         def generateTasksFile(tasks : String)
-            if !Dir.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}")
-                Dir.mkdir_p("#{@settings.rootPath}#{Path::RuntimeDataDirectory}")
-            end
-
             if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr")
                 Core::Security.runAsSuperUser {
                     Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",

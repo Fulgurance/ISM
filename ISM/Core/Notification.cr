@@ -177,6 +177,7 @@ module ISM
                 SkippedUpdatesText = "#{CommandLine::Default::Name.capitalize} will skip some updates due to missing dependencies:"
                 SoftwareNeeded = "This software is still required by the system: "
                 SoftwareNotInstalled = "The following software is not installed: "
+                TaskOriginUnknown = "Task compilation failed. The source could not be identified."
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation in process: "
 
@@ -745,8 +746,14 @@ module ISM
                     environmentFilePathText = "#{Default::ErrorRunSystemCommandText4}#{environmentFilePath}"
                 end
 
-                error( "#{argumentText}#{pathText}#{environmentText}#{environmentFilePathText}",
-                                            error)
+                message = "#{argumentText}#{pathText}#{environmentText}#{environmentFilePathText}"
+
+                if InstallationOutput.taskToken
+                    InstallationOutput.sendTaskTrace(frames: caller, reason: message, command: true)
+                end
+
+                error(message, error)
+                InstallationOutput.signalTaskNotification(event: InstallationOutput::Default::ReportEnd)
             end
 
             def self.noMatchFound(wrongArguments : Array(String))
@@ -1088,7 +1095,7 @@ module ISM
 
             # Formats the port, name, optional pass and version using the existing colours.
             # Example: an enabled build pass appears between the name and version.
-            private def self.installationSoftwareLabel(port : String, name : String, version : String, passNumber : Int32) : String
+            def self.installationSoftwareLabel(port : String, name : String, version : String, passNumber : Int32) : String
                 pass = ""
 
                 if passNumber != 0
@@ -1538,7 +1545,9 @@ module ISM
             end
 
             def self.taskBuildError(error : String, path : String)
-                internalError(error: error, path: path)
+                puts Default::TaskOriginUnknown.colorize(Colour::Default::Red)
+                puts path.colorize(Colour::Default::Purple)
+                puts error
             end
 
             # Prints the reason why an install plan was rejected.
@@ -2002,6 +2011,10 @@ module ISM
                 PreviewBytes = 4096
                 ReadSize = 32 * 1024
                 EventLimit = 384
+                TracePart = "trace-part:"
+                TraceEnd = "trace-end"
+                ReportEnd = "report-end"
+                TraceChunkSize = 128
                 InstallerCommandStartEvent = "installer-command-output"
                 InstallerCommandEndEvent = "end-installer-command-output"
                 InstallerCommandFailureEvent = "installer-command-output-failure"
@@ -2025,7 +2038,8 @@ module ISM
 
             # Streams an installation into per-software logs and a bounded terminal view.
             # Example: each build adds its latest ten lines to the view while retaining the full log.
-            def initialize(@token : String, @logPaths : Array(String), @terminal : Bool = STDOUT.tty?)
+            def initialize(@token : String, @logPaths : Array(String), @terminal : Bool = STDOUT.tty?,
+                           @traceReport : Proc(Array(String), String, Bool, String)? = nil)
                 @index = -1
                 @log = nil
                 @showingStageOutput = false
@@ -2048,6 +2062,52 @@ module ISM
             @kernelCalculation : KernelCalculationOutput?
 
             class_property taskToken : String? = nil
+
+            @traceData = IO::Memory.new
+            @loggingReport = false
+
+            # Send source frames separately from command output, even for long paths.
+            # Example: a newline in an exception cannot become a new stack frame.
+            def self.sendTaskTrace(frames : Array(String), reason : String, command : Bool = false)
+                token = @@taskToken
+
+                if token.nil?
+                    return
+                end
+
+                data = ([command.to_s, frames.size.to_s] + frames + [reason]).join("\n").to_slice
+                offset = 0
+
+                while offset < data.size
+                    length = Math.min(Default::TraceChunkSize, data.size - offset)
+                    signal(token: token, event: Default::TracePart + data[offset, length].hexstring)
+                    offset += length
+                end
+
+                signal(token: token, event: Default::TraceEnd)
+            end
+
+            # Leave the complete original report in the live log when a location was found.
+            # Example: a missing backtrace keeps the normal terminal error intact.
+            private def displayTaskTrace
+                report = @traceReport
+
+                if report
+                    fields = String.new(@traceData.to_s.hexbytes).split('\n')
+                    boundary = fields[1].to_i + 2
+                    message = report.call(fields[2...boundary], fields[boundary..].join("\n"), fields.first == "true")
+
+                    if !message.empty?
+                        finishStageOutput(keepPane: true)
+                        writeOutput(text: message)
+                        @loggingReport = !@log.nil?
+                    end
+                end
+            rescue exception
+                @loggingReport = false
+            ensure
+                @traceData = IO::Memory.new
+            end
 
             # Marks a task notification only when a generated installation task is running.
             # Example: ordinary ISM commands print without adding any stream markers.
@@ -2162,6 +2222,10 @@ module ISM
             private def writeOutput(text : String)
                 writeSoftwareLog(text: text)
 
+                if @loggingReport
+                    return
+                end
+
                 if @showingStageOutput && @terminal && !@showingNotification
                     text.each_line(chomp: false) do |fragment|
                         remaining = Default::PreviewBytes - @partialLine.bytesize
@@ -2252,6 +2316,12 @@ module ISM
                 event = message[prefix.size..]
 
                 case event
+                when .starts_with?(Default::TracePart)
+                    @traceData << event.lchop(Default::TracePart)
+                when Default::TraceEnd
+                    displayTaskTrace
+                when Default::ReportEnd
+                    @loggingReport = false
                 when "software"
                     startSoftware
                 when "stage-output"

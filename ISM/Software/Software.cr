@@ -363,7 +363,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "setupChrootPermissions",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -381,7 +382,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "prepareChrootProc",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -399,7 +401,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "prepareChrootSys",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -417,7 +420,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "prepareChrootDev",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -435,7 +439,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "prepareChrootRun",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -453,7 +458,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "prepareChrootRun",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1273,7 +1279,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "checkAuthenticity",
                                 errorTitle: ISM::Software::Default::SignatureVerificationFailedText,
-                                error: ISM::Software::Default::TheChecksumSignatureCouldNotBeVerifiedWithText)
+                                error: ISM::Software::Default::TheChecksumSignatureCouldNotBeVerifiedWithText,
+                                failedProcess: process)
             end
 
             ISM::Core::Notification.checkIntegrityFile(File.basename(archive))
@@ -1340,7 +1347,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "extractArchive",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
         
@@ -1378,7 +1386,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "applyPatch",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1662,7 +1671,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makeLink",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1675,7 +1685,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "generateEmptyFile",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1688,7 +1699,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "copyFile",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1701,7 +1713,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "copyDirectory",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1714,7 +1727,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "moveFile",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1727,7 +1741,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makeDirectory",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1740,7 +1755,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "deleteDirectory",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1753,7 +1769,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "deleteFile",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1768,7 +1785,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runChmodCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1783,7 +1801,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runChownCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1799,7 +1818,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUserAddCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1815,7 +1835,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUserDelCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1831,7 +1852,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGroupAddCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1847,7 +1869,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGroupDelCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1864,7 +1887,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runTarCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1879,7 +1903,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPythonCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1894,7 +1919,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPipCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1907,7 +1933,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCrystalCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1941,7 +1968,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCmakeCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1954,7 +1982,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runQmakeCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -1967,7 +1996,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMesonCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2003,7 +2033,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runNinjaCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2018,7 +2049,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPwconvCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2033,7 +2065,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGrpconvCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2048,7 +2081,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUdevadmCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2063,7 +2097,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runDbusUuidgenCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2076,7 +2111,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMakeinfoCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2091,7 +2127,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runInstallInfoCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2104,7 +2141,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runAutoconfCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2117,7 +2155,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runAutoreconfCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2132,7 +2171,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runLocaledefCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2145,7 +2185,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGunzipCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2160,7 +2201,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMakeCaCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2175,7 +2217,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runInstallCatalogCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2190,7 +2233,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runXmlCatalogCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2205,7 +2249,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGtkQueryImmodules2Command",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2220,7 +2265,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGtkQueryImmodules3Command",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2235,7 +2281,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGlibCompileSchemasCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2248,7 +2295,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGdkPixbufQueryLoadersCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2261,7 +2309,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUpdateMimeDatabaseCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2274,7 +2323,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCargoCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2287,7 +2337,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runXargoCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2300,7 +2351,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGccCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2315,7 +2367,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runRcUpdateCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2330,7 +2383,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runAlsactlCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2345,7 +2399,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGtkUpdateIconCacheCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2360,7 +2415,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUpdateDesktopDatabaseCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2376,7 +2432,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runZicCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2410,7 +2467,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "configureSource",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
         
@@ -2427,7 +2485,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makePerlSource",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2442,7 +2501,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCpanCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2457,7 +2517,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runDircolorsCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2472,7 +2533,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runDepmodCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2485,7 +2547,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runSshKeygenCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
@@ -2521,7 +2584,8 @@ module ISM
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makeSource",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function")
+                                error: "Failed to execute the function",
+                                failedProcess: process)
             end
         end
 
