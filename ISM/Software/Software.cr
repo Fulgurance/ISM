@@ -56,7 +56,6 @@ module ISM
             SourcesSignatureArchiveName = "#{SourcesArchiveBaseName}#{ArchiveSignatureExtensionName}"
             SourcesPublicKeyFileName = "#{SourcesPublicKeyBaseFileName}#{PublicKeyExtensionName}"
             SourcesDirectoryName = "Sources/"
-            PatchesDirectoryName = "Patches/"
             DownloadAttempts = 3
             DownloadRedirectLimit = 8
             DownloadConnectTimeout = 10.seconds
@@ -1297,11 +1296,6 @@ module ISM
                 extractAdditions
             end
 
-            #Copy of the current available patches from the port
-            if Dir.exists?("#{@information.mainDirectoryPath}/#{Default::PatchesDirectoryName}")
-                copyDirectoryNoChroot("#{@information.mainDirectoryPath}/#{Default::PatchesDirectoryName}","#{workDirectoryPathNoChroot}/#{Default::PatchesDirectoryName}")
-            end
-
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "extract",
@@ -1353,42 +1347,29 @@ module ISM
             end
         end
         
+        # Validate every pair before modifying the source, then record only successful applications.
+        # Example: the same release can have a different selection in Pass1.
         def patch
             ISM::Core::Notification.patch(@information)
+            entries = PatchInformation.plan(software: @information)
+            @information.appliedPatches.clear
 
-            if Dir.exists?("#{"#{workDirectoryPathNoChroot}/#{Default::PatchesDirectoryName}"}")
-                Dir["#{"#{workDirectoryPathNoChroot}/#{Default::PatchesDirectoryName}"}/*"].each do |patch|
-                    applyPatch(patch)
-                end
+            entries.each do |entry|
+                applyPatch(entry: entry)
+                @information.appliedPatches << entry.record
             end
-
-            if Dir.exists?("#{Ism.settings.rootPath}#{ISM::Path::PatchesDirectory}/#{@information.versionName}")
-                Dir["#{Ism.settings.rootPath}#{ISM::Path::PatchesDirectory}/#{@information.versionName}/*"].each do |patch|
-                    patchName = patch.lchop(patch[0..patch.rindex("/")])
-                    ISM::Core::Notification.localPatch(patchName)
-                    applyPatch(patch)
-                end
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "patch",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
-        
-        def applyPatch(patch : String)
-            process = Process.run(  "patch -Np1 -i #{patch}",
-                                    error: :inherit,
-                                    shell: true,
-                                    chdir: mainWorkDirectoryPathNoChroot)
+
+        # Feed verified bytes directly to patch. No filename is interpreted by a shell.
+        private def applyPatch(entry : PatchInformation::Entry)
+            Core::Notification.applyingPatch(entry: entry)
+            process = Ism.runSystemCommand(executable: "patch",
+                                           arguments: ["--batch", "--forward", "-p#{entry.information.stripLevel}"],
+                                           path: mainWorkDirectoryPathNoChroot,
+                                           input: IO::Memory.new(entry.content))
+
             if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "applyPatch",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                failedProcess: process)
+                raise IO::Error.new(PatchInformation::Default::Failed % entry.information.id)
             end
         end
 

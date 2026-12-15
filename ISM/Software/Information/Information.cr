@@ -221,6 +221,7 @@ module ISM
             property architectures : Array(String)
             property description : String
             property website : String
+            property appliedPatches = Array(PatchInformation::Applied).new
             property installedFiles : Array(InstalledFile)
             setter dependencies : Array(Software::Dependency)
             setter kernelDependencies : Array(String)

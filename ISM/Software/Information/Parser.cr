@@ -39,6 +39,12 @@ module ISM
                     when Parser::SectionKeywords[:website]
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@website}", path: path)
+                    when Parser::SectionKeywords[:appliedPatches]
+                        if !@appliedPatches.empty?
+                            File.open(path, "a") do |output|
+                                Core::Data.writeField(io: output, name: section, value: @appliedPatches)
+                            end
+                        end
                     when Parser::SectionKeywords[:installedFiles]
                         Parser.appendLineToFile(line: section, path: path)
 
@@ -167,6 +173,7 @@ module ISM
                                     :architectures => "ARCHITECTURES",
                                     :description => "DESCRIPTION",
                                     :website => "WEBSITE",
+                                    :appliedPatches => "APPLIEDPATCHES",
                                     :installedFiles => "INSTALLEDFILES",
                                     :dependencies => "DEPENDENCIES",
                                     :kernelDependencies => "KERNELDEPENDENCIES",
@@ -268,6 +275,7 @@ module ISM
                     architectures = Array(String).new
                     description = String.new
                     website = String.new
+                    patchLines = Array(String).new
                     installedFiles = Array(InstalledFile).new
                     dependencies = Array(Dependency).new
                     kernelDependencies = Array(String).new
@@ -386,6 +394,8 @@ module ISM
                                         #Website already defined
                                         raise("Line #{index+1}\nFile: #{path}\nInvalid line: #{line}\nThe website has already been defined.")
                                     end
+                                when Parser::SectionKeywords[:appliedPatches]
+                                    patchLines << line
                                 when Parser::SectionKeywords[:installedFiles]
                                     parseInstalledFile(record: strippedLine, files: installedFiles, path: path, number: index + 1)
                                 when Parser::SectionKeywords[:dependencies]
@@ -512,7 +522,7 @@ module ISM
 
                     end
 
-                    return Information.new( port,
+                    information = Information.new( port,
                                             name,
                                             version,
                                             architectures,
@@ -526,6 +536,15 @@ module ISM
                                             optionGroups,
                                             selectedDependencies,
                                             allowCodependencies)
+
+                    if !patchLines.empty?
+                        heading = Parser::SectionKeywords[:appliedPatches]
+                        document = Core::Data.parse(content: "#{heading}\n#{patchLines.join("\n")}", source: path)
+                        section = document.section(name: heading).not_nil!
+                        information.appliedPatches = document.decode(section, Array(PatchInformation::Applied))
+                    end
+
+                    return information
                 end
 
                 # An omitted active field starts disabled, even after an enabled option.

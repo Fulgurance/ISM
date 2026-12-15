@@ -16,6 +16,10 @@ module ISM
 
             end
 
+            # Patch descriptors use joined field names such as STRIPLEVEL.
+            annotation JoinedFields
+            end
+
             annotation Ignore
             end
 
@@ -61,7 +65,7 @@ module ISM
                 protected def loadData(document : Data)
                     {% for field in @type.instance_vars %}
                         {% unless field.annotation(Data::Ignore) %}
-                            entry = document.section(name: {{field.name.underscore.upcase.stringify}})
+                            entry = document.section(name: {{@type.annotation(Data::JoinedFields) ? field.name.stringify.upcase : field.name.underscore.upcase.stringify}})
                             if entry
                                 @{{field.name}} = document.decode(entry, {{field.type}})
                             end
@@ -72,7 +76,7 @@ module ISM
                 def writeData(io : IO, depth : Int32 = 0)
                     {% for field in @type.instance_vars %}
                         {% unless field.annotation(Data::Ignore) %}
-                            Data.writeField(io, {{field.name.underscore.upcase.stringify}}, @{{field.name}}, depth)
+                            Data.writeField(io, {{@type.annotation(Data::JoinedFields) ? field.name.stringify.upcase : field.name.underscore.upcase.stringify}}, @{{field.name}}, depth)
                         {% end %}
                     {% end %}
                 end

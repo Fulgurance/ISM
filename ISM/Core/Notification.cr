@@ -109,7 +109,8 @@ module ISM
                 ExtractText = "Extracting "
                 ExtractAdditionsText = "Extracting additions"
                 PatchText = "Patching "
-                LocalPatchText = "Applying local patch added by the user "
+                LocalPatchText = "Applying local patch "
+                ApplyingPatchText = "Applying patch "
                 PrepareText =  "Preparing "
                 ConfigureText = "Configuring "
                 BuildText = "Building "
@@ -653,8 +654,9 @@ module ISM
                 runningProcess("#{Default::PatchText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
-            def self.localPatch(patchName : String)
-                runningSubProcess("#{Default::LocalPatchText}#{patchName.colorize(ISM::Core::Colour::Default::Yellow)}")
+            def self.applyingPatch(entry : PatchInformation::Entry)
+                label = entry.local ? Default::LocalPatchText : Default::ApplyingPatchText
+                runningSubProcess("#{label}#{entry.information.id.colorize(Colour::Default::Yellow)} — #{entry.information.title}")
             end
 
             def self.prepare(softwareInformation : Software::Information)

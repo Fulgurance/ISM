@@ -202,9 +202,8 @@ module ISM
                                 #LOCAL PATCHES
                                 localPatchesText = String::Builder.new
 
-                                Dir["#{Ism.settings.rootPath}#{Path::PatchesDirectory}/#{greatestVersion.versionName}/*"].each do |patch|
-                                    patchName = patch.lchop(patch[0..patch.rindex("/")])
-
+                                directory = PatchInformation.localDirectory(software: greatestVersion)
+                                PatchInformation.files(directory: directory).each do |patchName|
                                     localPatchesText << "#{"\n\t| ".colorize(ISM::Core::Colour::Default::Green)}#{patchName.colorize(ISM::Core::Colour::Default::SoftRed)}"
                                 end
 

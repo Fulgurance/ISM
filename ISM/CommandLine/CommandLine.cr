@@ -2172,47 +2172,75 @@ module ISM
                                 exception: exception)
         end
 
-        def addPatch(path : String, softwareVersionName : String) : Bool
-            if !Dir.exists?("#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}")
-                Dir.mkdir_p("#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}")
-            end
+        # Import the descriptor and payload together. Never replace an existing local pair.
+        def addPatch(path : String, software : Software::Information)
+            PatchInformation.checkSource(software: software)
+            patch = PatchInformation.patchPath(path: path)
+            entry = PatchInformation::Entry.new(path: patch, local: true)
+            entries = PatchInformation.entries(software: software, importing: true)
+            entries << entry
+            PatchInformation.ordered(entries: entries)
 
-            patchFileName = path.lchop(path[0..path.rindex("/")])
+            directory = PatchInformation.localDirectory(software: software)
+            Dir.mkdir_p(directory)
+            prefix = File.join(directory, entry.information.id)
+            descriptor = "#{prefix}.inf"
+            payload = "#{prefix}.patch"
+
+            publishPatchFile(path: descriptor, content: entry.descriptor)
 
             begin
-                FileUtils.cp(   path,
-                                "#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}/#{patchFileName}")
-            rescue
-                return false
-            end
-
-            return true
-
+                publishPatchFile(path: payload, content: entry.content)
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "addPatch",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                File.delete?(descriptor)
+                raise exception
+            end
         end
 
-        def deletePatch(patchName : String, softwareVersionName : String) : Bool
-            path = "#{@settings.rootPath}#{Path::PatchesDirectory}/#{softwareVersionName}/#{patchName}"
+        # A hard link publishes the completed temporary file only if its name is free.
+        private def publishPatchFile(path : String, content : String)
+            temporary = File.tempfile("patch-", nil, dir: File.dirname(path))
 
             begin
-                FileUtils.rm(path)
-            rescue
-                return false
+                temporary << content
+                temporary.close
+                File.link(temporary.path, path)
+            ensure
+                temporary.close
+                File.delete?(temporary.path)
+            end
+        end
+
+        # Delete only the selected version’s local pair and reject dangling prerequisites.
+        def deletePatch(patchName : String, software : Software::Information)
+            name = PatchInformation.patchPath(path: patchName)
+            if File.basename(name) != name
+                raise ArgumentError.new(PatchInformation::Default::InvalidName % name.inspect)
             end
 
-            return true
+            id = name.chomp(PatchInformation::Default::PatchExtension)
+            directory = PatchInformation.localDirectory(software: software)
+            entries = PatchInformation.entries(software: software, importing: true)
+            previousSize = entries.size
+            entries.reject! { |entry| entry.local && entry.information.id == id }
+            if entries.size == previousSize
+                raise ArgumentError.new(PatchInformation::Default::NotFound % name)
+            end
 
+            PatchInformation.ordered(entries: entries)
+            payload = File.join(directory, name)
+            descriptor = File.join(directory, "#{id}.inf")
+            temporary = File.tempname("patch-", dir: directory)
+            File.rename(payload, temporary)
+
+            begin
+                File.delete(descriptor)
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "deletePatch",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                File.rename(temporary, payload)
+                raise exception
+            end
+
+            File.delete(temporary)
         end
 
         #Relative to chroot
@@ -2312,6 +2340,13 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the following process:\n#{raisedError}",
                                 exception: exception)
+        end
+
+        # Run a host tool with literal arguments and verified standard input, as the current user.
+        # Example: patch reads a verified buffer while the sources remain outside the chroot.
+        def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO) : Process::Status
+            return Process.run(command: executable, args: arguments, chdir: path, input: input,
+                               output: :inherit, error: :inherit, shell: false)
         end
 
         def runSystemCommand(   command : String | Array(String),

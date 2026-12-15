@@ -10,17 +10,13 @@ module ISM
 
                     ShortText = "-ap"
                     LongText = "addpatch"
-                    Description = "Add a local patch for software\n\t\t\t\tUsage:\n\t\t\t\t#{CommandLine::Default::Name} software [softwarename-softwareversion] addpatch [patchpath]"
-                    ShowHelpDescription = "Add a local patch for software"
+                    Description = "Add a local .patch file and its matching .inf descriptor\n\t\t\t\tUsage:\n\t\t\t\t#{CommandLine::Default::Name} software [softwarename-softwareversion] addpatch [patchpath]"
+                    ShowHelpDescription = "Add a local .patch file and its matching .inf descriptor"
                     ShowHelpExampleText1 = "Usage:"
                     ShowHelpExampleText2 = "#{CommandLine::Default::Name} software [softwarename-softwareversion] addpatch [patchpath]"
-                    NoMatchFound = "No match found with the database for "
-                    NoMatchFoundAdvice = "Try synchronizing the port database."
+                    Failure = "Patch operation failed. %s"
                     Text1 = "Adding patch "
                     Text2 = " for the software "
-                    NoFileFound1 = "The patch located at "
-                    NoFileFound2 = " is not found for the software "
-
                 end
 
                 def initialize
@@ -30,29 +26,17 @@ module ISM
                 end
 
                 def start
-                    if ARGV.size == 2 || ARGV.size == 3
+                    if ARGV.size != 4 || ![Default::ShortText, Default::LongText].includes?(ARGV[2]?)
                         showHelp
-                    else
-                        matchingSoftware = Ism.getSoftwareInformation(ARGV[1].downcase, allowSearchByNameOnly: true)
-
-                        if matchingSoftware.name == ""
-                            puts "#{Default::NoMatchFound}#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
-                            puts Default::NoMatchFoundAdvice
-                        else
-                            if ARGV[2] == @shortText || ARGV[2] == @longText
-                                patchPath = ARGV[3]
-
-                                if Ism.addPatch(patchPath,matchingSoftware.versionName)
-                                    ISM::Core::Notification.runningProcess(   "#{Default::Text1}#{patchPath}#{Default::Text2}#{matchingSoftware.name}")
-                                else
-                                    ISM::Core::Notification.error( "#{Default::NoFileFound1}#{patchPath}#{Default::NoFileFound2}#{matchingSoftware.name}",nil)
-                                end
-                            else
-                                showHelp
-                            end
-                        end
+                        return
                     end
 
+                    software = ShowPatches.resolve(request: ARGV[1])
+                    Ism.addPatch(path: ARGV[3], software: software)
+                    Core::Notification.runningProcess("#{Default::Text1}#{ARGV[3]}#{Default::Text2}#{software.colouredFullVersionName}")
+                rescue exception
+                    Core::Notification.error(message: Default::Failure % exception.message.to_s.inspect, error: nil)
+                    Ism.exitProgram(code: 1)
                 end
 
                 def showHelp

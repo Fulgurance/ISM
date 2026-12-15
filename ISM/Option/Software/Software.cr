@@ -10,6 +10,7 @@ module ISM
                 LongText = "software"
                 Description = "Install, configure, and remove software"
                 Options = [ Option::Software::Search.new,
+                            Option::Software::ShowPatches.new,
                             Option::Software::Update.new,
                             Option::Software::Install.new,
                             Option::Software::Uninstall.new,

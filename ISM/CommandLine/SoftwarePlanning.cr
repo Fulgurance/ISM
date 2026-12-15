@@ -842,6 +842,17 @@ module ISM
                     next
                 end
 
+                if automatic && versions && requests.size > 1
+                    # An additional patch rebuild must not turn the upgrade into a parallel installation.
+                    previous = versions.max_by { |entry| SemanticVersion.parse(entry.version) }
+                    requests.each do |request|
+                        if SemanticVersion.parse(request.version) > SemanticVersion.parse(previous.version)
+                            @versionReplacements[request.fullVersionName] = previous.fullVersionName
+                        end
+                    end
+                    next
+                end
+
                 if !versions || requests.size > 1 || incoming.passEnabled || versions.any? { |entry| entry.version == incoming.version }
                     next
                 end
@@ -928,40 +939,44 @@ module ISM
             softwareToUpdate = Array(Software::Information).new
             skippedUpdates = false
 
-            #FOR EACH INSTALLED SOFTWARE, WE CHECK IF THERE IS ANY BETTER VERSION
-            completedInstalledSoftwares.each do |installedSoftware|
-                if installedSoftware.passEnabled
+            # Consider a version upgrade only for the most recent installed release.
+            # Check every retained release against its own installed patch sequence.
+            catalogue = @softwares.to_h { |entry| {entry.fullName, entry} }
+            installedVersions = completedInstalledSoftwares.reject { |entry| entry.passEnabled }
+
+            installedVersions.group_by { |entry| entry.fullName }.each do |name, releases|
+                available = catalogue[name]?
+                if !available
                     next
                 end
 
-                playCalculationAnimation
+                latest = releases.max_by { |entry| SemanticVersion.parse(entry.version) }
+                greatest = available.greatestVersion
+                upgrading = false
 
-                #We check all available softwares in the database
-                @softwares.each do |availableSoftware|
-
-                    playCalculationAnimation
-
-                    currentVersion = SemanticVersion.parse(installedSoftware.version)
-                    greatestSoftware = availableSoftware.greatestVersion
-                    greatestVersion = SemanticVersion.parse(greatestSoftware.version)
-
-                    if installedSoftware.fullName == availableSoftware.fullName
-                        if currentVersion < greatestVersion && !softwareIsInstalled(greatestSoftware)
-                            #We test first if the software is installable
-                            installable = !(getRequiredDependencies([greatestSoftware],allowSkipUnavailable: true)).empty?
-
-                            if !installable
-                                skippedUpdates = true
-                            else
-                                #Missing options check from the previous version
-                                softwareToUpdate.push(greatestSoftware)
-                            end
-
-                        end
+                if SemanticVersion.parse(latest.version) < SemanticVersion.parse(greatest.version) && !softwareIsInstalled(greatest)
+                    if getRequiredDependencies([greatest], allowSkipUnavailable: true).empty?
+                        skippedUpdates = true
+                    else
+                        upgrading = true
+                        softwareToUpdate << greatest
                     end
-
                 end
 
+                releases.each do |installed|
+                    playCalculationAnimation
+                    if upgrading && installed.version == latest.version
+                        next
+                    end
+
+                    version = available.versions.find { |entry| entry.version == installed.version }
+                    if version
+                        records = PatchInformation.plan(software: version).map { |entry| entry.record }
+                        if records != installed.appliedPatches
+                            softwareToUpdate << version
+                        end
+                    end
+                end
             end
 
             cleanCalculationAnimation
