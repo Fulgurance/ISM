@@ -21,6 +21,9 @@ module ISM
                 ReasonLabel = "Reason:"
 
                 KernelExploreQuestion = "Explore solutions?"
+                KernelImageQuestion = "Rebuild the missing kernel image using the installed configuration?"
+                KernelSourceQuestion = "Use the configuration in the kernel sources to rebuild the kernel?"
+                KernelDefaultsQuestion = "Generate a default configuration with installed software requirements and rebuild the kernel?"
                 KernelApplyQuestion = "Use this verified kernel configuration?"
                 KernelReplaceQuestion = "Choose a replacement symbol?"
                 KernelIntegerValuePrompt = "Type the decimal integer: "
@@ -2010,6 +2013,9 @@ module ISM
                 InstallerCommandEndEvent = "end-installer-command-output"
                 InstallerCommandFailureEvent = "installer-command-output-failure"
                 KernelExploreEvent = "kernel-explore"
+                KernelImageEvent = "kernel-image-recovery"
+                KernelSourceEvent = "kernel-source-recovery"
+                KernelDefaultsEvent = "kernel-defaults-recovery"
                 KernelApplyEvent = "kernel-apply"
                 KernelReplaceEvent = "kernel-replace"
                 KernelEditEvent = "kernel-edit"
@@ -2348,6 +2354,12 @@ module ISM
                     end
                 when Default::KernelExploreEvent
                     replyToKernelQuestion(question: Notification::Default::KernelExploreQuestion, replies: replies)
+                when Default::KernelImageEvent
+                    replyToKernelQuestion(question: Notification::Default::KernelImageQuestion, replies: replies)
+                when Default::KernelSourceEvent
+                    replyToKernelQuestion(question: Notification::Default::KernelSourceQuestion, replies: replies)
+                when Default::KernelDefaultsEvent
+                    replyToKernelQuestion(question: Notification::Default::KernelDefaultsQuestion, replies: replies)
                 when Default::KernelApplyEvent
                     replyToKernelQuestion(question: Notification::Default::KernelApplyQuestion, replies: replies)
                 when Default::KernelReplaceEvent

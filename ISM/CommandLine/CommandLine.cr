@@ -48,6 +48,19 @@ module ISM
             InstalledPathIsOutsideTheTargetRootText = "Installed path is outside the target root: %s"
             OptionSelectionCycle = "The option requirements cannot be resolved because the same selections keep recurring."
             KernelSourcesAreMissingUnmetRequirementsText = "Kernel sources are missing. Unmet requirements: %s"
+            KernelSettingLine = /\ACONFIG_([A-Za-z0-9_]+)=(?:[ymn]|-?[0-9]+|0[xX][0-9a-fA-F]+|"(?:[^"\\]|\\.)*")\z/
+            KernelDisabledLine = /\A# CONFIG_([A-Za-z0-9_]+) is not set\z/
+            KernelReleaseLine = /\A# Linux\/\S+ (\S+) Kernel Configuration\z/
+            KernelConfigurationUnavailable = "The installed configuration for Linux %s is missing or invalid at %s."
+            KernelImageUnavailable = "The kernel image is missing or empty at %s."
+            KernelRecoverySearch = "Searching for an existing kernel configuration"
+            KernelRecoveredImage = "Checking the configuration embedded in %s"
+            KernelRecoveredRunning = "Checking the running kernel configuration from /proc/config.gz"
+            KernelRecoverySource = "Found a configuration in the kernel sources at %s. It may contain unbuilt changes."
+            KernelRecoveryDefaults = "No usable configuration was found. Kernel defaults may omit hardware support or personal settings."
+            KernelRecoveryDeferred = "Kernel rebuild deferred. The installed software requirements may remain unmet."
+            KernelRecoverySourcesMissing = "Cannot rebuild Linux %s. Install the matching kernel sources at %s."
+            KernelRecoveryReadFailure = "Could not read the configuration from %s."
             KernelRebuildFailedText = "Kernel rebuild failed"
             InstalledKernelRequirementsFailure = "Could not apply kernel options required by the installed packages"
             KernelConfigurationOperationFailedText = "Could not complete kernel configuration"
@@ -2380,11 +2393,12 @@ module ISM
 
         # Run a host tool with literal arguments and verified standard input, as the current user.
         # Example: patch reads a verified buffer while the sources remain outside the chroot.
-        def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO, quiet : Bool = false) : Process::Status
+        def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO, quiet : Bool = false,
+                             capture : IO? = nil) : Process::Status
             destination = quiet ? Process::Redirect::Close : Process::Redirect::Inherit
 
             return Process.run(command: executable, args: arguments, chdir: path, input: input,
-                               output: destination, error: destination, shell: false)
+                               output: capture || destination, error: destination, shell: false)
         end
 
         def runSystemCommand(   command : String | Array(String),
@@ -2546,33 +2560,53 @@ module ISM
                 return
             end
 
-            installedConfigPath = installedKernelConfigPath
-
-            if !File.file?(installedConfigPath)
+            image = File.join(@settings.rootPath, "boot", "vmlinuz-linux-#{mainKernelVersion}")
+            if !kernelInstallationPresent?(image: image)
                 return
             end
 
             loadNeededKernelOptions
             targets, exact = kernelRequirements
-            installedConfiguration = KernelDependencySolver.readKernelConfiguration(configPath: installedConfigPath)
-            unmet = KernelConfiguration.unmetRequirements(config: installedConfiguration, targets: targets, exact: exact)
+            imageAvailable = File.file?(image) && File.size(image) > 0
 
-            if unmet.empty?
-                return
+            if !imageAvailable
+                Core::Notification.kernelResolutionMessage(message: Default::KernelImageUnavailable % image)
             end
 
-            if !File.file?(File.join(kernelSourcesPath, "Kconfig"))
-                raise IO::Error.new((ISM::CommandLine::Default::KernelSourcesAreMissingUnmetRequirementsText % {unmet.join("; ")}))
+            installed = recoverKernelConfiguration(image: image, imageAvailable: imageAvailable)
+            sourcesAvailable = File.file?(File.join(kernelSourcesPath, "Kconfig"))
+
+            if installed && imageAvailable
+                unmet = KernelConfiguration.unmetRequirements(config: installed, targets: targets, exact: exact)
+                if unmet.empty?
+                    return
+                end
+
+                if !sourcesAvailable
+                    raise IO::Error.new(Default::KernelSourcesAreMissingUnmetRequirementsText % unmet.join("; "))
+                end
+            end
+
+            if !sourcesAvailable
+                raise IO::Error.new(Default::KernelRecoverySourcesMissing % {mainKernelVersion, kernelSourcesPath})
             end
 
             architecture = kernelConfigurationArchitecture
             catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
-            if installedKernelRequirementsMet?(catalog: catalog, targets: targets, exact: exact, architecture: architecture,
-                                               configuration: installedConfiguration)
+            if installed && imageAvailable
+                if installedKernelRequirementsMet?(catalog: catalog, targets: targets, exact: exact,
+                                                   architecture: architecture, configuration: installed)
+                    return
+                end
+            end
+
+            baseline = kernelRebuildBaseline(installed: installed, imageAvailable: imageAvailable)
+            if baseline.nil?
+                Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryDeferred)
                 return
             end
 
-            configPath = createTemporaryKernelConfig(baselinePath: installedConfigPath)
+            configPath = stageKernelConfiguration(configuration: baseline)
 
             begin
                 configuration, replacements = resolveKernelConfigurationWithExploration(
@@ -2603,6 +2637,163 @@ module ISM
                                 errorTitle: ISM::CommandLine::Default::KernelRebuildFailedText,
                                 error: ISM::CommandLine::Default::InstalledKernelRequirementsFailure,
                                 exception: exception, kernelSymbols: true)
+        end
+
+        # A selected source tree alone does not mean this release was installed.
+        # For example, System.map can survive deletion of both boot files.
+        private def kernelInstallationPresent?(image : String) : Bool
+            systemMap = File.join(@settings.rootPath, "boot", "System.map-linux-#{mainKernelVersion}")
+            modules = File.join(@settings.rootPath, "lib", "modules", mainKernelVersion)
+            return File.file?(image) || File.file?(installedKernelConfigPath) || File.file?(systemMap) || Dir.exists?(modules)
+        end
+
+        # Reject malformed assignments, duplicate symbols and comment-only files.
+        # A source configuration from an older release may still seed olddefconfig.
+        private def usableKernelConfiguration?(configuration : String, installed : Bool) : Bool
+            if !configuration.valid_encoding? || configuration.includes?('\0')
+                return false
+            end
+
+            symbols = Set(String).new
+            assigned = false
+
+            configuration.each_line do |line|
+                if line.empty?
+                    next
+                end
+
+                setting = Default::KernelSettingLine.match(line)
+                if setting
+                    assigned = true
+                elsif line.starts_with?("# CONFIG_")
+                    if Default::KernelSettingLine.matches?(line.lchop("# "))
+                        next
+                    end
+
+                    setting = Default::KernelDisabledLine.match(line)
+                elsif line.starts_with?("#")
+                    header = Default::KernelReleaseLine.match(line)
+                    if installed && header && header[1] != mainKernelVersion
+                        return false
+                    end
+                    next
+                end
+
+                if !setting || !symbols.add?(setting[1])
+                    return false
+                end
+            end
+
+            return assigned
+        end
+
+        # Read once so verification and the solver see exactly the same bytes.
+        private def kernelConfigurationFromFile(path : String, installed : Bool) : String?
+            if !File.file?(path)
+                return nil
+            end
+
+            configuration = KernelDependencySolver.readKernelConfiguration(configPath: path)
+            if usableKernelConfiguration?(configuration: configuration, installed: installed)
+                return configuration
+            end
+
+            return nil
+        rescue exception : IO::Error
+            Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryReadFailure % path)
+            return nil
+        end
+
+        # Capture the Linux extractor or gzip output as the current user, without a shell command string.
+        # A kernel built without IKCONFIG normally yields no configuration.
+        private def extractKernelConfiguration(executable : String, arguments : Array(String)) : String?
+            output = IO::Memory.new
+            process = runSystemCommand(executable: executable, arguments: arguments, path: "/",
+                                       input: IO::Memory.new, quiet: true, capture: output)
+            if process.success?
+                configuration = output.to_s
+                if usableKernelConfiguration?(configuration: configuration, installed: true)
+                    return configuration
+                end
+            end
+
+            return nil
+        rescue exception : IO::Error
+            Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryReadFailure % arguments.last)
+            return nil
+        end
+
+        # Never use the host kernel as evidence about a separate installation.
+        private def runningKernelMatches? : Bool
+            if @settings.rootPath != "/" || !File.file?("/proc/config.gz")
+                return false
+            end
+
+            return File.read("/proc/sys/kernel/osrelease").strip == mainKernelVersion
+        rescue exception : IO::Error
+            return false
+        end
+
+        # Only installed or matching running configurations can avoid a rebuild.
+        private def recoverKernelConfiguration(image : String, imageAvailable : Bool) : String?
+            saved = kernelConfigurationFromFile(path: installedKernelConfigPath, installed: true)
+            if saved
+                return saved
+            end
+
+            Core::Notification.kernelResolutionMessage(message: Default::KernelConfigurationUnavailable % {mainKernelVersion, installedKernelConfigPath})
+            Core::Notification.runningSubProcess(message: Default::KernelRecoverySearch)
+            extractor = File.join(kernelSourcesPath, "scripts", "extract-ikconfig")
+
+            if imageAvailable && File.file?(extractor)
+                embedded = extractKernelConfiguration(executable: "/bin/sh", arguments: [extractor, image])
+                if embedded
+                    Core::Notification.runningSubProcess(message: Default::KernelRecoveredImage % image)
+                    return embedded
+                end
+            end
+
+            if runningKernelMatches?
+                running = extractKernelConfiguration(executable: "/usr/bin/gzip", arguments: ["-dc", "/proc/config.gz"])
+                if running
+                    Core::Notification.runningSubProcess(message: Default::KernelRecoveredRunning)
+                    return running
+                end
+            end
+
+            return nil
+        end
+
+        # Nil means declined. Only an explicitly approved default starts with an empty candidate.
+        # A missing image always needs a build, even if every requested symbol is enabled.
+        private def kernelRebuildBaseline(installed : String?, imageAvailable : Bool) : String?
+            if installed
+                if imageAvailable || kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelImageEvent,
+                                                              question: Core::Notification::Default::KernelImageQuestion)
+                    return installed
+                end
+
+                return nil
+            end
+
+            source = kernelConfigurationFromFile(path: kernelConfigPath, installed: false)
+            if source
+                Core::Notification.kernelResolutionMessage(message: Default::KernelRecoverySource % kernelConfigPath)
+                if kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelSourceEvent,
+                                             question: Core::Notification::Default::KernelSourceQuestion)
+                    return source
+                end
+
+                return nil
+            end
+
+            Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryDefaults)
+            if kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelDefaultsEvent,
+                                         question: Core::Notification::Default::KernelDefaultsQuestion)
+                return String.new
+            end
+
+            return nil
         end
 
         # Locates the saved configuration of the kernel that ISM last installed.
@@ -2865,19 +3056,23 @@ module ISM
         # Creates a private Kconfig copy and returns its path for the caller to use and remove.
         # Example: a failed olddefconfig leaves the active .config untouched.
         private def createTemporaryKernelConfig(baselinePath : String = kernelConfigPath) : String
+            configuration = String.new
+            if File.file?(baselinePath)
+                configuration = KernelDependencySolver.readKernelConfiguration(configPath: baselinePath)
+            end
+
+            return stageKernelConfiguration(configuration: configuration)
+        end
+
+        # Stage a baseline from memory, including configurations extracted from an image.
+        private def stageKernelConfiguration(configuration : String) : String
             parent = kernelConfigTemporaryDirectory
             directory = File.join(parent, "kernel-config-#{Random::Secure.hex(12)}")
             Dir.mkdir(directory, 0o700)
             begin
                 configPath = File.join(directory, File.basename(kernelConfigPath))
-                configuration = ""
-
-                if File.file?(baselinePath)
-                    configuration = KernelDependencySolver.readKernelConfiguration(configPath: baselinePath)
-                end
-
-                @temporaryKernelConfigs.add(configPath)
                 writeKernelConfiguration(configPath: configPath, configuration: configuration)
+                @temporaryKernelConfigs.add(configPath)
                 return configPath
             rescue exception
                 FileUtils.rm_rf(directory)
