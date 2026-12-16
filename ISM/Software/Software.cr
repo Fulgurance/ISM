@@ -252,32 +252,29 @@ module ISM
                                 exception: exception)
         end
 
+        # Create links where the command runs. Only the host reads the staged headers directly.
+        # Example: inside the chroot, the staging directory starts at /tmp/ism.
         def updateKernelSymlinks
-
-            #Create/Update symlinks if needed
             if !kernelIsSelected || isCurrentKernel
-                #Make link for the current running kernel sources
-                makeLink(   target: "#{@information.versionName.downcase}",
-                            path:   "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/main-kernel-sources",
+                stagedUsr = File.join(builtSoftwareDirectoryPath, Ism.settings.rootPath, "usr")
+
+                makeLink(   target: @information.versionName.downcase,
+                            path:   "#{stagedUsr}/src/main-kernel-sources",
                             type:   :symbolicLinkByOverwrite)
 
-                #Make link for the current running kernel source headers
                 makeLink(   target: "#{@information.name.downcase}-headers-#{@information.version.downcase}",
-                            path:   "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/main-kernel-sources-headers",
+                            path:   "#{stagedUsr}/src/main-kernel-sources-headers",
                             type:   :symbolicLinkByOverwrite)
 
-                #Make link for the current kernel documentation
                 makeLink(   target: "../../src/main-kernel-sources/Documentation",
-                            path:   "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/share/doc/main-kernel-sources-documentation",
+                            path:   "#{stagedUsr}/share/doc/main-kernel-sources-documentation",
                             type:   :symbolicLinkByOverwrite)
 
-                #Generate symlinks of the current kernel headers to /usr/include
-                headerPath = "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/main-kernel-sources-headers/"
-                headerDirectories = Dir.children(headerPath)#.select { |entry| File.directory?("#{headerPath}/#{entry}") } >>> NEED PATCH
+                headerPath = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath, "usr/src/main-kernel-sources-headers")
 
-                headerDirectories.each do |headerDirectory|
+                Dir.children(headerPath).each do |headerDirectory|
                     makeLink(   target: "../src/main-kernel-sources-headers/#{headerDirectory}",
-                                path:   "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/include/#{headerDirectory}",
+                                path:   "#{stagedUsr}/include/#{headerDirectory}",
                                 type:   :symbolicLinkByOverwrite)
                 end
             end
