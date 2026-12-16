@@ -651,8 +651,8 @@ module ISM
             return File.join(pendingSoftwareInstallationsDirectory, Digest::SHA256.hexdigest(identity))
         end
 
-        def selectedKernel : Software::Information
-            return KernelSettings.selected
+        def selectedKernel(identityOnly : Bool = false) : Software::Information
+            return KernelSettings.selected(identityOnly: identityOnly)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -663,7 +663,7 @@ module ISM
         end
 
         def kernelIsSelected
-            return selectedKernel.isValid
+            return selectedKernel(identityOnly: true).isValid
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -3442,7 +3442,7 @@ module ISM
 
         # Distinguishes kernels with different versions or Kconfig architectures.
         private def kernelReplacementScope : String
-            return "#{selectedKernel.fullVersionName}:#{kernelConfigurationArchitecture}"
+            return "#{selectedKernel(identityOnly: true).fullVersionName}:#{kernelConfigurationArchitecture}"
         end
 
         # Applies the user's changes without overriding an existing software or recorded requirement.
@@ -3813,15 +3813,16 @@ module ISM
         end
 
         def mainKernelName : String
-            return selectedKernel.versionName.downcase
+            return selectedKernel(identityOnly: true).versionName.downcase
         end
 
         def mainKernelHeadersName : String
-            return "#{selectedKernel.name.downcase}-headers-#{selectedKernel.version.downcase}"
+            kernel = selectedKernel(identityOnly: true)
+            return "#{kernel.name.downcase}-headers-#{kernel.version.downcase}"
         end
 
         def mainKernelVersion : String
-            return selectedKernel.version
+            return selectedKernel(identityOnly: true).version
         end
 
         def kernelSourcesPath : String

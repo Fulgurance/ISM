@@ -24,13 +24,23 @@ module ISM
                 Core::OperationGuard.publishConfiguration(path: path, configuration: settings)
             end
 
-            def self.selected : Software::Information
+            def self.selected(identityOnly : Bool = false) : Software::Information
                 if !File.exists?(path)
                     return Software::Information.new
                 end
 
                 settings = readData(path)
                 identity = Software::Information.new(port: settings.port, name: settings.name, version: settings.version)
+
+                # Name and version lookups only need the selection and an existing record.
+                if identityOnly
+                    if File.file?(identity.installedFilePath) || File.file?(identity.filePath)
+                        return identity
+                    end
+
+                    return Software::Information.new
+                end
+
                 if File.file?(identity.installedFilePath)
                     return Software::Information.loadConfiguration(identity.installedFilePath)
                 end

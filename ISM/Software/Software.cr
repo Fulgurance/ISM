@@ -227,11 +227,12 @@ module ISM
 
                                 needUpdateKernelFile = false
 
-                                if selectedKernel.isValid
-                                    installedVersion = SemanticVersion.parse(Ism.mainKernelVersion)
+                                kernel = Ism.selectedKernel(identityOnly: true)
+                                if kernel.isValid
+                                    installedVersion = SemanticVersion.parse(kernel.version)
                                     availableVersion = SemanticVersion.parse(Ism.getSoftwareInformation(entry).version)
 
-                                    if selectedKernel.fullName.downcase == entry.downcase && availableVersion > installedVersion
+                                    if kernel.fullName.downcase == entry.downcase && availableVersion > installedVersion
                                         needUpdateKernelFile = true
                                     end
                                 else
@@ -3028,17 +3029,19 @@ module ISM
         # Refreshes the option database using the same source reader as the solver.
         # Example: USB_CAMERA records its full USB && (PCI || OF) expression.
         def updateKernelOptionsDatabase
-            ISM::Core::Notification.updateKernelOptionsDatabase(Ism.selectedKernel)
+            ISM::Core::Notification.updateKernelOptionsDatabase(Ism.selectedKernel(identityOnly: true))
             catalog = ISM::KernelOptionCatalog.new(root: kernelSourcesPath, architecture: Ism.kernelConfigurationArchitecture)
 
-            makeDirectoryNoChroot(kernelOptionsDatabasePath)
+            # All options in this catalogue share the same destination.
+            databasePath = kernelOptionsDatabasePath
+            makeDirectoryNoChroot(path: databasePath)
 
             catalog.definitions.each_key do |name|
                 option = ISM::KernelOption.new(name: name,
                                                description: catalog.description(name: name),
                                                tristate: catalog.modular?(name: name),
                                                dependencyExpression: catalog.promptConditions(name: name) || "")
-                option.writeConfiguration("#{kernelOptionsDatabasePath}/#{name}.inf")
+                option.writeConfiguration(path: "#{databasePath}/#{name}.inf")
             end
 
             rescue exception
@@ -3223,11 +3226,11 @@ module ISM
         end
 
         def kernelSelected : Bool
-            return selectedKernel.isValid
+            return kernelIsSelected
         end
 
         def isCurrentKernel : Bool
-            return selectedKernel.versionName == @information.versionName
+            return Ism.selectedKernel(identityOnly: true).versionName == @information.versionName
         end
 
         def showInfo(message : String)
