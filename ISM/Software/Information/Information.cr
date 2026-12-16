@@ -161,7 +161,7 @@ module ISM
                 property distributedChecksum : String? = nil
 
                 # Stores a path and its optional recorded checksum.
-                # Example: legacy records keep their path and have no checksum.
+                # Example: directories have a path and no content checksum.
                 def initialize(@path : String, @checksum : String? = nil)
                 end
 

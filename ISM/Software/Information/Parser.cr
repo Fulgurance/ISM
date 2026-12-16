@@ -156,7 +156,7 @@ module ISM
                     InvalidKernelDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency list contains an invalid character or is incorrectly formatted."
                     InvalidKernelDependencyMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency contains an invalid character or is incorrectly formatted."
                     InvalidOptionListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared option list contains an invalid character or is incorrectly formatted."
-                    EmptyHeading = /\A[A-Z]+\z/
+                    MissingPass = "Missing installationPass for %s in %s"
                     InvalidUniqueDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared unique dependency list contains an invalid character, references an invalid dependency, or is incorrectly formatted."
 
                     InvalidSelectedDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared selected dependency list contains an invalid character, references an unknown dependency, or is incorrectly formatted."
@@ -475,11 +475,6 @@ module ISM
                                         raise((ISM::Software::Information::Parser::Default::InvalidOptionListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:uniqueDependencies]
-                                    # Older records may have an empty, retired section before the next header.
-                                    if Default::EmptyHeading.matches?(line) && Parser::SectionKeywords.values.includes?(file[index + 1])
-                                        next
-                                    end
-
                                     #Special case: filter generated dynamically to check if we pass a valid dependency
                                     dependenciesFilter = /(#{dependencies.map {|dependency| dependency.fullName}.join("|")})/
                                     filter = /\A#{dependenciesFilter}(,#{dependenciesFilter})*\z/
@@ -522,6 +517,12 @@ module ISM
 
                     end
 
+                    installedFiles.each do |entry|
+                        if entry.installationPass.to_s.strip.empty?
+                            raise Core::Data::ParseError.new(Default::MissingPass % {entry.path, path})
+                        end
+                    end
+
                     information = Information.new( port,
                                             name,
                                             version,
@@ -560,7 +561,7 @@ module ISM
                                       kernelDependencies: kernelDependencies.dup)
                 end
 
-                # Reads the path, checksum and installation pass. Legacy entries have an unknown pass.
+                # Reads the path, checksum and installation pass.
                 private def self.parseInstalledFile(record : String, files : Array(InstalledFile), path : String, number : Int32)
                     document = Core::Data.new(Array(Core::Data::Line).new, path)
                     if record.starts_with?("path: ")
@@ -593,8 +594,6 @@ module ISM
                         end
 
                         file.installationPass = document.scalar(Core::Data::Line.new(record.lchop("installationPass: "), number))
-                    elsif record.starts_with?('/')
-                        files << InstalledFile.new(path: record)
                     else
                         raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Expected an installed file path"})
                     end

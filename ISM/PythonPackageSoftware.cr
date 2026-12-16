@@ -4,6 +4,7 @@ module ISM
 
         module Default
 
+            MissingPythonGroup = "The Python source installer requires a Python option group."
             PythonOptionPrefix = "Python-"
             PipInstallArguments = "-m pip install --root-user-action=ignore --no-dependencies --target %s %s"
             PythonPackageRequirementFormat = "%s==%s"
@@ -51,12 +52,10 @@ module ISM
             def prepareInstallation
                 super
 
-                # Legacy source recipes without a Python group use their direct dependency.
                 prefix = ISM::PythonPackageSoftware::Default::PythonOptionPrefix
 
                 if !@information.optionGroups.any? { |group| group.options.any? { |name| name.starts_with?(prefix) } }
-                    installPythonPackage(source: mainWorkDirectoryPath)
-                    return
+                    raise ArgumentError.new(ISM::PythonPackageSoftware::Default::MissingPythonGroup)
                 end
 
                 # For example, install Pycpio into both selected Python prefixes.

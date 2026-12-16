@@ -40,11 +40,6 @@ module ISM
             end
 
             def settings : Data
-                permitted = SettingsSections.values.flatten
-                legacy = permitted.map { |name| nativeName(name) }
-                # Preserve existing settings until they are written in the new format.
-                return Data.new(@lines, @source) if @lines.all? { |line| legacy.includes?(line.text) }
-
                 fields = Array(Data::Line).new
                 seen = Set(String).new
                 @lines.each do |section|

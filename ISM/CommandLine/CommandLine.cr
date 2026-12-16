@@ -963,7 +963,7 @@ module ISM
         private def retireObsoleteFiles(previous : Software::Information,
                                         installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
             newPaths = installedFiles.map { |file| file.path }.to_set
-            # Only a final installation can retire its own old entries. Keep legacy paths of unknown origin.
+            # Only a final installation can retire its own old entries.
             missingFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
             obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
                 name = @retiringLibraries[file.path]?
@@ -2191,7 +2191,7 @@ module ISM
             PatchInformation.checkSource(software: software)
             patch = PatchInformation.patchPath(path: path)
             entry = PatchInformation::Entry.new(path: patch, local: true)
-            entries = PatchInformation.entries(software: software, importing: true)
+            entries = PatchInformation.entries(software: software)
             entries << entry
             PatchInformation.ordered(entries: entries)
 
@@ -2234,7 +2234,7 @@ module ISM
 
             id = name.chomp(PatchInformation::Default::PatchExtension)
             directory = PatchInformation.localDirectory(software: software)
-            entries = PatchInformation.entries(software: software, importing: true)
+            entries = PatchInformation.entries(software: software)
             previousSize = entries.size
             entries.reject! { |entry| entry.local && entry.information.id == id }
             if entries.size == previousSize

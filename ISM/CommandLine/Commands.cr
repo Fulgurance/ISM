@@ -34,10 +34,6 @@ module ISM
                 option = options.find { |entry| entry.matches(argument: argument) }
                 subjectProvided = false
 
-                if !option && parent.is_a?(ISM::Option::Settings)
-                    option = previousSetting(groups: options, argument: argument)
-                end
-
                 # A component or software name may precede its action.
                 # Example: system component DisplayManager activate Sddm.
                 if !option && index + 1 < arguments.size
@@ -72,20 +68,6 @@ module ISM
                 parent = option
                 options = option.options
             end
-        end
-
-        # Keep flat settings commands working without repeating them in the menus.
-        # Example: settings setsystemname still selects system setname.
-        private def previousSetting(groups : Array(Option), argument : String) : Option?
-            groups.each do |group|
-                group.options.each do |entry|
-                    if entry.legacyName == argument || entry.legacyShortcut == argument
-                        return entry
-                    end
-                end
-            end
-
-            return nil
         end
 
         # Only a complete action can reach the execution and locking code.
@@ -176,7 +158,7 @@ module ISM
             when ISM::Option::Version::Switch
                 return ISM::Core::OperationGuard::Default::Resource.values.reject { |entry| entry.installed? }
             else
-                # Legacy positional writer routes may update catalogue entries.
+                # Reserve all writable resources for an unclassified command.
                 return ISM::Core::OperationGuard::Default::Resource.values.reject { |entry| entry.installed? }
             end
         end

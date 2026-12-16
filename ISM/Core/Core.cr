@@ -343,7 +343,7 @@ module ISM
                 return owners
             end
 
-            # Protect unrelated owners and allow a legacy loader-created link to the selected old release.
+            # Require an existing runtime link to belong to the selected release.
             # Example: installing an additional version cannot take the existing version's runtime link.
             private def checkOwnership(root : String, link : String, recorded : String, previous, owners)
                 active = LibraryDependencies.resolveTargetFile(root: root, path: link)
@@ -366,10 +366,6 @@ module ISM
 
                 destination = File.join(root, link.lchop('/'))
                 if !File.info?(destination, follow_symlinks: false) || previous.has_key?(link)
-                    return
-                end
-
-                if active && File.symlink?(destination) && previous.has_key?(active.lchop(root.rstrip('/')))
                     return
                 end
 

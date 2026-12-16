@@ -24,12 +24,10 @@ module ISM
             getter subjectFirst : Bool
             getter minimumArguments : Int32
             getter multiple : Bool
-            getter legacyName : String?
-            getter legacyShortcut : String?
 
             def initialize(@shortText, @longText, @description, @options = Array(CommandLine::Option).new,
                            *, @usage : String, @examples : Array(String), @minimumArguments = 0,
-                           @multiple = false, @subjectFirst = false, @legacyName = nil, @legacyShortcut = nil)
+                           @multiple = false, @subjectFirst = false)
             end
 
             def start

@@ -11,7 +11,6 @@ module ISM
             InterpreterFormat = "python%s"
             PrivatePrefixFormat = "/usr/lib/python/%s"
             PrivateSitePackagesFormat = "lib/python%s/site-packages"
-            LegacySitePackagesFormat = "/usr/lib/python%s/site-packages"
             GlobalMajorExecutableFormat = "/usr/bin/python%d"
             GlobalMinorExecutableFormat = "/usr/bin/python%s"
             GlobalExecutable = "/usr/bin/python"
@@ -34,24 +33,18 @@ module ISM
             @root = File.realpath(Ism.settings.rootPath)
             @offline = @root != File::SEPARATOR_STRING && !Ism.targetSystemInformation.handleChroot
 
-            if selected.installedFilePaths.includes?(minorExecutable) && !selected.installedFilePaths.includes?(privateExecutable) &&
-               !File.symlink?(File.join(@root, minorExecutable))
-                @executable = commandPath(minorExecutable)
-                @sitePackagesDirectory = ISM::PythonDependency::Default::LegacySitePackagesFormat % {series}
-            else
-                # A versioned Pip launcher must not follow a later change to /usr/bin/python3.
-                if !versionSeries.empty? && selected.installedFilePaths.includes?(privateExecutable)
-                    @executable = commandPath(privateExecutable)
-                    @sitePackagesDirectory = File.join(prefix, ISM::PythonDependency::Default::PrivateSitePackagesFormat % {series})
-                    return
-                end
-
-                majorExecutable = ISM::PythonDependency::Default::GlobalMajorExecutableFormat % {release.major}
-                candidates = [majorExecutable, minorExecutable, ISM::PythonDependency::Default::GlobalExecutable]
-                linked = candidates.find { |candidate| linkTargets?(path: candidate, target: privateExecutable) }
-                @executable = commandPath(linked || privateExecutable)
+            # A versioned Pip launcher must not follow a later change to /usr/bin/python3.
+            if !versionSeries.empty? && selected.installedFilePaths.includes?(privateExecutable)
+                @executable = commandPath(privateExecutable)
                 @sitePackagesDirectory = File.join(prefix, ISM::PythonDependency::Default::PrivateSitePackagesFormat % {series})
+                return
             end
+
+            majorExecutable = ISM::PythonDependency::Default::GlobalMajorExecutableFormat % {release.major}
+            candidates = [majorExecutable, minorExecutable, ISM::PythonDependency::Default::GlobalExecutable]
+            linked = candidates.find { |candidate| linkTargets?(path: candidate, target: privateExecutable) }
+            @executable = commandPath(linked || privateExecutable)
+            @sitePackagesDirectory = File.join(prefix, ISM::PythonDependency::Default::PrivateSitePackagesFormat % {series})
         end
 
         private def resolveDependency(software : ISM::Software::Information, versionSeries : String) : ISM::Software::Information

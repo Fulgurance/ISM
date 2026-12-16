@@ -22,7 +22,7 @@ module ISM
             Local = "local"
             Port = "port"
             Directory = "Patches"
-            Legacy = "Reimport the patches in %s with descriptors for their exact port and version, then move the old files out of that directory."
+
             InvalidName = "Invalid patch path component %s"
             Failed = "Could not apply patch %s"
             NotFound = "Local patch not found at %s"
@@ -223,20 +223,15 @@ module ISM
         end
 
         # Only installation and import receive Entry objects with verified payloads.
-        def self.entries(software : Software::Information, importing : Bool = false) : Array(Entry)
-            return patchFiles(software: software, importing: importing).map do |path, local|
+        def self.entries(software : Software::Information) : Array(Entry)
+            return patchFiles(software: software).map do |path, local|
                 Entry.new(path: path, local: local)
             end
         end
 
-        # A legacy directory cannot identify its port. Refuse to guess which release owns it.
-        def self.patchFiles(software : Software::Information, importing : Bool = false) : Array(Tuple(String, Bool))
+        # Read only the port and local directories for the selected release.
+        def self.patchFiles(software : Software::Information) : Array(Tuple(String, Bool))
             local = localDirectory(software: software)
-            legacy = File.join(Ism.settings.rootPath, Path::PatchesDirectory, software.versionName)
-            if !importing && Dir.exists?(legacy) && Dir.children(legacy).any? { |name| name.ends_with?(Default::PatchExtension) }
-                raise ArgumentError.new(Default::Legacy % legacy)
-            end
-
             result = Array(Tuple(String, Bool)).new
             port = File.join(software.mainDirectoryPath, Default::Directory)
             [port, local].each do |directory|

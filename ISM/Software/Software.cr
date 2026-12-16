@@ -3062,7 +3062,7 @@ module ISM
             return paths
         end
 
-        # Keep edited configuration files and legacy files whose original checksum is unknown.
+        # Keep edited configuration files when their contents differ from the recorded checksum.
         # Example: a local /etc/example.conf edit survives both an upgrade and a reinstall.
         private def preserveConfiguration(path : String, destination : String, previous : Software::Information::InstalledFile?) : Bool
             if !previous || !path.starts_with?("/etc/")
