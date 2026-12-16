@@ -357,6 +357,11 @@ module ISM
                     versionDirectories = Dir.children("#{path}#{portDirectory}/#{softwareDirectory}")
                     softwaresInformations = Array(Software::Information).new
 
+                    versionDirectories.delete(Core::Security::Vulnerability::Default::Filename)
+                    if versionDirectories.empty?
+                        next
+                    end
+
                     versionDirectories.each do |versionDirectory|
 
                         loadedSoftware = loadSoftware(portDirectory,softwareDirectory,versionDirectory)
@@ -1518,6 +1523,10 @@ module ISM
             end
 
             alreadyInstalled = installedOne.isValid
+            review = @securityAssessment
+            if review && alreadyInstalled && review.needsRepair(installed: installedOne, incoming: software)
+                return false
+            end
 
             if !alreadyInstalled && !software.passEnabled || !alreadyInstalled && software.passEnabled && !@systemInformation.crossToolchainFullyBuilt
                 return false
@@ -1913,6 +1922,11 @@ module ISM
                 software = getSoftwareInformation(entry, allowSearchByNameOnly)
 
                 if software.isValid
+                    review = @securityAssessment
+                    if review && (entry.downcase == software.name.downcase || entry.downcase == software.fullName.downcase)
+                        software = review.prefer(available: getAvailableSoftware(software.fullName), selected: software)
+                    end
+
                     softwaresList << software
                 end
             end

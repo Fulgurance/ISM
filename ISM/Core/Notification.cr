@@ -1767,6 +1767,9 @@ module ISM
                 PlanLabel = "%s in the plan: "
                 TreesLabel = "Dependency trees remaining: "
                 TreesBuiltLabel = "Dependency trees complete: "
+                SecurityPhase = "Checking security requirements"
+                DetectedLabel = "Vulnerabilities detected: "
+                CorrectedLabel = "Corrections planned: "
                 Discovering = "Discovering dependencies"
                 Checking = "Checking installed options and conflicts"
                 Building = "Building dependency trees"
@@ -1779,6 +1782,8 @@ module ISM
 
             # Opens the same live display used for kernel calculations in install and update planning.
             def initialize(initialRequests : Int32, @terminalOutput : Bool = STDOUT.tty?)
+                @detected = 0
+                @corrected = 0
                 @checked = Set(String).new
                 @currentPort = ""
                 @current = ""
@@ -1818,6 +1823,25 @@ module ISM
                 @phase = Default::Building
                 @pendingLabel = Default::TreesLabel
                 request(port: software.port, software: software.name, pass: software.getEnabledPass, pending: remaining, planned: planned)
+            end
+
+            # Only count issues declared for the current candidate plan, once per pass.
+            def securityCheck(plan : Array(Software::Information), review : Security::Assessment)
+                @phase = Default::SecurityPhase
+                @detected = 0
+                @corrected = 0
+                plan.each do |software|
+                    @currentPort = software.port
+                    @current = software.name
+                    @currentPass = software.getEnabledPass
+                    review.relevant(software: software).each do |entry|
+                        @detected += 1
+                        if review.corrected(software: software, advisory: entry, installed: false)
+                            @corrected += 1
+                        end
+                    end
+                    tick
+                end
             end
 
             # Counts completed plan entries after their trees have been checked.
@@ -1895,6 +1919,11 @@ module ISM
                         {Default::PhaseLabel, "", @phase, Colour::Default::Blue},
                         {Default::SoftwareLabel, "", current, colour},
                         {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Tuple(String, String, String, Symbol | Colorize::ColorRGB)
+
+                if @detected > 0
+                    lines << {Default::DetectedLabel, "", @detected.to_s, Colour::Default::SoftRed}
+                    lines << {Default::CorrectedLabel, "", @corrected.to_s, Colour::Default::Green}
+                end
 
                 pending = {@pendingLabel, "", @pending.to_s, Colour::Default::SoftRed}
                 plan = {planLabel, "", @planned.to_s, Colour::Default::Green}

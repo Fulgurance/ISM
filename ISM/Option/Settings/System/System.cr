@@ -17,6 +17,8 @@ module ISM
                         "#{CommandLine::Default::Name} settings system setmakeoptions -j8"
                     }
                     Options = Array(CommandLine::Option){
+                        System::SetSecuritySeverity.new,
+                        System::SetSecurityPolicy.new,
                         Settings::SetDefaultMirror.new,
                         Settings::EnableBuildKernelOptionsAsModule.new,
                         Settings::DisableBuildKernelOptionsAsModule.new,

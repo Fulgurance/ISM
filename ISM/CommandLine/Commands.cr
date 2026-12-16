@@ -130,7 +130,7 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
-            when ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
+            when ISM::Option::Security::Audit, ISM::Option::Security::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Security::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -190,7 +190,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
+            when ISM::Option::Security::Audit, ISM::Option::Security::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Security::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.

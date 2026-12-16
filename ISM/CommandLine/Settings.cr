@@ -20,6 +20,9 @@ module ISM
                 #Generic parameters
                 RootPath = "/"
                 DefaultMirror = "Uk"
+                SecurityPolicy = "interactive"
+                SecuritySeverity = "low"
+                InvalidSecurity = "Invalid security policy or severity."
                 BuildKernelOptionsAsModule = true
                 AutoBuildKernel = true
                 KernelConfigTargets = { :initial => "defconfig",
@@ -59,6 +62,8 @@ module ISM
             #Generic parameters
             getter    rootPath : String
             getter    defaultMirror : String
+            getter    securityPolicy : String
+            getter    securitySeverity : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
             getter    autoDeployServices : Bool
@@ -101,6 +106,8 @@ module ISM
             def initialize( #Generic parameters
                             @rootPath = Default::RootPath,
                             @defaultMirror = Default::DefaultMirror,
+                            @securityPolicy = Default::SecurityPolicy,
+                            @securitySeverity = Default::SecuritySeverity,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
                             @autoDeployServices = Default::AutoDeployServices,
@@ -178,6 +185,8 @@ module ISM
                                         #Generic parameters
                                         rootPath : String,
                                         defaultMirror : String,
+                                        securityPolicy : String,
+                                        securitySeverity : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
                                         autoDeployServices : Bool,
@@ -217,6 +226,8 @@ module ISM
                 settings = self.new(#Generic parameters
                             rootPath: rootPath,
                             defaultMirror: defaultMirror,
+                            securityPolicy: securityPolicy,
+                            securitySeverity: securitySeverity,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
                             autoDeployServices: autoDeployServices,
@@ -265,6 +276,8 @@ module ISM
                                                 #Generic parameters
                                                 @rootPath,
                                                 @defaultMirror,
+                                                @securityPolicy,
+                                                @securitySeverity,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
                                                 @autoDeployServices,
@@ -304,6 +317,8 @@ module ISM
             end
 
             private def writeChrootConfiguration(   defaultMirror = chrootConfiguration.defaultMirror,
+                                            securityPolicy = chrootConfiguration.securityPolicy,
+                                            securitySeverity = chrootConfiguration.securitySeverity,
                                             buildKernelOptionsAsModule = chrootConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = chrootConfiguration.autoBuildKernel,
                                             autoDeployServices = chrootConfiguration.autoDeployServices,
@@ -336,6 +351,8 @@ module ISM
                                                 #Generic parameters
                                                 Default::RootPath,
                                                 defaultMirror,
+                                                securityPolicy,
+                                                securitySeverity,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,
                                                 autoDeployServices,
@@ -953,6 +970,42 @@ module ISM
                                     errorTitle: "Execution failure",
                                     error: "Failed to execute the function",
                                     exception: exception)
+            end
+
+            # Use the destination settings whenever a separate installation root is selected.
+            def targetSecuritySettings : Settings
+                if @rootPath == "/"
+                    return self
+                end
+
+                return self.class.loadConfiguration(path: "#{@rootPath}#{Default::SettingsFilePath}", createMissing: false)
+            end
+
+            # Validate both fields before changing the corresponding Settings.inf.
+            def setSecurity(chroot : Bool, policy : String? = nil, severity : String? = nil)
+                if chroot && @rootPath == "/"
+                    raise ArgumentError.new(Default::ErrorChrootPathNotSetText)
+                end
+
+                target = chroot ? targetSecuritySettings : self
+                selectedPolicy = policy || target.securityPolicy
+                selectedSeverity = severity || target.securitySeverity
+                validateSecurity(policy: selectedPolicy, severity: selectedSeverity)
+
+                if chroot
+                    writeChrootConfiguration(securityPolicy: selectedPolicy, securitySeverity: selectedSeverity)
+                else
+                    @securityPolicy = selectedPolicy
+                    @securitySeverity = selectedSeverity
+                    writeSystemConfiguration
+                end
+            end
+
+            def validateSecurity(policy : String, severity : String)
+                if !Core::Security::Vulnerability::Default::Policies.includes?(policy) ||
+                   !Core::Security::Vulnerability::Default::Levels.includes?(severity)
+                    raise ArgumentError.new(Default::InvalidSecurity)
+                end
             end
 
             def setBuildKernelOptionsAsModule(@buildKernelOptionsAsModule)

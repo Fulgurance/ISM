@@ -97,6 +97,11 @@ module ISM
                     end
                 end
 
+                if !software.selectedDependencies.empty?
+                    selections = software.selectedDependencies.map { |name| name.inspect }.join(", ")
+                    requiredTargetOptionsResult << "targets[#{index}].information.selectedDependencies = [#{selections}]\n"
+                end
+
                 # Record the exact interval before adding the next installer.
                 fileContent = File.read_lines(software.requireFilePath)
                 sourceMap.appendInstaller(software: software, lines: fileContent, index: index,
@@ -154,6 +159,29 @@ module ISM
             end.join("\n")
         end
 
+        # Send only changed version decisions and verified patch identities to the generated task.
+        private def securityInstructions : String
+            lines = Array(String).new
+            @securityVersions.each do |key, version|
+                options = key[2].map { |name| name.inspect }.join(", ")
+                selection = options.empty? ? "Array(String).new" : "Array(String){#{options}}"
+                lines << "Ism.securityVersions[{#{key[0].inspect}, #{key[1].inspect}, #{selection}}] = #{version.inspect}"
+            end
+
+            lines << "securityPatches = Hash(String, Array(ISM::PatchInformation::Applied)).new"
+            review = @securityAssessment
+            if review
+                review.expected.each do |name, records|
+                    entries = records.map do |record|
+                        "ISM::PatchInformation::Applied.new(#{record.id.inspect}, #{record.checksum.inspect}, false, #{record.stripLevel})"
+                    end
+                    lines << "securityPatches[#{name.inspect}] = [#{entries.join(", ")}]"
+                end
+            end
+
+            return lines.join("\n")
+        end
+
         def startInstallationProcess(neededSoftwares : Array(Software::Information))
             outputToken = Random::Secure.hex(16)
             taskDirectory = File.expand_path(File.join(@settings.rootPath, Path::RuntimeDataDirectory))
@@ -203,6 +231,7 @@ module ISM
                     Ism.loadPendingSoftwareInstallations
                     Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
                     #{versionReplacementInstructions}
+                    #{securityInstructions}
                     Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
                         targetSoftware.information
                     end
@@ -216,6 +245,7 @@ module ISM
                         Ism.loadSystemInformationFile
 
                         information = target.information
+                        requiredPatches = securityPatches[information.hiddenName]?
                         port = information.port
                         name = information.name
                         version = information.version
@@ -275,7 +305,13 @@ module ISM
                         end
 
                         begin
+                            if requiredPatches
+                                information.appliedPatches.clear
+                            end
                             target.patch
+                            if requiredPatches
+                                ISM::Core::Security::Assessment.verifyApplied(software: information, required: requiredPatches)
+                            end
                         rescue exception
                             ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
                                             functionName: "patch",

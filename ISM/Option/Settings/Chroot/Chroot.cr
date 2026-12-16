@@ -17,6 +17,8 @@ module ISM
                         "#{CommandLine::Default::Name} settings chroot setmakeoptions -j4"
                     }
                     Options = Array(CommandLine::Option){
+                        Chroot::SetSecuritySeverity.new,
+                        Chroot::SetSecurityPolicy.new,
                         Settings::SetChrootDefaultMirror.new,
                         Settings::EnableChrootBuildKernelOptionsAsModule.new,
                         Settings::DisableChrootBuildKernelOptionsAsModule.new,

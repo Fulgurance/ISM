@@ -77,7 +77,7 @@ module ISM
             end
 
             def version
-                return Ism.getAvailableSoftware(fullName).greatestVersion(condition: @version).version
+                return Ism.securityVersion(dependency: self)
             end
 
             def requiredVersion : String

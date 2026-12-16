@@ -35,6 +35,7 @@ module ISM
                     if ARGV.size == 2
                         showHelp
                     else
+                        Ism.beginSecurityPlanning
                         userRequest = ARGV[2..-1].uniq
                         Ism.requestedSoftwares = Ism.getRequestedSoftwares(userRequest, allowSearchByNameOnly: true)
 
@@ -87,6 +88,7 @@ module ISM
                         Ism.cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
                         Ism.validateVersionChanges(plan: neededSoftwares)
+                        Ism.approveSecurityPlan(plan: neededSoftwares)
                         installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                         ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
                         ISM::Core::Notification.installationQuestion(neededSoftwares.size)

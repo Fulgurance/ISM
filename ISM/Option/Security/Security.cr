@@ -12,6 +12,8 @@ module ISM
                 Usage = "#{CommandLine::Default::Name} security [command]"
                 Examples = Array(String){"#{CommandLine::Default::Name} security keyring list"}
                 Options = Array(CommandLine::Option){
+                    Security::ShowVulnerabilities.new,
+                    Security::Audit.new,
                     Security::Keyring.new,
                     Security::ShowSecurityMap.new,
                     Security::LockSystem.new,

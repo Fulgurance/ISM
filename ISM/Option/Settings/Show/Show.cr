@@ -53,6 +53,8 @@ module ISM
                     SystemVariantIdText = "System variant ID"
 
                     #Chroot title
+                    PolicyText = "Security policy"
+                    SeverityText = "Minimum security severity"
                     ChrootText = "(Chroot)"
                     ChrootDefaultMirrorText = "Chroot Default mirror"
                     ChrootAutoBuildKernel = "Chroot Auto build the kernel"
@@ -100,6 +102,8 @@ module ISM
                     puts "\t#{Default::ToolsPathText}: #{Ism.settings.toolsPath.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::SourcesPathText}: #{Ism.settings.sourcesPath.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::SystemText}".colorize(ISM::Core::Colour::Default::Green)
+                    puts "\t#{Default::PolicyText}: #{Ism.settings.securityPolicy.colorize(ISM::Core::Colour::Default::Green)}"
+                    puts "\t#{Default::SeverityText}: #{Ism.settings.securitySeverity.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::DefaultMirrorText}: #{Ism.settings.defaultMirror.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::BuildKernelOptionsAsModule}: #{Ism.settings.buildKernelOptionsAsModule.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::AutoBuildKernel}: #{Ism.settings.autoBuildKernel.colorize(ISM::Core::Colour::Default::Green)}"
@@ -129,6 +133,8 @@ module ISM
                     puts "\t#{Default::SystemVariantText}: #{Ism.settings.systemVariant(false).colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::SystemVariantIdText}: #{Ism.settings.systemVariantId(false).colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::ChrootText}".colorize(ISM::Core::Colour::Default::Green)
+                    puts "\t#{Default::PolicyText}: #{Ism.settings.targetSecuritySettings.securityPolicy.colorize(ISM::Core::Colour::Default::Green)}"
+                    puts "\t#{Default::SeverityText}: #{Ism.settings.targetSecuritySettings.securitySeverity.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::ChrootDefaultMirrorText}: #{Ism.settings.chrootDefaultMirror.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::ChrootBuildKernelOptionsAsModule}: #{Ism.settings.chrootBuildKernelOptionsAsModule.colorize(ISM::Core::Colour::Default::Green)}"
                     puts "\t#{Default::ChrootAutoBuildKernel}: #{Ism.settings.chrootAutoBuildKernel.colorize(ISM::Core::Colour::Default::Green)}"

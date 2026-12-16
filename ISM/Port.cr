@@ -348,6 +348,16 @@ module ISM
                     next
                 end
 
+                advisory = Core::Security::Vulnerability::Default::Filename
+                catalogue = File.join(softwarePath, advisory)
+                if File.info?(catalogue, follow_symlinks: false)
+                    destination = File.join(checkoutPath, softwareName)
+                    Dir.mkdir_p(destination)
+                    copy = File.join(destination, advisory)
+                    File.write(copy, PatchInformation.readRegular(path: catalogue))
+                    Core::Security::Vulnerability.readCatalogue(path: copy)
+                end
+
                 Dir.children(softwarePath).sort.each do |version|
                     versionPath = File.join(softwarePath, version)
 

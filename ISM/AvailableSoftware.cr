@@ -209,7 +209,7 @@ module ISM
                     return @versions.max_by {|entry| SemanticVersion.parse(entry.version)}
                 elsif !includeComparators(condition) && condition != ""
                     @versions.each do |software|
-                        if software.version == condition
+                        if software.version == condition.lchop('=')
                             return software
                         end
                     end

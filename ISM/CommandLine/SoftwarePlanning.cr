@@ -16,6 +16,15 @@ module ISM
                 plan, invalid = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan)
                 preserveInstalledOptions(plan, optionPlan)
                 selected = optionPlan.resolve
+                review = @securityAssessment
+                if review
+                    selected.each do |key, options|
+                        software = plan[key]?
+                        if software
+                            review.saferDefaults(software: software, requested: optionPlan.requests[key], selected: options)
+                        end
+                    end
+                end
 
                 if selected != choices
                     choices = selected
@@ -48,7 +57,7 @@ module ISM
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
             nextDependencies = Array(Software::Dependency).new
             invalidDependencies = Array(Software::Information).new
-            resolvedVersions = Hash(Tuple(String, String), String).new
+            resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
             processedRequests = Set(Tuple(String, Array(String))).new
             rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
             rootKeys = rootsByKey.keys.to_set
@@ -80,7 +89,7 @@ module ISM
                         playCalculationAnimation
                     end
 
-                    versionKey = {dependency.fullName, dependency.versionDescriptor}
+                    versionKey = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
                     resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
                     key = dependency.hiddenName(resolvedVersion)
 
@@ -104,6 +113,10 @@ module ISM
 
                     if dependencyInformation.isValid
                         optionPlan.apply(key, dependencyInformation, dependency)
+                        review = @securityAssessment
+                        if review && !dependencyInformation.uniqueDependencies.empty?
+                            review.chooseProvider(software: dependencyInformation)
+                        end
                     end
 
                     installed = softwareIsInstalled(dependencyInformation)
@@ -149,6 +162,11 @@ module ISM
                 currentDependencies, nextDependencies = nextDependencies, currentDependencies
                 nextDependencies.clear
 
+            end
+
+            review = @securityAssessment
+            if progress && review
+                progress.securityCheck(plan: dependencyHash.values, review: review)
             end
 
             return {dependencyHash, invalidDependencies}
@@ -801,7 +819,7 @@ module ISM
         # Checks saved version constraints, options and bootstrap passes against installed records only.
         private def installedRemovalMatches(dependency : Software::Dependency, inventory : Hash(String, Array(Software::Information))) : Array(Software::Information)
             versions = inventory.fetch(dependency.fullName.downcase, [] of Software::Information)
-            requirement = dependency.versionDescriptor
+            requirement = dependency.versionDescriptor.lchop('=')
 
             if requirement.includes?('<') || requirement.includes?('>')
                 available = AvailableSoftware.new(port: dependency.port, name: dependency.name, versions: versions)
@@ -952,6 +970,10 @@ module ISM
 
                 latest = releases.max_by { |entry| SemanticVersion.parse(entry.version) }
                 greatest = available.greatestVersion
+                review = @securityAssessment
+                if review
+                    greatest = review.prefer(available: available, selected: greatest, minimum: SemanticVersion.parse(latest.version))
+                end
                 upgrading = false
 
                 if SemanticVersion.parse(latest.version) < SemanticVersion.parse(greatest.version) && !softwareIsInstalled(greatest)

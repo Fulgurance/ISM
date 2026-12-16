@@ -26,6 +26,7 @@ module ISM
                 end
 
                 def start
+                    Ism.beginSecurityPlanning
                     print Default::UpdateTitle
 
                     Ism.requestedSoftwares = Ism.getSoftwaresToUpdate
@@ -43,6 +44,7 @@ module ISM
                     Ism.cleanCalculationAnimation
                     ISM::Core::Notification.calculationDone
                     Ism.validateVersionChanges(plan: neededSoftwares)
+                    Ism.approveSecurityPlan(plan: neededSoftwares)
                     installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                     ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
                     ISM::Core::Notification.updateQuestion(neededSoftwares.size)

@@ -4,7 +4,7 @@ module ISM
         class FieldInf
             SecuritySections = {"DEFAULTCONFIGURATION" => "DEFAULT_CONFIGURATION", "DESCRIPTORS" => "DESCRIPTORS"}
             SettingsSections = {
-                "GENERAL" => %w(rootPath defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices makeOptions buildOptions),
+                "GENERAL" => %w(rootPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices makeOptions buildOptions),
                 "SYSTEM" => %w(systemTargetArchitecture systemTargetVendor systemTargetOs systemTargetAbi systemTarget systemName systemFullName systemId systemRelease systemCodeName systemDescription systemVersion systemVersionId systemAnsiColor systemCpeName systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl systemBuildId systemVariant systemVariantId),
             }
             DefaultFields = %w(fileUser fileGroup fileMode directoryUser directoryGroup directoryMode capabilities acl selinux)
