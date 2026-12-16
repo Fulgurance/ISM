@@ -28,4 +28,16 @@ lib LibC
     fun terminal_ioctl = ioctl(fd : Int, request : ULong, size : TerminalWindowSize*) : Int
 
     fun lremovexattr(path : Char*, name : Char*) : Int
+
+    # Linux statx has a fixed 256-byte layout. The mount identifier starts at offset 0x90.
+    struct MountInformation
+        mask : UInt32
+        fieldsBeforeMount : UInt8[140]
+        mountId : UInt64
+        remainingFields : UInt8[104]
+    end
+
+    fun mountInformation = statx(directory : Int, path : Char*, flags : Int, mask : UInt32, data : MountInformation*) : Int
+    fun readMountAttribute = lgetxattr(path : Char*, name : Char*, value : UInt8*, size : SizeT) : SSizeT
+    fun createMountAttribute = lsetxattr(path : Char*, name : Char*, value : UInt8*, size : SizeT, flags : Int) : Int
 end

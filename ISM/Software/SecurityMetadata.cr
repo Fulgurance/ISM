@@ -24,11 +24,26 @@ module ISM
                     ProtectedDestination = "Installation destination is on an unexpected or protected mount: %s"
                 end
 
-                private struct MountedFilesystem
+                struct MountedFilesystem
+                    getter id : String
                     getter point : String, root : String, source : String, type : String, device : String
                     getter readOnly : Bool
 
-                    def initialize(@point, @root, @source, @type, @device, @readOnly)
+                    def initialize(@id, @point, @root, @source, @type, @device, @readOnly)
+                    end
+
+                    # A recycled mount number alone cannot establish ownership.
+                    def identity : String
+                        unique = ChrootMounts.uniqueId(path: point)
+                        if unique
+                            return "#{id}:#{device}:#{type}:#{unique}"
+                        end
+
+                        if type == "tmpfs" && point.ends_with?("/run")
+                            return "#{id}:#{device}:#{type}:#{ChrootMounts.runtimeToken(path: point)}"
+                        end
+
+                        return "#{id}:#{device}:#{type}:#{Digest::SHA256.hexdigest(source)}"
                     end
                 end
 
@@ -39,6 +54,7 @@ module ISM
                     end
                 end
 
+                getter mounts : Array(MountedFilesystem)
                 @protected = Array(String).new
                 @sweepExcluded = Array(String).new
                 @reported = Set(String).new
@@ -51,7 +67,14 @@ module ISM
 
                 def initialize(@root : String, mountInfo : String, fstab : String, @reportSkippedMounts : Bool = true)
                     expected = configuredMounts(fstab: fstab)
-                    mounted = liveMounts(mountInfo: mountInfo)
+                    @mounts = liveMounts(mountInfo: mountInfo)
+                    mounted = @mounts
+                    runtime = File.join(@root, "run")
+                    runtimeAllowed = false
+                    if @root != "/" && mounted.any? { |entry| entry.point == runtime }
+                        identity = ChrootMounts.readRecords(root: @root)["run"]?
+                        runtimeAllowed = verifiedRuntime?(point: runtime, identity: identity)
+                    end
                     counts = mounted.map { |mount| mount.point }.tally
 
                     mounted.each do |mount|
@@ -64,7 +87,15 @@ module ISM
                             target = "/#{mount.point.lchop(@root).lchop('/')}"
                             rule = expected[target]?
 
-                            if !rule || mount.readOnly || counts[mount.point] > 1 || !matches?(mount: mount, rule: rule)
+                            if @root != "/" && target == "/run"
+                                if runtimeAllowed && runtimePolicyAllows?(rule: rule, fstab: fstab)
+                                    @sweepExcluded << mount.point
+                                else
+                                    @protected << mount.point
+                                end
+                            elsif @root != "/" && target.starts_with?("/run/")
+                                @protected << mount.point
+                            elsif !rule || mount.readOnly || counts[mount.point] > 1 || !matches?(mount: mount, rule: rule)
                                 @protected << mount.point
                             elsif !rule.options.includes?(Default::AllowOwnershipSweep)
                                 @sweepExcluded << mount.point
@@ -77,6 +108,37 @@ module ISM
                             @protected << point
                         end
                     end
+                end
+
+                # Only the original, independent writable tmpfs may receive staged runtime files.
+                # Example: a bind of the host /run shares its device and must fail this check.
+                def verifiedRuntime?(point : String, identity : String?) : Bool
+                    entries = @mounts.select { |entry| entry.point == point }
+                    if entries.size != 1
+                        return false
+                    end
+
+                    entry = entries.first
+                    if !identity
+                        return false
+                    end
+
+                    return entry.type == "tmpfs" && entry.root == "/" && entry.source == "tmpfs" &&
+                           entry.identity == identity && !identity.ends_with?(':') &&
+                           !entry.readOnly && @mounts.count { |other| other.device == entry.device } == 1
+                end
+
+                # A missing fstab entry is normal during bootstrap. Explicit restrictions still win.
+                private def runtimePolicyAllows?(rule : ConfiguredFilesystem?, fstab : String) : Bool
+                    if !rule
+                        return !fstab.each_line.any? do |line|
+                            fields = line.split
+                            !line.lstrip.starts_with?('#') && fields.size >= 2 && decodePath(fields[1]) == "/run"
+                        end
+                    end
+
+                    return {"tmpfs", "auto"}.includes?(rule.type) && {"tmpfs", "none"}.includes?(rule.source) &&
+                           rule.options.none? { |option| {Default::ProtectMount, "ro", "bind", "rbind"}.includes?(option) }
                 end
 
                 # An unapproved parent also protects any mounts nested within it.
@@ -182,7 +244,7 @@ module ISM
                             raise IO::Error.new(Default::InvalidMountTable)
                         end
 
-                        MountedFilesystem.new(decodePath(fields[4]), decodePath(fields[3]), decodePath(details[1]),
+                        MountedFilesystem.new(fields[0], decodePath(fields[4]), decodePath(fields[3]), decodePath(details[1]),
                                               details[0], fields[2], fields[5].split(',').includes?("ro") ||
                                               details[2].split(',').includes?("ro"))
                     end

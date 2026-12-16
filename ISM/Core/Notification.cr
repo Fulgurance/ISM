@@ -599,20 +599,8 @@ module ISM
                 end
             end
 
-            def self.prepareChrootProc
-                runningSubProcess(Default::MountTargetText % "/proc".colorize(Colour::Default::Red))
-            end
-
-            def self.prepareChrootSys
-                runningSubProcess(Default::MountTargetText % "/sys".colorize(Colour::Default::Red))
-            end
-
-            def self.prepareChrootDev
-                runningSubProcess(Default::MountTargetText % "/dev".colorize(Colour::Default::Red))
-            end
-
-            def self.prepareChrootRun
-                runningSubProcess(Default::MountTargetText % "/run".colorize(Colour::Default::Red))
+            def self.mountChrootPath(path : String)
+                runningSubProcess(Default::MountTargetText % path.colorize(Colour::Default::Red))
             end
 
             def self.prepareChrootNetwork

@@ -15,6 +15,7 @@ module ISM
             MajorMinorVersionSeriesFormat = "%d.%d"
             DefaultSymlinkVersionSeriesPattern = /\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?\z/
 
+            NetworkSetupFailure = "Could not copy the resolver configuration (%s)."
             ChrootOwnershipRequiresOfflineRoot = "Chroot ownership setup requires an offline target root"
             PythonCommandFormat = "%s %s"
             PythonPipCommandFormat = "%s -m pip %s"
@@ -364,113 +365,39 @@ module ISM
             end
         end
 
-        # Internal use only
-        def prepareChrootProc
-            ISM::Core::Notification.prepareChrootProc
-
-            requestedCommands = "/usr/bin/mount --types proc /proc #{Ism.settings.rootPath}/proc"
-
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            viaChroot: false,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootProc",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                failedProcess: process)
-            end
-        end
-
-        # Internal use only
-        def prepareChrootSys
-            ISM::Core::Notification.prepareChrootSys
-
-            requestedCommands = "/usr/bin/mount --rbind /sys #{Ism.settings.rootPath}/sys"
-
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            viaChroot: false,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootSys",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                failedProcess: process)
-            end
-        end
-
-        # Internal use only
-        def prepareChrootDev
-            ISM::Core::Notification.prepareChrootDev
-
-            requestedCommands = "/usr/bin/mount --rbind /dev #{Ism.settings.rootPath}/dev"
-
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            viaChroot: false,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootDev",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                failedProcess: process)
-            end
-        end
-
-        # Internal use only
-        def prepareChrootRun
-            ISM::Core::Notification.prepareChrootRun
-
-            requestedCommands = "/usr/bin/mount --bind /run #{Ism.settings.rootPath}/run"
-
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            viaChroot: false,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootRun",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                failedProcess: process)
-            end
-        end
-
-        # Internal use only
+        # Copy the resolver configuration after the virtual filesystems are ready.
         def prepareChrootNetwork
             ISM::Core::Notification.prepareChrootNetwork
 
-            requestedCommands = "/usr/bin/cp --dereference /etc/resolv.conf #{Ism.settings.rootPath}/etc/resolv.conf"
-
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            viaChroot: false,
-                                            asRoot: true)
+            destination = File.join(Ism.settings.rootPath, "etc/resolv.conf")
+            process = Ism.runSystemCommand(executable: "/usr/bin/cp",
+                                           arguments: ["--dereference", "/etc/resolv.conf", destination],
+                                           error: STDERR)
 
             if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootRun",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                failedProcess: process)
+                raise IO::Error.new(Default::NetworkSetupFailure % process)
             end
         end
 
+        # Keep successful mounts available to later tasks. Roll back only mounts created here.
         def prepareChrootFileSystem
-            ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
+            mounts = ChrootMounts.new(root: Ism.settings.rootPath)
+            mounts.checkTargets
 
+            ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             setupChrootPermissions
             applyBootstrapSecurityMaps(deferUnavailableAccounts: true)
-            prepareChrootProc
-            prepareChrootSys
-            prepareChrootDev
-            prepareChrootRun
-            prepareChrootNetwork
 
-            ISM::Core::Security.lockSystemAccess(commandLine: Ism)
+            begin
+                mounts.prepare
+                prepareChrootNetwork
+                ISM::Core::Security.lockSystemAccess(commandLine: Ism)
+                completed = true
+            ensure
+                if !completed
+                    mounts.rollback
+                end
+            end
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
