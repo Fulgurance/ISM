@@ -96,10 +96,9 @@ module ISM
                 MountTargetText = "Mounting %s in the target system"
                 PrepareChrootNetworkText = "Copying network details in the target system"
                 DownloadText = "Downloading "
-                DownloadAdditionsText = "Downloading additions"
+                DownloadAdditionText = "Downloading addition %s"
                 CheckText = "Checking "
-                CheckAdditionsText = "Checking additions"
-                CheckIntegrityText = "Checking file integrity"
+                    CheckIntegrityText = "Checking file integrity"
                 CheckAuthenticityText = "Checking file authenticity"
                 CheckIntegrityFileText = "Checking integrity for"
                 CheckAuthenticityFileText = "Checking authenticity for"
@@ -583,8 +582,8 @@ module ISM
                 runningProcess("#{Default::DownloadText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
             end
 
-            def self.downloadAdditions
-                runningProcess(Default::DownloadAdditionsText)
+            def self.downloadAddition(archive : String)
+                runningSubProcess(Default::DownloadAdditionText % archive.colorize(Colour::Default::Green))
             end
 
             def self.setupChrootPermissions

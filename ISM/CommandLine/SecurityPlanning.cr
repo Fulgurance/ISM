@@ -22,6 +22,8 @@ module ISM
             Fixed = "    Corrected releases: %s"
             Score = "    CVSS: %s"
             Required = "    Required by: %s"
+            AmbiguousAddition = "Multiple sources match %s. Specify the port and version."
+            AdditionRefused = "The security policy blocked the additional source %s."
             Unknown = "No software matches %s."
             Cause = "    %s"
             Rules = "    Policy: %s    Minimum severity: %s"
@@ -125,18 +127,142 @@ module ISM
                 return
             end
 
+            confirmSecurityRisk(review: review, refusal: SecurityText::Refused)
+        end
+
+        # A source archive has no installer patches applied. Check the original release.
+        # For example, a fixed installed library cannot clear a finding on a raw GCC addition.
+        private def approveAddition(software : Software::Information, review : Core::Security::Assessment?)
+            verifyAllowed(software: software)
+            if !review
+                return
+            end
+
+            findings = additionFindings(software: software, review: review)
+            if findings.empty?
+                return
+            end
+
+            puts SecurityText::Warning.colorize(Core::Colour::Default::SoftRed)
+            puts SecurityText::Rules % {review.policy, review.threshold}
+            puts software.colouredFullVersionName
+
+            findings.each do |entry|
+                showAdvisory(entry: entry, status: SecurityText::Vulnerable)
+            end
+
+            confirmSecurityRisk(review: review, refusal: SecurityText::AdditionRefused % software.fullVersionName)
+        end
+
+        private def additionFindings(software : Software::Information, review : Core::Security::Assessment)
+            return review.relevant(software: software).select do |entry|
+                entry.reaches(threshold: review.threshold)
+            end
+        end
+
+        # Keep exact requests and planned dependency versions. For unrelated sources,
+        # prefer the newest permitted release without an applicable advisory.
+        def additionSource(request : String, owner : Software::Information) : Software::Information
+            name = request.downcase
+            matches = @softwares.select do |available|
+                available.fullName.downcase == name || available.name.downcase == name ||
+                    available.versions.any? { |entry| entry.fullVersionName.downcase == name || entry.versionName.downcase == name }
+            end
+
+            if matches.size > 1
+                raise ArgumentError.new(SecurityText::AmbiguousAddition % request)
+            end
+
+            if matches.empty?
+                raise ArgumentError.new(SecurityText::Unknown % request)
+            end
+
+            review = nil
+            if @settings.targetSecuritySettings.securityPolicy != Core::Security::Assessment::Default::Disabled
+                review = Core::Security::Assessment.new(settings: @settings)
+            end
+
+            entry = selectAddition(available: matches.first, name: name, owner: owner, review: review)
+            if !entry.isValid
+                raise ArgumentError.new(SecurityText::Unknown % request)
+            end
+
+            approveAddition(software: entry, review: review)
+            return entry
+        end
+
+        private def selectAddition(available : AvailableSoftware, name : String, owner : Software::Information,
+                                   review : Core::Security::Assessment?) : Software::Information
+            exact = available.versions.find do |entry|
+                entry.fullVersionName.downcase == name || entry.versionName.downcase == name
+            end
+
+            if exact
+                return exact
+            end
+
+            requirements = additionRequirements(owner: owner, name: available.fullName)
+            if !requirements.empty?
+                releases = requirements.map do |dependency|
+                    key = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
+                    version = @securityVersions[key]? || dependency.version
+
+                    if version.empty?
+                        candidate = available.greatestVersion(condition: dependency.versionDescriptor)
+                        if candidate.isValid
+                            verifyAllowed(software: candidate)
+                        end
+                    end
+
+                    version
+                end.uniq
+                if releases.size != 1
+                    raise ArgumentError.new(SecurityText::AmbiguousAddition % name)
+                end
+
+                return available.versions.find { |entry| entry.version == releases.first } || Software::Information.new
+            end
+
+            versions = available.versions.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
+            permitted = versions.reject { |entry| blocked?(software: entry) }
+            if review
+                permitted.each do |entry|
+                    if additionFindings(software: entry, review: review).empty?
+                        return entry
+                    end
+                end
+            end
+
+            return permitted.first? || versions.first
+        end
+
+        # Include active option requirements as well as the base declarations.
+        # GCC uses the base library versions even in a pass that builds them internally.
+        private def additionRequirements(owner : Software::Information, name : String)
+            requirements = owner.dependencies(unsorted: true).dup
+            owner.options.each do |option|
+                if option.active
+                    requirements.concat(option.dependencies(includeInstalled: true))
+                end
+            end
+
+            return requirements.select { |entry| entry.fullName == name }
+        end
+
+        # Interactive approvals require a terminal. A background task must fail closed.
+        private def confirmSecurityRisk(review : Core::Security::Assessment, refusal : String)
             if review.policy == Core::Security::Assessment::Default::Strict
-                raise ArgumentError.new(SecurityText::Refused)
+                raise ArgumentError.new(refusal)
             end
 
             if review.policy == Core::Security::Assessment::Default::Interactive
                 if !STDIN.tty? || !STDOUT.tty?
-                    raise ArgumentError.new(SecurityText::Refused)
+                    raise ArgumentError.new(refusal)
                 end
 
                 Core::Notification.printQuestion(question: SecurityText::Question)
                 if !getUserAgreement
-                    raise ArgumentError.new(SecurityText::Refused)
+                    raise ArgumentError.new(refusal)
                 end
 
                 puts SecurityText::Accepted

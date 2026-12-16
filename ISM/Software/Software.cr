@@ -4,6 +4,13 @@ module ISM
 
         module Default
 
+            InvalidAddition = "Invalid or duplicate additional source %s."
+            UnverifiedAddition = "Verify the additional sources before extraction."
+            MissingAdditionDirectory = "The archive does not contain the expected source directory %s."
+            AdditionName = /\A[A-Za-z0-9_+.-]+\z/
+            MakeCaIsolationFailure = "Cannot isolate the staged certificate store."
+            MissingCertificateOutput = "Missing or empty staged certificate output %s."
+            MakeCaFailure = "Failed to generate the staged certificate store."
             InstallationFilePrefix = ".ism-install-"
             InvalidDefaultSymlinkText = "Expected a canonical installed link path and a nonempty target"
             InvalidDefaultSymlinkSeriesText = "Expected a major or minor version series: %s"
@@ -122,16 +129,14 @@ module ISM
         property mainSourceDirectoryName : String
         property buildDirectory : Bool
         property buildDirectoryNames : Hash(String,String)
-        property additions : Array(String)
-        property additionsPublicKeys : Array(String)
+        @additions = Array(Software::Information).new
+        @additionsVerified = false
 
         def initialize(informationPath : String)
             @information = Software::Information.loadConfiguration(informationPath)
             @mainSourceDirectoryName = Default::SourcesDirectoryName
             @buildDirectory = false
             @buildDirectoryNames = { Default::MainBuildDirectoryEntry => "mainBuild" }
-            @additions = Array(String).new
-            @additionsPublicKeys = Array(String).new
         end
 
         #Special function to improve performance (Internal use only)
@@ -425,16 +430,14 @@ module ISM
         def download
             ISM::Core::Notification.download(@information)
 
+            @additions.clear
+            @additionsVerified = false
             cleanWorkDirectoryPath
 
             downloadSources
             downloadSourcesSha512
             downloadSourcesSignature
             downloadSourcesPublicKey
-
-            if !@additions.empty?
-                downloadAdditions
-            end
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -444,91 +447,25 @@ module ISM
                                 exception: exception)
         end
 
-        def downloadAdditions
-            ISM::Core::Notification.downloadAdditions
-
-            downloadAdditionalSources
-            downloadAdditionalSourcesSha512
-            downloadAdditionalSourcesSignature
-            downloadAdditionalSourcesPublicKey
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadAdditions",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def downloadAdditionalSources
-            @additions.each do |link|
-                archiveName = link.lchop(link[0..link.rindex("/")]).gsub(Default::ArchiveExtensionName,"")
-
-                downloadFile(   link,
-                                archiveName,
-                                Default::ArchiveExtensionName)
+        # Download a signed port archive beside the main sources. For example,
+        # downloadAddition(software: "@BaseLibraries-Main:Mpfr-4.2.2") pins one release.
+        def downloadAddition(*, software : String)
+            source = Ism.additionSource(request: software, owner: @information)
+            name = source.archiveBaseName
+            if !Default::AdditionName.matches?(name) || name == "." || name == ".." ||
+               @additions.any? { |entry| entry.archiveBaseName == name }
+                raise ArgumentError.new(Default::InvalidAddition % name)
             end
 
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadAdditionalSources",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
+            key = source.sourcesPublicKeyLink
+            Core::Notification.downloadAddition(archive: source.archiveName)
+            downloadFile(link: source.sourcesLink, filename: name, fileExtensionName: source.archiveExtensionName)
+            downloadFile(link: source.sourcesSha512Link, filename: source.archiveName, fileExtensionName: source.archiveSha512ExtensionName)
+            downloadFile(link: source.sourcesSignatureLink, filename: source.archiveName, fileExtensionName: source.archiveSignatureExtensionName)
+            downloadFile(link: key, filename: name, fileExtensionName: Default::PublicKeyExtensionName)
 
-        def downloadAdditionalSourcesSha512
-            @additions.each do |link|
-                fileName = link.lchop(link[0..link.rindex("/")]).gsub(Default::ArchiveExtensionName,"")
-                sha512Link = "#{link.gsub(Default::ArchiveExtensionName,"")}#{Default::ArchiveSha512ExtensionName}"
-
-                downloadFile(   sha512Link,
-                                fileName,
-                                Default::ArchiveSha512ExtensionName)
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadAdditionalSourcesSha512",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def downloadAdditionalSourcesSignature
-            @additions.each do |link|
-                fileName = link.lchop(link[0..link.rindex("/")]).gsub(Default::ArchiveExtensionName,"")
-                signatureLink = "#{link.gsub(Default::ArchiveExtensionName,"")}#{Default::ArchiveSignatureExtensionName}"
-
-                downloadFile(   signatureLink,
-                                fileName,
-                                Default::ArchiveSignatureExtensionName)
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadAdditionalSourcesSignature",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def downloadAdditionalSourcesPublicKey
-            @additionsPublicKeys.each_with_index do |link, index|
-                additionLink = @additions[index]
-                fileName = additionLink.lchop(additionLink[0..additionLink.rindex("/")]).gsub(Default::ArchiveExtensionName,"")
-
-                downloadFile(   link,
-                                fileName,
-                                Default::PublicKeyExtensionName)
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadAdditionalSourcesSignature",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+            @additionsVerified = false
+            @additions << source
         end
 
         def downloadSources
@@ -564,7 +501,7 @@ module ISM
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadSourcesSha512",
+                                functionName: "downloadSourcesSignature",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
@@ -1054,8 +991,10 @@ module ISM
 
             checkSourcesSha512
 
-            if !@additions.empty?
-                checkAdditionsSha512
+            @additions.each do |source|
+                Core::Notification.checkIntegrityFile(source.archiveName)
+                checkIntegrity(archive: File.join(workDirectoryPathNoChroot, source.archiveName),
+                               sha512: getFileContent(File.join(workDirectoryPathNoChroot, source.archiveSha512Name)).strip)
             end
 
             rescue exception
@@ -1069,11 +1008,18 @@ module ISM
         def checkSourcesAuthenticity
             ISM::Core::Notification.checkAuthenticity
 
+            @additionsVerified = false
             checkSourcesSignature
 
-            if !@additions.empty?
-                checkAdditionsSignature
+            # checkAuthenticity verifies the signed checksum and hashes the archive.
+            @additions.each do |source|
+                Core::Notification.checkAuthenticityFile(source.archiveName)
+                checkAuthenticity(  archive:          File.join(workDirectoryPathNoChroot, source.archiveName),
+                                    archiveSha512:    File.join(workDirectoryPathNoChroot, source.archiveSha512Name),
+                                    archiveSignature: File.join(workDirectoryPathNoChroot, source.archiveSignatureName),
+                                    publicSignature:  File.join(workDirectoryPathNoChroot, "#{source.archiveBaseName}#{Default::PublicKeyExtensionName}"))
             end
+            @additionsVerified = true
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1108,44 +1054,6 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "checkSourcesSignature",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def checkAdditionsSha512
-            @additions.each do |link|
-                archiveName = link.lchop(link[0..link.rindex("/")]).gsub(Default::ArchiveExtensionName,"")
-
-                ISM::Core::Notification.checkIntegrityFile("#{archiveName}#{Default::ArchiveExtensionName}")
-
-                checkIntegrity( archive:    "#{workDirectoryPathNoChroot}/#{archiveName}#{Default::ArchiveExtensionName}",
-                                sha512:     getFileContent("#{workDirectoryPathNoChroot}/#{archiveName}#{Default::ArchiveSha512ExtensionName}").strip)
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkAdditionsSha512",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def checkAdditionsSignature
-            @additions.each do |link|
-                fileName = link.lchop(link[0..link.rindex("/")]).gsub(Default::ArchiveExtensionName,"")
-
-                ISM::Core::Notification.checkAuthenticityFile("#{fileName}#{Default::ArchiveExtensionName}")
-
-                checkAuthenticity(  archive:            "#{workDirectoryPathNoChroot}/#{fileName}#{Default::ArchiveExtensionName}",
-                                    archiveSha512:      "#{workDirectoryPathNoChroot}/#{fileName}#{Default::ArchiveSha512ExtensionName}",
-                                    archiveSignature:   "#{workDirectoryPathNoChroot}/#{fileName}#{Default::ArchiveSignatureExtensionName}",
-                                    publicSignature:    "#{workDirectoryPathNoChroot}/#{fileName}#{Default::PublicKeyExtensionName}")
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkAdditionsSignature",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
@@ -1214,6 +1122,10 @@ module ISM
         def extract
             ISM::Core::Notification.extract(@information)
 
+            if !@additions.empty? && !@additionsVerified
+                raise IO::Error.new(Default::UnverifiedAddition)
+            end
+
             extractSources
 
             if !@additions.empty?
@@ -1240,27 +1152,35 @@ module ISM
                                 exception: exception)
         end
 
-        def extractAdditions
-            ISM::Core::Notification.extractAdditions
+        # Unpack each archive separately. Only its versioned directory can enter
+        # the workspace. The installer decides where to move it during prepare.
+        private def extractAdditions
+            Core::Notification.extractAdditions
 
-            @additions.each do |link|
-                archiveName = link.lchop(link[0..link.rindex("/")])
+            @additions.each do |source|
+                directory = File.join(workDirectoryPathNoChroot, source.versionName)
+                temporary = File.join(workDirectoryPathNoChroot, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
+                Dir.mkdir(temporary, 0o700)
 
-                extractArchive("#{workDirectoryPathNoChroot}/#{archiveName}", workDirectoryPathNoChroot)
+                begin
+                    extractArchive(archivePath: File.join(workDirectoryPathNoChroot, source.archiveName), destinationPath: temporary)
+                    extracted = File.join(temporary, source.versionName)
+
+                    if Dir.children(temporary) != [source.versionName] || File.symlink?(extracted) || !Dir.exists?(extracted) ||
+                       File.exists?(directory) || File.symlink?(directory)
+                        raise IO::Error.new(Default::MissingAdditionDirectory % source.versionName)
+                    end
+
+                    File.rename(extracted, directory)
+                ensure
+                    FileUtils.rm_rf(temporary)
+                end
             end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "extractAdditions",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
 
         def extractArchive(archivePath : String, destinationPath = workDirectoryPathNoChroot)
-            process = Process.run(  "tar -xf #{archivePath}",
-                                    shell: true,
-                                    chdir: destinationPath)
+            requestedCommands = Process.quote(["tar", "-xf", archivePath, "-C", destinationPath])
+            process = Ism.runSystemCommand(command: requestedCommands, viaChroot: false, quiet: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2028,19 +1948,34 @@ module ISM
             end
         end
 
-        def runMakeCaCommand(arguments : String)
-            requestedCommands = "make-ca #{arguments}"
+        # Run the staged program with a private trust configuration supplied by the port.
+        # An empty anchor directory must not expose certificates from the running system.
+        def runMakeCaCommand(executable : String, arguments : Array(String), configuration : String, requiredFiles : Array(String))
+            environment = ["/usr/bin/env", "-i", "PATH=/usr/bin:/usr/sbin:/bin:/sbin",
+                           "HOME=#{configuration}", "XDG_CONFIG_HOME=#{configuration}"]
+            probe = Process.quote(environment + ["trust", "list", "--filter=ca-anchors"])
+            output = IO::Memory.new
+            status = Ism.runSystemCommand(command: probe, output: output)
+            if !status.success? || !output.empty?
+                raise IO::Error.new(Default::MakeCaIsolationFailure)
+            end
 
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
+            command = Process.quote(environment + [executable] + arguments)
+            process = Ism.runSystemCommand(command: command, installerOutput: true)
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMakeCaCommand",
                                 errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                error: Default::MakeCaFailure,
                                 failedProcess: process)
+            end
+
+            # Some extraction failures leave an empty bundle even with a zero exit status.
+            requiredFiles.each do |relative|
+                path = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath, relative)
+                if !File.file?(path) || File.size(path) == 0
+                    raise IO::Error.new(Default::MissingCertificateOutput % relative)
+                end
             end
         end
 
@@ -3259,6 +3194,12 @@ module ISM
         end
 
         def softwareVersion(fullName : String) : SemanticVersion
+            # Keep provider moves aligned with an explicitly pinned addition.
+            additions = @additions.select { |entry| entry.fullName == fullName }
+            if additions.size == 1
+                return SemanticVersion.parse(additions.first.version)
+            end
+
             if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
                 return dependencyVersion(fullName)
             else

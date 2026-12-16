@@ -71,8 +71,9 @@ require "./ISM/FavouriteGroup"
 require "./ISM/Core/Security/Vulnerability"
 require "./ISM/Core/Security/Assessment"
 
-# Command-line commands
 require "./ISM/CommandLine/SecurityPlanning"
+
+# Command-line commands
 require "./ISM/Core/TaskSourceMap"
 require "./ISM/TaskBuildingProcessError"
 require "./ISM/CommandLine/PackageChoices"
