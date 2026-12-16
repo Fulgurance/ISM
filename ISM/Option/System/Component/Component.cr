@@ -64,7 +64,7 @@ module ISM
                         component.disableOption(selection.name)
                     end
 
-                    component.writeConfiguration(component.settingsFilePath)
+                    component.saveSelection(optionName: selection.name)
                     message = enabled ? Default::Enabled : Default::Disabled
                     port = ISM::Port.colouredDisplayName(name: component.port, remoteColour: Core::Colour::Default::Red)
                     software = "#{port}:#{component.name.colorize(Core::Colour::Default::Green)}"

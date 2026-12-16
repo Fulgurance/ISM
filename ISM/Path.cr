@@ -18,6 +18,7 @@ module ISM
         SoftwaresDirectory = "#{RuntimeDataDirectory}softwares/"
         InstalledSoftwaresDirectory = "#{RuntimeDataDirectory}installedsoftwares/"
         PendingInstallationsDirectory = "#{RuntimeDataDirectory}pendinginstallations/"
+        SettingsComponentsDirectory = "#{SettingsDirectory}components/"
         SettingsSoftwaresDirectory = "#{SettingsDirectory}softwares/"
         BuiltSoftwaresDirectory = "#{TemporaryDirectory}builtsoftwares/"
         MirrorsDirectory = "#{RuntimeDataDirectory}mirrors/"

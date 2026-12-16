@@ -224,6 +224,7 @@ module ISM
                     at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
                     Ism.installEmergencyCleanup
                     Ism.loadSettingsFiles
+                    Ism.planningSoftware = true
                     Ism.loadBaseDirectories
                     Ism.loadPortsDatabase
                     Ism.loadSoftwareDatabase
@@ -245,6 +246,7 @@ module ISM
                         Ism.loadSystemInformationFile
 
                         information = target.information
+                        Ism.verifyAllowed(software: information)
                         requiredPatches = securityPatches[information.hiddenName]?
                         port = information.port
                         name = information.name
@@ -320,54 +322,59 @@ module ISM
                                             exception: exception)
                         end
 
+                        Ism.beginBuildEnvironment(software: information)
                         begin
-                            target.prepare
-                        rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "prepare",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
-                        end
+                            begin
+                                target.prepare
+                            rescue exception
+                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                                functionName: "prepare",
+                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                                exception: exception)
+                            end
 
-                        begin
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+                            begin
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
-                            target.configure
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
-                        rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "configure",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
-                        end
+                                target.configure
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                            rescue exception
+                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                                functionName: "configure",
+                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                                exception: exception)
+                            end
 
-                        buildClock = Time.instant
+                            buildClock = Time.instant
 
-                        begin
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
+                            begin
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
-                            target.build
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
-                        rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "build",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
-                        end
+                                target.build
+                                ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
+                            rescue exception
+                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                                functionName: "build",
+                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                                exception: exception)
+                            end
 
-                        buildTime = Time.instant - buildClock
+                            buildTime = Time.instant - buildClock
 
-                        begin
-                            target.prepareInstallation
-                        rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "prepareInstallation",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
+                            begin
+                                target.prepareInstallation
+                            rescue exception
+                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
+                                                functionName: "prepareInstallation",
+                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
+                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
+                                                exception: exception)
+                            end
+                        ensure
+                            Ism.buildVariables.clear
                         end
 
                         begin

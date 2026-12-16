@@ -49,7 +49,7 @@ module ISM
                                 Ism.exitProgram(code: ISM::Core::ExitCode::UnknownComponent)
                             end
 
-                            matchingComponent.writeConfiguration(matchingComponent.settingsFilePath)
+                            matchingComponent.saveSelection
 
                             ISM::Core::Notification.runningProcess(   "#{Default::Text1}#{("@#{matchingComponent.port}").colorize(ISM::Core::Colour::Default::Red)}:#{matchingComponent.name.colorize(ISM::Core::Colour::Default::Green)}#{Default::Text2}")
                         end

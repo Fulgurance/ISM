@@ -31,7 +31,7 @@ module ISM
                         ISM::Core::Notification.runningProcess(Default::Text)
 
                         Ism.components.each do |component|
-                            component.writeConfiguration(component.settingsFilePath)
+                            component.saveSelection
                         end
                     end
 

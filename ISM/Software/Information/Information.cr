@@ -11,7 +11,7 @@ module ISM
                 ArchiveExtensionName = ".tar.xz"
                 ArchiveSha512ExtensionName = ".sha512"
                 ArchiveSignatureExtensionName = ".sig"
-                SystemComponentSoftwareClassName = "SystemComponentSoftware"
+                SystemComponentSoftwareClassName = "ComponentSoftware"
 
             end
 
@@ -221,6 +221,7 @@ module ISM
             property architectures : Array(String)
             property description : String
             property website : String
+            property buildEnvironmentDigest = String.new
             property appliedPatches = Array(PatchInformation::Applied).new
             property installedFiles : Array(InstalledFile)
             setter dependencies : Array(Software::Dependency)
@@ -285,7 +286,15 @@ module ISM
                                         exception: exception)
             end
 
+            @[ISM::Core::Data::Ignore]
+            @installerType : String?
+
             def type : String
+                cached = @installerType
+                if cached
+                    return cached
+                end
+
                 File.each_line(requireFilePath) do |line|
                     identifier = /(.)+ </
                     prefix = "ISM::"
@@ -293,6 +302,7 @@ module ISM
                     if line.starts_with?(identifier)
                         type = line.gsub(identifier,"").gsub(prefix,"").strip
 
+                        @installerType = type
                         return type
                     end
 
@@ -320,7 +330,17 @@ module ISM
             end
 
             def isConfigured : Bool
-                return File.exists?(settingsFilePath)
+                path = settingsFilePath
+                if !File.exists?(path)
+                    return false
+                end
+
+                if isSystemComponent
+                    return true
+                end
+
+                choices = Settings.load(path: path)
+                return !choices.enabledOptions.empty? || !choices.disabledOptions.empty? || !choices.selectedDependencies.empty?
 
                 rescue exception
                         ISM::Error.show(className: "ISM::Software::Information",
@@ -397,7 +417,11 @@ module ISM
             end
 
             def settingsFilePath : String
-                return  "#{Ism.settings.rootPath}#{Path::SettingsSoftwaresDirectory}#{@port}/#{@name}/#{@version}/#{Filename::SoftwareSettings}"
+                if isSystemComponent
+                    return File.join(Ism.settings.rootPath, Path::SettingsComponentsDirectory, @port, @name, @version, Filename::SoftwareSettings)
+                end
+
+                return Settings.path(root: Ism.settings.rootPath, port: @port, name: @name, version: @version)
             end
 
             def installedDirectoryPath : String

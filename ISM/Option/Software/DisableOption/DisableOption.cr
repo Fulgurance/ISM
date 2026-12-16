@@ -65,14 +65,7 @@ module ISM
                                         Ism.exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
                                     end
 
-                                    conflict = matchingSoftware.optionGroupConflict(matchingOption.name)
-
-                                    if conflict
-                                        ISM::Core::Notification.error(conflict, nil)
-                                        Ism.exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
-                                    end
-
-                                    matchingSoftware.writeConfiguration(matchingSoftware.settingsFilePath)
+                                    matchingSoftware.saveSelection(optionName: matchingOption.name)
                                     ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{matchingOption.name.colorize(ISM::Core::Colour::Default::Green)}#{Default::SetText2}#{matchingSoftwareText}")
                                 else
                                     ISM::Core::Notification.error( "#{Default::OptionNoMatchFound1}#{ARGV[3].colorize(ISM::Core::Colour::Default::Green)}#{Default::OptionNoMatchFound2}#{matchingSoftwareText}",nil)

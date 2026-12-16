@@ -51,7 +51,7 @@ module ISM
                                 matchingSoftwareText = "#{("@#{matchingSoftware.port}").colorize(ISM::Core::Colour::Default::Red)}:#{matchingSoftware.name.colorize(ISM::Core::Colour::Default::Green)}"
 
                                 if matchingSoftware.selectUniqueDependency(dependency.fullName)
-                                    matchingSoftware.writeConfiguration(matchingSoftware.settingsFilePath)
+                                    matchingSoftware.saveSelection
 
                                     ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{dependencyText}#{Default::SetText2}#{matchingSoftwareText}")
                                 else

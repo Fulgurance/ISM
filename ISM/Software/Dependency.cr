@@ -108,6 +108,10 @@ module ISM
             # Loads metadata for a previously resolved version and applies the requested options.
             # Example: information("1.2.0") loads that exact release.
             def information(resolvedVersion : String, deferGroups : Bool = false) : Software::Information
+                if resolvedVersion.empty?
+                    return Information.new
+                end
+
                 dependencyInformation = Ism.getSoftwareInformation("#{fullName}-#{resolvedVersion}")
 
                 if dependencyInformation.isValid

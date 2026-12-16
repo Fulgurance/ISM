@@ -12,6 +12,13 @@ module ISM
                 Usage = "#{CommandLine::Default::Name} software [command]"
                 Examples = Array(String){"#{CommandLine::Default::Name} software search python"}
                 Options = [ Option::Software::Search.new,
+                            Option::Software::Blacklist.new,
+                            Option::Software::Unblacklist.new,
+                            Option::Software::ShowBlacklist.new,
+                            Option::Software::SetBuildVariable.new,
+                            Option::Software::UnsetBuildVariable.new,
+                            Option::Software::ShowBuildEnvironment.new,
+                            Option::Software::ResetBuildEnvironment.new,
                             Option::Software::ShowPatches.new,
                             Option::Software::ShowVulnerabilities.new,
                             Option::Software::ShowSecurityMap.new,

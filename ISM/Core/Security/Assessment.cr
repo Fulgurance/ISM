@@ -284,17 +284,17 @@ module ISM
         # The generated installer reuses the dependency selections approved in the parent process.
         def securityVersion(dependency : Software::Dependency) : String
             review = @securityAssessment
-            if !review && @securityVersions.empty?
+            if !@planningSoftware && !review && @securityVersions.empty?
                 return getAvailableSoftware(dependency.fullName).greatestVersion(condition: dependency.versionDescriptor).version
             end
 
             key = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
             pinned = @securityVersions[key]?
-            if pinned
+            available = permitted(getAvailableSoftware(dependency.fullName))
+            if pinned && available.versions.any? { |entry| entry.version == pinned }
                 return pinned
             end
 
-            available = getAvailableSoftware(dependency.fullName)
             selected = available.greatestVersion(condition: dependency.versionDescriptor)
 
             if !review

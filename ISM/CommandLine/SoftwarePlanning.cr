@@ -4,6 +4,14 @@ module ISM
 
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
 
+            if @planningSoftware
+                softwares.each do |software|
+                    if blocked?(software)
+                        return rejectPackageChoice(Default::PreferenceText::Blocked % software.fullVersionName, allowSkipUnavailable)
+                    end
+                end
+            end
+
             choices = Hash(String, Array(String)).new
             visited = Set(Hash(String, Array(String))).new
 
@@ -96,10 +104,16 @@ module ISM
 
                     versionKey = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
                     resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
+                    # Wait for the option plan to settle before rejecting a missing release.
+                    if resolvedVersion.empty?
+                        invalidDependencies << Software::Information.new(port: dependency.port, name: dependency.name, version: dependency.requiredVersion)
+                        next
+                    end
+
                     key = dependency.hiddenName(resolvedVersion)
 
                     # Identical requests need only one metadata lookup per plan.
-                    if checkPackageChoices && !resolvedVersion.empty? && !processedRequests.add?({key, dependency.options.sort})
+                    if checkPackageChoices && !processedRequests.add?({key, dependency.options.sort})
                         next
                     end
 
@@ -119,6 +133,10 @@ module ISM
                     if dependencyInformation.isValid
                         optionPlan.apply(key, dependencyInformation, dependency)
                         review = @securityAssessment
+                        if @planningSoftware && !dependencyInformation.uniqueDependencies.empty?
+                            selectAllowedProvider(software: dependencyInformation)
+                        end
+
                         if review && !dependencyInformation.uniqueDependencies.empty?
                             review.chooseProvider(software: dependencyInformation)
                         end
@@ -185,6 +203,12 @@ module ISM
 
                 invalidDependencies.each do |invalidDependency|
                     playCalculationAnimation
+                    if @planningSoftware
+                        original = getAvailableSoftware(invalidDependency.fullName).greatestVersion(invalidDependency.version)
+                        if !original.version.empty? && blocked?(original)
+                            return rejectPackageChoice(Default::PreferenceText::Blocked % original.fullVersionName, allowSkipUnavailable)
+                        end
+                    end
 
                     dependencyHash.values.each do |neededSoftware|
                         playCalculationAnimation
@@ -192,9 +216,7 @@ module ISM
                         neededSoftware.dependencies(allowDeepSearch: true).each do |dependency|
                             playCalculationAnimation
 
-                            information = dependency.information
-
-                            if information.fullVersionName == invalidDependency.fullVersionName
+                            if dependency.fullName == invalidDependency.fullName && dependency.requiredVersion == invalidDependency.version
                                 reportMissingDependency(missingDependency: invalidDependency, relatedSoftware: neededSoftware)
                             end
 
@@ -972,6 +994,11 @@ module ISM
                     next
                 end
 
+                available = permitted(available)
+                if available.versions.empty?
+                    next
+                end
+
                 latest = releases.max_by { |entry| SemanticVersion.parse(entry.version) }
                 greatest = available.greatestVersion
                 review = @securityAssessment
@@ -998,7 +1025,7 @@ module ISM
                     version = available.versions.find { |entry| entry.version == installed.version }
                     if version
                         records = PatchInformation.plan(software: version).map { |entry| entry.record }
-                        if records != installed.appliedPatches
+                        if records != installed.appliedPatches || buildChanged?(installed: installed)
                             softwareToUpdate << version
                         end
                     end

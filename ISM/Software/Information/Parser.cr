@@ -39,6 +39,11 @@ module ISM
                     when Parser::SectionKeywords[:website]
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@website}", path: path)
+                    when Parser::SectionKeywords[:buildEnvironmentDigest]
+                        if !@buildEnvironmentDigest.empty?
+                            Parser.appendLineToFile(line: section, path: path)
+                            Parser.appendLineToFile(line: "    #{@buildEnvironmentDigest}", path: path)
+                        end
                     when Parser::SectionKeywords[:appliedPatches]
                         if !@appliedPatches.empty?
                             File.open(path, "a") do |output|
@@ -173,6 +178,7 @@ module ISM
                                     :architectures => "ARCHITECTURES",
                                     :description => "DESCRIPTION",
                                     :website => "WEBSITE",
+                                    :buildEnvironmentDigest => "BUILDENVIRONMENTDIGEST",
                                     :appliedPatches => "APPLIEDPATCHES",
                                     :installedFiles => "INSTALLEDFILES",
                                     :dependencies => "DEPENDENCIES",
@@ -275,6 +281,7 @@ module ISM
                     architectures = Array(String).new
                     description = String.new
                     website = String.new
+                    buildEnvironmentDigest = String.new
                     patchLines = Array(String).new
                     installedFiles = Array(InstalledFile).new
                     dependencies = Array(Dependency).new
@@ -394,6 +401,8 @@ module ISM
                                         #Website already defined
                                         raise("Line #{index+1}\nFile: #{path}\nInvalid line: #{line}\nThe website has already been defined.")
                                     end
+                                when Parser::SectionKeywords[:buildEnvironmentDigest]
+                                    buildEnvironmentDigest = strippedLine
                                 when Parser::SectionKeywords[:appliedPatches]
                                     patchLines << line
                                 when Parser::SectionKeywords[:installedFiles]
@@ -538,6 +547,7 @@ module ISM
                                             selectedDependencies,
                                             allowCodependencies)
 
+                    information.buildEnvironmentDigest = buildEnvironmentDigest
                     if !patchLines.empty?
                         heading = Parser::SectionKeywords[:appliedPatches]
                         document = Core::Data.parse(content: "#{heading}\n#{patchLines.join("\n")}", source: path)
@@ -624,30 +634,25 @@ module ISM
                         string1 = value1.match(stringFilter).to_s[2..-3]
 
                         case keyword1
-                        when Parser::APIKeywords[:component]
-                            subPath = string1.gsub(/[@:]/,"/")
-                            results = Dir.glob("#{CommandLine::Settings.loadConfiguration.rootPath}#{Path::SettingsSoftwaresDirectory}/**/#{subPath}/**/#{Filename::SoftwareSettings}")
+                        when Parser::APIKeywords[:component], Parser::APIKeywords[:software]
+                            component = keyword1 == Parser::APIKeywords[:component]
+                            directory = component ? Path::SettingsComponentsDirectory : Path::SettingsSoftwaresDirectory
+                            parts = string1.lchop('@').split(':')
+                            port = parts.size == 2 ? parts.first : "*"
+                            pattern = File.join(CommandLine::Settings.loadConfiguration.rootPath, directory, port, parts.last, "*", Filename::SoftwareSettings)
+                            # A version with only build overrides does not select a dependency.
+                            results = Dir.glob(pattern).map do |path|
+                                component ? ComponentSettings.load(path: path) : Software::Settings.load(path: path)
+                            end.reject { |settings| settings.selectedDependencies.empty? }
 
                             if results.size > 1
-                                raise (ISM::Software::Information::Parser::Default::AmbiguousComparisonValueMessage % {string1, comparison})
-                            elsif results.size == 0
+                                raise (Default::AmbiguousComparisonValueMessage % {string1, comparison})
+                            elsif results.empty?
                                 return false
-                                #raise "Unvalid value: #{string1}\n for comparison: #{comparison}"
-                            else
-                                return fromInformationFile(results[0]).uniqueDependencyIsEnabled(values[1][1..-2])
                             end
-                        when Parser::APIKeywords[:software]
-                            subPath = string1.gsub(/[@:]/,"/")
-                            results = Dir.glob("#{CommandLine::Settings.loadConfiguration.rootPath}#{Path::SettingsSoftwaresDirectory}/**/#{subPath}/**/#{Filename::SoftwareSettings}")
 
-                            if results.size > 1
-                                raise (ISM::Software::Information::Parser::Default::AmbiguousComparisonValueMessage % {string1, comparison})
-                            elsif results.size == 0
-                                return false
-                                #raise "Unvalid value: #{string1}\n for comparison: #{comparison}"
-                            else
-                                return fromInformationFile(results[0]).uniqueDependencyIsEnabled(values[1][1..-2])
-                            end
+                            settings = results.first
+                            return settings.selectedDependencies.any? { |entry| entry.downcase == values[1][1..-2].downcase }
                         else
                             raise (ISM::Software::Information::Parser::Default::UnknownKeywordForComparisonText % {keyword1, comparison})
                         end

@@ -3,6 +3,18 @@ module ISM
     class CommandLine
 
         module Default
+            module PreferenceText
+                Redacted = "Build command omitted because it contains software build variables."
+                Blocked = "Installation blocked by the software blacklist for %s."
+                Missing = "Use an unambiguous software name or version, for example @ProgrammingLanguages-Main:Python. Received %s."
+                Empty = "The software blacklist is empty."
+                Saved = "Saved software settings for %s."
+                Environment = "Build environment for %s before installer overrides"
+                Target = "target"
+                General = "software"
+                Release = "version"
+            end
+
             enum InstallationType : UInt8
                 New = 0
                 Reinstallation = 1
@@ -53,7 +65,6 @@ module ISM
             KernelInvalidReplacementNumberText = "Type one of the numbers in the list."
             KernelReplacementForText = "Choose a replacement for CONFIG_%s in the selected kernel."
             KernelReplacementRecordedText = "Recorded CONFIG_%s as the replacement for CONFIG_%s."
-            KernelReplacementSection = "REPLACEMENTS"
             KernelReplacementSettingsFilename = "kernel-symbol-replacements.inf"
             KernelReplacementSettingsFailureText = "Could not access kernel symbol replacements at %s: %s"
             KernelConfigurationPublishFailedText = "Could not write the validated kernel configuration to %s: %s"
@@ -306,29 +317,10 @@ module ISM
         private def loadSoftware(port : String, name : String, version : String) : Software::Information
             software = Software::Information.loadConfiguration(  "#{@settings.rootPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
 
-            settingsFilePath = "#{@settings.rootPath}#{Path::SettingsSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::SoftwareSettings}"
-
-            if File.exists?(settingsFilePath)
-
-                softwareSettings = Software::Information.loadConfiguration(settingsFilePath)
-
-                softwareSettings.options.each do |option|
-
-
-                    if software.optionExist(option.name)
-                        case option.active
-                        when true
-                            software.enableOption(option.name)
-                        when false
-                            software.disableOption(option.name)
-                        end
-                    end
-
-                end
-
-                software.uniqueDependencies = softwareSettings.uniqueDependencies
-                software.selectedDependencies = softwareSettings.selectedDependencies
-
+            path = software.settingsFilePath
+            if File.exists?(path)
+                choices = software.isSystemComponent ? Software::ComponentSettings.load(path: path) : Software::Settings.load(path: path)
+                choices.apply(software: software)
             end
 
             return software
@@ -367,7 +359,7 @@ module ISM
                         loadedSoftware = loadSoftware(portDirectory,softwareDirectory,versionDirectory)
                         softwaresInformations << loadedSoftware
 
-                        if loadedSoftware.type == "ComponentSoftware"
+                        if loadedSoftware.isSystemComponent
                             @components << loadedSoftware
                         end
 
@@ -642,11 +634,7 @@ module ISM
         end
 
         def selectedKernel : Software::Information
-            if File.exists?("#{Ism.settings.rootPath}#{Path::SettingsDirectory}#{Filename::SelectedKernel}")
-                return Software::Information.loadConfiguration("#{Ism.settings.rootPath}#{Path::SettingsDirectory}#{Filename::SelectedKernel}")
-            else
-                return Software::Information.new
-            end
+            return KernelSettings.selected
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1508,7 +1496,7 @@ module ISM
 
             installedOptions = installed.options.select { |option| option.active }.map { |option| option.name }.sort
             requestedOptions = software.options.select { |option| option.active }.map { |option| option.name }.sort
-            return installedOptions == requestedOptions
+            return installedOptions == requestedOptions && !buildChanged?(installed: installed)
         end
 
         def softwareIsInstalled(software : Software::Information) : Bool
@@ -1923,8 +1911,18 @@ module ISM
 
                 if software.isValid
                     review = @securityAssessment
-                    if review && (entry.downcase == software.name.downcase || entry.downcase == software.fullName.downcase)
-                        software = review.prefer(available: getAvailableSoftware(software.fullName), selected: software)
+                    if @planningSoftware
+                        if entry.downcase == software.name.downcase || entry.downcase == software.fullName.downcase
+                            available = permitted(getAvailableSoftware(software.fullName))
+                            if !available.versions.empty?
+                                software = available.greatestVersion.clone
+                                if review
+                                    software = review.prefer(available: available, selected: software)
+                                end
+                            end
+                        end
+
+                        verifyAllowed(software: software)
                     end
 
                     softwaresList << software
@@ -2410,6 +2408,15 @@ module ISM
                     output << "source \"" << environmentFilePath << "\" && "
                 end
 
+                # Recipe arguments win. Never export software preferences to privileged helpers.
+                if !asRoot && viaChroot
+                    @buildVariables.each do |name, value|
+                        if !environment.has_key?(name)
+                            output << name << "=" << Process.quote(value) << " "
+                        end
+                    end
+                end
+
                 environment.each do |key, value|
                     output << key << "=\"" << value << "\" "
                 end
@@ -2475,7 +2482,7 @@ module ISM
                                     function:   "runSystemCommand",
                                     message:    <<-TEXT
                                     Running command:
-                                    #{tasks}
+                                    #{@buildVariables.empty? ? tasks : Default::PreferenceText::Redacted}
                                     asRoot: #{rootMode}
                                     viaChroot: #{targetSystemInformation.handleChroot && viaChroot}
                                     TEXT
@@ -3201,7 +3208,7 @@ module ISM
         # Reads approved replacements for the current kernel version and architecture.
         private def loadKernelReplacements : Hash(String, String)
             path = kernelReplacementSettingsPath
-            settings = readKernelReplacementSettings(path: path)
+            settings = KernelReplacementSettings.load(path: path).replacements
             if settings.empty?
                 return Hash(String, String).new
             end
@@ -3215,22 +3222,7 @@ module ISM
             end
 
             path = kernelReplacementSettingsPath
-            Dir.mkdir_p(File.dirname(path))
-            File.open("#{path}.lock", "a") do |lock|
-                lock.flock_exclusive
-                settings = readKernelReplacementSettings(path: path)
-                scope = kernelReplacementScope
-                settings[scope] = (settings[scope]? || Hash(String, String).new).merge(replacements)
-                temporary = File.tempfile(".kernel-symbols-", ".inf", dir: File.dirname(path))
-                begin
-                    Core::Data.writeField(temporary, Default::KernelReplacementSection, settings)
-                    temporary.close
-                    File.rename(temporary.path, path)
-                ensure
-                    temporary.close
-                    File.delete?(temporary.path)
-                end
-            end
+            KernelReplacementSettings.merge(path: path, scope: kernelReplacementScope, changes: replacements)
 
             replacements.each do |obsolete, replacement|
                 Core::Notification.kernelResolutionMessage(message: Default::KernelReplacementRecordedText % {replacement, obsolete})
@@ -3247,18 +3239,6 @@ module ISM
         # Distinguishes kernels with different versions or Kconfig architectures.
         private def kernelReplacementScope : String
             return "#{selectedKernel.fullVersionName}:#{kernelConfigurationArchitecture}"
-        end
-
-        # Reports corrupt replacement records instead of silently ignoring prior approvals.
-        private def readKernelReplacementSettings(path : String) : Hash(String, Hash(String, String))
-            if !File.exists?(path)
-                return Hash(String, Hash(String, String)).new
-            end
-            document = Core::Data.parse(content: File.read(path), source: path)
-            section = document.section(name: Default::KernelReplacementSection)
-            return section ? document.decode(section, Hash(String, Hash(String, String))) : Hash(String, Hash(String, String)).new
-        rescue exception
-            raise IO::Error.new(Default::KernelReplacementSettingsFailureText % {path, exception.message})
         end
 
         # Applies the user's changes without overriding an existing software or recorded requirement.

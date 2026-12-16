@@ -29,6 +29,7 @@ module ISM
         end
 
         def beginSecurityPlanning
+            @planningSoftware = true
             @securityAssessment = nil
             @securityVersions.clear
             if @settings.targetSecuritySettings.securityPolicy == Core::Security::Assessment::Default::Disabled
@@ -68,7 +69,13 @@ module ISM
                         next
                     end
 
-                    installedRemovalMatches(dependency: dependency, inventory: installed).each do |entry|
+                    matching = installedRemovalMatches(dependency: dependency, inventory: installed)
+                    allowed = matching.reject { |entry| blocked?(entry) }
+                    if allowed.empty? && !matching.empty?
+                        verifyAllowed(software: matching.first)
+                    end
+
+                    allowed.each do |entry|
                         if seen.add?(entry.hiddenName)
                             subjects << {entry, true, software.colouredFullVersionName}
                         end
@@ -81,6 +88,11 @@ module ISM
 
         # Enforce the final merged options once, before compiling or executing any installer.
         def approveSecurityPlan(plan : Array(Software::Information))
+            plan.each do |software|
+                verifyAllowed(software: software)
+            end
+
+            subjects = securitySubjects(plan: plan)
             review = @securityAssessment
             if !review
                 return
@@ -88,7 +100,7 @@ module ISM
 
             review.expected.clear
             count = 0
-            securitySubjects(plan: plan).each do |software, installed, parent|
+            subjects.each do |software, installed, parent|
                 review.relevant(software: software).each do |entry|
                     if !entry.reaches(threshold: review.threshold) ||
                        review.corrected(software: software, advisory: entry, installed: installed, remember: true)

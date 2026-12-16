@@ -112,11 +112,12 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
-            when ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
+            when ISM::Option::Software::ShowBuildEnvironment,
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Settings::Show
+            when ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
             when ISM::Option::Security::Keyring::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Keyring]
@@ -138,15 +139,20 @@ module ISM
             end
 
             case option
+            when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
+                 ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
+                 ISM::Option::Software::ResetBuildEnvironment
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Port::Open
                 return [ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Keyring]
             when ISM::Option::Port::Close, ISM::Option::Port::Synchronize,
-                 ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
-                 ISM::Option::Software::SelectDependency, ISM::Option::Software::AddPatch,
-                 ISM::Option::Software::DeletePatch, ISM::Option::System::Component::Activate,
+                 ISM::Option::Software::AddPatch, ISM::Option::Software::DeletePatch
+                return [ISM::Core::OperationGuard::Default::Resource::Catalogue]
+            when ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
+                 ISM::Option::Software::SelectDependency, ISM::Option::System::Component::Activate,
                  ISM::Option::System::Component::Desactivate, ISM::Option::System::Component::Setup,
                  ISM::Option::System::Component::SetupAll
-                return [ISM::Core::OperationGuard::Default::Resource::Catalogue]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Software::Clean,
                  ISM::Option::System::Kernel::Change
@@ -172,7 +178,8 @@ module ISM
             end
 
             case option
-            when ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
+            when ISM::Option::Software::ShowBuildEnvironment,
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.
@@ -218,6 +225,18 @@ module ISM
         end
 
         def start(option : Option)
+            case option
+            when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
+                 ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
+                 ISM::Option::Software::ResetBuildEnvironment
+                @settings = Settings.loadConfiguration
+                if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                    loadSoftwareDatabase
+                end
+                executeOption(option: option)
+                return
+            end
+
             loadSettingsFiles
             loadSystemInformationFile
             loadBaseDirectories
@@ -241,7 +260,12 @@ module ISM
 
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
-            setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
+            # Keep arbitrary build values out of terminal control sequences.
+            if option.is_a?(ISM::Option::Software::SetBuildVariable)
+                setTerminalTitle("#{Default::Name.capitalize} #{option.longText}")
+            else
+                setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
+            end
             option.start
         ensure
             resetTerminalTitle

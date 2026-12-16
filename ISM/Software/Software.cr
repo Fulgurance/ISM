@@ -210,7 +210,7 @@ module ISM
         end
 
         def recordSelectedKernel
-            settingInformation = Software::Information.loadConfiguration(@information.settingsFilePath)
+            settingInformation = Ism.getSoftwareInformation(@information.fullVersionName)
 
             settingInformation.uniqueDependencies.each do |uniqueDependency|
                 uniqueDependency.each do |entry|
@@ -235,7 +235,7 @@ module ISM
 
                                 #Record kernel as default if it's a newer version of the selected one OR if none are selected
                                 if needUpdateKernelFile
-                                    dependency.information.writeConfiguration("#{Ism.settings.rootPath}#{Path::SettingsDirectory}#{Filename::SelectedKernel}")
+                                    CommandLine::KernelSettings.save(software: dependency.information)
                                 end
 
                             end
@@ -1780,20 +1780,20 @@ module ISM
 
             if Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath != "/"
 
-                if !environment.has_key?("CFLAGS")
+                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
                     environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
                 end
 
-                if !environment.has_key?("CXXFLAGS")
+                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
                     environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
                 end
             else
 
-                if !environment.has_key?("CFLAGS")
+                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
                     environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
                 end
 
-                if !environment.has_key?("CXXFLAGS")
+                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
                     environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
                 end
             end
@@ -1844,21 +1844,21 @@ module ISM
             if Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath != "/"
                 prefix =    "#{makeOptions == "" ? Ism.settings.chrootMakeOptions : makeOptions}"
 
-                if !environment.has_key?("CFLAGS")
+                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
                     environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
                 end
 
-                if !environment.has_key?("CXXFLAGS")
+                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
                     environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
                 end
             else
                 prefix =    "#{makeOptions == "" ? Ism.settings.makeOptions : makeOptions} "
 
-                if !environment.has_key?("CFLAGS")
+                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
                     environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
                 end
 
-                if !environment.has_key?("CXXFLAGS")
+                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
                     environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
                 end
             end
@@ -2395,21 +2395,21 @@ module ISM
             if Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath != "/"
                 prefix = "#{makeOptions == "" ? Ism.settings.chrootMakeOptions : makeOptions}"
 
-                if !environment.has_key?("CFLAGS")
+                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
                     environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
                 end
 
-                if !environment.has_key?("CXXFLAGS")
+                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
                     environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
                 end
             else
                 prefix =    "#{makeOptions == "" ? Ism.settings.makeOptions : makeOptions} "
 
-                if !environment.has_key?("CFLAGS")
+                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
                     environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
                 end
 
-                if !environment.has_key?("CXXFLAGS")
+                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
                     environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
                 end
             end
