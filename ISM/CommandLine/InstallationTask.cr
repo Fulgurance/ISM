@@ -513,6 +513,12 @@ module ISM
                                 exception: exception)
         end
 
+        # Start before spawning so an interrupt during process creation is covered.
+        private def superviseInstallation(enabled : Bool)
+            Core::InstallationChildren.supervise(enabled: enabled)
+            @supervisingInstallation = enabled
+        end
+
         # Compiles the task while refreshing the terminal line until Crystal exits.
         # Example: the first frame appears immediately, even for a short build.
         private def compileTask(taskDirectory : String, sourcePath : String, binaryPath : String) : Tuple(Process::Status, String)
@@ -521,6 +527,7 @@ module ISM
             begin
                 Core::Notification.taskCompilationProgress(frame: 0)
                 compilerOutput = IO::Memory.new
+                superviseInstallation(enabled: true)
                 compiler = Process.new(command: "crystal",
                                        args: ["build", sourcePath, "--no-color", "--error-trace", "-o", binaryPath],
                                        env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
@@ -541,6 +548,10 @@ module ISM
                 success = status.success?
                 return {status, compilerOutput.to_s}
             ensure
+                if @supervisingInstallation && !success
+                    Core::InstallationChildren.stop
+                end
+                superviseInstallation(enabled: false)
                 Core::Notification.taskCompilationResult(success: success)
             end
         end
@@ -603,31 +614,27 @@ module ISM
         private def streamInstallationTask(logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
-            process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
-                                  shell: true,
-                                  input: Process::Redirect::Pipe,
-                                  output: Process::Redirect::Pipe,
-                                  chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
-
             @installationDisplay = display
-            @installationProcess = process
-
+            superviseInstallation(enabled: true)
             begin
+                process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
+                                      shell: true,
+                                      input: Process::Redirect::Pipe,
+                                      output: Process::Redirect::Pipe,
+                                      chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
                 display.readTask(input: process.output, replies: process.input)
                 status = process.wait
                 success = status.success?
                 return status
             ensure
-                if !process.terminated?
-                    process.terminate
-                    process.wait
-                end
-
                 begin
-                    display.finish(success: success)
+                    if !success
+                        Core::InstallationChildren.stop
+                    end
                 ensure
                     @installationDisplay = nil
-                    @installationProcess = nil
+                    superviseInstallation(enabled: false)
+                    display.finish(success: success)
                 end
             end
         end

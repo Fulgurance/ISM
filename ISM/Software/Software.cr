@@ -4,6 +4,8 @@ module ISM
 
         module Default
 
+            KernelOptionYieldInterval = 64
+
             InvalidAddition = "Invalid or duplicate additional source %s."
             UnverifiedAddition = "Verify the additional sources before extraction."
             MissingAdditionDirectory = "The archive does not contain the expected source directory %s."
@@ -3036,12 +3038,19 @@ module ISM
             databasePath = kernelOptionsDatabasePath
             makeDirectoryNoChroot(path: databasePath)
 
+            # Let the signal handler run even during a long sequence of local writes.
+            writtenOptions = 0
             catalog.definitions.each_key do |name|
+                if writtenOptions == Default::KernelOptionYieldInterval
+                    Fiber.yield
+                    writtenOptions = 0
+                end
                 option = ISM::KernelOption.new(name: name,
                                                description: catalog.description(name: name),
                                                tristate: catalog.modular?(name: name),
                                                dependencyExpression: catalog.promptConditions(name: name) || "")
                 option.writeConfiguration(path: "#{databasePath}/#{name}.inf")
+                writtenOptions += 1
             end
 
             rescue exception

@@ -152,7 +152,7 @@ module ISM
 
         @calculationStartingTime : Time::Instant?
         @installationDisplay : Core::InstallationOutput?
-        @installationProcess : Process?
+        @supervisingInstallation = false
         @shutdownSignal : Signal?
         @temporaryKernelConfigs = Set(String).new
         @calculationTerminal : Bool
@@ -2016,17 +2016,12 @@ module ISM
 
         # Stops the generated task and closes the parent log with its interrupted status.
         private def stopInterruptedInstallation
-            process = @installationProcess
             signal = @shutdownSignal
-
-            if process && !process.terminated?
-                process.signal(signal || Signal::TERM)
+            if @supervisingInstallation
+                Core::InstallationChildren.stop
             end
-        rescue exception : RuntimeError
-            # The task may have exited between the status check and signal delivery.
-            if process && !process.terminated?
-                STDERR.puts(exception.message)
-            end
+        rescue exception
+            STDERR.puts(exception.message)
         ensure
             display = @installationDisplay
 
