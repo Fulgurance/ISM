@@ -1,141 +1,180 @@
-![Static Badge](https://img.shields.io/badge/License-GPL_3.0-blue)
-![Workflow](https://github.com/fulgurance/ism/actions/workflows/crystal.yml/badge.svg?branch=master)
+![ISM — Ingenius System Manager. Build Linux from source.](Documentation/README/ISM.png)
 
-# ISM
+[Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
-ISM (Ingenius System Manager) is an extremely advanced tool to build and manage a Linux system completely from scratch.
-It manage the full build process of the cross toolchain, and can provide fine-grained configuration for each software.
+**ISM builds and manages a Linux system from source, from the cross-toolchain to the desktop.** Choose the components of your system, inspect what each choice adds, and review security advisories before compilation starts.
 
-It is possible to do any installation with or without chroot in a targeted system. As well, to configure compiler flags, number of parallel jobs, custom machine target ... etc
+> [!WARNING]
+> ISM is in development. Use a disposable virtual machine for testing. It is not ready for production.
 
-The software handle too the calculation of Linux kernel dependencies. That mean all of the require needed kernel features for all packages will be automatically enabled and it will reconfigure properly the kernel. It make definitely easier to configure the kernel and optimize it.
+[Components](#configure-your-system-component-by-component) · [Ports](#explore-ports-and-software) · [Dependencies](#watch-the-installation-plan-take-shape) · [Security](#decide-how-to-handle-vulnerabilities) · [Permissions](#inspect-file-ownership-and-permissions) · [Kernel](#build-the-kernel-your-software-needs)
 
-***Guide***: https://github.com/Fulgurance/ISM/wiki/Guide
+## Configure your system component by component
 
-![ISM-Example.png](https://www.zupimages.net/up/25/04/jsxe.png)
+Want a Plasma desktop with KWin and SDDM? Choose each one separately. You can change the login screen while keeping your desktop, window manager and storage tools. Each component collects related choices and tells ISM which software to include when it resolves that part of the system.
 
-## Usage
+![ISM selects Glibc, storage tools and desktop components, calculates Python dependencies and stops after the user declines a critical vulnerability warning.](Documentation/README/Walkthrough.gif)
 
-You can see main functionnalities when you just type ism in a terminal:
-```
-user $ ism
-Ingenius System Manager
-        -h      help    Display the help how to use ISM
-        -v      version Show and manage the ISM version
-        -so     software        Install, configure and remove softwares
-        -sy     system  Manage the system
-        -p      port    Manage ISM ports
-        -se     settings        Configure ISM settings
-        -t      tools   Development tools for ISM
+*This 40-second walkthrough uses ISM terminal output from a test system. The Python example uses a reduced dependency tree and slower playback so you can follow each step.*
+
+Start by reviewing your selections.
+
+```sh
+ism system component list
 ```
 
-```
-user $ ism version
-Show and manage the ISM version
-        -s      show    Show the current ISM version
-        -sw     switch  Switch ISM to another version
+![Component selections including Glibc, OpenRC, Btrfs tools, LVM2, Bash, Plasma, KWin and SDDM.](Documentation/README/Components.png)
+
+Green values show active options and selected providers. A component marked `none` can still have requirements in its recipe.
+
+### Choose the tools that belong on your system
+
+You can enable several options in one component. For example, select both Btrfs tools and logical volume management. These commands change the software selection and leave your partitions untouched.
+
+```sh
+ism system component FileSystem activate Btrfs-Progs
+ism system component FileSystem activate Lvm2
 ```
 
-```
-user $ ism software
-Install, configure and remove softwares
-        -se     search  Search specific(s) software(s)
-        -u      update  Performs a software update
-        -i      install Install specific(s) software(s)
-        -ui     uninstall       Uninstall specific(s) software(s)
-        -c      clean   Clean the system by remove unneeded softwares
-        -sd     selectdependency        Select a dependency part of unique set
-                                Need to be use like this:
-                                ism software [softwarename] selectdependency [dependencyname]
-        -eo     enableoption    Enable a specific software option
-                                Need to be use like this:
-                                ism software [softwarename] enableoption [optionname]
-        -do     disableoption   Disable a specific software option
-                                Need to be use like this:
-                                ism software [softwarename] disableoption [optionname]
-        -ap     addpatch        Add a local patch for a specific software
-                                Need to be use like this:
-                                ism software [softwarename-softwareversion] addpatch [patchpath]
-        -dp     deletepatch     Delete a local patch for a specific software
-                                Need to be use like this:
-                                ism software [softwarename-softwareversion] deletepatch [patchpath]
+### Choose the desktop one layer at a time
+
+```sh
+ism system component GraphicalServer activate Wayland
+ism system component GraphicalServer activate Xwayland
+ism system component DesktopEnvironment activate Plasma-Desktop
+ism system component WindowManager activate Kwin
+ism system component DisplayManager activate Sddm
 ```
 
-```
-user $ ism port
-Manage ISM ports
-        -o      open    Open the specified port
-        -c      close   Close the specified port
-        -sy     synchronize     Synchronize the port database
-        -stv    settargetversion        Set the target version for all ports, based on a ISM version
-        -s      search  Search a specified port in the database
+The Wayland option requests Wayland-Protocols. Xwayland supports X11 applications in a Wayland session. If you no longer need that option, remove just that request with the CLI’s `desactivate` command.
+
+```sh
+ism system component GraphicalServer desactivate Xwayland
 ```
 
-```
-user $ ism settings
-Configure ISM settings
-        -s      show    Show the current settings
-        -srp    setrootpath     Set the default root path where to install softwares
-        -sdm    setdefaultmirror        Set the default mirror for ISM
-        -ebkoam enablebuildkerneloptionsasmodule        Enable the building of the kernel options as loadable modules as a priority
-        -dbkoam disablebuildkerneloptionsasmodule       Disable the building of the kernel options as loadable modules as a priority
-        -eabk   enableautobuildkernel   Enable automatic kernel building
-        -dabk   disableautobuildkernel  Disable automatic kernel building
-        -eads   enableautodeployservices        Enable service automatic deployement
-        -dads   disableautodeployservices       Disable service automatic deployement
-        -sstn   setsystemtargetname     Set the default machine target for the compiler
-        -ssa    setsystemarchitecture   Set the default system architecture for the compiler
-        -ssmo   setsystemmakeoptions    Set the default parallel make jobs number for the compiler
-        -ssbo   setsystembuildoptions   Set the default CPU flags for the compiler
-        -ssn    setsystemname   Set the name of the future installed system
-        -ssfn   setsystemfullname       Set the full name of the future installed system
-        -ssi    setsystemid     Set the id of the future installed system
-        -ssr    setsystemrelease        Set the release of the future installed system
-        -sscn   setsystemcodename       Set the code name of the future installed system
-        -ssd    setsystemdescription    Set the description of the future installed system
-        -ssv    setsystemversion        Set the version of the future installed system
-        -ssvi   setsystemversionid      Set the version ID of the future installed system
-        -ssac   setsystemansicolor      Set the ANSI color of the future installed system
-        -sscpen setsystemcpename        Set the CPE name of the future installed system
-        -sshu   setsystemhomeurl        Set the home url of the future installed system
-        -sssu   setsystemsupporturl     Set the support url of the future installed system
-        -ssbru  setsystembugreporturl   Set the bug report url of the future installed system
-        -ssppu  setsystemprivacypolicyurl       Set the privacy policy url of the future installed system
-        -ssbi   setsystembuildid        Set the build id of the future installed system
-        -ssv    setsystemvariant        Set the variant of the future installed system
-        -ssvi   setsystemvariantid      Set the variant id of the future installed system
-        -sctn   setchroottargetname     Set the default chroot machine target for the compiler
-        -sca    setchrootarchitecture   Set the default chroot target architecture for the compiler
-        -scmo   setchrootmakeoptions    Set the default chroot parallel make jobs number for the compiler
-        -scbo   setchrootbuildoptions   Set the default chroot CPU flags for the compiler
-        -scn    setchrootname   Set the name of the future chroot installed system
-        -scfn   setchrootfullname       Set the full name of the future chroot installed system
-        -sci    setchrootid     Set the id of the future chroot installed system
-        -scr    setchrootrelease        Set the release of the future chroot installed system
-        -sccn   setchrootcodename       Set the code name of the future chroot installed system
-        -scd    setchrootdescription    Set the description of the future chroot installed system
-        -scv    setchrootversion        Set the version of the future chroot installed system
-        -scvi   setchrootversionid      Set the version ID of the future chroot installed system
-        -scac   setchrootansicolor      Set the ANSI color of the future chroot installed system
-        -sccpen setchrootcpename        Set the CPE name of the future chroot installed system
-        -schu   setchroothomeurl        Set the home url of the future chroot installed system
-        -scsu   setchrootsupporturl     Set the support url of the future chroot installed system
-        -scbru  setchrootbugreporturl   Set the bug report url of the future chroot installed system
-        -scppu  setchrootprivacypolicyurl       Set the privacy policy url of the future chroot installed system
-        -scbi   setchrootbuildid        Set the build id of the future chroot installed system
-        -scv    setchrootvariant        Set the variant of the future chroot installed system
-        -scvi   setchrootvariantid      Set the variant id of the future chroot installed system
+### Choose a provider once
+
+Some choices affect several recipes. Select a C library and ISM can use that decision wherever another component needs a particular implementation.
+
+```sh
+ism software C-Library selectdependency Glibc
 ```
 
-```
-user $ ism system
-Manage the system
-        -c      component       Manage and configure system component
-        -l      lock    Lock the system access
-        -u      unlock  Unlock the system access
-```
-        
-## About
-The project is actually quite advanced now and most of the functionnalities are implemented yet. It is actually possible to install a full desktop environment with the provided ports.
+| Required functionality | With Glibc | With Musl |
+| --- | --- | --- |
+| Argument parsing | Glibc | Argp-Standalone |
+| File tree traversal | Glibc | Musl-Fts |
+| Obstack allocation | Glibc | Musl-Obstack |
 
-That is not ready at the moment for a production environment. It still on test.
+The available choices depend on your ports. The examples below illustrate individual operations. Follow the [installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) for the complete build sequence.
+
+## Explore ports and software
+
+A port is a collection of recipes. Each recipe tells ISM where to find the source, how to build it and what it requires. You can open a remote repository or a local directory.
+
+```sh
+ism port open https://github.com/Fulgurance/ProgrammingLanguages-Main
+ism port synchronize
+ism software search python
+```
+
+Verify a new signing key before accepting it. Open the other ports your system needs before calculating dependencies.
+
+![Python search results showing the port, versions, architecture, build options and local patches.](Documentation/README/Search.png)
+
+### Set compiler flags for a single release
+
+Inspect the build environment, then override one variable for one version. Other versions keep their existing settings.
+
+```sh
+ism software Python showbuildenvironment
+ism software Python-3.13.0 setbuildvariable CFLAGS "-O2 -pipe"
+ism software Python-3.13.0 showbuildenvironment
+```
+
+Use `ism software Python-3.13.0 unsetbuildvariable CFLAGS` to inherit the software or target setting again. Explicit installer settings take priority.
+
+## Watch the installation plan take shape
+
+The Python 3.13.0 recipe requires Zlib. Enabling its Sqlite option adds a requirement for SQLite 3.42.0 or later.
+
+```sh
+ism software Python-3.13.0 enableoption Sqlite
+ism software install Python-3.13.0
+```
+
+![Selected Python dependencies. Zlib 1.2.13 or later is required. SQLite 3.42.0 or later is added when Sqlite is enabled.](Documentation/README/PythonDependencies.png)
+
+During calculation, ISM shows elapsed time, the current software and the work remaining. The pending count can increase as ISM discovers more requirements. It also checks installed options, conflicting requirements and security advisories before ordering the build.
+
+Review the installation plan before confirming. When you explicitly request a different version, you can choose which installed release to replace or keep an additional version if their files can coexist.
+
+## Decide how to handle vulnerabilities
+
+ISM checks advisories supplied by your ports. A dependency can trigger a warning even when it is already installed and the plan would reuse it.
+
+```sh
+ism software Python-3.13.0 showvulnerabilities
+```
+
+![The example port flags Python 3.13.0 for CVE-2025-4517 and lists corrected releases 3.12.11 and 3.13.4.](Documentation/README/Advisory.png)
+
+**Severity** sets the minimum level that triggers action. **Policy** determines how ISM responds when a finding reaches that threshold and remains unresolved.
+
+| Policy | What happens |
+| --- | --- |
+| `interactive` | ISM asks whether to continue. Declining stops the whole plan. Without an interactive terminal, ISM refuses the plan. |
+| `strict` | ISM refuses the plan before compilation. |
+| `permissive` | ISM warns and allows the plan to continue. |
+| `disabled` | ISM skips the advisory check. |
+
+For example, to block unresolved high and critical findings on the system, use the following settings.
+
+```sh
+ism settings system setsecurityseverity high
+ism settings system setsecuritypolicy strict
+```
+
+In the walkthrough, the interactive policy lets you answer `no` after reviewing the affected release and available fixes. Under the strict settings above, the same critical finding stops the plan automatically. A flexible version request lets ISM look for a compatible corrected release. An exact request for Python 3.13.0 keeps that version constraint.
+
+## Inspect file ownership and permissions
+
+A security map sets the default owner, group and permissions for files and directories. Individual paths and wildcard patterns describe exceptions.
+
+```sh
+ism software Python showsecuritymap
+```
+
+![Python security map showing default ownership, file and directory modes, and executable path patterns.](Documentation/README/SecurityMap.png)
+
+In this map, regular files default to `0644`. Only the owner can write, and nobody gets execute permission. Files matching `/usr/lib/python/*/bin/*` receive `0755` so everyone can run them.
+
+ISM checks staged files for ownership conflicts. It records installed paths and SHA-512 checksums. For symbolic links, the checksum covers the link text. When a shared library changes, ISM can plan rebuilds, retain libraries still in use by dependent software and identify running processes that need a restart.
+
+## Build the kernel your software needs
+
+Recipes can require a feature built into the kernel, a loadable module or a specific value. ISM combines these requirements and checks them against the selected kernel’s Kconfig rules.
+
+```sh
+ism system kernel search CONFIG_USB_XHCI_HCD
+```
+
+Search a symbol to see its current value, supported states and description. When you change a setting, ISM checks whether installed software still has the features it requires. With automatic builds enabled and the sources and saved configuration available, ISM can rebuild the selected kernel after installation.
+
+## Maintain the system
+
+| Command | Purpose |
+| --- | --- |
+| `ism security audit` | Check installed versions against advisories from your ports. |
+| `ism software update` | Review available updates and rebuilds. |
+| `ism software blacklist Python-3.13.0` | Exclude a release from future installation plans. |
+| `ism software showpatches Python` | Inspect available patches for Python. |
+| `ism settings system` | Explore settings for the system. |
+| `ism settings chroot` | Configure the target independently, including build flags, parallel jobs and security policy. |
+
+Run `ism` to list commands. For usage and examples, put `help` before the command you want to explore.
+
+```sh
+ism help software search
+ism help system kernel search
+```
