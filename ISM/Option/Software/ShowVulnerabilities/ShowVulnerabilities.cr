@@ -2,7 +2,7 @@ module ISM
 
     module Option
 
-        class Security
+        class Software
 
             class ShowVulnerabilities < CommandLine::Option
 
@@ -11,8 +11,8 @@ module ISM
                     ShortText = "-sv"
                     LongText = "showvulnerabilities"
                     Description = "Show advisories for a software name or version."
-                    Usage = "#{CommandLine::Default::Name} security showvulnerabilities [softwarename]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} security showvulnerabilities Python-3.13.0"}
+                    Usage = "#{CommandLine::Default::Name} software [softwarename] showvulnerabilities"
+                    Examples = Array(String){"#{CommandLine::Default::Name} software Python-3.13.0 showvulnerabilities"}
 
                 end
 
@@ -22,11 +22,12 @@ module ISM
                             Default::Description,
                             usage: Default::Usage,
                             examples: Default::Examples,
-                            minimumArguments: 1)
+                            minimumArguments: 1,
+                            subjectFirst: true)
                 end
 
                 def start
-                    Ism.showVulnerabilities(request: ARGV.last)
+                    Ism.showVulnerabilities(request: ARGV[1])
                 rescue exception : ArgumentError
                     Core::Notification.error(message: exception.message.to_s, error: nil)
                     Ism.exitProgram(code: 1)

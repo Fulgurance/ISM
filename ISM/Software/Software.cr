@@ -1366,7 +1366,8 @@ module ISM
             process = Ism.runSystemCommand(executable: "patch",
                                            arguments: ["--batch", "--forward", "-p#{entry.information.stripLevel}"],
                                            path: mainWorkDirectoryPathNoChroot,
-                                           input: IO::Memory.new(entry.content))
+                                           input: IO::Memory.new(entry.content),
+                                           quiet: true)
 
             if !process.success?
                 raise IO::Error.new(PatchInformation::Default::Failed % entry.information.id)

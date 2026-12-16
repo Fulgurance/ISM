@@ -2358,9 +2358,11 @@ module ISM
 
         # Run a host tool with literal arguments and verified standard input, as the current user.
         # Example: patch reads a verified buffer while the sources remain outside the chroot.
-        def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO) : Process::Status
+        def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO, quiet : Bool = false) : Process::Status
+            destination = quiet ? Process::Redirect::Close : Process::Redirect::Inherit
+
             return Process.run(command: executable, args: arguments, chdir: path, input: input,
-                               output: :inherit, error: :inherit, shell: false)
+                               output: destination, error: destination, shell: false)
         end
 
         def runSystemCommand(   command : String | Array(String),

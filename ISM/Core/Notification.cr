@@ -93,10 +93,7 @@ module ISM
                 RestoreInstalledSecurityMapsText = "Establishing file ownership and permissions based on security maps"
                 FinishInstalledSecurityMapsText = "Adjusting file ownership and permissions based on security maps"
                 SetupChrootPermissionsText = "Setting baseline ownership for the target system"
-                PrepareChrootProcText = "Mounting /proc in the target system"
-                PrepareChrootSysText = "Mounting /sys in the target system"
-                PrepareChrootProcDev = "Mounting /dev in the targeted system"
-                PrepareChrootRunText = "Mounting /run in the target system"
+                MountTargetText = "Mounting %s in the target system"
                 PrepareChrootNetworkText = "Copying network details in the target system"
                 DownloadText = "Downloading "
                 DownloadAdditionsText = "Downloading additions"
@@ -603,19 +600,19 @@ module ISM
             end
 
             def self.prepareChrootProc
-                runningSubProcess(Default::PrepareChrootProcText)
+                runningSubProcess(Default::MountTargetText % "/proc".colorize(Colour::Default::Red))
             end
 
             def self.prepareChrootSys
-                runningSubProcess(Default::PrepareChrootSysText)
+                runningSubProcess(Default::MountTargetText % "/sys".colorize(Colour::Default::Red))
             end
 
             def self.prepareChrootDev
-                runningSubProcess(Default::PrepareChrootProcDev)
+                runningSubProcess(Default::MountTargetText % "/dev".colorize(Colour::Default::Red))
             end
 
             def self.prepareChrootRun
-                runningSubProcess(Default::PrepareChrootRunText)
+                runningSubProcess(Default::MountTargetText % "/run".colorize(Colour::Default::Red))
             end
 
             def self.prepareChrootNetwork
@@ -656,7 +653,7 @@ module ISM
 
             def self.applyingPatch(entry : PatchInformation::Entry)
                 label = entry.local ? Default::LocalPatchText : Default::ApplyingPatchText
-                runningSubProcess("#{label}#{entry.information.id.colorize(Colour::Default::Yellow)} — #{entry.information.title}")
+                runningSubProcess("#{label}#{entry.information.id.colorize(Colour::Default::Yellow)}")
             end
 
             def self.prepare(softwareInformation : Software::Information)

@@ -2,7 +2,7 @@ module ISM
 
     module Option
 
-        class Security
+        class Software
 
             class ShowSecurityMap < CommandLine::Option
 
@@ -11,10 +11,10 @@ module ISM
                     ShortText = "-ssm"
                     LongText = "showsecuritymap"
                     Description = "Display the security map for a software name or version."
-                    Usage = "#{CommandLine::Default::Name} security showsecuritymap [softwarename]"
+                    Usage = "#{CommandLine::Default::Name} software [softwarename] showsecuritymap"
                     Examples = Array(String){
-                        "#{CommandLine::Default::Name} security showsecuritymap Python",
-                        "#{CommandLine::Default::Name} security showsecuritymap Python-3.13.0"
+                        "#{CommandLine::Default::Name} software Python showsecuritymap",
+                        "#{CommandLine::Default::Name} software Python-3.13.0 showsecuritymap"
                     }
                     UnknownSoftware = "No software matches %s."
                     MissingMap = "No security map is available for %s."
@@ -28,11 +28,12 @@ module ISM
                             Default::Description,
                             usage: Default::Usage,
                             examples: Default::Examples,
-                            minimumArguments: 1)
+                            minimumArguments: 1,
+                            subjectFirst: true)
                 end
 
                 # Read the declared rules without applying permissions to the target.
-                # Example: ism security showsecuritymap SystemBase
+                # Example: ism software SystemBase showsecuritymap
                 def start
                     if ARGV.size != 3
                         showHelp
@@ -44,7 +45,7 @@ module ISM
                         return
                     end
 
-                    showMap(request: ARGV[2])
+                    showMap(request: ARGV[1])
                 end
 
                 private def showMap(request : String)

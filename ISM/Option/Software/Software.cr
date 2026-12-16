@@ -13,6 +13,8 @@ module ISM
                 Examples = Array(String){"#{CommandLine::Default::Name} software search python"}
                 Options = [ Option::Software::Search.new,
                             Option::Software::ShowPatches.new,
+                            Option::Software::ShowVulnerabilities.new,
+                            Option::Software::ShowSecurityMap.new,
                             Option::Software::Update.new,
                             Option::Software::Install.new,
                             Option::Software::Uninstall.new,
