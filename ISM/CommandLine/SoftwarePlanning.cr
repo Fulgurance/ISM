@@ -14,6 +14,11 @@ module ISM
 
                 optionPlan = PackageChoices::OptionPlan.new(choices)
                 plan, invalid = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan)
+                progress = @softwareCalculation
+                if progress
+                    progress.checkConflicts(planned: plan.size)
+                end
+
                 preserveInstalledOptions(plan, optionPlan)
                 selected = optionPlan.resolve
                 review = @securityAssessment
@@ -176,12 +181,6 @@ module ISM
         private def validateDependencies(dependencyHash : Hash(String, Software::Information),
                                          invalidDependencies : Array(Software::Information),
                                          allowSkipUnavailable : Bool, checkPackageChoices : Bool)
-            progress = @softwareCalculation
-
-            if progress
-                progress.checkConflicts(planned: dependencyHash.size)
-            end
-
             if !invalidDependencies.empty?
 
                 invalidDependencies.each do |invalidDependency|
@@ -524,6 +523,11 @@ module ISM
             reverseLinks = nil
 
             if softwareHash.values.any? { |software| !software.passEnabled && installedByName.has_key?(software.fullName) }
+                progress = @softwareCalculation
+                if progress
+                    progress.checkLibraries(planned: softwareHash.size)
+                end
+
                 reverseLinks = ISM::Core::LibraryDependencies.new(root: @settings.rootPath, installed: installed).reverseDependencies
                 includePythonConsumers(softwareHash.values, installed, reverseLinks)
 

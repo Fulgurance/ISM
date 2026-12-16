@@ -1489,6 +1489,7 @@ module ISM
                 ClearLine = "\e[2K"
                 MoveUp = "\e[%dA"
 
+                SoftwareDisplayName = "Software dependency display"
                 FrameInterval = 50.milliseconds
                 SymbolInterval = 250.milliseconds
                 StartEvent = "kernel-calculation-start"
@@ -1510,7 +1511,8 @@ module ISM
 
             # Starts the progress line in the process that owns the terminal.
             # Example: a generated install task sends events to its parent instead of drawing in the pane.
-            def initialize(@forwarded : Bool = !InstallationOutput.taskToken.nil?, @terminal : Bool = STDOUT.tty?)
+            def initialize(@forwarded : Bool = !InstallationOutput.taskToken.nil?, @terminal : Bool = STDOUT.tty?,
+                           @independent : Bool = false)
                 @started = Time.instant
                 @lastSymbol = @started - Default::SymbolInterval
                 @symbol = ""
@@ -1521,8 +1523,9 @@ module ISM
                 @detailsRows = 0
                 @displayedDetails = Array(String).new
                 @detailDimensions = {0, 0}
-                @stop = Channel(Nil).new(1)
-                @stopped = Channel(Nil).new(1)
+                @animationStarted = false
+                @stop = Channel(Nil).new
+                @stopped = Channel(Nil).new
 
                 if @forwarded
                     InstallationOutput.signalTaskNotification(event: Default::StartEvent)
@@ -1531,7 +1534,16 @@ module ISM
 
                     begin
                         draw
-                        spawn animate
+                        # A software planner can block its scheduler while joining provider workers.
+                        if @independent
+                            Fiber::ExecutionContext::Isolated.new(Default::SoftwareDisplayName) do
+                                animate
+                            end
+                        else
+                            spawn animate
+                        end
+
+                        @animationStarted = true
                     rescue exception
                         interrupt
                         raise exception
@@ -1594,9 +1606,7 @@ module ISM
                 columns, height = dimensions
                 visible = Math.max(0, height - 1)
                 width = Math.max(0, columns - 1)
-                details = detailLines.first(visible).map do |label, lead, value, colour|
-                    renderDetail(label: label, lead: lead, value: value, colour: colour, width: width)
-                end
+                details = renderedDetails(visible: visible, width: width)
 
                 resized = dimensions != @detailDimensions
 
@@ -1616,6 +1626,13 @@ module ISM
                 @displayedDetails = details
                 @detailsRows = details.size
                 @detailDimensions = dimensions
+            end
+
+            # Format a frame before writing to the terminal so the planner never waits on terminal I/O.
+            protected def renderedDetails(visible : Int32, width : Int32) : Array(String)
+                return detailLines.first(visible).map do |label, lead, value, colour|
+                    renderDetail(label: label, lead: lead, value: value, colour: colour, width: width)
+                end
             end
 
             # Fits a labelled detail to the terminal before applying foreground colours.
@@ -1683,9 +1700,22 @@ module ISM
                 STDOUT.flush
             end
 
+            # Wake the renderer and wait for its last write before restoring the cursor.
+            private def stopAnimation
+                if @animationStarted
+                    @stop.close
+                    @stopped.receive?
+                    @animationStarted = false
+                end
+            end
+
             # Restores the display immediately during process shutdown.
             def interrupt
                 if @terminal && !@interrupted
+                    if @independent
+                        stopAnimation
+                    end
+
                     @interrupted = true
                     KernelCalculationOutput.activeTerminalDisplay = nil
 
@@ -1697,11 +1727,11 @@ module ISM
                 end
             end
 
-            # Advances elapsed time while the native Kconfig process is running.
+            # Advance the sweep and clock while the resolver is busy or waiting for workers.
             private def animate
                 loop do
                     select
-                    when @stop.receive
+                    when @stop.receive?
                         break
                     when timeout(Default::FrameInterval)
                         if @interrupted
@@ -1712,7 +1742,7 @@ module ISM
                     end
                 end
             ensure
-                @stopped.send(nil)
+                @stopped.close
             end
 
             # Stops the sweep before the next question or diagnostic is printed.
@@ -1720,8 +1750,8 @@ module ISM
                 if @forwarded
                     InstallationOutput.signalTaskNotification(event: Default::EndEvent)
                 elsif @terminal && !@interrupted
-                    @stop.send(nil)
-                    @stopped.receive
+                    stopAnimation
+                    @interrupted = true
                     KernelCalculationOutput.activeTerminalDisplay = nil
 
                     begin
@@ -1757,6 +1787,7 @@ module ISM
                 CorrectedLabel = "Corrections planned: "
                 Discovering = "Discovering dependencies"
                 Checking = "Checking installed options and conflicts"
+                Libraries = "Checking shared library dependencies"
                 Building = "Building dependency trees"
                 Ordering = "Checking and ordering the installation plan"
                 PassFormat = " (%s)"
@@ -1764,6 +1795,8 @@ module ISM
                 YieldInterval = 50.milliseconds
 
             end
+
+            @displayLock = Thread::Mutex.new
 
             # Opens the same live display used for kernel calculations in install and update planning.
             def initialize(initialRequests : Int32, @terminalOutput : Bool = STDOUT.tty?)
@@ -1779,68 +1812,95 @@ module ISM
                 @treesBuilt = 0
                 @pendingLabel = Default::PendingLabel
                 @lastYield = Time.instant
-                super(forwarded: false, terminal: @terminalOutput)
+                super(forwarded: false, terminal: @terminalOutput, independent: true)
             end
 
-            # Reports a request being checked and the queued work discovered so far.
-            def request(port : String, software : String, pass : String, pending : Int32, planned : Int32)
-                @currentPort = port
-                @current = software
-                @currentPass = pass
-                @pending = pending
-                @planned = planned
-                tick
-            end
-
-            # Counts a software version once, even if several parents request it.
-            def checked(key : String)
-                @checked.add(key)
-            end
-
-            # Keeps discovery counters and the current plan size visible during conflict checks.
-            def checkConflicts(planned : Int32)
-                @phase = Default::Checking
-                request(port: "", software: "", pass: "", pending: 0, planned: planned)
-            end
-
-            # Tracks how many planned software entries still need their dependency trees calculated.
-            def buildTree(software : Software::Information, remaining : Int32, planned : Int32)
-                @phase = Default::Building
-                @pendingLabel = Default::TreesLabel
-                request(port: software.port, software: software.name, pass: software.getEnabledPass, pending: remaining, planned: planned)
-            end
-
-            # Only count issues declared for the current candidate plan, once per pass.
-            def securityCheck(plan : Array(Software::Information), review : Security::Assessment)
-                @phase = Default::SecurityPhase
-                @detected = 0
-                @corrected = 0
-                plan.each do |software|
-                    @currentPort = software.port
-                    @current = software.name
-                    @currentPass = software.getEnabledPass
-                    review.relevant(software: software).each do |entry|
-                        @detected += 1
-                        if review.corrected(software: software, advisory: entry, installed: false)
-                            @corrected += 1
-                        end
-                    end
-                    tick
+            # Read one consistent set of counters, labels and colours for the whole frame.
+            protected def renderedDetails(visible : Int32, width : Int32) : Array(String)
+                @displayLock.synchronize do
+                    super(visible: visible, width: width)
                 end
             end
 
-            # Counts completed plan entries after their trees have been checked.
+            # Publish each phase and its matching software together, including a new planning pass.
+            def request(port : String, software : String, pass : String, pending : Int32, planned : Int32,
+                        phase : String = Default::Discovering)
+                @displayLock.synchronize do
+                    @phase = phase
+                    if phase == Default::Building || phase == Default::Ordering
+                        @pendingLabel = Default::TreesLabel
+                    else
+                        @pendingLabel = Default::PendingLabel
+                    end
+                    @currentPort = port
+                    @current = software
+                    @currentPass = pass
+                    @pending = pending
+                    @planned = planned
+                end
+
+                tick
+            end
+
+            # Count a software version once even when several parents request it.
+            def checked(key : String)
+                @displayLock.synchronize do
+                    @checked.add(key)
+                end
+            end
+
+            # Keep discovery counters visible during conflict checks.
+            def checkConflicts(planned : Int32)
+                request(port: "", software: "", pass: "", pending: 0, planned: planned, phase: Default::Checking)
+            end
+
+            # Identify time spent reading installed ELF dependencies before planning rebuilds.
+            def checkLibraries(planned : Int32)
+                request(port: "", software: "", pass: "", pending: 0, planned: planned, phase: Default::Libraries)
+            end
+
+            # Track how many planned entries still need dependency trees.
+            def buildTree(software : Software::Information, remaining : Int32, planned : Int32)
+                request(port: software.port, software: software.name, pass: software.getEnabledPass,
+                        pending: remaining, planned: planned, phase: Default::Building)
+            end
+
+            # Check advisories outside the display lock so file reads cannot pause the animation.
+            def securityCheck(plan : Array(Software::Information), review : Security::Assessment)
+                @displayLock.synchronize do
+                    @detected = 0
+                    @corrected = 0
+                end
+
+                plan.each do |software|
+                    request(port: software.port, software: software.name, pass: software.getEnabledPass,
+                            pending: 0, planned: plan.size, phase: Default::SecurityPhase)
+
+                    review.relevant(software: software).each do |entry|
+                        corrected = review.corrected(software: software, advisory: entry, installed: false)
+                        @displayLock.synchronize do
+                            @detected += 1
+                            if corrected
+                                @corrected += 1
+                            end
+                        end
+                    end
+                end
+            end
+
+            # Count completed plan entries after their trees have been checked.
             def treeBuilt
-                @treesBuilt += 1
+                @displayLock.synchronize do
+                    @treesBuilt += 1
+                end
             end
 
-            # Clears the current software while checking tree conflicts and ordering the plan.
+            # Clear the current software while ordering the final plan.
             def orderPlan(planned : Int32)
-                @phase = Default::Ordering
-                request(port: "", software: "", pass: "", pending: 0, planned: planned)
+                request(port: "", software: "", pass: "", pending: 0, planned: planned, phase: Default::Ordering)
             end
 
-            # Gives the display a chance to advance during CPU-heavy loops without sleeping.
+            # Continue servicing the main fibre's signal handlers during CPU-heavy loops.
             def tick
                 if @terminalOutput
                     now = Time.instant
