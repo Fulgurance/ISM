@@ -37,14 +37,19 @@ module ISM
                     version = printable(software.version)
                     label = "#{port}:#{name} /#{version}/"
 
-                    if !STDOUT.tty?
+                    if !Terminal.supportsAnimation || !Colorize.enabled?
                         puts label
                         return
                     end
 
-                    background = Colour::Default::InstallationBandBackground
+                    background = Colour::Default::TitleBackground
                     width = columns - 2
-                    padding = Math.max(width - label.size, 0)
+                    if Terminal.displayWidth(text: label) > width
+                        puts label
+                        return
+                    end
+
+                    padding = width - Terminal.displayWidth(text: label)
                     print " "
                     portColour = port.starts_with?(ISM::Port::Default::LocalPrefix) ? Colour::Default::PortName : Colour::Default::Red
                     print port.colorize(portColour).back(background)
@@ -257,12 +262,12 @@ module ISM
                 # Example: /etc/local.d/*.start keeps the entire suffix red.
                 private def targets(paths : Array(String), directory : Bool)
                     minimum = directory ? Default::DirectoryWidth : Default::FileWidth
-                    width = Math.max(minimum, paths.max_of { |path| path.size } + 2)
+                    width = Math.max(minimum, paths.max_of { |path| Terminal.displayWidth(text: path) } + 2)
                     available = columns - Default::TargetsIndent.size
                     count = (available // width).clamp(1, directory ? 3 : 2)
 
                     paths.each_slice(count) do |row|
-                        text = row.map_with_index { |path, index| index == row.size - 1 ? path : path.ljust(width) }.join
+                        text = row.map_with_index { |path, index| index == row.size - 1 ? path : Terminal.padded(text: path, width: width) }.join
                         puts "#{Default::TargetsIndent}#{text.gsub(Default::Pattern) { |suffix| suffix.colorize(Colour::Default::SoftRed).to_s }}"
                     end
                 end

@@ -88,7 +88,7 @@ module ISM
                 ErrorUnknowArgumentHelp1 = "Use "
                 ErrorUnknowArgumentHelp2 = "#{CommandLine::Default::Name} --help "
                 ErrorUnknowArgumentHelp3 = "to learn how to use #{CommandLine::Default::Name}"
-                ProcessNotificationCharacters = "■"
+                ProcessNotificationCharacters = Terminal::Default::Marker
                 InternalErrorTitle = "Internal error"
                 TaskBuildingProcessErrorText1 = "The #{CommandLine::Default::Name}'s task located at "
                 TaskBuildingProcessErrorText2 = " is facing a compilation issue:"
@@ -179,15 +179,8 @@ module ISM
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation in process: "
 
-                TerminalDefaultRows = 24
-                CalculationDefaultColumns = 80
                 CalculationLeftEdgeFrames = 3
-                CalculationTextColourReset = "\e[0m"
-                {% if flag?(:powerpc64) || flag?(:ppc64) || flag?(:ppc64le) %}
-                    TerminalWindowSizeRequest = 0x40087468_u64
-                {% else %}
-                    TerminalWindowSizeRequest = 0x5413_u64
-                {% end %}
+                CalculationTextColourReset = Colorize.enabled? ? "\e[0m" : ""
                 UnavailableText1 = "#{CommandLine::Default::Name.capitalize} stopped due to some missing dependencies for the requested softwares:"
                 UnavailableText2 = " is missing for "
                 UnconfiguredSystemComponentText1 = "The system component "
@@ -294,7 +287,7 @@ module ISM
             end
 
             # Accepts explicit approval and defaults to no on EOF or redirected input.
-            def self.kernelResolutionAgreement(question : String, terminal : Bool = STDOUT.tty? && STDIN.tty?) : Bool
+            def self.kernelResolutionAgreement(question : String, terminal : Bool = Terminal.isInteractive && STDIN.tty?) : Bool
                 if !terminal
                     return false
                 end
@@ -309,7 +302,7 @@ module ISM
 
             # Reads a tristate build mode. Redirected runs and an empty reply use built-in.
             # Example: a reply of module requests m; EOF cancels without applying a change.
-            def self.kernelOptionEnableMode(terminal : Bool = STDOUT.tty? && STDIN.tty?) : String?
+            def self.kernelOptionEnableMode(terminal : Bool = Terminal.isInteractive && STDIN.tty?) : String?
                 if !terminal
                     return "y"
                 end
@@ -444,6 +437,12 @@ module ISM
 
             # Reads a single symbol with Tab completion and restores normal input on exit.
             def self.readKernelSymbol(prompt : String, symbols : Array(String)) : String?
+                if !Terminal.supportsAnimation
+                    STDOUT.print(prompt)
+                    STDOUT.flush
+                    return STDIN.gets(chomp: true)
+                end
+
                 entry = ""
                 listMatches = false
                 mode = LibC::Termios.new
@@ -512,7 +511,7 @@ module ISM
                         STDOUT.print("#{colourKernelSymbols(text: symbol)}\r\n")
                     end
                     if matches.size > Default::KernelCompletionLimit
-                        STDOUT.print("…\r\n")
+                        STDOUT.print("#{Terminal::Default::Ellipsis}\r\n")
                     end
                 end
 
@@ -537,7 +536,11 @@ module ISM
                     colour = ISM::Core::Colour::Default::Red
                 end
 
-                STDOUT.print("\r\e[2K#{prompt.colorize(ISM::Core::Colour::Default::Amber)}#{entry.colorize(colour)}")
+                width = calculationWidth
+                label = Terminal.fit(text: prompt, width: Math.max(0, width - Math.min(entry.size + 1, 16)))
+                available = Math.max(0, width - Terminal.displayWidth(text: label))
+                visible = entry[Math.max(0, entry.size - available)..]
+                STDOUT.print("\r\e[2K#{label.colorize(Colour::Default::Amber)}#{visible.colorize(colour)}")
                 STDOUT.flush
             end
 
@@ -1093,8 +1096,13 @@ module ISM
                 end
 
                 width = Math.max(columns - gap * 2, 1)
+                if !Colorize.enabled? && text.empty?
+                    puts "#{" " * gap}#{"-" * width}"
+                    return
+                end
+
                 label = fitCalculationText(text: text, width: width)
-                puts "#{" " * gap}#{label.ljust(width).colorize(ISM::Core::Colour::Default::White).back(ISM::Core::Colour::Default::InstallationBandBackground)}"
+                puts "#{" " * gap}#{Terminal.padded(text: label, width: width).colorize(ISM::Core::Colour::Default::White).back(ISM::Core::Colour::Default::InstallationBandBackground)}"
             end
 
             # Displays measured build times, installation times, totals and the log directory.
@@ -1241,7 +1249,7 @@ module ISM
 
             # Separates entries with the teal band and one blank line on each side.
             # Example: redirected searches use one blank line between entries.
-            def self.separator(terminal : Bool = STDOUT.tty?)
+            def self.separator(terminal : Bool = Terminal.supportsAnimation)
                 puts
 
                 if terminal
@@ -1267,7 +1275,7 @@ module ISM
             # Redraws the whole animation to fit the available terminal columns.
             # Example: a narrow terminal shows shortened waiting text without the heading.
             def self.calculationProgress(title : String, text : String, frame : Int32)
-                if !STDOUT.tty?
+                if !Terminal.supportsAnimation
                     return
                 end
 
@@ -1298,7 +1306,7 @@ module ISM
             # Example: on a leftward pass, the trail is drawn to the right of the highlight.
             private def self.calculationSweep(text : String, frame : Int32) : Tuple(String, Int32, Bool)
                 length = text.size
-                colour = ISM::Core::Colour.calculationHighlight(frame: frame + 1)
+                colour = Colour.animationColour(frame: frame + 1)
 
                 if length == 1
                     return {text.colorize(colour).to_s, 0, false}
@@ -1322,24 +1330,24 @@ module ISM
 
                 if distance <= last
                     trailStart = Math.max(0, distance - 3)
-                    trail = calculationTrail(text: text, first: trailStart, last: distance - 1, head: distance, colour: colour)
+                    trail = calculationTrail(text: text, first: trailStart, last: distance - 1, head: distance, frame: frame + 1)
                     remainder = calculationIdleText(text: text[(distance + 1)..], cursorAtStart: true)
                     return {"#{" " * trailStart}#{trail}#{text[distance].colorize(colour)}#{remainder}", distance, false}
                 end
 
                 position = cycle - step
                 trailEnd = Math.min(last, position + 3)
-                trail = calculationTrail(text: text, first: position + 1, last: trailEnd, head: position, colour: colour)
+                trail = calculationTrail(text: text, first: position + 1, last: trailEnd, head: position, frame: frame + 1)
                 remainder = calculationIdleText(text: text[0, position], cursorAtStart: false)
                 return {"#{remainder}#{text[position].colorize(colour)}#{trail}#{" " * (last - trailEnd)}", position, true}
             end
 
             # Draws up to three letters behind the highlight, fading with distance.
             # Example: the nearest letter is brightest, and the third is faintest.
-            private def self.calculationTrail(text : String, first : Int32, last : Int32, head : Int32, colour : Colorize::ColorRGB) : String
+            private def self.calculationTrail(text : String, first : Int32, last : Int32, head : Int32, frame : Int32) : String
                 return String.build do |output|
                     (first..last).each do |index|
-                        trailColour = ISM::Core::Colour.calculationTrail(highlight: colour, distance: (index - head).abs)
+                        trailColour = Colour.animationColour(frame: frame, distance: (index - head).abs)
                         output << text[index].colorize(trailColour)
                     end
                 end
@@ -1363,6 +1371,10 @@ module ISM
             # Removes the current animation and leaves room for the caller's final status.
             # Example: Done ! fits beside the heading only if the terminal is wide enough.
             def self.clearCalculationProgress(title : String)
+                if !Terminal.supportsAnimation
+                    return
+                end
+
                 width = calculationWidth
                 prefix = calculationPrefix(title: title, width: width, minimumTextWidth: Default::CalculationDoneText.size)
                 STDOUT.print("\r\e[2K#{prefix}\e[?25h")
@@ -1379,7 +1391,7 @@ module ISM
             # Prints the final calculation status using the current terminal width.
             # Example: a synchronization failure uses the same status styling as a task compilation failure.
             def self.calculationResult(title : String, text : String, success : Bool, fitToTerminal : Bool = true)
-                if !STDOUT.tty?
+                if !Terminal.supportsAnimation
                     STDOUT.puts "#{title}#{text}"
                     STDOUT.flush
                     return
@@ -1412,14 +1424,7 @@ module ISM
             # Returns the output terminal's current dimensions for both live displays.
             # Example: the software build view uses fewer rows on a short terminal.
             def self.outputTerminalSize : Tuple(Int32, Int32)
-                dimensions = LibC::TerminalWindowSize.new
-                result = LibC.terminal_ioctl(STDOUT.fd, LibC::ULong.new(Default::TerminalWindowSizeRequest), pointerof(dimensions))
-
-                if result == 0 && dimensions.columns > 0 && dimensions.rows > 0
-                    return {dimensions.columns.to_i, dimensions.rows.to_i}
-                end
-
-                return {Default::CalculationDefaultColumns, Default::TerminalDefaultRows}
+                return Terminal.terminalSize
             end
 
             # Keeps a heading when it fits beside the waiting text or final status.
@@ -1435,15 +1440,15 @@ module ISM
             # Fits the ASCII status text to the space available before adding colour.
             # Example: a 12-character limit displays a shortened waiting message.
             private def self.fitCalculationText(text : String, width : Int32) : String
-                if text.size <= width
+                if Terminal.displayWidth(text: text) <= width
                     return text
                 end
 
                 if width <= 3
-                    return text[0, width]
+                    return Terminal.fit(text: text, width: width)
                 end
 
-                return "#{text[0, width - 3]}..."
+                return "#{Terminal.fit(text: text, width: width - 3)}..."
             end
 
             def self.taskBuildError(error : String, path : String)
@@ -1513,7 +1518,7 @@ module ISM
 
             # Starts the progress line in the process that owns the terminal.
             # Example: a generated install task sends events to its parent instead of drawing in the pane.
-            def initialize(@forwarded : Bool = !InstallationOutput.taskToken.nil?, @terminal : Bool = STDOUT.tty?,
+            def initialize(@forwarded : Bool = !InstallationOutput.taskToken.nil?, @terminal : Bool = Terminal.supportsAnimation,
                            @independent : Bool = false)
                 @started = Time.instant
                 @lastSymbol = @started - Default::SymbolInterval
@@ -1638,10 +1643,10 @@ module ISM
             end
 
             # Fits a labelled detail to the terminal before applying foreground colours.
-            protected def renderDetail(label : String, lead : String, value : String, colour : Symbol | Colorize::ColorRGB, width : Int32) : String
+            protected def renderDetail(label : String, lead : String, value : String, colour : ISM::Core::Colour::Value, width : Int32) : String
                 leadWidth = Math.max(0, width - label.size)
                 valueWidth = Math.max(0, leadWidth - lead.size)
-                return "#{label[0, width].colorize(Colour::Default::White)}#{lead[0, leadWidth].colorize(Colour::Default::Amber)}#{value[0, valueWidth].colorize(colour)}"
+                return "#{label[0, width].colorize(Colour::Default::White)}#{lead[0, leadWidth].colorize(Colour::Default::Amber)}#{Terminal.fit(text: value, width: valueWidth).colorize(colour)}"
             end
 
             # Provides the heading above the shared animated detail display.
@@ -1657,7 +1662,7 @@ module ISM
 
             # Returns each label, optional lead-in and value so clipping happens before adding terminal escapes.
             # Example: a native check displays None in grey.
-            protected def detailLines : Array(Tuple(String, String, String, Symbol | Colorize::ColorRGB))
+            protected def detailLines : Array(Tuple(String, String, String, ISM::Core::Colour::Value))
                 elapsed = elapsedTime
                 symbol = Default::NoSymbol
                 symbolColour = Colour::Default::DarkGray
@@ -1679,7 +1684,7 @@ module ISM
                         {Default::SymbolLabel, "", symbol, symbolColour},
                         {Default::PhaseLabel, "", phase, Colour::Default::Green},
                         {Default::AttemptLabel, attemptLead, attemptValue, attemptColour},
-                        {Default::CandidateLabel, "", @checkedCandidates.to_s, Colour::Default::Purple}] of Tuple(String, String, String, Symbol | Colorize::ColorRGB)
+                        {Default::CandidateLabel, "", @checkedCandidates.to_s, Colour::Default::Purple}] of Tuple(String, String, String, ISM::Core::Colour::Value)
             end
 
             # Returns the cursor to the animation row before drawing or clearing it.
@@ -1801,7 +1806,7 @@ module ISM
             @displayLock = Thread::Mutex.new
 
             # Opens the same live display used for kernel calculations in install and update planning.
-            def initialize(initialRequests : Int32, @terminalOutput : Bool = STDOUT.tty?)
+            def initialize(initialRequests : Int32, @terminalOutput : Bool = Terminal.supportsAnimation)
                 @detected = 0
                 @corrected = 0
                 @checked = Set(String).new
@@ -1919,7 +1924,7 @@ module ISM
             end
 
             # Uses the same port, software and active-option colours as the installation list.
-            protected def renderDetail(label : String, lead : String, value : String, colour : Symbol | Colorize::ColorRGB, width : Int32) : String
+            protected def renderDetail(label : String, lead : String, value : String, colour : ISM::Core::Colour::Value, width : Int32) : String
                 if label != Default::SoftwareLabel || @current.empty?
                     return super(label: label, lead: lead, value: value, colour: colour, width: width)
                 end
@@ -1934,7 +1939,7 @@ module ISM
                 parts = [{label, Colour::Default::White},
                          {port, portColour},
                          {":", Colour::Default::White},
-                         {@current, Colour::Default::Green}] of Tuple(String, Symbol | Colorize::ColorRGB)
+                         {@current, Colour::Default::Green}] of Tuple(String, ISM::Core::Colour::Value)
 
                 unless @currentPass.empty?
                     parts << {Default::PassFormat % {@currentPass}, Colour::Default::Red}
@@ -1943,15 +1948,15 @@ module ISM
                 remaining = width
                 return String.build do |output|
                     parts.each do |text, partColour|
-                        clipped = text[0, remaining]
+                        clipped = Terminal.fit(text: text, width: remaining)
                         output << clipped.colorize(partColour)
-                        remaining -= clipped.size
+                        remaining -= Terminal.displayWidth(text: clipped)
                     end
                 end
             end
 
             # Reports discovered work without treating it as a known total.
-            protected def detailLines : Array(Tuple(String, String, String, Symbol | Colorize::ColorRGB))
+            protected def detailLines : Array(Tuple(String, String, String, ISM::Core::Colour::Value))
                 current = @current
                 colour = Colour::Default::Green
 
@@ -1965,7 +1970,7 @@ module ISM
                 lines = [{KernelCalculationOutput::Default::ElapsedLabel, "", elapsedTime, Colour::Default::Amber},
                         {Default::PhaseLabel, "", @phase, Colour::Default::Blue},
                         {Default::SoftwareLabel, "", current, colour},
-                        {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Tuple(String, String, String, Symbol | Colorize::ColorRGB)
+                        {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Tuple(String, String, String, ISM::Core::Colour::Value)
 
                 if @detected > 0
                     lines << {Default::DetectedLabel, "", @detected.to_s, Colour::Default::SoftRed}
@@ -2029,13 +2034,14 @@ module ISM
                 EventStart = '\u001e'
                 EventEnd = '\u001f'
                 TerminalEscapePattern = /\e\[[0-?]*[ -\/]*[@-~]|\e\][^\a\e]*(?:\a|\e\\)/
-                NonAsciiPattern = /[^\x20-\x7e]/
+                NonAsciiPattern = /[^\x00-\x7f]/
+                ControlPattern = /[[:cntrl:]\x{2028}\x{2029}]/
 
             end
 
             # Streams an installation into per-software logs and a bounded terminal view.
             # Example: each build adds its latest ten lines to the view while retaining the full log.
-            def initialize(@token : String, @logPaths : Array(String), @terminal : Bool = STDOUT.tty?,
+            def initialize(@token : String, @logPaths : Array(String), @terminal : Bool = Terminal.supportsAnimation,
                            @traceReport : Proc(Array(String), String, Bool, String)? = nil)
                 @index = -1
                 @log = nil
@@ -2060,6 +2066,7 @@ module ISM
 
             class_property taskToken : String? = nil
 
+            @plainOutput = Terminal::PlainOutput.new
             @traceData = IO::Memory.new
             @loggingReport = false
 
@@ -2214,10 +2221,11 @@ module ISM
                 end
             end
 
-            # Writes the complete stream to disk before preparing any display lines.
+            # Log full lines without console formatting before fitting the preview to the pane.
             # Example: a truncated configure line is retained in full in its log.
             private def writeOutput(text : String)
-                writeSoftwareLog(text: text)
+                plain = @plainOutput.filter(text: text)
+                writeSoftwareLog(text: plain)
 
                 if @loggingReport
                     return
@@ -2246,7 +2254,11 @@ module ISM
                         end
                     end
                 else
-                    STDOUT.write(text.to_slice)
+                    if @terminal
+                        STDOUT.write(text.to_slice)
+                    else
+                        STDOUT.write(plain.to_slice)
+                    end
                     STDOUT.flush
                 end
             end
@@ -2404,7 +2416,7 @@ module ISM
                 end
 
                 pauseStageView
-                accepted = Notification.kernelResolutionAgreement(question: question, terminal: @terminal && STDIN.tty?)
+                accepted = Notification.kernelResolutionAgreement(question: question, terminal: Terminal.isInteractive && STDIN.tty?)
                 replies.puts(accepted ? Default::KernelAcceptedReply : Default::KernelDeclinedReply)
                 replies.flush
             ensure
@@ -2419,7 +2431,7 @@ module ISM
 
                 pauseStageView
                 answer : String? = nil
-                if @terminal && STDIN.tty?
+                if Terminal.isInteractive && STDIN.tty?
                     if replacement
                         answer = Notification.readKernelSymbol(prompt: Notification::Default::KernelReplacementPrompt, symbols: @kernelSymbols)
                     else
@@ -2442,7 +2454,7 @@ module ISM
                 pauseStageView
                 answer : String? = nil
 
-                if @terminal && STDIN.tty?
+                if Terminal.isInteractive && STDIN.tty?
                     answer = Notification.readKernelReplacementNumber
                 end
 
@@ -2464,6 +2476,7 @@ module ISM
                 end
 
                 closeLog
+                @plainOutput = Terminal::PlainOutput.new
                 @log = File.open(path, "w")
                 @index = nextIndex
 
@@ -2545,6 +2558,10 @@ module ISM
             # Draws the latest build lines with equal space on both sides of the pane.
             # Example: an 80-column terminal shows a 78-column pane.
             private def drawBuildView(columns : Int32, height : Int32)
+                if !@terminal
+                    return
+                end
+
                 clearStageView(height: height)
                 rowCount = Math.min(Default::ViewRows, Math.max(height - 3, 0))
                 margin = " " * Default::ViewSideMargin
@@ -2588,10 +2605,13 @@ module ISM
             # Makes compiler lines safe to redraw without moving the terminal cursor.
             # Example: tabs become spaces in the view while the original bytes stay in the log.
             private def formatStageLine(line : String, width : Int32) : String
-                # Normalize typographic quotes before limiting each pane cell to one ASCII column.
-                printable = line.tr("‘’“”", "''\"\"")
-                text = printable.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::NonAsciiPattern, "?")
-                return text[0, width].ljust(width)
+                printable = line.scrub
+                if !Terminal.supportsUnicode
+                    printable = printable.tr("‘’“”", "''\"\"").gsub(Default::NonAsciiPattern, "?")
+                end
+
+                text = printable.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::ControlPattern, "?")
+                return Terminal.padded(text: text, width: width)
             end
 
             # Closes the shaded pane from the bottom up and leaves the cursor at its first row.

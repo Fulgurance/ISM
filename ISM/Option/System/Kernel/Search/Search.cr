@@ -134,7 +134,7 @@ module ISM
                     end
 
                     # Keeps field names white while applying the caller's colour to the value.
-                    private def showField(label : String, value : String, colour : Symbol | Colorize::ColorRGB)
+                    private def showField(label : String, value : String, colour : ISM::Core::Colour::Value)
                         title = label.colorize(ISM::Core::Colour::Default::White)
                         puts "#{title} #{value.colorize(colour)}"
                     end

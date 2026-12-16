@@ -168,7 +168,12 @@ module ISM
             @frameIndex = 0
             @calculationTitle = ""
             @calculationFrameVisible = false
-            @calculationTerminal = STDOUT.tty?
+            @calculationTerminal = Core::Terminal.supportsAnimation
+
+            if Core::Terminal::Default::Limited
+                Colorize.enabled = false
+            end
+
             @settings = CommandLine::Settings.new
             @components = Array(Software::Information).new
             @availableKernels = Array(ISM::AvailableKernel).new
@@ -1953,6 +1958,10 @@ module ISM
         end
 
         def setTerminalTitle(title : String)
+            if !Core::Terminal.supportsTerminalTitle
+                return
+            end
+
             if @initialTerminalTitle == ""
                 @initialTerminalTitle= "\e"
             end

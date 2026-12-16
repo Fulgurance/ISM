@@ -766,11 +766,20 @@ module ISM
         # Example: narrowing the terminal removes the mirror address first.
         private def showDownloadProgress(displayName : DownloadDisplayName, uri : URI, total : UInt64,
                                          length : UInt64? = nil, speed : Int64? = nil, complete = false)
+            redraw = Core::Terminal.supportsAnimation || Core::Terminal.forwardedProgress
+            if !redraw && !complete
+                return
+            end
+
             progress = downloadProgressLabel(total: total, length: length, complete: complete)
             line = formatDownloadProgress(displayName: displayName, location: downloadLocation(uri: uri),
                                           size: total.humanize_bytes(unit_separator: " "), progress: progress,
                                           speed: speed, columns: downloadTerminalColumns)
-            STDOUT.print("\r\e[2K#{line}")
+            if redraw
+                STDOUT.print("\r\e[2K")
+            end
+
+            STDOUT.print(line)
 
             if complete
                 STDOUT.puts
@@ -782,24 +791,7 @@ module ISM
         # Measures the controlling terminal even when the task's stdout is captured.
         # Example: a task in a 60-column terminal still gets 60 through /dev/tty.
         private def downloadTerminalColumns : Int32
-            dimensions = IO::Memory.new
-            status = File.open("/dev/tty") do |terminal|
-                Process.run(command: "stty", args: ["size"], input: terminal, output: dimensions,
-                            error: Process::Redirect::Close)
-            end
-
-            if status.success?
-                columns = dimensions.to_s.split.last?.try { |value| value.to_i? }
-
-                if columns && columns > 0
-                    return columns
-                end
-            end
-
-            return 80
-
-            rescue IO::Error
-                return 80
+            return Core::Terminal.terminalSize.first
         end
 
         # Prioritizes progress and size, then fits the name and address before adding colour.
@@ -831,7 +823,7 @@ module ISM
             end
 
             if detailsWidth + 3 >= width
-                return truncateDownloadLabel(text: progress, width: width).colorize(ISM::Core::Colour::Default::Green).toggle(true).to_s
+                return truncateDownloadLabel(text: progress, width: width).colorize(ISM::Core::Colour::Default::Green).to_s
             end
 
             labelWidth = width - detailsWidth - 3
@@ -840,23 +832,23 @@ module ISM
                 labelWidth -= rate.size + 3
             end
 
-            nameWidth = downloadLabelWidth(text: name) + downloadLabelWidth(text: extension)
+            nameWidth = Core::Terminal.displayWidth(text: name) + Core::Terminal.displayWidth(text: extension)
             addressWidth = labelWidth - nameWidth - 3
             paintedName = formatDownloadName(name: name, extension: extension, width: labelWidth)
-            marker = "| ".colorize(ISM::Core::Colour::Default::Green).toggle(true)
-            status = progress.colorize(ISM::Core::Colour::Default::Green).toggle(true)
+            marker = "| ".colorize(ISM::Core::Colour::Default::Green)
+            status = progress.colorize(ISM::Core::Colour::Default::Green)
             text = String::Builder.new
             text << indentation << marker << paintedName << " [" << size << ", " << status << ']'
 
             if !rate.empty?
-                openingBrace = "{".colorize(ISM::Core::Colour::Default::Green).toggle(true)
-                closingBrace = "}".colorize(ISM::Core::Colour::Default::Green).toggle(true)
+                openingBrace = "{".colorize(ISM::Core::Colour::Default::Green)
+                closingBrace = "}".colorize(ISM::Core::Colour::Default::Green)
                 text << ' ' << openingBrace << rate << closingBrace
             end
 
             if addressWidth >= 8 && !address.empty?
                 shownAddress = truncateDownloadLabel(text: address, width: addressWidth)
-                text << " (" << shownAddress.colorize(ISM::Core::Colour::Default::Magenta).toggle(true) << ')'
+                text << " (" << shownAddress.colorize(ISM::Core::Colour::Default::Magenta) << ')'
             end
 
             return text.to_s
@@ -865,11 +857,11 @@ module ISM
         # Keeps the original extension colour when space allows the extension to fit.
         # Example: Sources.tar.xz can shorten to S….tar.xz.
         private def formatDownloadName(name : String, extension : String, width : Int32) : String
-            extensionWidth = downloadLabelWidth(text: extension)
+            extensionWidth = Core::Terminal.displayWidth(text: extension)
 
             if extensionWidth + 2 <= width
                 shownName = truncateDownloadLabel(text: name, width: width - extensionWidth)
-                return "#{shownName}#{extension.colorize(ISM::Core::Colour::Default::FileExtension).toggle(true)}"
+                return "#{shownName}#{extension.colorize(ISM::Core::Colour::Default::FileExtension)}"
             end
 
             return truncateDownloadLabel(text: "#{name}#{extension}", width: width)
@@ -889,26 +881,9 @@ module ISM
             end
         end
 
-        # Budgets two columns for non-ASCII graphemes so wide names have room.
-        # Example: a wide CJK character is kept intact when truncating.
-        private def downloadLabelWidth(text : String) : Int32
-            return text.each_grapheme.sum { |grapheme| downloadGraphemeWidth(text: grapheme.to_s) }
-        end
-
-        # Estimates one grapheme's display width without including ANSI colour sequences.
-        # Example: an ASCII letter occupies one column.
-        private def downloadGraphemeWidth(text : String) : Int32
-            if text.ascii_only?
-                return 1
-            end
-
-            return 2
-        end
-
-        # Truncates at a grapheme boundary and leaves space for a visible ellipsis.
-        # Example: truncating "Sources" to four columns gives "So…".
+        # Reserve one column for the truncation marker, keeping whole characters.
         private def truncateDownloadLabel(text : String, width : Int32) : String
-            if downloadLabelWidth(text: text) <= width
+            if Core::Terminal.displayWidth(text: text) <= width
                 return text
             end
 
@@ -916,27 +891,7 @@ module ISM
                 return ""
             end
 
-            if width == 1
-                return "."
-            end
-
-            available = width - 2
-
-            String.build do |output|
-                text.each_grapheme do |grapheme|
-                    segment = grapheme.to_s
-                    columns = downloadGraphemeWidth(text: segment)
-
-                    if columns > available
-                        break
-                    end
-
-                    output << segment
-                    available -= columns
-                end
-
-                output << "…"
-            end
+            return "#{Core::Terminal.fit(text: text, width: width - 1)}#{Core::Terminal::Default::Ellipsis}"
         end
 
         # Keeps in-progress transfers below 100% until the destination has been replaced.

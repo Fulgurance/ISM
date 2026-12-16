@@ -26,6 +26,9 @@ lib LibC
     end
 
     fun terminal_ioctl = ioctl(fd : Int, request : ULong, size : TerminalWindowSize*) : Int
+    fun terminalLocale = newlocale(mask : Int, name : UInt8*, base : Void*) : Void*
+    fun terminalUseLocale = uselocale(locale : Void*) : Void*
+    fun terminalCellWidth = wcwidth(character : Int) : Int
 
     fun lremovexattr(path : Char*, name : Char*) : Int
 

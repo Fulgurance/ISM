@@ -73,7 +73,7 @@ module ISM
 
                     getter label : String
                     getter value : String
-                    getter colour : Symbol | Colorize::ColorRGB
+                    getter colour : ISM::Core::Colour::Value
 
                     def initialize(@label, @value, @colour)
                     end
@@ -100,7 +100,7 @@ module ISM
 
                 # Wrap long descriptions and titles without losing indentation or colour.
                 # Example: a source path can be wider than the whole terminal.
-                private def wrapped(value : String, indent : String, colour : Symbol | Colorize::ColorRGB, prefix : String = "")
+                private def wrapped(value : String, indent : String, colour : ISM::Core::Colour::Value, prefix : String = "")
                     width = Math.max(1, columns - indent.size)
                     remaining = value
                     lead = prefix
@@ -110,11 +110,16 @@ module ISM
                         lead = ""
                     end
 
-                    while remaining.size > width - lead.size
+                    while Terminal.displayWidth(text: remaining) > width - lead.size
                         limit = width - lead.size
-                        split = remaining.rindex(' ', limit) || limit
+                        part = Terminal.fit(text: remaining, width: limit)
+                        if part.empty?
+                            break
+                        end
+
+                        split = part.rindex(' ') || part.size
                         if split == 0
-                            split = limit
+                            split = part.size
                         end
 
                         puts "#{indent}#{lead}#{remaining[0, split].colorize(colour)}"
@@ -273,7 +278,7 @@ module ISM
                     width = columns - indent.size
 
                     values.each do |field|
-                        length = field.label.size + 2 + field.value.size
+                        length = field.label.size + 2 + Terminal.displayWidth(text: field.value)
                         if used > 0 && used + Default::Gap.size + length > width
                             puts
                             used = 0

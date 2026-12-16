@@ -4,6 +4,21 @@ module ISM
 
         module Colour
 
+            alias Value = Symbol | Colorize::Color256 | Colorize::ColorRGB
+
+            # Select one colour per role before the first frame is drawn.
+            def self.selectColour(rgb : Colorize::ColorRGB, indexed : UInt8, basic : Symbol) : Value
+                if Terminal.supportsTrueColour
+                    return rgb
+                end
+
+                if Terminal.supports256Colours
+                    return Colorize::Color256.new(indexed)
+                end
+
+                return basic
+            end
+
             module Default
 
                 Green = :green
@@ -16,17 +31,21 @@ module ISM
                 BrightRed = :light_red
                 BrightMagenta = :light_magenta
 
-                SoftRed = Colorize::ColorRGB.new(255, 100, 100)
-                Amber = Colorize::ColorRGB.new(255, 170, 0)
-                Purple = Colorize::ColorRGB.new(167, 114, 235)
+                SoftRed = Colour.selectColour(rgb: Colorize::ColorRGB.new(255, 100, 100), indexed: 203, basic: :light_red)
+                Amber = Colour.selectColour(rgb: Colorize::ColorRGB.new(255, 170, 0), indexed: 214, basic: :light_yellow)
+                Purple = Colour.selectColour(rgb: Colorize::ColorRGB.new(167, 114, 235), indexed: 135, basic: :light_magenta)
                 SoftwareVersion = SoftRed
                 PortName = SoftRed
                 ErrorDetails = SoftRed
                 FileExtension = SoftRed
-                MessageBackground = Colorize::ColorRGB.new(80, 80, 80)
-                BuildOutputBackground = Colorize::ColorRGB.new(27, 48, 52)
-                InstallationBandBackground = Colorize::ColorRGB.new(36, 64, 60)
+                MessageBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(80, 80, 80), indexed: 239, basic: :blue)
+                BuildOutputBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(27, 48, 52), indexed: 235, basic: :blue)
+                InstallationBandBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(36, 64, 60), indexed: 23, basic: :green)
 
+                TitleBackground = Terminal.supports256Colours ? InstallationBandBackground : Blue
+                ConsoleHighlights = {:light_red, :light_yellow, :light_green, :light_cyan, :light_blue, :light_magenta}
+                ConsoleTrails = {:red, :yellow, :green, :cyan, :blue, :magenta}
+                ConsoleFramesPerColour = 20
                 AnimationCycleFrames = 120
                 AnimationHalfCycleFrames = 60
                 AnimationChannelFrames = 20
@@ -36,6 +55,45 @@ module ISM
                 AnimationTrailBackground = 40
                 AnimationTrailScale = 4
 
+            end
+
+            # Preserve the sweep position while adapting the head and trail to the available palette.
+            def self.animationColour(frame : Int32, distance : Int32 = 0) : Value
+                if !Terminal.supports256Colours
+                    index = (frame // Default::ConsoleFramesPerColour) % Default::ConsoleHighlights.size
+                    if distance == 0
+                        return Default::ConsoleHighlights[index]
+                    elsif distance == 1
+                        return Default::ConsoleTrails[index]
+                    elsif distance == 2
+                        return :light_gray
+                    end
+
+                    return Default::DarkGray
+                end
+
+                colour = calculationHighlight(frame: frame)
+                if distance > 0
+                    colour = calculationTrail(highlight: colour, distance: distance)
+                end
+
+                if Terminal.supportsTrueColour
+                    return colour
+                end
+
+                red = cubeLevel(channel: colour.red)
+                green = cubeLevel(channel: colour.green)
+                blue = cubeLevel(channel: colour.blue)
+                return Colorize::Color256.new((16 + 36 * red + 6 * green + blue).to_u8)
+            end
+
+            # Map one channel to the six xterm cube levels, starting at 0 and 95.
+            private def self.cubeLevel(channel : UInt8) : Int32
+                if channel < 48
+                    return 0
+                end
+
+                return Math.max(1, (channel.to_i - 35) // 40)
             end
 
             # Cycles the calculation highlight through red, blue and green.

@@ -197,7 +197,9 @@ module ISM
                     # Start ordinary task work with the service account's credentials.
                     ISM::Core::Security.dropToIsm
 
-                    Colorize.enabled = true
+                    # The task sends its output through a pipe to the invoking terminal.
+                    Colorize.enabled = #{Colorize.enabled? && Core::Terminal.supportsAnimation}
+                    ISM::Core::Terminal.forwardedProgress = #{Core::Terminal.supportsAnimation}
                     STDOUT.sync = true
                     ISM::Core::InstallationOutput.taskToken = "#{outputToken}"
 

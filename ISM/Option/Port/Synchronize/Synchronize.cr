@@ -46,7 +46,7 @@ module ISM
                     ports = Ism.ports.uniq { |port| port.name }
                     previousCheckouts = checkedOutPorts(ports: ports)
 
-                    if STDOUT.tty?
+                    if ISM::Core::Terminal.supportsAnimation
                         Ism.startCalculationAnimation(title: Default::SynchronizationTitle, text: CommandLine::Default::SynchronizationWaitingText)
                     end
 
