@@ -39,7 +39,7 @@ module ISM
                     Core::Notification.runningProcess("#{Default::Text1}#{ARGV[3]}#{Default::Text2}#{software.colouredFullVersionName}")
                 rescue exception
                     Core::Notification.error(message: Default::Failure % exception.message.to_s.inspect, error: nil)
-                    Ism.exitProgram(code: 1)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::PatchOperationFailure)
                 end
 
             end

@@ -42,7 +42,7 @@ module ISM
 
                     def start
                         if !Ism.changeKernelConfigurationOption(symbol: ARGV[3], enabled: @enabled)
-                            Ism.exitProgram(code: 1)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::KernelConfigurationFailure)
                         end
                     end
 

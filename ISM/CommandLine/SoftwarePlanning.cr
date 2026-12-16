@@ -68,7 +68,7 @@ module ISM
                         cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
                         ISM::Core::Notification.unconfiguredSystemComponent(component)
-                        exitProgram
+                        exitProgram(code: ISM::Core::ExitCode::UnconfiguredSystemComponent)
                     end
                 end
             end
@@ -215,7 +215,7 @@ module ISM
                         cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
                         ISM::Core::Notification.unavailableDependency(softwares[0],softwares[1])
-                        exitProgram
+                        exitProgram(code: ISM::Core::ExitCode::DependencyResolutionFailure)
                     end
 
                 end
@@ -293,7 +293,7 @@ module ISM
             cleanCalculationAnimation
             ISM::Core::Notification.calculationDone
             Core::Notification.packageChoiceConflict(conflict: conflict)
-            exitProgram(code: 1)
+            exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
         end
 
         def getDependencyTree(software : Software::Information, softwareList : Hash(String, Software::Information), calculatedDependencies = Hash(String, Array(Software::Information)).new) : Array(Software::Information)
@@ -476,7 +476,7 @@ module ISM
                                 cleanCalculationAnimation
                                 ISM::Core::Notification.calculationDone
                                 ISM::Core::Notification.inextricableDependencies([calculatedDependencies[key1],calculatedDependencies[key2]])
-                                exitProgram
+                                exitProgram(code: ISM::Core::ExitCode::CircularDependency)
                             end
 
                         end

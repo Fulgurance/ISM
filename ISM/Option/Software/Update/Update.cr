@@ -34,7 +34,7 @@ module ISM
                     #No update
                     if Ism.requestedSoftwares.empty?
                         ISM::Core::Notification.noUpdatesAvailable
-                        Ism.exitProgram
+                        Ism.exitProgram(code: ISM::Core::ExitCode::Success)
                     end
 
 
@@ -56,7 +56,7 @@ module ISM
                     end
                 rescue exception : ArgumentError
                     ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
-                    Ism.exitProgram(code: 1)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::UpdateFailure)
                 end
 
             end

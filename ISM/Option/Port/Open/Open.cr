@@ -97,6 +97,7 @@ module ISM
                 rescue exception
                     message = Default::InvalidSourceText % {source.inspect, exception.message}
                     ISM::Core::Notification.runningProcess(message: ISM::Core::Notification.colourReasonLabels(text: message, textColour: ISM::Core::Colour::Default::White), failed: true)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::PortOpenFailure)
                 end
 
             end

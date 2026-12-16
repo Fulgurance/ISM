@@ -30,7 +30,7 @@ module ISM
                     Ism.showVulnerabilities(request: ARGV[1])
                 rescue exception : ArgumentError
                     Core::Notification.error(message: exception.message.to_s, error: nil)
-                    Ism.exitProgram(code: 1)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::AdvisoryLookupFailure)
                 end
 
             end

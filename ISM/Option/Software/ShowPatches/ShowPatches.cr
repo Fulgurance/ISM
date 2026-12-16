@@ -49,7 +49,7 @@ module ISM
 
                     if matches.size > 1
                         Core::Notification.ambiguousSearch(matches.map { |entry| entry.fullVersionName })
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
                     elsif matches.empty?
                         raise ArgumentError.new(Default::Unknown % request.inspect)
                     end
@@ -63,7 +63,7 @@ module ISM
                         showHelp
 
                         if ARGV.size > 3
-                            Ism.exitProgram(code: 1)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::InvalidArgument)
                         end
 
                         return
@@ -74,11 +74,11 @@ module ISM
                     verified = Core::Notification.showPatches(software: software, installed: installed)
 
                     if !verified
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::PatchVerificationFailure)
                     end
                 rescue exception
                     Core::Notification.error(message: Default::Failure % {ARGV[2]?.inspect, exception.message.to_s.inspect}, error: nil)
-                    Ism.exitProgram(code: 1)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::PatchOperationFailure)
                 end
 
             end

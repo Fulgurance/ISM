@@ -48,14 +48,14 @@ module ISM
 
                         if !number || number < 1
                             ISM::Core::Notification.error((ISM::Option::Security::Keyring::Delete::Default::EnterAPositiveEntryNumberText % {Default::IndexInstructions}), nil)
-                            Ism.exitProgram(code: 1)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::InvalidArgument)
                         end
 
                         removed = keyring.deleteEntry(number: number)
 
                         if !removed
                             ISM::Core::Notification.error("#{Default::MissingText}#{number}. #{Default::IndexInstructions}", nil)
-                            Ism.exitProgram(code: 1)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::KeyringFailure)
                         end
 
                         ISM::Core::Notification.runningProcess(Default::DeletedText)

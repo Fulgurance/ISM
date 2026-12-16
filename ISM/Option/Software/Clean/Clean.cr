@@ -48,7 +48,7 @@ module ISM
                 rescue exception : ArgumentError
                     Ism.cleanCalculationAnimation
                     ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
-                    Ism.exitProgram(code: 1)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::CleanupFailure)
                 end
 
             end

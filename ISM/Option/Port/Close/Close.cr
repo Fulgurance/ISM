@@ -47,6 +47,7 @@ module ISM
                             ISM::Port.delete(ARGV[2])
                         else
                             ISM::Core::Notification.error("#{Default::NoMatchFoundText1}#{ARGV[2]}#{Default::NoMatchFoundText2}",nil)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::PortNotOpen)
                         end
                     end
                 end

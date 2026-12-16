@@ -65,7 +65,7 @@ module ISM
                         query = argument.strip.upcase.lchop("CONFIG_")
                         if ARGV.size != 4 || query.empty?
                             showHelp
-                            Ism.exitProgram(code: 1)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::InvalidArgument)
                         end
 
                         if !Ism.kernelIsSelected
@@ -207,7 +207,7 @@ module ISM
                         puts message.colorize(red)
                         puts
                         puts "#{label} #{reason.colorize(red)}"
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::KernelSearchFailure)
                     end
 
                 end

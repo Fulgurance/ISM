@@ -46,7 +46,7 @@ module ISM
                             #No match found
                             if !matchingComponent.isValid
                                 ISM::Core::Notification.noMatchFound([userRequest])
-                                Ism.exitProgram
+                                Ism.exitProgram(code: ISM::Core::ExitCode::UnknownComponent)
                             end
 
                             matchingComponent.writeConfiguration(matchingComponent.settingsFilePath)

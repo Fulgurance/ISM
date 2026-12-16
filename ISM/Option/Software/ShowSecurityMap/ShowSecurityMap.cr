@@ -39,7 +39,7 @@ module ISM
                         showHelp
 
                         if ARGV.size > 3
-                            Ism.exitProgram(code: 1)
+                            Ism.exitProgram(code: ISM::Core::ExitCode::InvalidArgument)
                         end
 
                         return
@@ -53,14 +53,14 @@ module ISM
 
                     if !software
                         Core::Notification.error(message: Default::UnknownSoftware % request.inspect, error: nil)
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareNotFound)
                     end
 
                     path = software.securityMapFilePath
 
                     if !File.file?(path)
                         Core::Notification.error(message: Default::MissingMap % software.fullVersionName, error: nil)
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::SecurityMapFailure)
                     end
 
                     map = ISM::Software::SecurityMap.readData(path)
@@ -69,7 +69,7 @@ module ISM
                     rescue exception
                         message = Default::ReadFailure % {request.inspect, exception.message.to_s.inspect}
                         Core::Notification.error(message: message, error: nil)
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::SecurityMapFailure)
                 end
 
                 # Match complete names only. An unknown version must never select another map.
@@ -92,7 +92,7 @@ module ISM
 
                     if matches.size > 1
                         Core::Notification.ambiguousSearch(matches.map { |entry| entry.fullVersionName })
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
                     end
 
                     return matches.first?

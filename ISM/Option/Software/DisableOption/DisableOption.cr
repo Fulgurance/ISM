@@ -41,6 +41,7 @@ module ISM
                         if !matchingSoftware.isValid
                             puts "#{Default::NoMatchFound}#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
+                            Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareNotFound)
                         else
                             if ARGV[2] == @shortText || ARGV[2] == @longText
                                 match = false
@@ -61,20 +62,21 @@ module ISM
 
                                     if conflict
                                         ISM::Core::Notification.error(conflict, nil)
-                                        Ism.exitProgram(code: 1)
+                                        Ism.exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
                                     end
 
                                     conflict = matchingSoftware.optionGroupConflict(matchingOption.name)
 
                                     if conflict
                                         ISM::Core::Notification.error(conflict, nil)
-                                        Ism.exitProgram(code: 1)
+                                        Ism.exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
                                     end
 
                                     matchingSoftware.writeConfiguration(matchingSoftware.settingsFilePath)
                                     ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{matchingOption.name.colorize(ISM::Core::Colour::Default::Green)}#{Default::SetText2}#{matchingSoftwareText}")
                                 else
                                     ISM::Core::Notification.error( "#{Default::OptionNoMatchFound1}#{ARGV[3].colorize(ISM::Core::Colour::Default::Green)}#{Default::OptionNoMatchFound2}#{matchingSoftwareText}",nil)
+                                    Ism.exitProgram(code: ISM::Core::ExitCode::UnknownOption)
                                 end
                             else
                                 showHelp

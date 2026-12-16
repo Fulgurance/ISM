@@ -103,6 +103,10 @@ module ISM
                     availableSoftwareLabel = Default::TotalAvailableSoftwaresText % {softwareNoun}
                     puts "#{availableSoftwareLabel.colorize(ISM::Core::Colour::Default::Green)} #{softwareCount}"
 
+                    if !failed.empty?
+                        Ism.exitProgram(code: ISM::Core::ExitCode::SynchronizationFailure)
+                    end
+
                 end
 
                 # Prints the final status before any per-port diagnostic.

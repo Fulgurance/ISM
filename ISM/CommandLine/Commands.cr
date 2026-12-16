@@ -80,7 +80,7 @@ module ISM
 
             if count > option.minimumArguments && !option.multiple
                 option.showHelp
-                exit 1
+                exit ISM::Core::ExitCode::InvalidArgument
             end
 
             if count < option.minimumArguments || option.subjectFirst != subjectProvided
@@ -101,7 +101,7 @@ module ISM
                 showCommandList
             end
 
-            exit 1
+            exit ISM::Core::ExitCode::InvalidArgument
         end
 
         private def showCommandList

@@ -8,12 +8,19 @@ module ISM
 
                 CheckWhetherTheUidAndGidBitsAreText = "Check whether the uid and gid bits are set."
                 FailedToSetPermissionsOnText = "Failed to set permissions %s on %s"
-                FailedToSetTheSystemAccessForText = "Failed to set the system access for /%s"
                 CouldNotChangeSystemAccessText = "Could not change system access"
                 ExecutionFailureTitle = "Execution failure"
                 FunctionExecutionFailure = "Failed to execute the function"
 
                 Id = 250
+                ProtectedDirectories = {"usr/lib64", "usr/bin", "usr/sbin", "usr/libexec"}
+                AttributeCommand = "/usr/bin/chattr"
+                AttributeBatchBytes = 32768
+                UnsupportedAttribute = /\Achattr: (?:Operation not supported|Inappropriate ioctl for device|Function not implemented) while (?:reading|setting) flags on (.+)\z/
+                ProtectionUnavailable = "Immutable attributes are unavailable for %s."
+                ProtectionFailed = "Could not change immutable attributes for %s. %s"
+                MissingProtectionTargets = "No eligible system directories were found."
+                UnsafeSystemDirectory = "Refusing to follow a symbolic link at %s."
 
             end
 
@@ -125,108 +132,135 @@ module ISM
                                     exception: exception)
             end
 
-            # Sets the immutable attribute on the system libraries.
-            # Example: Locking protects usr/lib64 under the configured root.
-            private def self.setLibSystemAccess(commandLine : CommandLine, locked : Bool)
-                mode = (locked ? "+" : "-")
-                target = "usr/lib64"
+            # Use explicit paths because recursive chattr may hide errors from individual files.
+            # Example: a symlink in usr/bin must never change an unrelated target.
+            private def self.setDirectorySystemAccess(commandLine : CommandLine, directory : String, locked : Bool,
+                                                      guard : Software::SecurityMetadata::MountGuard) : Int32
+                pending = [directory]
+                paths = Array(String).new
+                bytes = 0
+                changed = 0
 
-                command = "/usr/bin/chattr -R -f #{mode}i #{commandLine.settings.rootPath}#{target}"
+                until pending.empty?
+                    path = pending.pop
+                    if !guard.allowsMetadata?(path: path)
+                        next
+                    end
 
-                process = commandLine.runSystemCommand(
-                    command: command,
-                    asRoot: true,
-                    viaChroot: false
-                )
+                    info = File.info(path, follow_symlinks: false)
+                    if info.directory?
+                        Dir.each_child(path) do |child|
+                            pending << File.join(path, child)
+                        end
+                    elsif !info.file?
+                        next
+                    end
 
-                if !process.success? && process.exit_code != 1
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "setLibSystemAccess",
-                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
-                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
+                    paths << path
+                    bytes += path.bytesize + 1
+                    if bytes >= Default::AttributeBatchBytes
+                        changed += applyAttributes(commandLine: commandLine, paths: paths, locked: locked)
+                        paths.clear
+                        bytes = 0
+                    end
                 end
+
+                if !paths.empty?
+                    changed += applyAttributes(commandLine: commandLine, paths: paths, locked: locked)
+                end
+
+                return changed
             end
 
-            # Sets the immutable attribute on the user commands.
-            # Example: Locking protects usr/bin under the configured root.
-            private def self.setBinSystemAccess(commandLine : CommandLine, locked : Bool)
-                mode = (locked ? "+" : "-")
-                target = "usr/bin"
-
-                command = "/usr/bin/chattr -R -f #{mode}i #{commandLine.settings.rootPath}#{target}"
-
-                process = commandLine.runSystemCommand(
-                    command: command,
-                    asRoot: true,
-                    viaChroot: false
-                )
-
-                if !process.success? && process.exit_code != 1
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "setBinSystemAccess",
-                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
-                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
+            # Accept only identified unsupported operations. Permission errors and unknown failures are fatal.
+            private def self.applyAttributes(commandLine : CommandLine, paths : Array(String), locked : Bool) : Int32
+                diagnostics = IO::Memory.new
+                mode = locked ? "+i" : "-i"
+                status = commandLine.runSystemCommand(executable: Default::AttributeCommand,
+                                                      arguments: [mode] + paths, error: diagnostics)
+                if status.success?
+                    return paths.size
                 end
+
+                detail = diagnostics.to_s.strip
+                if status.exit_code? == ExitCode::Chattr::ExecutionFailure && !detail.empty?
+                    skipped = Set(String).new
+                    detail.each_line do |line|
+                        match = Default::UnsupportedAttribute.match(line)
+                        if !match || !paths.includes?(match[1]) || !skipped.add?(match[1])
+                            raise IO::Error.new(Default::ProtectionFailed % {paths.first, detail})
+                        end
+                    end
+
+                    return paths.size - skipped.size
+                end
+
+                raise IO::Error.new(Default::ProtectionFailed % {paths.first, "#{status} #{detail}"})
             end
 
-            # Sets the immutable attribute on the system commands.
-            # Example: Locking protects usr/sbin under the configured root.
-            private def self.setSbinSystemAccess(commandLine : CommandLine, locked : Bool)
-                mode = (locked ? "+" : "-")
-                target = "usr/sbin"
+            # Finish the other directories after a failure so that a relock still covers them.
+            def self.setSystemAccess(commandLine : CommandLine, locked : Bool, explicitRequest : Bool = false)
+                root = File.realpath(commandLine.settings.rootPath)
+                guard = Software::SecurityMetadata::MountGuard.new(root: root)
+                failures = Array(String).new
+                available = 0
 
-                command = "/usr/bin/chattr -R -f #{mode}i #{commandLine.settings.rootPath}#{target}"
+                runAsSuperUser do
+                    usr = File.join(root, "usr")
+                    if File.symlink?(usr)
+                        raise IO::Error.new(Default::UnsafeSystemDirectory % usr)
+                    end
 
-                process = commandLine.runSystemCommand(
-                    command: command,
-                    asRoot: true,
-                    viaChroot: false
-                )
+                    Default::ProtectedDirectories.each do |target|
+                        directory = File.join(root, target)
+                        begin
+                            begin
+                                info = File.info(directory, follow_symlinks: false)
+                            rescue File::NotFoundError
+                                next
+                            end
 
-                if !process.success? && process.exit_code != 1
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "setSbinSystemAccess",
-                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
-                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
+                            if info.symlink?
+                                next
+                            end
+
+                            if !info.directory? || !guard.allowsMetadata?(path: directory)
+                                failures << Default::ProtectionUnavailable % directory
+                                next
+                            end
+
+                            count = setDirectorySystemAccess(commandLine: commandLine, directory: directory,
+                                                             locked: locked, guard: guard)
+                            if count.zero?
+                                message = Default::ProtectionUnavailable % directory
+                                if explicitRequest
+                                    failures << message
+                                else
+                                    Notification.runningSubProcess(message)
+                                end
+                            end
+
+                            available += count
+                        rescue exception
+                            failures << "#{directory} #{exception.message}"
+                        end
+                    end
                 end
-            end
 
-            # Sets the immutable attribute on the software helper executables.
-            # Example: Locking protects usr/libexec under the configured root.
-            private def self.setLibexecSystemAccess(commandLine : CommandLine, locked : Bool)
-                mode = (locked ? "+" : "-")
-                target = "usr/libexec"
-
-                command = "/usr/bin/chattr -R -f #{mode}i #{commandLine.settings.rootPath}#{target}"
-
-                process = commandLine.runSystemCommand(
-                    command: command,
-                    asRoot: true,
-                    viaChroot: false
-                )
-
-                if !process.success? && process.exit_code != 1
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "setLibexecSystemAccess",
-                                    errorTitle: (ISM::Core::Security::Default::FailedToSetTheSystemAccessForText % {target}),
-                                    error: ISM::Core::Security::Default::CouldNotChangeSystemAccessText)
+                if explicitRequest && available.zero? && failures.empty?
+                    failures << Default::MissingProtectionTargets
                 end
-            end
 
-            # Applies the requested access state to all protected system directories.
-            # Example: Passing locked: false unlocks all four directory trees.
-            def self.setSystemAccess(commandLine : CommandLine, locked : Bool)
-                setLibSystemAccess(commandLine: commandLine, locked: locked)
-                setBinSystemAccess(commandLine: commandLine, locked: locked)
-                setSbinSystemAccess(commandLine: commandLine, locked: locked)
-                setLibexecSystemAccess(commandLine: commandLine, locked: locked)
-
-                rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "setSystemAccess",
-                                    errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
-                                    error: ISM::Core::Security::Default::FunctionExecutionFailure,
-                                    exception: exception)
+                if !failures.empty?
+                    raise IO::Error.new(failures.join("\n"))
+                end
+            rescue exception
+                ISM::Error.show(className: "ISM::Core::Security",
+                                functionName: "setSystemAccess",
+                                errorTitle: Default::ExecutionFailureTitle,
+                                error: Default::CouldNotChangeSystemAccessText,
+                                exception: exception,
+                                errorCode: ExitCode::SystemAccessFailure)
             end
 
             # Locks the protected system directories under the configured root.

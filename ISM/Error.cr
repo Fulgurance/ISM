@@ -19,11 +19,15 @@ module ISM
                         error : String,
                         exception = Exception.new,
                         information = String.new,
-                        errorCode = 1,
+                        errorCode : Int32 = ISM::Core::ExitCode::ExecutionFailure,
                         kernelSymbols = false,
                         failedProcess : Process::Status? = nil)
 
             fullLog = "#{exception.message}\n#{exception.backtrace? ? exception.backtrace.join("\n") : ""}"
+
+            if failedProcess
+                fullLog = "#{Default::CommandStatus % {functionName, failedProcess}}\n#{fullLog}"
+            end
 
             title = (className == "Software" ? Default::InstallerTitle.colorize(ISM::Core::Colour::Default::Red) : Default::Title.colorize(ISM::Core::Colour::Default::Red))
 

@@ -5,10 +5,10 @@ Ism = ISM::CommandLine.new
 begin
     if ISM::Core::Security.ranAsSuperUser
         ISM::Core::Notification.ranAsSuperUserError
-        Ism.exitProgram(code: 2)
+        Ism.exitProgram(code: ISM::Core::ExitCode::ExecutedAsSuperUser)
     elsif !ISM::Core::Security.ranAsMemberOfIsmGroup
         ISM::Core::Notification.notRanAsMemberOfIsmGroupError
-        Ism.exitProgram(code: 3)
+        Ism.exitProgram(code: ISM::Core::ExitCode::MissingIsmGroupMembership)
     else
         option = Ism.operationOption(arguments: ARGV)
 
@@ -38,7 +38,7 @@ begin
                 operation = ISM::Core::OperationGuard.acquire
                 if !operation
                     ISM::Core::Notification.operationBusy
-                    exit ISM::Core::OperationGuard::Default::BusyExitCode
+                    exit ISM::Core::ExitCode::OperationBusy
                 end
 
                 locks << operation
@@ -51,7 +51,7 @@ begin
                                                                          inherit: readResources.nil?)
                 if !resourceLock
                     ISM::Core::Notification.operationBusy(resource: resource)
-                    exit ISM::Core::OperationGuard::Default::BusyExitCode
+                    exit ISM::Core::ExitCode::OperationBusy
                 end
 
                 locks << resourceLock
@@ -75,5 +75,5 @@ rescue error
                     error: "The program stopped due to an unknown error",
                     information: "This error occur when #{ISM::CommandLine::Default::Name.upcase} is unable to catch the error",
                     exception: error,
-                    errorCode: 1)
+                    errorCode: ISM::Core::ExitCode::ExecutionFailure)
 end

@@ -489,7 +489,7 @@ module ISM
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
                 sourceMap.reportCompilation(diagnostics: diagnostics, logDirectory: File.join(@settings.rootPath, Path::LogsDirectory))
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode::TaskCompilationFailure)
             end
 
             if !diagnostics.empty?
@@ -567,7 +567,7 @@ module ISM
             process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode.taskFailure(status: process))
             end
 
             rescue exception

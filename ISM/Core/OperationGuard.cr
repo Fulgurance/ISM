@@ -9,7 +9,6 @@ module ISM
                 Directory = "/run/#{CommandLine::Default::Name}"
                 LockFilename = "operation.lock"
                 UnsafePathText = "The ISM operation lock path is unsafe: %s"
-                BusyExitCode = 75
 
                 enum Resource : UInt8
                     Settings

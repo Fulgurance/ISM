@@ -1759,7 +1759,7 @@ module ISM
             #There are more than one match, the user need to specify a port (Ambiguous)
             if matches.size > 1
                 ISM::Core::Notification.ambiguousSearch(matches)
-                exitProgram
+                exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
             end
 
             #If there is only one match, it mean the user enter by name only, we record the fullName
@@ -1975,7 +1975,7 @@ module ISM
                 signal.trap do |received|
                     if @shutdownSignal.nil?
                         @shutdownSignal = received
-                        exit(128 + received.value)
+                        exit(ISM::Core::ExitCode::SignalOffset + received.value)
                     end
                 end
             end
@@ -2046,7 +2046,7 @@ module ISM
             end
         end
 
-        def exitProgram(code = 0)
+        def exitProgram(code : Int32)
             resetTerminalTitle
             exit code
         end
@@ -2356,6 +2356,30 @@ module ISM
                                 exception: exception)
         end
 
+        # Run a privileged host utility without writing its arguments into the task script.
+        # Example: a user comment is one literal argument even when it contains spaces.
+        def runSystemCommand(executable : String, arguments : Array(String), error : IO, installerOutput : Bool = false) : Process::Status
+            if installerOutput
+                Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::InstallerCommandStartEvent)
+            end
+
+            status = Core::Security.runAsSuperUser do
+                Process.run(command: executable, args: arguments, input: :close, output: :inherit,
+                            error: error, env: {"LC_ALL" => "C"}, shell: false)
+            end
+
+            if installerOutput
+                event = Core::InstallationOutput::Default::InstallerCommandEndEvent
+                if !status.success?
+                    event = Core::InstallationOutput::Default::InstallerCommandFailureEvent
+                end
+
+                Core::InstallationOutput.signalTaskNotification(event: event)
+            end
+
+            return status
+        end
+
         # Run a host tool with literal arguments and verified standard input, as the current user.
         # Example: patch reads a verified buffer while the sources remain outside the chroot.
         def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO, quiet : Bool = false) : Process::Status
@@ -2476,7 +2500,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path, environment, environmentFilePath)
-                exitProgram
+                exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 
             rescue exception
@@ -2497,7 +2521,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 
             rescue exception
@@ -2564,7 +2588,7 @@ module ISM
 
             rescue failure : KernelConfiguration::ResolutionFailure
                 Core::Notification.kernelResolutionStatus(solved: false)
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode::KernelConfigurationFailure)
             rescue exception
                 Core::Notification.kernelResolutionStatus(solved: false)
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -2609,7 +2633,7 @@ module ISM
 
             rescue failure : KernelConfiguration::ResolutionFailure
                 Core::Notification.kernelResolutionStatus(solved: false)
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode::KernelConfigurationFailure)
             rescue exception
                 Core::Notification.kernelResolutionStatus(solved: false)
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -3567,7 +3591,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 
             rescue exception
@@ -3593,7 +3617,7 @@ module ISM
 
             if !process.success?
                 ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram(code: 1)
+                exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 
             rescue exception

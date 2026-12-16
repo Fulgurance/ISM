@@ -59,7 +59,7 @@ module ISM
                             end
 
                             ISM::Core::Notification.noMatchFound(wrongArguments)
-                            Ism.exitProgram
+                            Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareNotFound)
                         end
 
                         #No available version found
@@ -73,7 +73,7 @@ module ISM
                             end
 
                             ISM::Core::Notification.noVersionAvailable(wrongArguments)
-                            Ism.exitProgram
+                            Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareVersionUnavailable)
                         end
 
                         Ism.requestedSoftwares = confirmReinstallations(softwares: Ism.requestedSoftwares)
@@ -101,7 +101,7 @@ module ISM
                     end
                 rescue exception : ArgumentError
                     ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
-                    Ism.exitProgram(code: 1)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::InstallationFailure)
                 end
 
                 # Skips an identical installed selection unless the user explicitly confirms reinstalling it.

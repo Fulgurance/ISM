@@ -563,7 +563,7 @@ module ISM
                     Ism.cleanCalculationAnimation
                     ISM::Core::Notification.calculationDone
                     ISM::Core::Notification.missingSelectedDependencies(fullName, @version, missingSelectedDependencies)
-                    Ism.exitProgram
+                    Ism.exitProgram(code: ISM::Core::ExitCode::MissingSelectedDependency)
                 end
 
                 if allowDeepSearch

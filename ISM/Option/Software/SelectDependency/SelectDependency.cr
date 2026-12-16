@@ -41,6 +41,7 @@ module ISM
                         if matchingSoftware.fullName == ""
                             puts "#{Default::NoMatchFound}#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
+                            Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareNotFound)
                         else
                             if ARGV[2] == @shortText || ARGV[2] == @longText
 
@@ -55,6 +56,7 @@ module ISM
                                     ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{dependencyText}#{Default::SetText2}#{matchingSoftwareText}")
                                 else
                                     ISM::Core::Notification.error( "#{Default::DependencyNoMatchFound1}#{dependencyText}#{Default::DependencyNoMatchFound2}#{matchingSoftwareText}",nil)
+                                    Ism.exitProgram(code: ISM::Core::ExitCode::MissingSelectedDependency)
                                 end
                             else
                                 showHelp

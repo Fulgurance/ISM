@@ -44,7 +44,7 @@ module ISM
 
                     if !component.isValid
                         Core::Notification.error(message: Default::UnknownComponent % componentName.inspect, error: nil)
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::UnknownComponent)
                         return
                     end
 
@@ -54,7 +54,7 @@ module ISM
 
                     if !selection
                         Core::Notification.error(message: Default::UnknownOption % {optionName.inspect, component.name}, error: nil)
-                        Ism.exitProgram(code: 1)
+                        Ism.exitProgram(code: ISM::Core::ExitCode::UnknownOption)
                         return
                     end
 
