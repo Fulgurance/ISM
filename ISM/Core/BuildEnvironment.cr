@@ -10,7 +10,26 @@ module ISM
                 Conflict = "%s needs conflicting values for %s from %s and %s."
                 Changed = "The build providers for %s changed after dependency calculation. Recalculate the installation."
                 Unavailable = "The selected build provider %s is missing, incomplete or inconsistent."
-                Unsafe = "Cannot verify the build path %s supplied by %s."
+                VerificationFailure = "Build environment verification failed.\n\n    Provider: %s\n    Variable: %s\n    Path: %s\n    Offending entry: %s%s\n    Cause: %s"
+                LinkDetails = "\n    Symbolic link: %s -> %s"
+                LinkLimit = 40
+                TooManyLinks = "Circular link or more than %s symbolic links."
+                OutsideRoot = "The symbolic link leads above the target root."
+                AbsoluteLink = "An absolute link would use the host filesystem before chroot is available."
+                MissingEntry = "The entry is missing or inaccessible. %s"
+                InvalidOwner = "Owner UID %s is not trusted. Expected UID 0 or %s."
+                Writable = "Mode %04o permits group or other writes. Expected neither (for example, 0755)."
+                NotDirectory = "Expected a directory."
+                NoTraversal = "Cannot traverse directory with mode %04o. Expected search permission."
+                NotExecutable = "Expected a regular executable file."
+                NoExecution = "Cannot execute file with mode %04o. Expected execute permission."
+                MissingRecord = "The provider has no installed record for this executable."
+                MissingChecksum = "The installed record has no checksum for this executable."
+                ChangedFile = "The executable differs from the provider's recorded SHA-512 checksum."
+                ChangedLink = "The symbolic link differs from the provider's recorded target."
+                MissingContents = "The provider has no installed entries under this directory."
+                RootDirectory = "A build search directory cannot be the target root."
+                LinkChecksum = "symlink-sha512:"
                 Phase = "Resolving build environments"
                 Ambiguous = "Select a version for %s. This build has multiple providers."
 
@@ -56,31 +75,138 @@ module ISM
                 return Digest::SHA512.hexdigest(fields.inspect)
             end
 
-            # Check against completed installation records inside the target root.
-            def verify(provider : Software::Information, root : String)
-                base = File.realpath(root)
+            def verify(provider : Software::Information, root : String, chroot : Bool = false)
                 @entries.each do |entry|
                     next unless entry.provider == provider.fullVersionName
-                    error = Conflict.new(Default::Unsafe % {entry.path, entry.provider})
-                    file = base
-                    entry.path.lchop('/').split('/').each do |component|
-                        file = File.join(file, component)
-                        info = File.info?(file, follow_symlinks: false)
-                        if !info || info.symlink? || !{"0", LibC.geteuid.to_s}.includes?(info.owner_id) || (info.permissions.value & 0o022) != 0
-                            raise error
+                    BuildPath.new(entry, provider, root, chroot).verify
+                end
+            end
+
+            # Resolve one entry in the same filesystem namespace as its build command.
+            private class BuildPath
+
+                @link = String.new
+                @current = File::SEPARATOR_STRING
+                @owner = LibC.geteuid.to_s
+                @linkCount = 0
+                @finalLink = false
+
+                def initialize(@entry : Entry, @provider : Software::Information, @root : String, @chroot : Bool)
+                end
+
+                def verify
+                    base = File.realpath(@root)
+                    checkDirectory(base, File.info(base))
+                    pending = @entry.path.split('/', remove_empty: true)
+                    resolved = Array(String).new
+
+                    until pending.empty?
+                        part = pending.shift
+                        next if part == "."
+                        if part == ".."
+                            reject(Default::OutsideRoot) if resolved.empty?
+                            resolved.pop
+                            next
+                        end
+
+                        @current = File.join([File::SEPARATOR_STRING] + resolved + [part])
+                        file = File.join(base, @current)
+                        info = File.info(file, follow_symlinks: false)
+                        if info.symlink?
+                            target = File.readlink(file)
+                            @link = Default::LinkDetails % {@current.inspect, target.inspect}
+                            checkOwner(info)
+                            checkLink(target, pending.empty?)
+                            if target.starts_with?('/')
+                                reject(Default::AbsoluteLink) unless @chroot || base == File::SEPARATOR_STRING
+                                resolved.clear
+                            end
+                            pending << "." if target.ends_with?("/") && pending.empty?
+                            pending = target.split('/', remove_empty: true) + pending
+                        elsif pending.empty?
+                            checkPermissions(info)
+                            verifyDestination(file, info)
+                            return
+                        else
+                            checkDirectory(file, info)
+                            resolved << part
                         end
                     end
 
-                    record = provider.installedFiles.find { |item| item.path == entry.path }
-                    if Software::ProvidedEnvironmentVariable::Default::Executables.includes?(entry.name)
-                        raise error unless record && File.file?(file) && File::Info.executable?(file)
-                        captured = Software::Information::InstalledFile.capture(path: entry.path, installedPath: file)
-                        raise error unless captured && captured.checksum && captured.checksum == record.checksum
-                    else
-                        prefix = "#{entry.path}/"
-                        raise error unless File.directory?(file) && provider.installedFiles.any? { |item| item.path.starts_with?(prefix) }
+                    @current = File.join([File::SEPARATOR_STRING] + resolved)
+                    reject(Default::RootDirectory) if resolved.empty?
+                    file = File.join(base, @current)
+                    info = File.info(file, follow_symlinks: false)
+                    checkDirectory(file, info)
+                    verifyDestination(file, info)
+                rescue exception : File::Error
+                    reject(Default::MissingEntry % exception.message.to_s.inspect)
+                end
+
+                private def reject(reason : String) : NoReturn
+                    raise Conflict.new(Default::VerificationFailure % {@entry.provider, @entry.name, @entry.path, @current.inspect, @link, reason})
+                end
+
+                private def checkOwner(info : File::Info)
+                    unless info.owner_id == "0" || info.owner_id == @owner
+                        reject(Default::InvalidOwner % {info.owner_id, @owner})
                     end
                 end
+
+                private def checkPermissions(info : File::Info)
+                    checkOwner(info)
+                    mode = info.permissions.value
+                    reject(Default::Writable % mode) unless (mode & 0o022).zero?
+                end
+
+                private def checkDirectory(file : String, info : File::Info)
+                    reject(Default::NotDirectory) unless info.directory?
+                    checkPermissions(info)
+                    reject(Default::NoTraversal % info.permissions.value) unless File::Info.executable?(file)
+                end
+
+                private def checkLink(target : String, final : Bool)
+                    @linkCount += 1
+                    reject(Default::TooManyLinks % Default::LinkLimit) if @linkCount > Default::LinkLimit
+                    return unless final
+                    record = @provider.installedFiles.find { |item| item.path == @current }
+                    unless @finalLink
+                        record ||= @provider.installedFiles.find { |item| item.path == @entry.path }
+                    end
+                    @finalLink = true
+                    checksum = record.try(&.checksum)
+                    if checksum && checksum.starts_with?(Default::LinkChecksum)
+                        reject(Default::ChangedLink) unless checksum == "#{Default::LinkChecksum}#{Digest::SHA512.hexdigest(target)}"
+                    end
+                end
+
+                private def verifyDestination(file : String, info : File::Info)
+                    if Software::ProvidedEnvironmentVariable::Default::Executables.includes?(@entry.name)
+                        reject(Default::NotExecutable) unless info.file?
+                        reject(Default::NoExecution % info.permissions.value) unless File::Info.executable?(file)
+                        verifyChecksum(file)
+                    else
+                        reject(Default::NotDirectory) unless info.directory?
+                        reject(Default::NoTraversal % info.permissions.value) unless File::Info.executable?(file)
+                        declared = "#{@entry.path}/"
+                        resolved = "#{@current}/"
+                        unless @provider.installedFiles.any? { |item| item.path.starts_with?(resolved) || (!@finalLink && item.path.starts_with?(declared)) }
+                            reject(Default::MissingContents)
+                        end
+                    end
+                end
+
+                private def verifyChecksum(file : String)
+                    record = @provider.installedFiles.find { |item| item.path == @entry.path }
+                    if @finalLink || !record
+                        record = @provider.installedFiles.find { |item| item.path == @current }
+                    end
+                    reject(Default::MissingRecord) unless record
+                    reject(Default::MissingChecksum) unless record.checksum
+                    captured = Software::Information::InstalledFile.capture(path: @entry.path, installedPath: file)
+                    reject(Default::ChangedFile) unless captured && captured.checksum == record.checksum
+                end
+
             end
 
             # Emit only validated identifiers. Existing search paths expand in the child shell.
@@ -201,7 +327,7 @@ module ISM
                            !(members + shared).all? { |dependency| dependency.options.all? { |option| installed.option(option) } }
                             raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Unavailable % provider.fullVersionName)
                         end
-                        result.verify(installed, @settings.rootPath)
+                        result.verify(installed, @settings.rootPath, chroot: targetSystemInformation.handleChroot)
                     end
                 end
             end
