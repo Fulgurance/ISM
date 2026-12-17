@@ -321,46 +321,44 @@ module ISM
 
             dependencies = Hash(String, Software::Information).new
 
-            currentDependencies = [software.toSoftwareDependency]
+            # Keep the requested version and pass first, even when another tree is cached.
+            root = softwareList[software.hiddenName]? || software
+            dependencies[root.hiddenName] = root
+            currentDependencies = root.dependencies(includeInstalled: true)
             nextDependencies = Array(Software::Dependency).new
 
-            loop do
-
+            until currentDependencies.empty?
                 playCalculationAnimation
-
-                if currentDependencies.empty?
-                    break
-                end
 
                 currentDependencies.each do |dependency|
                     playCalculationAnimation
-
                     key = dependency.hiddenName
 
-                    if !dependencies.has_key?(key)
-
-                        if calculatedDependencies.has_key?(key)
-                            calculatedDependencies[key].each do |software|
-                                playCalculationAnimation
-
-                                dependencies[software.hiddenName] = software
-                            end
-                        else
-                            if softwareList.has_key?(key)
-                                dependencies[key] = softwareList[key]
-                            else
-                                dependencies[key] = software
-                            end
-                        end
-
-                        nextDependencies.concat(dependencies[key].dependencies)
+                    if dependencies.has_key?(key)
+                        next
                     end
 
+                    # Completed passes can still be listed by the recipe. They have no
+                    # work in this plan and must never count as another copy of the root.
+                    plannedSoftware = softwareList[key]?
+                    if !plannedSoftware
+                        next
+                    end
+
+                    previousTree = calculatedDependencies[key]?
+                    if previousTree
+                        previousTree.each do |prerequisite|
+                            playCalculationAnimation
+                            dependencies[prerequisite.hiddenName] = prerequisite
+                        end
+                    else
+                        dependencies[key] = plannedSoftware
+                        nextDependencies.concat(plannedSoftware.dependencies(includeInstalled: true))
+                    end
                 end
 
                 currentDependencies, nextDependencies = nextDependencies, currentDependencies
                 nextDependencies.clear
-
             end
 
             return dependencies.values
@@ -521,11 +519,38 @@ module ISM
                                 exception: exception)
         end
 
+        # Preserve the existing order for independent software. A smaller tree
+        # alone cannot guarantee that every required version and pass is ready.
         def getSortedDependencies(dependencyTable : Hash(String, Array(Software::Information))) : Array(Software::Information)
+            remaining = dependencyTable.keys.sort_by { |key| dependencyTable[key].size }
+            pending = remaining.to_set
+            ordered = Array(Software::Information).new
 
-            result = dependencyTable.to_a.sort_by { |k, v| v.size }
+            until remaining.empty?
+                deferred = Array(String).new
+                remaining.each do |key|
+                    playCalculationAnimation
+                    tree = dependencyTable[key]
+                    if waitingForPrerequisite(key: key, tree: tree, pending: pending)
+                        deferred << key
+                    else
+                        ordered << tree.first
+                        pending.delete(key)
+                    end
+                end
 
-            return result.map { |entry| entry[1][0] }
+                # Stop if no remaining entry can be installed safely.
+                if deferred.size == remaining.size
+                    cleanCalculationAnimation
+                    ISM::Core::Notification.calculationDone
+                    ISM::Core::Notification.inextricableDependencies(deferred.map { |key| dependencyTable[key] })
+                    exitProgram(code: ISM::Core::ExitCode::CircularDependency)
+                end
+
+                remaining = deferred
+            end
+
+            return ordered
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -533,6 +558,14 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        # The tree includes its own root. Only other entries in this plan can block it.
+        private def waitingForPrerequisite(key : String, tree : Array(Software::Information), pending : Set(String)) : Bool
+            return tree.any? do |prerequisite|
+                identity = prerequisite.hiddenName
+                identity != key && pending.includes?(identity)
+            end
         end
 
         def getNeededSoftwares : Array(Software::Information)
