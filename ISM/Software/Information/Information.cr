@@ -221,6 +221,7 @@ module ISM
             property architectures : Array(String)
             property description : String
             property website : String
+            property builtAdditionalDependencies = Array(String).new
             property buildEnvironmentDigest = String.new
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
             getter providerSelections = Hash(String, String).new
@@ -551,10 +552,24 @@ module ISM
                                         exception: exception)
             end
 
+            # Local requirements are evaluated in the target root. Never export them as port metadata.
+            def recipeDependencies : Array(Software::Dependency)
+                return @dependencies
+            end
+
+            @localDependencies : Array(Software::Dependency)?
+
+            private def baseDependencies : Array(Software::Dependency)
+                return @dependencies if @name.empty? || @port.empty? || passEnabled
+                local = @localDependencies ||= Ism.localRequirements(self).map { |entry| Settings.parseAdditionalDependency(entry) }
+                return @dependencies if local.empty?
+                return (@dependencies + local).uniq { |entry| {entry.fullName, entry.versionDescriptor, entry.options} }
+            end
+
             def dependencies(allowDeepSearch = false, unsorted = false, includeInstalled = false) : Array(Software::Dependency)
                 #Now we can sort everything if needed
                 if unsorted
-                    return @dependencies
+                    return baseDependencies
                 end
 
                 dependenciesArray = Array(Software::Dependency).new
@@ -594,10 +609,10 @@ module ISM
                 end
 
                 if allowDeepSearch
-                    return (@dependencies+dependenciesArray).reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
+                    return (baseDependencies + dependenciesArray).reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
                 else
                     #REJECT INSTALLED DEPENDENCIES AND UNIQUE DEPENDENCIES NOT SELECTIONED
-                    return @dependencies.reject { |entry| (!includeInstalled && Ism.softwareIsInstalled(entry.information)) || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)} + dependenciesArray.reject { |entry| entry.passEnabled && Ism.systemInformation.crossToolchainFullyBuilt || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
+                    return baseDependencies.reject { |entry| (!includeInstalled && Ism.softwareIsInstalled(entry.information)) || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)} + dependenciesArray.reject { |entry| entry.passEnabled && Ism.systemInformation.crossToolchainFullyBuilt || dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName)}
                 end
 
                 rescue exception
@@ -614,7 +629,7 @@ module ISM
                 result = Array(Software::Dependency).new
 
                 if !passEnabled
-                    result.concat(@dependencies)
+                    result.concat(baseDependencies)
                 end
 
                 @options.each do |option|

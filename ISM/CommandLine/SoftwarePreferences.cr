@@ -51,6 +51,13 @@ module ISM
             end
         end
 
+        def localRequirements(software : Software::Information) : Array(String)
+            general = preferences(software).additionalDependencies
+            release = preferences(software, software.version).additionalDependencies
+            return general if release.empty?
+            return general | release
+        end
+
         # Version settings override only the names they explicitly define.
         def buildOverrides(software : Software::Information) : Hash(String, String)
             values = Hash(String, String).new
@@ -72,6 +79,7 @@ module ISM
         end
 
         def buildChanged?(installed : Software::Information) : Bool
+            return true if localRequirementsChanged?(installed)
             current = getAvailableSoftware(installed.fullName).versions.find { |item| item.version == installed.version }
             return true if current && current.providedEnvironment != installed.providedEnvironment
             fingerprint = resolveBuildEnvironment(installed.clone).fingerprint
@@ -85,19 +93,26 @@ module ISM
             return true
         end
 
+        def localRequirementsChanged?(installed : Software::Information) : Bool
+            return false if installed.passEnabled
+            return installed.builtAdditionalDependencies != localRequirements(installed).sort
+        end
+
         def beginBuildEnvironment(software : Software::Information)
+            software.builtAdditionalDependencies = localRequirements(software).sort unless software.passEnabled
             @providedBuild = resolveBuildEnvironment(software, pinned: true)
             @buildVariables = buildOverrides(software)
             software.buildEnvironmentDigest = buildDigest(software, @providedBuild.fingerprint)
         end
 
         # Enumerate both scope levels so closed ports can still be unblocked.
-        private def blockedTargets : Array(Software::Information)
+        private def preferenceTargets(blocked : Bool) : Array(Software::Information)
             targets = Array(Software::Information).new
             root = File.join(@settings.rootPath, Path::SettingsSoftwaresDirectory)
             {"*/*", "*/*/*"}.each do |pattern|
                 Dir.glob(File.join(root, pattern, Filename::SoftwareSettings)).each do |path|
-                    if Software::Settings.load(path: path).blocked
+                    settings = Software::Settings.load(path: path)
+                    if blocked ? settings.blocked : !settings.additionalDependencies.empty?
                         parts = path.lchop(root).strip('/').split('/')
                         version = parts.size == 4 ? parts[2] : ""
                         targets << Software::Information.new(port: parts[0], name: parts[1], version: version)
@@ -108,7 +123,7 @@ module ISM
         end
 
         def showBlacklist
-            names = blockedTargets.map do |software|
+            names = preferenceTargets(blocked: true).map do |software|
                 software.version.empty? ? software.fullName : software.fullVersionName
             end.sort
 
@@ -122,7 +137,7 @@ module ISM
         end
 
         # Match complete names only. Never broaden a misspelled version into a software-wide rule.
-        def preferenceTarget(request : String, removing : Bool = false)
+        def preferenceTarget(request : String, removing : Bool = false, additional : Bool = false)
             targets = Hash(String, Software::Information).new
             @softwares.each do |available|
                 available.versions.each do |software|
@@ -135,10 +150,12 @@ module ISM
             end
 
             if removing
-                blockedTargets.each do |software|
+                preferenceTargets(blocked: !additional).each do |software|
                     entry = software.version.empty? ? software.fullName : software.fullVersionName
                     short = software.version.empty? ? software.name : software.versionName
-                    if entry.downcase == request.downcase || short.downcase == request.downcase
+                    if additional && {software.name.downcase, software.fullName.downcase}.includes?(request.downcase)
+                        targets[software.fullName] = Software::Information.new(port: software.port, name: software.name)
+                    elsif entry.downcase == request.downcase || short.downcase == request.downcase
                         targets[entry] = software
                     end
                 end

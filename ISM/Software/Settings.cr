@@ -59,6 +59,16 @@ module ISM
             include ISM::Core::Data::Exportable
             include SelectionSettings
 
+            module Default
+
+                DependencyRequest = /\A((?:@[\w-]+:)?[\w.-]+)([<>=].*?)?(\([\w.-]+(?:,[\w.-]+)*\))?\z/
+                VersionConstraint = /\A(?:=|[<>]=?)\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?: ~ [<>]=?\d+\.\d+\.\d+(?:[-+][\w.-]+)?)?\z/
+                InvalidDependency = "Invalid additional dependency %s. Use a software name or a dependency descriptor."
+                AnyVersion = ">=0.0.0"
+
+            end
+
+            getter additionalDependencies = Array(String).new
             property blocked = false
             getter environment = Array(EnvironmentVariable).new
 
@@ -73,12 +83,27 @@ module ISM
                 end
 
                 document = Core::Data.parse(content: File.read(path), source: path)
-                document.validateSections("BLOCKED", "ENVIRONMENT", "ENABLEDOPTIONS", "DISABLEDOPTIONS", "SELECTEDDEPENDENCIES")
+                document.validateSections("ADDITIONALDEPENDENCIES", "BLOCKED", "ENVIRONMENT", "ENABLEDOPTIONS", "DISABLEDOPTIONS", "SELECTEDDEPENDENCIES")
                 settings = fromData(document)
+                settings.additionalDependencies.each do |entry|
+                    parseAdditionalDependency(entry)
+                end
                 settings.environment.each do |variable|
                     variable.validate
                 end
                 return settings
+            end
+
+            def self.parseAdditionalDependency(entry : String) : Dependency
+                match = Default::DependencyRequest.match(entry)
+                raise ArgumentError.new(Default::InvalidDependency % entry.inspect) unless match && Information::Parser::DependencyVersionWithOptionsFilter.matches?(entry)
+                constraint = match[2]?
+                raise ArgumentError.new(Default::InvalidDependency % entry.inspect) unless constraint && Default::VersionConstraint.matches?(constraint)
+                raise ArgumentError.new(Default::InvalidDependency % entry.inspect) if constraint.starts_with?('=') && constraint.includes?('~')
+                constraint.split(" ~ ").each do |part|
+                    SemanticVersion.parse(part.tr("<>=", ""))
+                end
+                return Information::Parser.parseDependencyDescriptor(entry)
             end
 
             # Replacing a value keeps every other variable, option and restriction intact.

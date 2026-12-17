@@ -1471,6 +1471,9 @@ module ISM
                 return false
             end
             alreadyInstalled = installedOne.isValid
+            if @planningSoftware && alreadyInstalled && !software.passEnabled && localRequirementsChanged?(installedOne)
+                return false
+            end
             review = @securityAssessment
             if review && alreadyInstalled && review.needsRepair(installed: installedOne, incoming: software)
                 return false

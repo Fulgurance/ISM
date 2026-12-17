@@ -41,7 +41,7 @@ module ISM
 
             # Keep inactive options and pass requirements separate from the base list.
             def self.entries(software : Information)
-                entries = software.dependencies(unsorted: true).map { |dependency| {"", dependency} }
+                entries = software.recipeDependencies.map { |dependency| {"", dependency} }
                 software.options.each do |option|
                     option.dependencies(includeInstalled: true).each do |dependency|
                         entries << {option.name, dependency}

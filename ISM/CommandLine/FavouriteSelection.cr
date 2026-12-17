@@ -63,6 +63,17 @@ module ISM
             Core::Notification.runningProcess(message: message % {target, label.colorize(Core::Colour::Default::Purple)})
         end
 
+        def showFavouriteGroup(groupName : String?)
+            if groupName
+                showFavourites(groupName: groupName)
+                return
+            end
+            puts FavouriteGroup::Default::Empty if @favouriteGroups.empty?
+            @favouriteGroups.sort_by(&.name).each_with_index do |group, index|
+                puts "    [#{(index + 1).colorize(Core::Colour::Default::Green)}] #{group.name.colorize(Core::Colour::Default::Purple)}"
+            end
+        end
+
         def showFavourites(groupName : String?)
             FavouriteGroup.filePath(groupName) if groupName
             groups = @favouriteGroups.select { |group| groupName.nil? || group.name == groupName }

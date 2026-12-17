@@ -18,6 +18,7 @@ module ISM
                 Options = Array(CommandLine::Option){
                     Settings::Show.new,
                     Settings::SetRootPath.new,
+                    Settings::Favourites.new,
                     Settings::System.new,
                     Settings::Chroot.new
                 }
