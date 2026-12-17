@@ -18,6 +18,7 @@ module ISM
         module PackageInstallation
 
             private def installPythonPackage(source : String, version = String.new)
+                Ism.buildSeries = version
                 python = ISM::PythonDependency.new(software: @information, versionSeries: version)
 
                 stagingRoot = File.join(builtSoftwareDirectoryPath, Ism.settings.rootPath)
@@ -39,6 +40,8 @@ module ISM
                         deleteDirectory(filePath)
                     end
                 end
+            ensure
+                Ism.buildSeries = String.new
             end
 
         end

@@ -28,6 +28,7 @@ module ISM
 
                 def start
                     software = Ism.preferenceTarget(request: ARGV[1])
+                    Ism.beginSecurityPlanning
                     Ism.showBuildEnvironment(software: software)
                 rescue exception : ArgumentError
                     Core::Notification.error(message: exception.message.to_s, error: nil)

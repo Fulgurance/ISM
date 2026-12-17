@@ -88,6 +88,11 @@ module ISM
                     end
                 end
 
+                software.providerSelections.each do |key, version|
+                    requiredTargetOptionsResult << "targets[#{index}].information.providerSelections[#{key.inspect}] = #{version.inspect}\n"
+                end
+                requiredTargetOptionsResult << "targets[#{index}].information.providerFingerprint = #{software.providerFingerprint.inspect}\n"
+
                 #GENERATE TARGET OPTION ARRAY
                 software.options.each do |option|
                     if option.active
@@ -376,7 +381,7 @@ module ISM
                                                 exception: exception)
                             end
                         ensure
-                            Ism.buildVariables.clear
+                            Ism.endBuildEnvironment
                         end
 
                         begin

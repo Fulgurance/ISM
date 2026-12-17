@@ -7,6 +7,7 @@ module ISM
             def_clone
 
 
+            property providerVersion = String.new
             property port : String
             property name : String
             property options : Array(String)
@@ -77,6 +78,7 @@ module ISM
             end
 
             def version
+                return @providerVersion unless @providerVersion.empty?
                 return Ism.securityVersion(dependency: self)
             end
 

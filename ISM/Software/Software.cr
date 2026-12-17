@@ -1609,8 +1609,9 @@ module ISM
         end
 
         def runPythonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
+            Ism.buildSeries = version
             python = ISM::PythonDependency.new(software: @information, versionSeries: version)
-            executable = python.executable
+            executable = Ism.buildExecutable(name: "PYTHON", fallback: python.executable, explicit: environment)
             requestedCommands = ISM::Software::Default::PythonCommandFormat % {Process.quote(executable), arguments}
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
@@ -1622,11 +1623,14 @@ module ISM
                                 error: "Failed to execute the function",
                                 failedProcess: process)
             end
+        ensure
+            Ism.buildSeries = String.new
         end
 
         def runPipCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
+            Ism.buildSeries = version
             python = ISM::PythonDependency.new(software: @information, versionSeries: version)
-            executable = python.executable
+            executable = Ism.buildExecutable(name: "PYTHON", fallback: python.executable, explicit: environment)
             requestedCommands = ISM::Software::Default::PythonPipCommandFormat % {Process.quote(executable), arguments}
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
@@ -1638,6 +1642,8 @@ module ISM
                                 error: "Failed to execute the function",
                                 failedProcess: process)
             end
+        ensure
+            Ism.buildSeries = String.new
         end
 
         def runCrystalCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
@@ -1676,7 +1682,8 @@ module ISM
                 end
             end
 
-            requestedCommands = "cmake #{arguments}"
+            executable = Ism.buildExecutable(name: "CMAKE", fallback: "cmake", explicit: environment)
+            requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 
@@ -2046,7 +2053,8 @@ module ISM
         end
 
         def runCargoCommand(arguments : String, path = String.new, environment = Hash(String, String).new)
-            requestedCommands = "cargo #{arguments}"
+            executable = Ism.buildExecutable(name: "CARGO", fallback: "cargo", explicit: environment)
+            requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
 
@@ -2208,7 +2216,8 @@ module ISM
         end
 
         def makePerlSource(path = String.new)
-            requestedCommands = "perl Makefile.PL"
+            executable = Ism.buildExecutable(name: "PERL", fallback: "perl")
+            requestedCommands = "#{Process.quote(executable)} Makefile.PL"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 

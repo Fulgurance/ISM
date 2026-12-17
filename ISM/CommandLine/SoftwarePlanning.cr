@@ -21,7 +21,7 @@ module ISM
                 end
 
                 optionPlan = PackageChoices::OptionPlan.new(choices)
-                plan, invalid = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan)
+                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan)
                 progress = @softwareCalculation
                 if progress
                     progress.checkConflicts(planned: plan.size)
@@ -50,6 +50,10 @@ module ISM
                     return rejectPackageChoice(conflict, allowSkipUnavailable)
                 end
 
+                if providerConflict
+                    return rejectPackageChoice(providerConflict, allowSkipUnavailable)
+                end
+
                 return validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
             end
 
@@ -71,6 +75,7 @@ module ISM
             nextDependencies = Array(Software::Dependency).new
             invalidDependencies = Array(Software::Information).new
             resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
+            providerConflict = nil
             processedRequests = Set(Tuple(String, Array(String))).new
             rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
             rootKeys = rootsByKey.keys.to_set
@@ -103,7 +108,10 @@ module ISM
                     end
 
                     versionKey = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
-                    resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
+                    resolvedVersion = dependency.providerVersion
+                    if resolvedVersion.empty?
+                        resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
+                    end
                     # Wait for the option plan to settle before rejecting a missing release.
                     if resolvedVersion.empty?
                         invalidDependencies << Software::Information.new(port: dependency.port, name: dependency.name, version: dependency.requiredVersion)
@@ -169,12 +177,14 @@ module ISM
                                     dependencyHash[key].enableOption(option)
                                 end
 
+                                providerConflict ||= bindBuildProviders(dependencyHash[key])
                                 nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
                             end
 
                         else
                             dependencyHash[key] = dependencyInformation
 
+                            providerConflict ||= bindBuildProviders(dependencyHash[key])
                             nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
                         end
 
@@ -192,7 +202,15 @@ module ISM
                 progress.securityCheck(plan: dependencyHash.values, review: review)
             end
 
-            return {dependencyHash, invalidDependencies}
+            return {dependencyHash, invalidDependencies, providerConflict}
+        end
+
+        private def bindBuildProviders(software : Software::Information) : String?
+            return nil unless @planningSoftware
+            resolveBuildEnvironment(software)
+            return nil
+        rescue conflict : Core::BuildEnvironment::Conflict
+            return conflict.message
         end
 
         # Report missing dependencies only for the final choices.
@@ -601,6 +619,13 @@ module ISM
                 end
             end
 
+            progress = @softwareCalculation
+            if progress
+                progress.request(port: "", software: "", pass: "", pending: 0, planned: softwareHash.size, phase: Core::BuildEnvironment::Default::Phase)
+            end
+            softwareHash.each_value do |software|
+                resolveBuildEnvironment(software) if @planningSoftware
+            end
             order = getSortedDependencies(getDependencyTable(softwareHash))
             if reverseLinks
                 _, edges = libraryRebuildPlan(plan: order, installedByName: installedByName, reverseLinks: reverseLinks)
@@ -887,6 +912,9 @@ module ISM
         # Checks saved version constraints, options and bootstrap passes against installed records only.
         private def installedRemovalMatches(dependency : Software::Dependency, inventory : Hash(String, Array(Software::Information))) : Array(Software::Information)
             versions = inventory.fetch(dependency.fullName.downcase, [] of Software::Information)
+            if !dependency.providerVersion.empty?
+                versions = versions.select { |software| software.version == dependency.providerVersion }
+            end
             requirement = dependency.versionDescriptor.lchop('=')
 
             if requirement.includes?('<') || requirement.includes?('>')

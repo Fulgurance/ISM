@@ -39,6 +39,16 @@ module ISM
                     when Parser::SectionKeywords[:website]
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@website}", path: path)
+                    when Parser::SectionKeywords[:providedEnvironment]
+                        if !@providedEnvironment.empty?
+                            Parser.appendLineToFile(line: section, path: path)
+                            @providedEnvironment.each_with_index do |variable, index|
+                                Parser.appendLineToFile(line: "", path: path) if index > 0
+                                Parser.appendLineToFile(line: "    name: #{variable.name}", path: path)
+                                Parser.appendLineToFile(line: "    value: #{variable.value}", path: path)
+                                Parser.appendLineToFile(line: "    operation: #{variable.operation}", path: path)
+                            end
+                        end
                     when Parser::SectionKeywords[:buildEnvironmentDigest]
                         if !@buildEnvironmentDigest.empty?
                             Parser.appendLineToFile(line: section, path: path)
@@ -178,6 +188,7 @@ module ISM
                                     :architectures => "ARCHITECTURES",
                                     :description => "DESCRIPTION",
                                     :website => "WEBSITE",
+                                    :providedEnvironment => "PROVIDEDENVIRONMENT",
                                     :buildEnvironmentDigest => "BUILDENVIRONMENTDIGEST",
                                     :appliedPatches => "APPLIEDPATCHES",
                                     :installedFiles => "INSTALLEDFILES",
@@ -281,6 +292,8 @@ module ISM
                     architectures = Array(String).new
                     description = String.new
                     website = String.new
+                    providedLines = Array(String).new
+                    providedSection = false
                     buildEnvironmentDigest = String.new
                     patchLines = Array(String).new
                     installedFiles = Array(InstalledFile).new
@@ -317,6 +330,10 @@ module ISM
                         if !strippedLine.empty?
 
                             if Parser::SectionKeywords.values.includes?(line)
+                                if line == Parser::SectionKeywords[:providedEnvironment]
+                                    raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path) if providedSection
+                                    providedSection = true
+                                end
                                 currentSection = line
                             end
 
@@ -401,6 +418,8 @@ module ISM
                                         #Website already defined
                                         raise("Line #{index+1}\nFile: #{path}\nInvalid line: #{line}\nThe website has already been defined.")
                                     end
+                                when Parser::SectionKeywords[:providedEnvironment]
+                                    providedLines << line
                                 when Parser::SectionKeywords[:buildEnvironmentDigest]
                                     buildEnvironmentDigest = strippedLine
                                 when Parser::SectionKeywords[:appliedPatches]
@@ -547,6 +566,10 @@ module ISM
                                             selectedDependencies,
                                             allowCodependencies)
 
+                    if providedSection
+                        raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path) if providedLines.empty?
+                        ProvidedEnvironmentVariable.parse(providedLines, information)
+                    end
                     information.buildEnvironmentDigest = buildEnvironmentDigest
                     if !patchLines.empty?
                         heading = Parser::SectionKeywords[:appliedPatches]

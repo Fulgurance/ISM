@@ -1538,6 +1538,9 @@ module ISM
                 installedOne = Software::Information.loadConfiguration(software.installedFilePath)
             end
 
+            if @planningSoftware && !software.passEnabled && installedOne.providedEnvironment != software.providedEnvironment
+                return false
+            end
             alreadyInstalled = installedOne.isValid
             review = @securityAssessment
             if review && alreadyInstalled && review.needsRepair(installed: installedOne, incoming: software)
@@ -2439,6 +2442,7 @@ module ISM
             profile = String.new
             requestedCommands = String.new
 
+            chrootAvailable = targetSystemInformation.handleChroot
             environmentCommand = String.build do |output|
                 if environmentFilePath != ""
                     output << "source \"" << environmentFilePath << "\" && "
@@ -2446,19 +2450,22 @@ module ISM
 
                 # Recipe arguments win. Never export software preferences to privileged helpers.
                 if !asRoot && viaChroot
+                    prefix = chrootAvailable ? "/" : @settings.rootPath
+                    output << @providedBuild.exports(@buildSeries, @buildVariables, environment, prefix)
                     @buildVariables.each do |name, value|
                         if !environment.has_key?(name)
-                            output << name << "=" << Process.quote(value) << " "
+                            output << "export " << name << "=" << Process.quote(value) << " && "
                         end
                     end
                 end
 
+                output << "HOME=/var/lib/#{Default::Name} "
                 environment.each do |key, value|
                     output << key << "=\"" << value << "\" "
                 end
             end
 
-            if targetSystemInformation.handleChroot || !targetSystemInformation.handleChroot && @settings.rootPath == "/"
+            if chrootAvailable || @settings.rootPath == "/"
                 profile = <<-PROFILE
                 if \[ -f "/etc/profile" \]; then
                     source /etc/profile
@@ -2475,9 +2482,13 @@ module ISM
             end
 
             if command.is_a?(String)
-                requestedCommands = "cd #{path} && HOME=/var/lib/#{Default::Name} #{environmentCommand} #{command}"
+                requestedCommands = "cd #{path} && #{environmentCommand} #{command}"
             else
-                requestedCommands = command.map { |entry| "cd #{path} && HOME=/var/lib/#{Default::Name} #{environmentCommand} #{entry}"}.join("\n")
+                commands = command.map { |entry| "cd #{path} && #{environmentCommand} #{entry}" }
+                if !asRoot && viaChroot && !@providedBuild.entries.empty?
+                    commands.map! { |entry| "( #{entry} )" }
+                end
+                requestedCommands = commands.join("\n")
             end
 
             tasks = <<-TASKS
@@ -2497,7 +2508,7 @@ module ISM
 
             process = runTasks( tasks: tasks,
                                 asRoot: rootMode,
-                                viaChroot: targetSystemInformation.handleChroot && viaChroot && @settings.rootPath != "/",
+                                viaChroot: chrootAvailable && viaChroot && @settings.rootPath != "/",
                                 quiet: quiet,
                                 input: (quiet ? Process::Redirect::Close : input),
                                 output: (quiet ? Process::Redirect::Close : output),
@@ -2518,9 +2529,9 @@ module ISM
                                     function:   "runSystemCommand",
                                     message:    <<-TEXT
                                     Running command:
-                                    #{@buildVariables.empty? ? tasks : Default::PreferenceText::Redacted}
+                                    #{@buildVariables.empty? && @providedBuild.entries.empty? ? tasks : Default::PreferenceText::Redacted}
                                     asRoot: #{rootMode}
-                                    viaChroot: #{targetSystemInformation.handleChroot && viaChroot}
+                                    viaChroot: #{chrootAvailable && viaChroot}
                                     TEXT
             )
             #-------------------------------------------------------------TRACELOG

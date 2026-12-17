@@ -222,6 +222,9 @@ module ISM
             property description : String
             property website : String
             property buildEnvironmentDigest = String.new
+            getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
+            getter providerSelections = Hash(String, String).new
+            property providerFingerprint = String.new
             property appliedPatches = Array(PatchInformation::Applied).new
             property installedFiles : Array(InstalledFile)
             setter dependencies : Array(Software::Dependency)

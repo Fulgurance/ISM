@@ -63,25 +63,32 @@ module ISM
         end
 
         # Record a stable fingerprint without duplicating user values in the installed database.
-        def buildDigest(software : Software::Information) : String
+        def buildDigest(software : Software::Information, fingerprint : String) : String
             values = buildOverrides(software)
             flags = @settings.buildOptions
             values["CFLAGS"] ||= flags
             values["CXXFLAGS"] ||= flags
-            return Digest::SHA512.hexdigest(values.to_a.sort.inspect)
+            return Digest::SHA512.hexdigest(values.to_a.sort.inspect + fingerprint)
         end
 
         def buildChanged?(installed : Software::Information) : Bool
+            current = getAvailableSoftware(installed.fullName).versions.find { |item| item.version == installed.version }
+            return true if current && current.providedEnvironment != installed.providedEnvironment
+            fingerprint = resolveBuildEnvironment(installed.clone).fingerprint
             if installed.buildEnvironmentDigest.empty?
+                return true unless fingerprint.empty?
                 return !buildOverrides(installed).empty?
             end
 
-            return buildDigest(installed) != installed.buildEnvironmentDigest
+            return buildDigest(installed, fingerprint) != installed.buildEnvironmentDigest
+        rescue Core::BuildEnvironment::Conflict
+            return true
         end
 
         def beginBuildEnvironment(software : Software::Information)
+            @providedBuild = resolveBuildEnvironment(software, pinned: true)
             @buildVariables = buildOverrides(software)
-            software.buildEnvironmentDigest = buildDigest(software)
+            software.buildEnvironmentDigest = buildDigest(software, @providedBuild.fingerprint)
         end
 
         # Enumerate both scope levels so closed ports can still be unblocked.
@@ -158,12 +165,24 @@ module ISM
 
         # Show the origin of each effective value. An installer may pass its own flags later.
         def showBuildEnvironment(software : Software::Information)
-            name = software.version.empty? ? software.fullName : software.fullVersionName
+            software = getAvailableSoftware(software.fullName).greatestVersion if software.version.empty?
+            name = software.fullVersionName
             puts Default::PreferenceText::Environment % name.colorize(Core::Colour::Default::Green)
             values = buildOverrides(software)
             flags = @settings.buildOptions
             values["CFLAGS"] ||= flags
             values["CXXFLAGS"] ||= flags
+            preview = software.clone
+            requested = preview.toSoftwareDependency.options.to_set
+            preview.optionGroups.each do |group|
+                group.selection(requested).each { |option| preview.enableOption(option) }
+            end
+            providers = resolveBuildEnvironment(preview)
+            providers.entries.each do |entry|
+                next if values.has_key?(entry.name)
+                scope = entry.scope.empty? ? "" : " [#{entry.scope}]"
+                puts "    #{entry.name}=#{entry.path.inspect.colorize(Core::Colour::Default::Green)} (#{entry.operation}, #{entry.provider})#{scope}"
+            end
             values.keys.sort.each do |key|
                 origin = Default::PreferenceText::Target
                 if preferences(software).environment.any? { |entry| entry.name == key }

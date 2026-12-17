@@ -65,6 +65,9 @@ module ISM
             end
 
             requirements.each do |requirement|
+                if !requirement.providerVersion.empty? && versionSeries.empty?
+                    candidates.select! { |entry| entry.version == requirement.providerVersion }
+                end
                 condition = requirement.versionDescriptor
                 if condition.includes?('<') || condition.includes?('>')
                     candidates = ISM::AvailableSoftware.new(versions: candidates).getVersionsByCondition(condition)
@@ -80,6 +83,8 @@ module ISM
                 end
             end
 
+            scope = software.providerSelections["#{fullName}/#{versionSeries}"]? || software.providerSelections["#{fullName}/"]?
+            candidates.select! { |entry| entry.version == scope } if scope
             if !versionSeries.empty?
                 candidates.select! do |entry|
                     release = SemanticVersion.parse(entry.version)
