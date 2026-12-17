@@ -11,7 +11,7 @@ module ISM
                 Description = "Development tools for #{CommandLine::Default::Name}."
                 Usage = "#{CommandLine::Default::Name} tools"
                 Examples = Array(String){"#{CommandLine::Default::Name} tools"}
-                Options = Array(CommandLine::Option).new
+                Options = Array(CommandLine::Option){Tools::CompileDependencies.new}
 
             end
 

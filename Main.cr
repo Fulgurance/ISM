@@ -15,6 +15,8 @@ begin
         if option
             readResources = Ism.readOperationResources(option: option)
 
+            callerUid = LibC.getuid
+            callerGid = LibC.getgid
             if LibC.setuid(id: 0).negative?
                 raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
             end
@@ -59,7 +61,14 @@ begin
 
             Ism.installEmergencyCleanup
 
-            ISM::Core::Security.dropToIsm
+            if option.is_a?(ISM::Option::Tools::CompileDependencies)
+                # A provider's output path must be writable by the caller.
+                if LibC.setresgid(callerGid, callerGid, callerGid).negative? || LibC.setresuid(callerUid, callerUid, callerUid).negative?
+                    raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
+                end
+            else
+                ISM::Core::Security.dropToIsm
+            end
 
             if readResources
                 Ism.startReadOnly(option: option)

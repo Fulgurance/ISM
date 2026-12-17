@@ -405,6 +405,7 @@ module ISM
             end
 
             keys = calculatedDependencies.keys
+            membership = calculatedDependencies.transform_values { |tree| tree.map { |entry| entry.hiddenName }.to_set }
             keyToDelete = Array(String).new
 
             keys.each do |key1|
@@ -415,7 +416,7 @@ module ISM
 
                     if key1 != key2
 
-                        if calculatedDependencies[key1].any?{|dependency| dependency.hiddenName == key2} && calculatedDependencies[key2].any?{|dependency| dependency.hiddenName == key1}
+                        if membership[key1].includes?(key2) && membership[key2].includes?(key1)
 
                             #Codependency case
                             if softwaresAreCodependent(calculatedDependencies[key1][0], calculatedDependencies[key2][0])
@@ -438,6 +439,7 @@ module ISM
 
                                             if dependency.hiddenName == key2
                                                 calculatedDependencies[key1].delete(dependency)
+                                                membership[key1] = calculatedDependencies[key1].map { |entry| entry.hiddenName }.to_set
                                             end
                                         end
 
@@ -468,6 +470,7 @@ module ISM
 
                                             if dependency.hiddenName == key1
                                                 calculatedDependencies[key2].delete(dependency)
+                                                membership[key2] = calculatedDependencies[key2].map { |entry| entry.hiddenName }.to_set
                                             end
                                         end
 
@@ -572,6 +575,9 @@ module ISM
             puts
             @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
             roots = @requestedSoftwares.dup
+            @planMetadata = Hash(String, Software::Information).new
+            graph = Software::DependencyGraph::Plan.new(roots: roots)
+            @dependencySelector = ->graph.select(Software::Dependency, AvailableSoftware)
             softwareHash = getRequiredDependencies(roots, allowRebuild: true)
             installed = completedInstalledSoftwares.reject(&.passEnabled)
             installedByName = installed.group_by(&.fullName)
@@ -609,6 +615,9 @@ module ISM
                                 error: "Failed to execute the function",
                                 exception: exception)
             ensure
+                @dependencySelector = nil
+                @planMetadata = nil
+                graph.try { |plan| plan.close }
                 stopSoftwareCalculation
         end
 

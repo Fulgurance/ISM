@@ -295,7 +295,8 @@ module ISM
                 return pinned
             end
 
-            selected = available.greatestVersion(condition: dependency.versionDescriptor)
+            selector = @dependencySelector
+            selected = selector ? selector.call(dependency, available) : available.greatestVersion(condition: dependency.versionDescriptor)
 
             if !review
                 return selected.version

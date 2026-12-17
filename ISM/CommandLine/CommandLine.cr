@@ -351,6 +351,10 @@ module ISM
                                 exception: exception)
         end
 
+        @catalogueIndex = Hash(String, AvailableSoftware).new
+        @planMetadata : Hash(String, Software::Information)?
+        @dependencySelector : Proc(Software::Dependency, AvailableSoftware, Software::Information)?
+
         def loadSoftwareDatabase
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
@@ -383,7 +387,13 @@ module ISM
 
                     end
 
-                    @softwares << ISM::AvailableSoftware.new(portDirectory, softwareDirectory, softwaresInformations)
+                    available = ISM::AvailableSoftware.new(portDirectory, softwareDirectory, softwaresInformations)
+                    @softwares << available
+                    @catalogueIndex[available.fullName.downcase] ||= available
+                    softwaresInformations.each do |version|
+                        @catalogueIndex[version.fullName.downcase] ||= available
+                        @catalogueIndex[version.fullVersionName.downcase] ||= available
+                    end
 
                 end
 
@@ -1705,6 +1715,8 @@ module ISM
         end
 
         def getAvailableSoftware(userEntry : String) : ISM::AvailableSoftware
+            indexed = @catalogueIndex[userEntry.downcase]?
+            return indexed if indexed
             @softwares.each do |software|
                 if userEntry.downcase.includes?(software.fullName.downcase) && userEntry.size == software.fullName.size
                     return software
@@ -1794,7 +1806,13 @@ module ISM
                     versions.each do |software|
                         if software.fullVersionName.downcase == entry.downcase
 
-                            result = loadSoftware(software.port, software.name, software.version)
+                            cache = @planMetadata
+                            if cache
+                                original = cache[software.fullVersionName] ||= loadSoftware(software.port, software.name, software.version)
+                                result = original.clone
+                            else
+                                result = loadSoftware(software.port, software.name, software.version)
+                            end
 
                             break
                         end

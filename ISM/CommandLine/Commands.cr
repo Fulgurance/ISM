@@ -73,12 +73,12 @@ module ISM
         # Only a complete action can reach the execution and locking code.
         # Example: install accepts several names, while update accepts none.
         private def checkedAction(option : Option, count : Int32, explicitHelp : Bool, subjectProvided : Bool) : Option?
-            if explicitHelp || option.is_a?(ISM::Option::Tools)
+            if explicitHelp
                 option.showHelp
                 return nil
             end
 
-            if count > option.minimumArguments && !option.multiple
+            if (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
             end
@@ -139,7 +139,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
+            when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ResetBuildEnvironment
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -226,6 +226,14 @@ module ISM
 
         def start(option : Option)
             case option
+            when ISM::Option::Tools::CompileDependencies
+                @readOnly = true
+                @settings = Settings.loadConfiguration(createMissing: false)
+                if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                    loadSoftwareDatabase
+                end
+                executeOption(option: option)
+                return
             when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ResetBuildEnvironment
@@ -261,7 +269,7 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Software::SetBuildVariable)
+            if option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies)
                 setTerminalTitle("#{Default::Name.capitalize} #{option.longText}")
             else
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
