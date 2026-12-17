@@ -2066,7 +2066,8 @@ module ISM
 
             class_property taskToken : String? = nil
 
-            @plainOutput = Terminal::PlainOutput.new
+            @plainOutput = Terminal::OutputFilter.new
+            @logOutput = Terminal::OutputFilter.new(preserveStyles: true)
             @traceData = IO::Memory.new
             @loggingReport = false
 
@@ -2221,11 +2222,10 @@ module ISM
                 end
             end
 
-            # Log full lines without console formatting before fitting the preview to the pane.
+            # Filter the log independently so the pane receives the original stream.
             # Example: a truncated configure line is retained in full in its log.
             private def writeOutput(text : String)
-                plain = @plainOutput.filter(text: text)
-                writeSoftwareLog(text: plain)
+                writeSoftwareLog(text: text)
 
                 if @loggingReport
                     return
@@ -2257,7 +2257,7 @@ module ISM
                     if @terminal
                         STDOUT.write(text.to_slice)
                     else
-                        STDOUT.write(plain.to_slice)
+                        STDOUT.write(@plainOutput.filter(text: text).to_slice)
                     end
                     STDOUT.flush
                 end
@@ -2269,7 +2269,7 @@ module ISM
                 log = @log
 
                 if log
-                    log.write(text.to_slice)
+                    log.write(@logOutput.filter(text: text).to_slice)
                     log.flush
                 end
             end
@@ -2305,7 +2305,8 @@ module ISM
 
                     if @index >= 0 && logPath
                         STDOUT.puts
-                        STDOUT.puts (ISM::Core::InstallationOutput::Default::BuildLogPathPrefix % {logPath.colorize(ISM::Core::Colour::Default::Green)})
+                        path = @terminal ? logPath.colorize(ISM::Core::Colour::Default::Green).to_s : logPath
+                        STDOUT.puts (Default::BuildLogPathPrefix % {path})
                     end
                 end
             ensure
@@ -2388,7 +2389,7 @@ module ISM
                     replyToKernelReplacementNumber(replies: replies)
                 when "report"
                     title = Notification::Default::InstallationDetailsText
-                    @log.try { |file| file.puts "", title }
+                    writeSoftwareLog(text: "\n#{title}\n")
                     STDOUT.puts
                     Notification.installationBand(text: title, terminal: @terminal)
                 else
@@ -2476,7 +2477,8 @@ module ISM
                 end
 
                 closeLog
-                @plainOutput = Terminal::PlainOutput.new
+                @plainOutput = Terminal::OutputFilter.new
+                @logOutput = Terminal::OutputFilter.new(preserveStyles: true)
                 @log = File.open(path, "w")
                 @index = nextIndex
 
@@ -2491,8 +2493,12 @@ module ISM
                 log = @log
 
                 if log
-                    log.close
-                    @log = nil
+                    begin
+                        log << @logOutput.finish
+                    ensure
+                        log.close
+                        @log = nil
+                    end
                 end
             end
 

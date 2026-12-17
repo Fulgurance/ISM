@@ -150,11 +150,16 @@ module ISM
                 return "#{line}#{" " * Math.max(0, width - displayWidth(text: line))}"
             end
 
-            # Keep escape sequences out of logs and redirected task output, even across pipe reads.
+            # Use separate stream state for coloured logs and plain redirected output.
             # Work in bytes so a split UTF-8 sequence survives unchanged.
-            class PlainOutput
+            class OutputFilter
 
                 module Default
+
+                    StyleLimit = 96
+                    Reset = "\e[0m"
+                    SequenceStart = "\e["
+                    Style = /\A(?:(?:0|1|3|4|22|23|24|[34][0-7]|39|49|9[0-7]|10[0-7]|[34]8;(?:5;\d{1,3}|2;\d{1,3};\d{1,3};\d{1,3}))(?:;|\z))*\z/
 
                     enum State : UInt8
                         Text
@@ -169,8 +174,19 @@ module ISM
                 @state = Default::State::Text
                 @afterReturn = false
 
+                @parameters = IO::Memory.new
+                @validStyle = false
+                @styled = false
+
+                def initialize(@preserveStyles : Bool = false)
+                end
+
+                def finish : String
+                    return @styled ? Default::Reset : String.new
+                end
+
                 def filter(text : String) : String
-                    if @state.text? && !@afterReturn && !text.byte_index(27_u8) && !text.byte_index(13_u8)
+                    if @state.text? && !@afterReturn && !text.to_slice.any? { |byte| control?(byte: byte) }
                         return text
                     end
 
@@ -184,32 +200,49 @@ module ISM
                                 @afterReturn = byte == 13
                                 @state = Default::State::Text
                             elsif @state.text? && byte != 27
-                                output.write_byte(byte)
+                                output.write_byte(byte) unless control?(byte: byte)
                                 @afterReturn = false
                             else
-                                advance(byte: byte)
+                                advance(byte: byte, output: output)
                             end
                         end
                     end
                 end
 
+                private def control?(byte : UInt8) : Bool
+                    return (byte < 32 && byte != 9 && byte != 10) || byte == 127
+                end
+
                 # CSI ends with a final byte. OSC ends with a bell or a string terminator.
-                private def advance(byte : UInt8)
+                private def advance(byte : UInt8, output : IO)
                     case @state
                     when .text?
                         @state = Default::State::Escape
                     when .escape?
                         case byte
                         when '['.ord
+                            @parameters.clear
+                            @validStyle = @preserveStyles
                             @state = Default::State::Control
-                        when ']'.ord
+                        when ']'.ord, 'P'.ord, '_'.ord, '^'.ord, 'X'.ord
                             @state = Default::State::Title
                         else
                             @state = Default::State::Text
                         end
                     when .control?
                         if byte >= 64 && byte <= 126
+                            if @validStyle && byte == 'm'.ord
+                                parameters = @parameters.to_s
+                                if Default::Style.matches?(parameters)
+                                    output << Default::SequenceStart << parameters << 'm'
+                                    @styled = !parameters.empty? && parameters != "0"
+                                end
+                            end
                             @state = Default::State::Text
+                        elsif @validStyle && @parameters.size < Default::StyleLimit && (byte.in?(48..57) || byte == ';'.ord)
+                            @parameters.write_byte(byte)
+                        else
+                            @validStyle = false
                         end
                     when .title?
                         if byte == 7

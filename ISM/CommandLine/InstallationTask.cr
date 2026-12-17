@@ -203,7 +203,7 @@ module ISM
                     ISM::Core::Security.dropToIsm
 
                     # The task sends its output through a pipe to the invoking terminal.
-                    Colorize.enabled = #{Colorize.enabled? && Core::Terminal.supportsAnimation}
+                    Colorize.enabled = #{Colorize.enabled?}
                     ISM::Core::Terminal.forwardedProgress = #{Core::Terminal.supportsAnimation}
                     STDOUT.sync = true
                     ISM::Core::InstallationOutput.taskToken = "#{outputToken}"
@@ -213,7 +213,7 @@ module ISM
                         if failure
                             ISM::Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
                             ISM::Core::InstallationOutput.sendTaskTrace(frames: failure.backtrace, reason: failure.message.to_s)
-                            ISM::Core::InstallationOutput.signalTaskNotification(event: ISM::Core::InstallationOutput::Default::ReportEnd)
+                            # Crystal writes its original report after this hook. Keep it in the log through EOF.
                         end
                     end
 
