@@ -34,26 +34,8 @@ module ISM
         end
 
         private def getRequestedSoftwareFullVersionNames
-            result = String::Builder.new
-            result << "requestedSoftwareFullVersionNames = ["
-
-            @requestedSoftwares.each_with_index do |software, index|
-
-                if @requestedSoftwares.size == 1
-                    result << "\"#{software.fullVersionName}\"]"
-                else
-                    if index == 0
-                        result << "\t\"#{software.fullVersionName}\",\n"
-                    elsif index != @requestedSoftwares.size-1
-                        result << "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\",\n"
-                    else
-                        result << "\t\t\t\t\t\t\t\t\t\"#{software.fullVersionName}\"]\n"
-                    end
-                end
-
-            end
-
-            return result.to_s
+            names = @requestedSoftwares.map { |software| software.fullVersionName.inspect }
+            return "requestedSoftwareFullVersionNames = Array(String){#{names.join(", ")}}"
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -187,7 +169,7 @@ module ISM
             return lines.join("\n")
         end
 
-        def startInstallationProcess(neededSoftwares : Array(Software::Information))
+        def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false)
             outputToken = Random::Secure.hex(16)
             taskDirectory = File.expand_path(File.join(@settings.rootPath, Path::RuntimeDataDirectory))
             Dir.mkdir_p(taskDirectory)
@@ -433,7 +415,7 @@ module ISM
                         Ism.installedSoftwares.push(target.information)
 
                         Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
-                        Ism.finishSoftwareInstallation(software: information)
+                        Ism.finishSoftwareInstallation(software: information, favourite: #{addFavourites} && requestedSoftwareFullVersionNames.includes?(fullVersionName))
 
                         ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
 

@@ -131,6 +131,8 @@ module ISM
                 ErrorRunSystemCommandText4 = " with the loaded environment file "
                 ErrorRunSystemCommandUnknownError = "#{CommandLine::Default::Name.capitalize} encountered an error with the last executed command, but was not able to record it. The reason is unknown."
 
+                TemporaryLabel = " (Temporary)"
+                TemporaryNotice = "No new favourites will be added. Existing memberships are preserved. Cleanup may remove unneeded software."
                 AdditionalVersionText = "Additional Version"
                 DowngradeText = "Downgrade"
                 UpgradeText = "Upgrade"
@@ -891,7 +893,12 @@ module ISM
 
             # Prints software and options, with installation statuses when supplied.
             # Example: an installation status of :new adds the existing New label.
-            def self.softwareList(neededSoftwares : Array(Software::Information), installationStatuses : Array(Symbol)? = nil)
+            def self.temporaryInstallation
+                puts Default::TemporaryNotice.colorize(Colour::Default::Amber)
+                puts
+            end
+
+            def self.softwareList(neededSoftwares : Array(Software::Information), installationStatuses : Array(Symbol)? = nil, temporary : Bool = false)
                 puts "\n"
 
                 index = 0
@@ -906,6 +913,10 @@ module ISM
                     if installationStatuses
                         status = installationSoftwareStatusText(software: software, status: installationStatuses[index])
                         additionalText = "(#{"#{software.type}:".colorize(ISM::Core::Colour::Default::BrightMagenta)} #{status})"
+                    end
+
+                    if temporary && Ism.softwareIsRequestedSoftware(software) && !software.passEnabled
+                        additionalText += Default::TemporaryLabel.colorize(Colour::Default::Amber).to_s
                     end
 
                     puts "\t#{softwareText} #{optionsText} #{additionalText}\n"

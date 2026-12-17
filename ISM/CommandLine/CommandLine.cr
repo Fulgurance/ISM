@@ -447,28 +447,6 @@ module ISM
                                 exception: exception)
         end
 
-        private def loadFavouriteGroupsDatabase
-            path = "#{@settings.rootPath}#{Path::FavouriteGroupsDirectory}"
-
-            favouriteGroupsFiles = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
-
-            if favouriteGroupsFiles.size == 0
-                @favouriteGroups << ISM::FavouriteGroup.loadConfiguration
-            else
-                favouriteGroupsFiles.each do |favouriteGroupFile|
-                    path = ISM::FavouriteGroup.filePath(favouriteGroupFile.rchop(".inf"))
-                    @favouriteGroups << ISM::FavouriteGroup.loadConfiguration(path)
-                end
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadFavouriteGroupsDatabase",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
         private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
             begin
                 return Software::Information.loadConfiguration(  "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
@@ -566,7 +544,7 @@ module ISM
         end
 
         # Clears the marker only after install, kernel requirement recording and cleanup succeed.
-        def finishSoftwareInstallation(software : Software::Information)
+        def finishSoftwareInstallation(software : Software::Information, favourite : Bool = false)
             identity = software.fullVersionName
             if @libraryProviders.selected?
                 verifyLibraryCache
@@ -579,11 +557,15 @@ module ISM
             end
 
             updateInstalledRecords do
-                File.delete(pendingSoftwareInstallationPath(identity: identity))
+                membershipPending = commitInstallation(software, favourite)
                 @pendingSoftwareInstallations.delete(identity)
                 @pendingReplacements.delete(identity)
                 if !software.passEnabled
                     @versionReplacements.delete(identity)
+                    if membershipPending
+                        loadFavouriteGroupsDatabase
+                        recoverFavourites
+                    end
                 end
             end
         end
@@ -605,7 +587,6 @@ module ISM
                     files = software.installedFiles.dup
                     retireObsoleteFiles(previous: previous, installedFiles: files, privileged: unlock || @settings.rootPath == "/")
                     replaceInstalledFileList(software: software, remaining: files)
-                    transferVersionFavourites(previous: previous, software: software)
                     File.delete(previous.installedFilePath)
                     directory = File.dirname(previous.installedFilePath)
                     if Dir.empty?(directory)
@@ -617,20 +598,6 @@ module ISM
             ensure
                 if unlock
                     Core::Security.lockSystemAccess(commandLine: self)
-                end
-            end
-        end
-
-        # Reload groups after installation so that new favourites in this task are preserved.
-        private def transferVersionFavourites(previous : Software::Information, software : Software::Information)
-            @favouriteGroups.clear
-            loadFavouriteGroupsDatabase
-
-            @favouriteGroups.each do |group|
-                if group.softwares.includes?(previous.fullVersionName)
-                    group.softwares.delete(previous.fullVersionName)
-                    group.softwares |= [software.fullVersionName]
-                    group.writeConfiguration(path: FavouriteGroup.filePath(group.name))
                 end
             end
         end
@@ -866,38 +833,6 @@ module ISM
             end
 
             return true
-        end
-
-        def addSoftwareToFavouriteGroup(fullVersionName : String, favouriteGroupName = FavouriteGroup::Default::Name)
-            path = ISM::FavouriteGroup.filePath(favouriteGroupName)
-
-            favouriteGroup = ISM::FavouriteGroup.loadConfiguration(path)
-            favouriteGroup.softwares = favouriteGroup.softwares | [fullVersionName]
-            favouriteGroup.writeConfiguration
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "addSoftwareToFavouriteGroup",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def removeSoftwareToFavouriteGroup(fullVersionName : String, favouriteGroupName = FavouriteGroup::Default::Name)
-            path = ISM::FavouriteGroup.filePath(favouriteGroupName)
-
-            if File.exists?(path)
-                favouriteGroup = ISM::FavouriteGroup.loadConfiguration(path)
-                favouriteGroup.softwares.delete(fullVersionName)
-                favouriteGroup.writeConfiguration
-            end
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "removeSoftwareToFavouriteGroup",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
 
         # Uninstalls recorded paths that no retained package owns.
@@ -1455,14 +1390,8 @@ module ISM
                         Dir.delete(software.installedDirectoryPath)
                     end
                 end
-            end
-
-            @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
-            @favouriteGroups.each do |group|
-                if group.softwares.includes?(software.fullVersionName)
-                    group.softwares.delete(software.fullVersionName)
-                    group.writeConfiguration(path: FavouriteGroup.filePath(group.name))
-                end
+                @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
+                removeMembership(software.fullVersionName, nil)
             end
             ISM::Core::Notification.softwareUninstallationCompleted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
         end

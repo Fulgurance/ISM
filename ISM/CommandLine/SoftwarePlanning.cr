@@ -849,6 +849,9 @@ module ISM
         # Keeps the installed graph reachable from favourites and configured components.
         # Example: an installed 1.0 library remains protected even when the ports offer 2.0.
         def getUnneededSoftwares : Array(Software::Information)
+            unless @pendingSoftwareInstallations.empty?
+                raise ArgumentError.new(FavouriteGroup::Default::PendingCleanup)
+            end
             byVersion = @installedSoftwares.to_h { |software| {software.fullVersionName, software} }
             pending = configuredRemovalComponents
             inventory = installedRemovalInventory(components: pending)

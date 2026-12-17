@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-i"
                     LongText = "install"
-                    Description = "Install one or more softwares and their dependencies."
+                    Description = "Install software and dependencies. Add the explicitly requested versions to Default after successful installation."
                     Usage = "#{CommandLine::Default::Name} software install [softwarename] ..."
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} software install Python",
@@ -21,17 +21,22 @@ module ISM
 
                 end
 
-                def initialize
-                    super(  Default::ShortText,
-                            Default::LongText,
-                            Default::Description,
-                            usage: Default::Usage,
-                            examples: Default::Examples,
+                def initialize(shortText = Default::ShortText, longText = Default::LongText, description = Default::Description,
+                               usage = Default::Usage, examples = Default::Examples)
+                    super(  shortText,
+                            longText,
+                            description,
+                            usage: usage,
+                            examples: examples,
                             minimumArguments: 1,
                             multiple: true)
                 end
 
                 def start
+                    install(temporary: false)
+                end
+
+                protected def install(temporary : Bool)
                     if ARGV.size == 2
                         showHelp
                     else
@@ -90,13 +95,16 @@ module ISM
                         Ism.validateVersionChanges(plan: neededSoftwares)
                         Ism.approveSecurityPlan(plan: neededSoftwares)
                         installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
-                        ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
+                        ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses, temporary: temporary)
+                        if temporary
+                            ISM::Core::Notification.temporaryInstallation
+                        end
                         ISM::Core::Notification.installationQuestion(neededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement
 
                         if userAgreement
-                            Ism.startInstallationProcess(neededSoftwares)
+                            Ism.startInstallationProcess(neededSoftwares, addFavourites: !temporary)
                         end
                     end
                 rescue exception : ArgumentError

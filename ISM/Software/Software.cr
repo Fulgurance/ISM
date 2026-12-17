@@ -2764,10 +2764,6 @@ module ISM
                 file.distributedChecksum = preservedConfigurations[file.path]?
             end
 
-            if Ism.softwareIsRequestedSoftware(@information)
-                Ism.addSoftwareToFavouriteGroup(@information.fullVersionName)
-            end
-
             if Ism.removeObsoleteInstalledPaths(software: @information, installedFiles: installedFiles, privileged: condition)
                 updateSystemCache
             end

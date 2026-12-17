@@ -78,7 +78,11 @@ module ISM
                 return nil
             end
 
-            if (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
+            optionalGroup = option.is_a?(ISM::Option::Software::ShowFavourites) ||
+                            option.is_a?(ISM::Option::Software::AddToFavourites) ||
+                            option.is_a?(ISM::Option::Software::RemoveFromFavourites)
+            if (optionalGroup && count > option.minimumArguments + 1) ||
+               (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
             end
@@ -112,6 +116,8 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
+            when ISM::Option::Software::ShowFavourites
+                return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
@@ -139,6 +145,8 @@ module ISM
             end
 
             case option
+            when ISM::Option::Software::AddToFavourites, ISM::Option::Software::RemoveFromFavourites
+                return [Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ResetBuildEnvironment
@@ -178,6 +186,8 @@ module ISM
             end
 
             case option
+            when ISM::Option::Software::ShowFavourites
+                loadFavouriteSelection
             when ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 loadReadOnlySoftwareDatabases
@@ -226,6 +236,11 @@ module ISM
 
         def start(option : Option)
             case option
+            when ISM::Option::Software::AddToFavourites, ISM::Option::Software::RemoveFromFavourites
+                @settings = Settings.loadConfiguration
+                loadFavouriteSelection
+                executeOption(option: option)
+                return
             when ISM::Option::Tools::CompileDependencies
                 @readOnly = true
                 @settings = Settings.loadConfiguration(createMissing: false)
@@ -256,6 +271,11 @@ module ISM
             loadPortsDatabase
             loadMirrorsDatabase
             loadFavouriteGroupsDatabase
+            if favouriteReceipts.any?
+                updateInstalledRecords do
+                    recoverFavourites
+                end
+            end
             executeOption(option: option)
 
             rescue exception
@@ -269,7 +289,9 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies)
+            if option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies) ||
+               option.is_a?(ISM::Option::Software::ShowFavourites) || option.is_a?(ISM::Option::Software::AddToFavourites) ||
+               option.is_a?(ISM::Option::Software::RemoveFromFavourites)
                 setTerminalTitle("#{Default::Name.capitalize} #{option.longText}")
             else
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
