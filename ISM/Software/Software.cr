@@ -1697,7 +1697,8 @@ module ISM
         end
 
         def runQmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
-            requestedCommands = "qmake #{arguments}"
+            executable = Ism.buildExecutable(name: "QMAKE", fallback: "qmake", explicit: environment)
+            requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
 

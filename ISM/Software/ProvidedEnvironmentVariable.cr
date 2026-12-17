@@ -6,9 +6,9 @@ module ISM
 
             module Default
 
-                Executables = %w(PYTHON PERL RUBY RUSTC CARGO LLVM_CONFIG NODE CMAKE)
+                Executables = %w(PYTHON PERL RUBY RUSTC CARGO LLVM_CONFIG NODE CMAKE QMAKE)
                 Directories = %w(JAVA_HOME LLVM_DIR QT_BINDIR)
-                SearchPaths = %w(PKG_CONFIG_PATH CMAKE_PREFIX_PATH)
+                SearchPaths = %w(PKG_CONFIG_PATH CMAKE_PREFIX_PATH CMAKE_PROGRAM_PATH)
                 Set = "set"
                 Prepend = "prepend"
                 Append = "append"
