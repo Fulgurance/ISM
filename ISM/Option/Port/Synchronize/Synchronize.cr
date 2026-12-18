@@ -44,6 +44,7 @@ module ISM
                 # Example: a registered port only counts as new after checkout succeeds.
                 def start
                     ports = Ism.ports.uniq { |port| port.name }
+                    puts
                     progress = Core::PortProgress.new(ports.size, ports.count(&.local?))
                     begin
                         previousCheckouts = checkedOutPorts(ports, progress, Core::PortProgress::Default::Checking)

@@ -94,6 +94,7 @@ module ISM
         protected def renderedDetails(visible : Int32, width : Int32) : Array(String)
             @lock.synchronize do
                 rows = Array(String).new
+                rows << "" if visible > 1
                 add = ->(label : String, value : String, colour : Core::Colour::Value) {
                     rows << renderDetail(label, "", value, colour, width)
                 }

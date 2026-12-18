@@ -1412,6 +1412,7 @@ module ISM
             def self.taskCompilationResult(success : Bool)
                 text = success ? Default::CalculationDoneText : Default::TaskCompilationFailedText
                 calculationResult(title: Default::TaskCompilationText, text: text, success: success)
+                STDOUT.puts if success
             end
 
             # Prints the final calculation status using the current terminal width.
