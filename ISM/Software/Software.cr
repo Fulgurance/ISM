@@ -87,6 +87,15 @@ module ISM
 
         delegate autoBuildKernel, autoDeployServices, to: Ism.settings
 
+        delegate rootPath, toolsPath, sourcesPath, makeOptions, chrootSystemTarget,
+                 systemTarget, systemTargetArchitecture, systemTargetOs, systemTargetAbi,
+                 systemId, systemName, systemFullName, systemRelease, systemVersion, systemVersionId,
+                 systemVariant, systemVariantId, systemBuildId, systemCodeName, systemCpeName,
+                 systemAnsiColor, systemDescription, systemHomeUrl, systemSupportUrl,
+                 systemBugReportUrl, systemPrivacyPolicyUrl, to: Ism.settings
+
+        delegate handleChroot, to: Ism.targetSystemInformation
+
         delegate version, name, versionName, passEnabled, to: @information
 
         delegate mainKernelHeadersName, mainKernelName, mainKernelVersion,
@@ -151,7 +160,7 @@ module ISM
             Core::Security.changeFileOwner(path,user,group)
         end
 
-        def systemId : String
+        def securityId : String
             return Core::Security::Default::Id.to_s
         end
 
@@ -1608,10 +1617,13 @@ module ISM
             end
         end
 
+        def use(*, variable : String) : String
+            return Ism.getResolvedBuildVariable(variable: variable)
+        end
+
         def runPythonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
             Ism.buildSeries = version
-            python = ISM::PythonDependency.new(software: @information, versionSeries: version)
-            executable = Ism.buildExecutable(name: "PYTHON", fallback: python.executable, explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "PYTHON", explicit: environment)
             requestedCommands = ISM::Software::Default::PythonCommandFormat % {Process.quote(executable), arguments}
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
@@ -1629,8 +1641,7 @@ module ISM
 
         def runPipCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
             Ism.buildSeries = version
-            python = ISM::PythonDependency.new(software: @information, versionSeries: version)
-            executable = Ism.buildExecutable(name: "PYTHON", fallback: python.executable, explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "PYTHON", explicit: environment)
             requestedCommands = ISM::Software::Default::PythonPipCommandFormat % {Process.quote(executable), arguments}
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
@@ -1682,7 +1693,7 @@ module ISM
                 end
             end
 
-            executable = Ism.buildExecutable(name: "CMAKE", fallback: "cmake", explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "CMAKE", explicit: environment)
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
@@ -1697,7 +1708,7 @@ module ISM
         end
 
         def runQmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
-            executable = Ism.buildExecutable(name: "QMAKE", fallback: "qmake", explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "QMAKE", explicit: environment)
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
@@ -2054,7 +2065,7 @@ module ISM
         end
 
         def runCargoCommand(arguments : String, path = String.new, environment = Hash(String, String).new)
-            executable = Ism.buildExecutable(name: "CARGO", fallback: "cargo", explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "CARGO", explicit: environment)
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
@@ -2217,7 +2228,7 @@ module ISM
         end
 
         def makePerlSource(path = String.new)
-            executable = Ism.buildExecutable(name: "PERL", fallback: "perl")
+            executable = Ism.getResolvedBuildVariable(variable: "PERL")
             requestedCommands = "#{Process.quote(executable)} Makefile.PL"
 
             process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)

@@ -31,6 +31,8 @@ module ISM
                 RootDirectory = "A build search directory cannot be the target root."
                 LinkChecksum = "symlink-sha512:"
                 Phase = "Resolving build environments"
+                Unresolved = "Cannot resolve the required build variable %s. Check the active dependencies and build settings."
+                InvalidExecutable = "Build variable %s must identify an executable by its absolute path."
                 Ambiguous = "Select a version for %s. This build has multiple providers."
 
             end
@@ -338,17 +340,35 @@ module ISM
             return result
         end
 
-        # An API helper must launch the same tool its child processes receive.
-        def buildExecutable(name : String, fallback : String, explicit = Hash(String, String).new) : String
-            override = explicit[name]? || @buildVariables[name]?
-            return override if override
-            paths = @providedBuild.entries.select { |entry| entry.name == name }
-            return fallback if paths.empty?
-            selected = paths.find { |entry| entry.scope.empty? || entry.scope == @buildSeries }
-            if !selected
-                raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Ambiguous % name)
+        # Use only values supplied to this build. The host environment may select a different provider.
+        def getResolvedBuildVariable(variable : String, explicit = Hash(String, String).new) : String
+            value = explicit[variable]? || @buildVariables[variable]?
+            override = !value.nil?
+            unless value
+                entries = @providedBuild.entries.select { |entry| entry.name == variable }
+                matching = entries.select { |entry| entry.scope.empty? || entry.scope == @buildSeries }
+                if !entries.empty? && matching.empty?
+                    raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Ambiguous % variable)
+                end
+                prefix = targetSystemInformation.handleChroot ? "/" : @settings.rootPath
+                before, after = matching.partition { |entry| entry.operation != Software::ProvidedEnvironmentVariable::Default::Append }
+                paths = (before + after).map { |entry| File.join(prefix, entry.path) }.uniq
+                if paths.size > 1 && !Software::ProvidedEnvironmentVariable::Default::SearchPaths.includes?(variable)
+                    raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Ambiguous % variable)
+                end
+                value = paths.join(':')
             end
-            return targetSystemInformation.handleChroot ? selected.path : File.join(@settings.rootPath, selected.path)
+            if value.blank?
+                raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Unresolved % variable.inspect)
+            end
+            # Provider executables already passed target-aware symlink and checksum verification.
+            if override && Software::ProvidedEnvironmentVariable::Default::Executables.includes?(variable)
+                path = targetSystemInformation.handleChroot ? File.join(@settings.rootPath, value) : value
+                unless value.starts_with?('/') && File.file?(path) && File::Info.executable?(path)
+                    raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::InvalidExecutable % variable)
+                end
+            end
+            return value
         end
 
         def endBuildEnvironment
