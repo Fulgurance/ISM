@@ -1,5 +1,6 @@
 class ISM::Software::Configuration
     class ConfigFile
+        getter grammar : Grammar
         getter path : String
         getter description : String
         getter format : String
@@ -12,6 +13,7 @@ class ISM::Software::Configuration
             @format = Configuration.value(data, fields, "format", "")
             @creatable = Configuration.flag(data, fields, "creatable")
             Configuration.invalid unless Configuration.safePath?(@path) && !@description.empty? && Default::Formats.includes?(@format)
+            @grammar = Grammar.new(data, fields, @format)
         end
     end
 end

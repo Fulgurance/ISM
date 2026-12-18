@@ -81,6 +81,7 @@ require "./ISM/CommandLine/SecurityPlanning"
 require "./ISM/Software/InstallationCheckpoint"
 
 require "./ISM/Software/Configuration/Configuration"
+require "./ISM/Software/Configuration/Grammar"
 require "./ISM/Software/Configuration/File"
 require "./ISM/Software/Configuration/Entry"
 require "./ISM/Software/Configuration/Validator"

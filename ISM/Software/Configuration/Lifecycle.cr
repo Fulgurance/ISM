@@ -4,6 +4,7 @@ class ISM::Software::Configuration
             Warning = "Check configuration %s before using the new version"
             Retained = "Preserved configuration %s"
             RetainedDirectory = "retainedconfigurations"
+            ComparisonSkipped = "Cannot compare settings with the previous configuration descriptor"
             Removed = "Previously supported setting is missing from the new descriptor: %s"
         end
 
@@ -48,7 +49,17 @@ class ISM::Software::Configuration
             incoming = load(software)
             old = descriptor(replaced || software)
             if File.file?(old)
-                Configuration.fromData(safeRead(old), old).files.each do |file|
+                # The old descriptor only supplies the removed-key comparison.
+                # Never use it to interpret files under the incoming rules.
+                previousData = safeRead(old)
+                previousConfig = begin
+                    Configuration.fromData(previousData, old)
+                rescue error : ArgumentError
+                    raise error unless incoming
+                    ISM::Core::Notification.runningSubProcess(Default::ComparisonSkipped)
+                    nil
+                end
+                (previousConfig.try(&.files) || Array(ConfigFile).new).each do |file|
                     nextFile = incoming.try(&.files.find { |f| f.path == file.path })
                     file.entries.each do |entry|
                         unless nextFile.try(&.entries.any? { |e| e.section == entry.section && e.keyword == entry.keyword })

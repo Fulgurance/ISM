@@ -7,6 +7,7 @@ module ISM
                 Filename = "Configuration.inf"
                 Map = "ConfigurationSecurityMap.inf"
                 Invalid = "Invalid configuration descriptor"
+                Shadow = "A global %s could override a conditional value. Edit the file directly."
                 Unsupported = "Unsupported or ambiguous configuration syntax"
                 InvalidValue = "Invalid value for %s"
                 UnknownOwner = "An installed software record is unreadable. Cannot check configuration ownership."
@@ -15,10 +16,10 @@ module ISM
                 Missing = "No installed configuration descriptor is available"
                 Absent = "Not set"
                 Hidden = "********"
-                FileFields = %w(path description format creatable entries)
-                EntryFields = %w(keyword description type section default minimum maximum values enabledValue disabledValue multiple separator units)
+                FileFields = %w(path description format creatable separator comments quotation caseSensitive sectionCaseSensitive flags allowEquals allowEmpty firstValueWins scopes includes blocks selectorSeparator forbiddenPrefixes entries)
+                EntryFields = %w(keyword description type section default minimum maximum values enabledValue disabledValue multiple separator units operator padding)
                 Formats = %w(ini directive assignment keyvalue)
-                Types = %w(boolean integer decimal string enumeration path directory address hostname port size duration list secret)
+                Types = %w(boolean integer decimal string enumeration path directory address hostname port size duration list secret flag relativepath)
                 MaximumBytes = 4194304
                 PathPart = /\A[a-zA-Z0-9_+.-]+\z/
                 Keyword = /\A[A-Za-z_][A-Za-z0-9_.-]*\z/
@@ -32,7 +33,7 @@ module ISM
             end
 
             # Repeated identifiers start records at the current indentation level.
-            private def self.groups(lines : Array(Core::Data::Line), keys : Array(String))
+            def self.groups(lines : Array(Core::Data::Line), keys : Array(String))
                 records = Array(Hash(String, Core::Data::Line)).new
                 lines.each do |line|
                     key, separator, value = line.text.partition(':')
@@ -57,7 +58,8 @@ module ISM
                     invalid if config.files.any? { |other| other.path == file.path }
                     groups(fields["entries"].children, Default::EntryFields).each do |entryFields|
                         entry = Entry.new(data, entryFields, file.format)
-                        invalid if file.entries.any? { |other| other.keyword.compare(entry.keyword, case_insensitive: true) == 0 && other.section == entry.section }
+                        invalid if file.entries.any? { |other| file.grammar.key(other.keyword) == file.grammar.key(entry.keyword) && file.grammar.sectionKey(other.section) == file.grammar.sectionKey(entry.section) }
+                        invalid if file.grammar.reserved?(entry.keyword) || (entry.kind == "flag" && !file.grammar.flags)
                         file.entries << entry
                     end
                     config.files << file

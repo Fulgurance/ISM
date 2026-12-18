@@ -110,6 +110,43 @@ Search matches keywords and descriptions. For a setting such as `Port`, select t
 
 ISM checks the file against its descriptor before saving. It can create a missing file only when the provider allows it. Resetting a supplied setting restores its declared default or removes the explicit value if no default is specified. Resetting the last setting in a generated file removes the file if it has no other content. Review service-specific settings before reloading the service yourself.
 
+### Declaring configuration syntax in a port
+
+Use one record per file in `Configuration.inf`. ISM understands four formats. Use `directive` for space-separated directives, `keyvalue` for pairs separated by `=`, `ini` for named sections and `assignment` for literal shell assignments.
+
+```text
+FILES
+    path: /etc/example.conf
+    description: Server settings
+    format: directive
+    separator: space
+    comments:
+        #
+    caseSensitive: false
+    scopes:
+        keyword: Match
+        termination: nextScope
+        editable: false
+    includes:
+        keyword: Include
+    entries:
+        keyword: Port
+        description: Listening port
+        type: port
+```
+
+In this example ISM inserts a new global setting before the first `Match`. Set `firstValueWins: true` when a new global could shadow a conditional value. List any include directives under `includes` to stop edits when another file could affect the result. ISM never executes descriptor code or follows includes.
+
+For paired tags use `blocks` with `opening: <`, `closing: >`, `termination: </` and an optional list of `names`. For INI groups use `opening: {` and `closing: }`. Use `nested: true` for nested groups and keep `editable: false`. Only one block style per file is supported. INI section matching uses `sectionCaseSensitive` independently of keyword matching.
+
+Use `flags: true` for standalone switches and `allowEquals: true` for directives that also accept an equals sign. For a repeated shell list, declare `quotation: double` on the file and `type: list`, `operator: +=`, `separator: space`, `padding: true` and `multiple: true` on the entry. Each option goes on its own line.
+
+### Editing structured configuration files
+
+Search and edit work on declared global settings. ISM leaves OpenSSH Host and Match blocks, CUPS location and policy blocks, Kerberos realm definitions and syslog routing rules intact. When an SSH client setting already appears inside a conditional block, ISM refuses to insert a new global value that could take precedence. Files with unsupported includes or ambiguous syntax require manual editing.
+
+For a standalone flag such as Chrony's `rtcsync`, setting `true` adds the directive and `false` removes it. For Dracut list additions such as `add_drivers`, enter the module names separated by spaces. ISM preserves the `+=` operator and adds surrounding spaces. When multiple occurrences exist, choose which one to change or add another.
+
 ## Watch the installation plan take shape
 
 The Python 3.13.0 recipe requires Zlib. Enabling its Sqlite option adds a requirement for SQLite 3.42.0 or later.

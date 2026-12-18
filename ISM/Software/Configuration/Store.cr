@@ -61,6 +61,7 @@ class ISM::Software::Configuration
             if Ism.installedSoftwares.any? { |other| other.fullVersionName != @software.fullVersionName && other.installedFiles.any? { |record| record.path == path } }
                 raise ArgumentError.new(Messages::Shared % path)
             end
+            return if change.original.nil? && entry.kind == "flag" && value == "false" && !@changes.has_key?(path)
             prior = @records.find { |r| r.path == path }
             if change.original.nil? && (!change.file.creatable || (value.nil? && !@changes.has_key?(path)))
                 raise ArgumentError.new(Messages::NoCreation % path)

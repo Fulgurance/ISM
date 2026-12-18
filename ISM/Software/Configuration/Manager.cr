@@ -38,7 +38,7 @@ class ISM::Software::Configuration
             Matches = "Multiple configuration entries match your request"
             Failure = "Configuration operation failed"
             Allowed = "Accepted values"
-            Section = "Section"
+            Global = "Global settings only"
             Minimum = "Minimum"
             Maximum = "Maximum"
             Type = "Type"
@@ -93,6 +93,9 @@ class ISM::Software::Configuration
                 found = true
                 puts "\n  #{file.description.colorize(Paint::Green)}"
                 puts "  #{file.path.colorize(Paint::Magenta)}"
+                if file.grammar.scoped?
+                    puts "    #{Text::Global.colorize(Paint::DarkGray)}"
+                end
                 change = @store.document(file) rescue nil
                 doc = change.try(&.parser)
                 if change && !change.original && !@store.changes.has_key?(file.path)
@@ -105,6 +108,7 @@ class ISM::Software::Configuration
                     puts "\n    #{Text::Fields.ljust(width)}#{Text::Current.ljust(22)}#{Text::Original}" unless search
                     group.each do |entry|
                         values = doc.try(&.occurrences(entry).map(&.value)) || [] of String
+                        values << "false" if doc && entry.kind == "flag" && values.empty?
                         valid = values.all? { |v| entry.valid?(v) }
                         current = values.map { |v| visible(entry, v) }.join(" | ").presence || (doc ? Text::Empty : Configuration::Default::Absent)
                         current = %("") if values == [""]
@@ -195,7 +199,7 @@ class ISM::Software::Configuration
                 return secret
             end
             return supplied if supplied
-            if {"boolean", "enumeration"}.includes?(entry.kind)
+            if {"boolean", "enumeration", "flag"}.includes?(entry.kind)
                 return entry.values[choose(entry.values, Text::Choice)]
             end
             input(Text::Value, entry.values) { |v| entry.valid?(v) }
@@ -213,6 +217,9 @@ class ISM::Software::Configuration
                 index = choose(labels, Text::Select)
             end
             file, entry = matches[index]
+            if file.grammar.scoped?
+                puts "#{Text::Global}  #{file.path.colorize(Paint::Magenta)}"
+            end
             change = @store.document(file)
             items = change.parser.occurrences(entry)
             i = 0

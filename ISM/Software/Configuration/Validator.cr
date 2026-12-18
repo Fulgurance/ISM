@@ -37,7 +37,7 @@ class ISM::Software::Configuration
         def self.valid?(entry : Entry, value : String) : Bool
             return false if value.bytesize > 8192 || !value.valid_encoding? || Configuration::Default::Controls.matches?(value)
             case entry.kind
-            when "boolean", "enumeration"
+            when "boolean", "enumeration", "flag"
                 entry.values.includes?(value)
             when "integer", "decimal", "port", "duration", "size"
                 n = number(entry, value)
@@ -45,6 +45,8 @@ class ISM::Software::Configuration
                 return false if entry.minimum.try { |low| n < number(entry, low) }
                 return false if entry.maximum.try { |high| n > number(entry, high) }
                 true
+            when "relativepath"
+                value == "." || value.split('/').all? { |component| !component.empty? && component != "." && component != ".." }
             when "path", "directory"
                 value.starts_with?('/') && !value.split('/').includes?("..")
             when "address"
@@ -52,7 +54,7 @@ class ISM::Software::Configuration
             when "hostname"
                 value.size <= 253 && value.split('.').all? { |part| part.matches?(/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\z/) }
             when "list"
-                value.split(entry.separator).all? { |item| !item.strip.empty? && (entry.values.empty? || entry.values.includes?(item.strip)) }
+                (entry.separator == " " ? value.strip.split(/ +/) : value.split(entry.separator)).all? { |item| !item.strip.empty? && (entry.values.empty? || entry.values.includes?(item.strip)) }
             when "secret" then !value.empty?
             else true
             end
