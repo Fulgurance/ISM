@@ -41,8 +41,10 @@ module ISM
 
                         if userAgreement
                             Ism.uninstallSoftwares(unneededSoftwares)
+                            ISM::Software::InstallationCheckpoint.cleanObsolete
                         end
                     else
+                        ISM::Software::InstallationCheckpoint.cleanObsolete
                         ISM::Core::Notification.noCleaningRequired
                     end
                 rescue exception : ArgumentError

@@ -141,6 +141,7 @@ module ISM
         property buildDirectory : Bool
         property buildDirectoryNames : Hash(String,String)
         @additions = Array(Software::Information).new
+        getter additionRequests = Array(String).new
         @additionsVerified = false
 
         def initialize(informationPath : String)
@@ -442,6 +443,7 @@ module ISM
         def download
             ISM::Core::Notification.download(@information)
 
+            @additionRequests.clear
             @additions.clear
             @additionsVerified = false
             cleanWorkDirectoryPath
@@ -477,6 +479,7 @@ module ISM
             downloadFile(link: key, filename: name, fileExtensionName: Default::PublicKeyExtensionName)
 
             @additionsVerified = false
+            @additionRequests << software
             @additions << source
         end
 

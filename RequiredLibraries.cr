@@ -78,7 +78,11 @@ require "./ISM/Core/Security/Assessment"
 
 require "./ISM/CommandLine/SecurityPlanning"
 
+require "./ISM/Software/InstallationCheckpoint"
+
 # Command-line commands
+require "compiler/crystal/syntax"
+require "./ISM/Core/InstallerChecksums"
 require "./ISM/CommandLine/AdditionalDependencies"
 require "./ISM/CommandLine/ExcludedDependencies"
 require "./ISM/Software/DependencyGraph/DependencyGraph"
@@ -185,6 +189,7 @@ require "./ISM/Option/Software/DisableOption/DisableOption"
 require "./ISM/Option/Software/EnableOption/EnableOption"
 require "./ISM/Option/Software/Install/Install"
 require "./ISM/Option/Software/InstallTemporary/InstallTemporary"
+require "./ISM/Option/Software/InstallWithoutCheckpoint/InstallWithoutCheckpoint"
 require "./ISM/Option/Software/Uninstall/Uninstall"
 require "./ISM/Option/Software/Clean/Clean"
 require "./ISM/Option/Software/Search/Search"

@@ -267,6 +267,7 @@ module ISM
                         "#{@settings.rootPath}#{Path::KeyringDirectory}",
                         "#{@settings.rootPath}#{Path::MirrorsDirectory}",
                         "#{@settings.rootPath}#{Path::FavouriteGroupsDirectory}",
+                        "#{@settings.rootPath}#{Path::InstallationCheckpointsDirectory}",
                         "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}"]
 
             pathList.each do |path|

@@ -36,7 +36,7 @@ module ISM
                     install(temporary: false)
                 end
 
-                protected def install(temporary : Bool)
+                protected def install(temporary : Bool, withoutCheckpoint : Bool = false)
                     if ARGV.size == 2
                         showHelp
                     else
@@ -104,7 +104,7 @@ module ISM
                         userAgreement = Ism.getUserAgreement
 
                         if userAgreement
-                            Ism.startInstallationProcess(neededSoftwares, addFavourites: !temporary)
+                            Ism.startInstallationProcess(neededSoftwares, addFavourites: !temporary, withoutCheckpoint: withoutCheckpoint)
                         end
                     end
                 rescue exception : ArgumentError

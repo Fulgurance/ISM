@@ -109,6 +109,14 @@ During calculation, ISM shows elapsed time, the current software and the work re
 
 Review the installation plan before confirming. When you explicitly request a different version, you can choose which installed release to replace or keep an additional version if their files can coexist.
 
+### Retry a completed build
+
+If installation preparation fails after compilation, repeat the original install command. ISM automatically reuses an eligible build after checking its installer, options, dependencies, patches and environment. It recreates staging and verifies the sources again. Changes to earlier build steps require a fresh build.
+
+Run `ism software installwithoutcheckpoint Gcc` to discard the requested build and start over. Dependencies can still resume, and ISM saves new checkpoints as usual. The same favourite rules apply as for `install`.
+
+Checkpoints use temporary disk space under `/var/ism/installationcheckpoints/` in the target system. ISM discards the snapshot before it starts installing files into the system. Interrupted compilation and partially installed files cannot be resumed by this mechanism.
+
 ## Decide how to handle vulnerabilities
 
 ISM checks advisories supplied by your ports. A dependency can trigger a warning even when it is already installed and the plan would reuse it.
