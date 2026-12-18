@@ -986,6 +986,13 @@ module ISM
                 return "[#{yes}/#{no}]"
             end
 
+            def self.printWarningQuestion(question : String)
+                title = Colorize.enabled? ? " #{question} ".colorize(Colour::Default::WarningForeground).back(Colour::Default::WarningBackground).to_s : question
+                STDOUT.puts
+                STDOUT.print("#{title} #{confirmationChoices} ")
+                STDOUT.flush
+            end
+
             # Prints a green question. Custom choices use green for the entire bracket contents.
             def self.printQuestion(question : String, choices : String? = nil)
                 if choices

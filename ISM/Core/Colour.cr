@@ -37,6 +37,7 @@ module ISM
                 SoftRed = Colour.selectColour(rgb: Colorize::ColorRGB.new(255, 100, 100), indexed: 203, basic: :light_red)
                 Amber = Colour.selectColour(rgb: Colorize::ColorRGB.new(255, 170, 0), indexed: 214, basic: :light_yellow)
                 Purple = Colour.selectColour(rgb: Colorize::ColorRGB.new(167, 114, 235), indexed: 135, basic: :light_magenta)
+                Lavender = Colour.selectColour(rgb: Colorize::ColorRGB.new(196, 181, 253), indexed: 183, basic: :light_magenta)
                 SoftwareVersion = SoftRed
                 PortName = SoftRed
                 ErrorDetails = SoftRed

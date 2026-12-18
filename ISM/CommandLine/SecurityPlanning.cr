@@ -13,7 +13,9 @@ module ISM
             Vulnerable = "Vulnerable"
             Planned = "Correction planned"
             Patched = "Verified patch recorded"
-            Details = "    %s  %s  %s"
+            Details = "    %s    Severity: %s    Status: %s"
+            IdentifierWidth = 14
+            SeverityWidth = 8
             SeverityCount = "    %s: %d"
             Summary = "%d installed versions checked, %d affected, %d unresolved advisories, %d corrected, %d without a catalogue."
             Published = "    Published: %s"
@@ -101,29 +103,33 @@ module ISM
             end
 
             review.expected.clear
-            count = 0
+            warned = false
             subjects.each do |software, installed, parent|
+                listed = false
                 review.relevant(software: software).each do |entry|
                     if !entry.reaches(threshold: review.threshold) ||
                        review.corrected(software: software, advisory: entry, installed: installed, remember: true)
                         next
                     end
 
-                    if count == 0
-                        puts SecurityText::Warning.colorize(Core::Colour::Default::SoftRed)
-                        puts SecurityText::Rules % {review.policy, review.threshold}
+                    unless warned
+                        showSecurityWarning(review)
+                        warned = true
                     end
 
-                    count += 1
-                    puts software.colouredFullVersionName
-                    showAdvisory(entry: entry, status: SecurityText::Vulnerable)
-                    if !parent.empty?
-                        puts SecurityText::Required % parent
+                    unless listed
+                        puts
+                        puts software.colouredFullVersionName
+                        listed = true
                     end
+                    showAdvisory(entry: entry, status: SecurityText::Vulnerable)
+                end
+                if listed && !parent.empty?
+                    puts SecurityText::Required % parent
                 end
             end
 
-            if count == 0
+            unless warned
                 return
             end
 
@@ -143,8 +149,8 @@ module ISM
                 return
             end
 
-            puts SecurityText::Warning.colorize(Core::Colour::Default::SoftRed)
-            puts SecurityText::Rules % {review.policy, review.threshold}
+            showSecurityWarning(review)
+            puts
             puts software.colouredFullVersionName
 
             findings.each do |entry|
@@ -249,6 +255,29 @@ module ISM
             return requirements.select { |entry| entry.fullName == name }
         end
 
+        private def severityColour(level : String) : Core::Colour::Value
+            case level
+            when "low" then Core::Colour::Default::Green
+            when "medium" then Core::Colour::Default::Yellow
+            when "high" then Core::Colour::Default::Amber
+            when "critical" then Core::Colour::Default::SoftRed
+            else Core::Colour::Default::DarkGray
+            end
+        end
+
+        private def showSecurityWarning(review : Core::Security::Assessment)
+            policyColour = case review.policy
+                           when Core::Security::Assessment::Default::Strict then Core::Colour::Default::SoftRed
+                           when Core::Security::Assessment::Default::Interactive then Core::Colour::Default::Amber
+                           when "permissive" then Core::Colour::Default::Blue
+                           else Core::Colour::Default::DarkGray
+                           end
+
+            puts
+            puts Core::Notification.errorHeading(SecurityText::Warning)
+            puts SecurityText::Rules % {review.policy.colorize(policyColour), review.threshold.colorize(severityColour(review.threshold))}
+        end
+
         # Interactive approvals require a terminal. A background task must fail closed.
         private def confirmSecurityRisk(review : Core::Security::Assessment, refusal : String)
             if review.policy == Core::Security::Assessment::Default::Strict
@@ -260,7 +289,7 @@ module ISM
                     raise ArgumentError.new(refusal)
                 end
 
-                Core::Notification.printQuestion(question: SecurityText::Question)
+                Core::Notification.printWarningQuestion(question: SecurityText::Question)
                 if !getUserAgreement
                     raise ArgumentError.new(refusal)
                 end
@@ -271,31 +300,34 @@ module ISM
 
         private def showAdvisory(entry : Core::Security::Vulnerability, status : String)
             colour = status == SecurityText::Vulnerable ? Core::Colour::Default::SoftRed : Core::Colour::Default::Green
-            puts SecurityText::Details % {entry.id.colorize(Core::Colour::Default::Purple), entry.severity, status.colorize(colour)}
-            puts SecurityText::Cause % entry.title
+            severity = severityColour(entry.severity)
+            identifier = entry.id.ljust(SecurityText::IdentifierWidth).colorize(Core::Colour::Default::Purple)
+            level = entry.severity.ljust(SecurityText::SeverityWidth).colorize(severity)
+            puts SecurityText::Details % {identifier, level, status.colorize(colour)}
+            puts SecurityText::Cause % entry.title.colorize(Core::Colour::Default::Green)
 
             if !entry.description.empty?
-                puts SecurityText::Cause % entry.description
+                puts SecurityText::Cause % entry.description.colorize(Core::Colour::Default::Green)
             end
 
             if !entry.date.empty?
-                puts SecurityText::Published % entry.date
+                puts SecurityText::Published % entry.date.colorize(Core::Colour::Default::Blue)
             end
 
             if !entry.requiredPatches.empty?
-                puts SecurityText::Patches % entry.requiredPatches.join(", ")
+                puts SecurityText::Patches % entry.requiredPatches.join(", ") { |value| value.colorize(Core::Colour::Default::Purple).to_s }
             end
 
             if !entry.score.empty?
-                puts SecurityText::Score % entry.score
+                puts SecurityText::Score % entry.score.colorize(severity)
             end
 
             if !entry.fixedVersions.empty?
-                puts SecurityText::Fixed % entry.fixedVersions.join(", ")
+                puts SecurityText::Fixed % entry.fixedVersions.join(", ") { |value| value.colorize(Core::Colour::Default::Green).to_s }
             end
 
             if !entry.referenceUrl.empty?
-                puts SecurityText::Source % entry.referenceUrl
+                puts SecurityText::Source % entry.referenceUrl.colorize(Core::Colour::Default::Lavender)
             end
         end
 
