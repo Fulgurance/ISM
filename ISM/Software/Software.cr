@@ -1375,11 +1375,11 @@ module ISM
         end
 
         def fileAppendData(path : String, data : String)
-            requestedCommands = <<-CMD
-            echo "#{data}" > "#{path}"
-            CMD
-
+            requestedCommands = "printf '%s\\n' #{Process.quote(data)} >> #{Process.quote(path)}"
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
+            if !process.success?
+                raise IO::Error.new("Failed to append data to #{path}: #{process}")
+            end
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
