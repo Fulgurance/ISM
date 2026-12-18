@@ -85,6 +85,8 @@ module ISM
                                 Parser.appendLineToFile(line: "    checksum: #{Core::Data.encodeScalar(checksum)}", path: path)
                             end
 
+                            Parser.appendLineToFile(line: "    generatedConfiguration: true", path: path) if file.generatedConfiguration
+                            Parser.appendLineToFile(line: "    adoptedConfiguration: true", path: path) if file.adoptedConfiguration
                             distributedChecksum = file.distributedChecksum
                             if distributedChecksum
                                 Parser.appendLineToFile(line: "    distributedChecksum: #{Core::Data.encodeScalar(distributedChecksum)}", path: path)
@@ -631,6 +633,11 @@ module ISM
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installed file checksum"})
                         end
                         file.checksum = document.scalar(Core::Data::Line.new(record.lchop("checksum: "), number))
+                    elsif record == "generatedConfiguration: true" || record == "adoptedConfiguration: true"
+                        file = files.last? || raise ArgumentError.new(Configuration::Default::Invalid)
+                        raise ArgumentError.new(Configuration::Default::Invalid) if file.generatedConfiguration || file.adoptedConfiguration
+                        file.generatedConfiguration = record.starts_with?("generated")
+                        file.adoptedConfiguration = !file.generatedConfiguration
                     elsif record.starts_with?("distributedChecksum: ")
                         file = files.last?
                         if !file || file.distributedChecksum

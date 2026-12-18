@@ -1,0 +1,63 @@
+class ISM::Software::Configuration
+    module Validator
+        module Default
+            Size = {"B" => 1_i64, "K" => 1024_i64, "M" => 1048576_i64, "G" => 1073741824_i64, "T" => 1099511627776_i64}
+            Duration = {"ms" => 1_i64, "s" => 1000_i64, "m" => 60000_i64, "h" => 3600000_i64, "d" => 86400000_i64}
+            Numeric = %w(integer decimal port duration size)
+        end
+
+        private def self.number(entry, value)
+            case entry.kind
+            when "size", "duration"
+                match = /\A([0-9]+)([a-zA-Z]+)\z/.match(value) || Configuration.invalid
+                factors = entry.kind == "size" ? Default::Size : Default::Duration
+                Configuration.invalid unless entry.units.includes?(match[2])
+                match[1].to_i64 * factors[match[2]]
+            when "decimal"
+                Configuration.invalid unless value.matches?(/\A[-+]?[0-9]+(?:\.[0-9]+)?\z/) && value.to_f64.finite?
+                value.to_f64
+            else
+                Configuration.invalid unless value.matches?(/\A-?[0-9]+\z/)
+                value.to_i64
+            end
+        end
+
+        def self.constraints(entry)
+            if {"duration", "size"}.includes?(entry.kind)
+                factors = entry.kind == "size" ? Default::Size : Default::Duration
+                Configuration.invalid if entry.units.empty? || !entry.units.all? { |unit| factors.has_key?(unit) }
+            end
+            return unless entry.minimum || entry.maximum
+            Configuration.invalid unless Default::Numeric.includes?(entry.kind)
+            low = entry.minimum.try { |v| number(entry, v) }
+            high = entry.maximum.try { |v| number(entry, v) }
+            Configuration.invalid if low && high && low > high
+        end
+
+        def self.valid?(entry : Entry, value : String) : Bool
+            return false if value.bytesize > 8192 || !value.valid_encoding? || Configuration::Default::Controls.matches?(value)
+            case entry.kind
+            when "boolean", "enumeration"
+                entry.values.includes?(value)
+            when "integer", "decimal", "port", "duration", "size"
+                n = number(entry, value)
+                return false if entry.kind == "port" && !(1..65535).includes?(n)
+                return false if entry.minimum.try { |low| n < number(entry, low) }
+                return false if entry.maximum.try { |high| n > number(entry, high) }
+                true
+            when "path", "directory"
+                value.starts_with?('/') && !value.split('/').includes?("..")
+            when "address"
+                Socket::IPAddress.valid?(value)
+            when "hostname"
+                value.size <= 253 && value.split('.').all? { |part| part.matches?(/\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\z/) }
+            when "list"
+                value.split(entry.separator).all? { |item| !item.strip.empty? && (entry.values.empty? || entry.values.includes?(item.strip)) }
+            when "secret" then !value.empty?
+            else true
+            end
+        rescue
+            false
+        end
+    end
+end

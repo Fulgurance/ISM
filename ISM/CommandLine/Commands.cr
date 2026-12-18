@@ -81,7 +81,8 @@ module ISM
             optionalGroup = option.is_a?(ISM::Option::Settings::Favourites::ShowGroup) ||
                             option.is_a?(ISM::Option::Settings::Favourites::Add) ||
                             option.is_a?(ISM::Option::Settings::Favourites::Remove)
-            if (optionalGroup && count > option.minimumArguments + 1) ||
+            if (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
+               (optionalGroup && count > option.minimumArguments + 1) ||
                (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
@@ -118,7 +119,8 @@ module ISM
             case option
             when ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Software::ShowExcludedDependencies,
+            when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
+                 ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
@@ -150,6 +152,8 @@ module ISM
             end
 
             case option
+            when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration
+                return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
@@ -192,6 +196,8 @@ module ISM
             case option
             when ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
                 loadFavouriteSelection
+            when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
+                loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
@@ -220,6 +226,15 @@ module ISM
             executeOption(option: option)
         end
 
+        # Keep pending owners for collision checks. Only completed records can be selected.
+        private def loadConfigurationOwners
+            loadInstalledSoftwareDatabase if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+            loadPendingSoftwareInstallations
+            if @installedSoftwares.any? { |software| software.name.empty? }
+                raise IO::Error.new(Software::Configuration::Default::UnknownOwner)
+            end
+        end
+
         private def loadReadOnlySoftwareDatabases
             if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
                 loadSoftwareDatabase
@@ -241,6 +256,11 @@ module ISM
 
         def start(option : Option)
             case option
+            when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration
+                @settings = Settings.loadConfiguration
+                loadConfigurationOwners
+                executeOption(option: option)
+                return
             when ISM::Option::Settings::Favourites::Add, ISM::Option::Settings::Favourites::Remove
                 @settings = Settings.loadConfiguration
                 loadFavouriteSelection
@@ -295,7 +315,7 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
+            if option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
                option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies) ||

@@ -37,7 +37,7 @@ module ISM
                 end
             end
 
-            def self.runAsSuperUser(validCondition = true, &)
+            def self.runAsSuperUser(validCondition = true, propagate = false, &)
                 # A nested or unelevated command keeps its caller's credentials.
                 return yield if !validCondition || LibC.geteuid == 0
 
@@ -62,6 +62,7 @@ module ISM
                 end
 
                 rescue exception
+                    raise exception if propagate
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "runAsSuperUser",
                                     errorTitle: "Execution failure",

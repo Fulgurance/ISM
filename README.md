@@ -94,6 +94,22 @@ ism software Python-3.13.0 showbuildenvironment
 
 Use `ism software Python-3.13.0 unsetbuildvariable CFLAGS` to inherit the software or target setting again. Explicit installer settings take priority.
 
+### Configure installed software
+
+A port can describe supported settings in a version-specific `Configuration.inf`. ISM saves the descriptor and security map during installation. Reinstall older installations once to pick up the descriptor.
+
+```bash
+ism software Openssh showconfiguration
+ism software Openssh searchconfiguration MaxAuthTries
+ism software Openssh setconfiguration MaxAuthTries 5
+ism software Openssh resetconfiguration MaxAuthTries
+ism software Openssh editconfiguration
+```
+
+Search matches keywords and descriptions. For a setting such as `Port`, select the server or client when prompted. The interactive editor supports Tab completion and previews changes before saving. Enter secrets only at the hidden prompt.
+
+ISM checks the file against its descriptor before saving. It can create a missing file only when the provider allows it. Resetting a supplied setting restores its declared default or removes the explicit value if no default is specified. Resetting the last setting in a generated file removes the file if it has no other content. Review service-specific settings before reloading the service yourself.
+
 ## Watch the installation plan take shape
 
 The Python 3.13.0 recipe requires Zlib. Enabling its Sqlite option adds a requirement for SQLite 3.42.0 or later.

@@ -158,6 +158,8 @@ module ISM
                 property checksum : String?
                 property retiredSoname : String? = nil
                 property installationPass : String? = nil
+                property generatedConfiguration = false
+                property adoptedConfiguration = false
                 property distributedChecksum : String? = nil
 
                 # Stores a path and its optional recorded checksum.

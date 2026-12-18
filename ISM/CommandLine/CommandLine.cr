@@ -591,6 +591,8 @@ module ISM
                     retireObsoleteFiles(previous: previous, installedFiles: files, privileged: unlock || @settings.rootPath == "/")
                     replaceInstalledFileList(software: software, remaining: files)
                     File.delete(previous.installedFilePath)
+                    File.delete?(Software::Configuration::Lifecycle.descriptor(previous))
+                    File.delete?(File.join(File.dirname(previous.installedFilePath), Software::Configuration::Default::Map))
                     directory = File.dirname(previous.installedFilePath)
                     if Dir.empty?(directory)
                         Dir.delete(directory)
@@ -672,6 +674,7 @@ module ISM
             updateInstalledRecords do
                 softwareInformation.installedFiles = retainEarlierPassFiles(software: softwareInformation, installedFiles: installedFiles)
                 softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
+                Software::Configuration::Lifecycle.pin(softwareInformation) unless softwareInformation.passEnabled
                 removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
                 # Keep the saved selection independent of later changes to the installer.
@@ -731,7 +734,7 @@ module ISM
             oldFiles = software.installedFiles
             begin
                 software.installedFiles = remaining
-                software.writeConfiguration(temporaryPath)
+                software.toInformationFile(temporaryPath)
                 File.chmod(temporaryPath, File.info(recordPath).permissions)
                 File.rename(temporaryPath, recordPath)
             rescue exception
@@ -1313,8 +1316,16 @@ module ISM
                 end
             end
 
+            guard = Software::SecurityMetadata::MountGuard.new(root)
+            protectedPaths = Set(String).new
             packages.each_with_index do |software, index|
+                preserved = Array(String).new
                 software.installedFiles.each do |file|
+                    if Software::Configuration::Lifecycle.retain?(file, root, guard)
+                        protectedPaths << absoluteUninstallPath(root, file.path)
+                        preserved << file.path
+                        next
+                    end
                     resolvedPaths.fetch(file.path) do
                         resolvedPaths[file.path] = resolveUninstallPath(root: root, recordedPath: file.path)
                     end
@@ -1325,10 +1336,11 @@ module ISM
                         end
                     end
                 end
+                Software::Configuration::Lifecycle.remember(software, preserved)
             end
 
             lastOwners.each do |path, index|
-                plan[index] << path
+                plan[index] << path unless protectedPaths.includes?(path)
             end
 
             return plan

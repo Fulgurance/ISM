@@ -2619,6 +2619,11 @@ module ISM
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
+            unless @information.passEnabled
+                Core::Security.runAsSuperUser(validCondition: condition) do
+                    Configuration::Lifecycle.inspectUpgrade(@information, replaced, stagedRoot, previousFiles)
+                end
+            end
             Ism.libraryProviders.clearSelection
             if condition && !@information.passEnabled
                 stageLibraryProviders(targetRoot: targetRoot, stagedRoot: stagedRoot, fileList: fileList,
@@ -2780,6 +2785,12 @@ module ISM
             # Keep the actual checksum for integrity checks and the staged checksum for future comparisons.
             installedFiles.each do |file|
                 file.distributedChecksum = preservedConfigurations[file.path]?
+                if original = previousFiles[file.path]?
+                    if preservedConfigurations.has_key?(file.path)
+                        file.adoptedConfiguration = original.adoptedConfiguration
+                        file.generatedConfiguration = original.generatedConfiguration && file.distributedChecksum.nil?
+                    end
+                end
             end
 
             if Ism.removeObsoleteInstalledPaths(software: @information, installedFiles: installedFiles, privileged: condition)
@@ -2847,6 +2858,7 @@ module ISM
                 return false
             end
 
+            return true if previous.generatedConfiguration || previous.adoptedConfiguration
             return current.checksum != (previous.distributedChecksum || previous.checksum)
         end
 

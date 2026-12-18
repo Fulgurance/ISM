@@ -1,0 +1,91 @@
+module ISM
+    class Software
+        class Configuration
+            include Core::Data::Exportable
+
+            module Default
+                Filename = "Configuration.inf"
+                Map = "ConfigurationSecurityMap.inf"
+                Invalid = "Invalid configuration descriptor"
+                Unsupported = "Unsupported or ambiguous configuration syntax"
+                InvalidValue = "Invalid value for %s"
+                UnknownOwner = "An installed software record is unreadable. Cannot check configuration ownership."
+                Unsafe = "Unsafe or unowned configuration destination"
+                Changed = "The configuration changed during editing"
+                Missing = "No installed configuration descriptor is available"
+                Absent = "Not set"
+                Hidden = "********"
+                FileFields = %w(path description format creatable entries)
+                EntryFields = %w(keyword description type section default minimum maximum values enabledValue disabledValue multiple separator units)
+                Formats = %w(ini directive assignment keyvalue)
+                Types = %w(boolean integer decimal string enumeration path directory address hostname port size duration list secret)
+                MaximumBytes = 4194304
+                PathPart = /\A[a-zA-Z0-9_+.-]+\z/
+                Keyword = /\A[A-Za-z_][A-Za-z0-9_.-]*\z/
+                Controls = /[[:cntrl:]]/
+            end
+
+            getter files = Array(ConfigFile).new
+
+            def self.invalid : NoReturn
+                raise ArgumentError.new(Default::Invalid)
+            end
+
+            # Repeated identifiers start records at the current indentation level.
+            private def self.groups(lines : Array(Core::Data::Line), keys : Array(String))
+                records = Array(Hash(String, Core::Data::Line)).new
+                lines.each do |line|
+                    key, separator, value = line.text.partition(':')
+                    invalid if separator.empty? || !keys.includes?(key)
+                    records << Hash(String, Core::Data::Line).new if key == keys.first
+                    invalid if records.empty? || records.last.has_key?(key)
+                    field = Core::Data::Line.new(value.strip, line.number)
+                    field.children.concat(line.children)
+                    invalid if !field.children.empty? && !field.text.empty?
+                    records.last[key] = field
+                end
+                invalid if records.empty?
+                records
+            end
+
+            def self.fromData(content : String, source : String)
+                data = Core::Data.parse(content, source)
+                data.validateSections("FILES")
+                config = new
+                groups((data.section("FILES") || invalid).children, Default::FileFields).each do |fields|
+                    file = ConfigFile.new(data, fields)
+                    invalid if config.files.any? { |other| other.path == file.path }
+                    groups(fields["entries"].children, Default::EntryFields).each do |entryFields|
+                        entry = Entry.new(data, entryFields, file.format)
+                        invalid if file.entries.any? { |other| other.keyword.compare(entry.keyword, case_insensitive: true) == 0 && other.section == entry.section }
+                        file.entries << entry
+                    end
+                    config.files << file
+                end
+                config
+            rescue
+                raise ArgumentError.new("#{Default::Invalid} (#{source.inspect})")
+            end
+
+            def self.value(data, fields, key, fallback = nil)
+                return fallback unless line = fields[key]?
+                invalid unless line.children.empty?
+                value = data.scalar(line)
+                invalid if Default::Controls.matches?(value)
+                value
+            end
+
+            def self.flag(data, fields, key)
+                case value(data, fields, key, "false")
+                when "true" then true
+                when "false" then false
+                else invalid
+                end
+            end
+
+            def self.safePath?(path : String)
+                path.starts_with?("/etc/") && path[5..].split('/').all? { |part| Default::PathPart.matches?(part) && part != "." && part != ".." }
+            end
+        end
+    end
+end
