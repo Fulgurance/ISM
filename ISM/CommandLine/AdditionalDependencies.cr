@@ -101,7 +101,7 @@ module ISM
                         end
                     end
                     suffix = supplied ? Default::AdditionalDependency::Supplied : ""
-                    puts "        #{entry.colorize(Core::Colour::Default::Green)}#{suffix}"
+                    puts "        #{Core::Notification.colourVersionComparisons(entry, Core::Colour::Default::Green)}#{suffix}"
                 end
             end
         end

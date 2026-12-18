@@ -13,7 +13,7 @@ module ISM
                     Description = "Refresh the software catalogue from remote ports and local directories."
                     Usage = "#{CommandLine::Default::Name} port synchronize"
                     Examples = Array(String){"#{CommandLine::Default::Name} port synchronize"}
-                    SynchronizationTitle = "#{CommandLine::Default::Name.capitalize} start to synchronizing: "
+                    SynchronizationTitle = "Port synchronization: "
                     SynchronizationDoneText = "Done!"
                     SynchronizedText = "The database is synchronized"
                     SynchronizationFailedText = "Failed!"
@@ -44,17 +44,25 @@ module ISM
                 # Example: a registered port only counts as new after checkout succeeds.
                 def start
                     ports = Ism.ports.uniq { |port| port.name }
-                    previousCheckouts = checkedOutPorts(ports: ports)
-
-                    if ISM::Core::Terminal.supportsAnimation
-                        Ism.startCalculationAnimation(title: Default::SynchronizationTitle, text: CommandLine::Default::SynchronizationWaitingText)
+                    progress = Core::PortProgress.new(ports.size, ports.count(&.local?))
+                    begin
+                        previousCheckouts = checkedOutPorts(ports, progress, Core::PortProgress::Default::Checking)
+                        synchronizedPorts = Ism.synchronizePorts(progress)
+                        currentCheckouts = checkedOutPorts(ports, progress, Core::PortProgress::Default::Results)
+                        softwareCount = 0
+                        ports.each_with_index do |port, index|
+                            progress.scan(Core::PortProgress::Default::Catalogue, port.displayName, index)
+                            if currentCheckouts.has_key?(port.name)
+                                softwareCount += port.availableSoftwareCount { |name| progress.software(name) }
+                            end
+                        end
+                    ensure
+                        progress.finish
                     end
-
-                    synchronizedPorts = Ism.synchronizePorts
-                    currentCheckouts = checkedOutPorts(ports: ports)
 
                     showSummary(
                         ports: ports,
+                        softwareCount: softwareCount,
                         previousCheckouts: previousCheckouts,
                         currentCheckouts: currentCheckouts,
                         synchronizedPorts: synchronizedPorts
@@ -63,10 +71,11 @@ module ISM
 
                 # Records the registered ports with usable Git checkouts.
                 # Example: a temporarily empty port folder is left out.
-                private def checkedOutPorts(ports : Array(ISM::Port)) : Hash(String, ISM::Port)
+                private def checkedOutPorts(ports : Array(ISM::Port), progress : Core::PortProgress, phase : String) : Hash(String, ISM::Port)
                     checkouts = Hash(String, ISM::Port).new
 
-                    ports.each do |port|
+                    ports.each_with_index do |port, index|
+                        progress.scan(phase, port.displayName, index)
                         if port.checkedOut?
                             checkouts[port.name] = port
                         end
@@ -78,6 +87,7 @@ module ISM
                 # Prints counts from checkout snapshots and this run's Git results.
                 # Example: three registrations and one failed pull reports two synchronized ports.
                 private def showSummary(ports : Array(ISM::Port),
+                                        softwareCount : Int32,
                                         previousCheckouts : Hash(String, ISM::Port),
                                         currentCheckouts : Hash(String, ISM::Port),
                                         synchronizedPorts : Array(String))
@@ -87,26 +97,28 @@ module ISM
                     failed = ports.reject { |port| successful.includes?(port.name) }
                     addedCount = currentCheckouts.keys.count { |name| !previousCheckouts.has_key?(name) }
                     removedCount = previousCheckouts.keys.count { |name| !currentCheckouts.has_key?(name) }
-                    softwareCount = currentCheckouts.values.sum { |port| port.availableSoftwareCount }
 
                     showSynchronizationResult(failed: failed)
 
                     puts
-                    puts "#{Default::NewPortsText.colorize(ISM::Core::Colour::Default::Green)} #{addedCount}"
-                    puts "#{Default::DeletedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{removedCount}"
-                    puts "#{Default::OpenedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{ports.size}"
-                    puts "#{Default::LocalPortsText.colorize(ISM::Core::Colour::Default::Green)} #{localCount}"
-                    puts "#{Default::RemotePortsText.colorize(ISM::Core::Colour::Default::Green)} #{remoteCount}"
-                    puts "#{Default::TotalSynchronizedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{successful.size}"
-                    puts "#{Default::FailedPortsText.colorize(ISM::Core::Colour::Default::Green)} #{failed.size}"
-                    softwareNoun = ISM::Core::Notification.softwareCountNoun(count: softwareCount)
-                    availableSoftwareLabel = Default::TotalAvailableSoftwaresText % {softwareNoun}
-                    puts "#{availableSoftwareLabel.colorize(ISM::Core::Colour::Default::Green)} #{softwareCount}"
+                    showCount(Default::NewPortsText, addedCount, Core::Colour::Default::Green)
+                    showCount(Default::DeletedPortsText, removedCount, removedCount.zero? ? Core::Colour::Default::DarkGray : Core::Colour::Default::Amber)
+                    showCount(Default::OpenedPortsText, ports.size, Core::Colour::Default::Purple)
+                    showCount(Default::LocalPortsText, localCount, Core::Colour::Default::Purple)
+                    showCount(Default::RemotePortsText, remoteCount, Core::Colour::Default::Purple)
+                    showCount(Default::TotalSynchronizedPortsText, successful.size, Core::Colour::Default::Green)
+                    showCount(Default::FailedPortsText, failed.size, failed.empty? ? Core::Colour::Default::DarkGray : Core::Colour::Default::Red)
+                    softwareNoun = Core::Notification.softwareCountNoun(count: softwareCount)
+                    showCount(Default::TotalAvailableSoftwaresText % {softwareNoun}, softwareCount, Core::Colour::Default::Green)
 
                     if !failed.empty?
                         Ism.exitProgram(code: ISM::Core::ExitCode::SynchronizationFailure)
                     end
 
+                end
+
+                private def showCount(label : String, count : Int32, colour : Core::Colour::Value)
+                    puts "#{label.colorize(Core::Colour::Default::White)} #{count.colorize(colour)}"
                 end
 
                 # Prints the final status before any per-port diagnostic.
@@ -115,7 +127,7 @@ module ISM
                     if failed.empty?
                         Core::Notification.calculationResult(title: Default::SynchronizationTitle, text: Default::SynchronizationDoneText, success: true, fitToTerminal: false)
                         puts
-                        puts Default::SynchronizedText.colorize(ISM::Core::Colour::Default::Green)
+                        puts Default::SynchronizedText.colorize(ISM::Core::Colour::Default::Green).to_s
                     else
                         Core::Notification.calculationResult(title: Default::SynchronizationTitle, text: Default::SynchronizationFailedText, success: false, fitToTerminal: false)
                         puts

@@ -1168,6 +1168,10 @@ module ISM
             entries.each do |entry|
                 applyPatch(entry: entry)
                 @information.appliedPatches << entry.record
+                if entry.local
+                    title = entry.information.title.each_char.first(72).join
+                    Core::InstallationOutput.signalTaskNotification(event: "#{Core::InstallationOutput::Default::LocalPatchEvent}#{title}")
+                end
             end
         end
 

@@ -46,6 +46,7 @@ module ISM
                 KernelOptionResultNoValueText = "Failed to set %s."
                 KernelConfigurationSaved = "Kernel configuration saved."
                 KernelSolved = "Solved!"
+                VersionComparison = /(?:[<>]=?|=)\d+\.\d+\.\d+(?:[-+][\w.-]*\w)?(?: ~ [<>]=?\d+\.\d+\.\d+(?:[-+][\w.-]*\w)?)?/
                 ForegroundColourReset = "\e[39m"
                 KernelSymbolPattern = /\bCONFIG_[A-Za-z0-9_]+\b/
                 KernelCompletionLimit = 24
@@ -145,7 +146,7 @@ module ISM
                 AmbiguousSearchTitle = "The software name is ambiguous."
                 BuildingPhaseText = "Building Phase"
                 CalculationDoneText = "Done !"
-                CalculationTitle = "#{CommandLine::Default::Name.capitalize} start to calculate dependencies: "
+                CalculationTitle = "Dependency resolution: "
                 DoesntExistText = "Some requested software could not be found. Task cancelled."
                 InextricableText = "#{CommandLine::Default::Name.capitalize} stopped due to an inextricable problem of dependencies with these softwares:"
                 ReinstallQuestion = "%s is already installed. Reinstall it?"
@@ -179,7 +180,7 @@ module ISM
                 SoftwareNotInstalled = "The following software is not installed: "
                 TaskOriginUnknown = "Task compilation failed. The source could not be identified."
                 TaskCompilationFailedText = "Failed !"
-                TaskCompilationText = "Task compilation in process: "
+                TaskCompilationText = "Task compilation: "
 
                 CalculationLeftEdgeFrames = 3
                 CalculationTextColourReset = Colorize.enabled? ? "\e[0m" : ""
@@ -261,8 +262,26 @@ module ISM
                 printTaskNotification(message: "\t#{"|".colorize(ISM::Core::Colour::Default::Green)} #{message}")
             end
 
+            def self.colourVersionComparisons(text : String, colour : Colour::Value) : String
+                return text.colorize(colour).to_s unless Default::VersionComparison.matches?(text)
+
+                String.build do |output|
+                    offset = 0
+                    text.scan(Default::VersionComparison) do |match|
+                        if match.byte_begin > offset
+                            output << text.byte_slice(offset, match.byte_begin - offset).colorize(colour)
+                        end
+                        output << match[0].colorize(Colour::Default::Purple)
+                        offset = match.byte_end
+                    end
+                    if offset < text.bytesize
+                        output << text.byte_slice(offset, text.bytesize - offset).colorize(colour)
+                    end
+                end
+            end
+
             def self.error(message : String, error)
-                report = "\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] #{message.colorize(ISM::Core::Colour::Default::ErrorDetails)}"
+                report = "\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] #{colourVersionComparisons(message, Colour::Default::ErrorDetails)}"
 
                 if typeof(error) == Exception
                     report = "#{report}\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] \n#{error.colorize(ISM::Core::Colour::Default::ErrorDetails)}"
@@ -546,14 +565,18 @@ module ISM
                 STDOUT.flush
             end
 
+            def self.errorHeading(title : String) : String
+                return title unless Colorize.enabled?
+                " #{title} ".colorize(Colour::Default::White).back(Colour::Default::ErrorBackground).to_s
+            end
+
             def self.internalError(error : String, path : String)
-                title = "#{Default::InternalErrorTitle.colorize(ISM::Core::Colour::Default::Red)}"
                 errorText = "#{Default::TaskBuildingProcessErrorText1}#{path}#{Default::TaskBuildingProcessErrorText2}".colorize(ISM::Core::Colour::Default::ErrorDetails)
                 errorMessage = "#{error}".colorize(ISM::Core::Colour::Default::ErrorDetails)
                 help = "\n#{Default::TaskBuildingErrorNotificationHelp.colorize(ISM::Core::Colour::Default::Red)}"
 
                 errorReport = <<-REPORT
-                [ #{title} ]
+                #{errorHeading(Default::InternalErrorTitle)}
 
                 #{errorText}
 
@@ -828,7 +851,7 @@ module ISM
                     puts "\n"
                 end
 
-                dependencyText = "#{dependency.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{dependency.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
+                dependencyText = "#{dependency.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{colourVersionComparisons(dependency.version, Colour::Default::SoftwareVersion)}/ "
 
                 optionsText = colouredOptions(options: dependency.options)
 
@@ -1301,14 +1324,9 @@ module ISM
                 end
 
                 frameText, highlightedIndex, movingLeft = calculationSweep(text: text, frame: frame)
-                cursorOffset = 2
-
-                if movingLeft
-                    cursorOffset = 0
-                end
-
-                # Position the terminal cursor next to the highlight so its profile controls the colour.
-                cursorColumn = (prefix.size + highlightedIndex + cursorOffset).clamp(1, width + 1)
+                # Keep the native cursor inside the fitted text, including the turnaround frame.
+                cursorIndex = (highlightedIndex + (movingLeft ? -1 : 1)).clamp(0, text.size - 1)
+                cursorColumn = prefix.size + cursorIndex + 1
                 STDOUT.print("\e[?25l\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G\e[?25h")
                 STDOUT.flush
             end
@@ -1330,7 +1348,7 @@ module ISM
 
                 if step < hold
                     if frame < hold
-                        remainder = calculationIdleText(text: text[1..], cursorAtStart: true)
+                        remainder = calculationIdleText(text: text[1..], cursorAtStart: true, colour: colour)
                         return {"#{text[0].colorize(colour)}#{remainder}", 0, false}
                     end
 
@@ -1342,14 +1360,14 @@ module ISM
                 if distance <= last
                     trailStart = Math.max(0, distance - 3)
                     trail = calculationTrail(text: text, first: trailStart, last: distance - 1, head: distance, frame: frame + 1)
-                    remainder = calculationIdleText(text: text[(distance + 1)..], cursorAtStart: true)
+                    remainder = calculationIdleText(text: text[(distance + 1)..], cursorAtStart: true, colour: colour)
                     return {"#{" " * trailStart}#{trail}#{text[distance].colorize(colour)}#{remainder}", distance, false}
                 end
 
                 position = cycle - step
                 trailEnd = Math.min(last, position + 3)
                 trail = calculationTrail(text: text, first: position + 1, last: trailEnd, head: position, frame: frame + 1)
-                remainder = calculationIdleText(text: text[0, position], cursorAtStart: false)
+                remainder = calculationIdleText(text: text[0, position], cursorAtStart: false, colour: colour)
                 return {"#{remainder}#{text[position].colorize(colour)}#{trail}#{" " * (last - trailEnd)}", position, true}
             end
 
@@ -1364,19 +1382,15 @@ module ISM
                 end
             end
 
-            # Leaves the character under the cursor in the terminal's default colours.
-            # The highlight and its trail remain coloured on either side of that character.
-            private def self.calculationIdleText(text : String, cursorAtStart : Bool) : String
-                if text.size <= 1
-                    return text
-                end
-
-                colour = ISM::Core::Colour::Default::DarkGray
+            # Colour the character beneath the native cursor without changing the terminal profile.
+            private def self.calculationIdleText(text : String, cursorAtStart : Bool, colour : Colour::Value) : String
+                return text.colorize(colour).to_s if text.size <= 1
+                idle = Colour::Default::DarkGray
                 if cursorAtStart
-                    return "#{text[0]}#{text[1..].colorize(colour)}"
+                    return "#{text[0].colorize(colour)}#{text[1..].colorize(idle)}"
                 end
 
-                return "#{text[0...-1].colorize(colour)}#{text[-1]}"
+                return "#{text[0...-1].colorize(idle)}#{text[-1].colorize(colour)}"
             end
 
             # Removes the current animation and leaves room for the caller's final status.
@@ -1455,11 +1469,7 @@ module ISM
                     return text
                 end
 
-                if width <= 3
-                    return Terminal.fit(text: text, width: width)
-                end
-
-                return "#{Terminal.fit(text: text, width: width - 3)}..."
+                return Terminal.fit(text: text, width: width)
             end
 
             def self.taskBuildError(error : String, path : String)
@@ -1487,7 +1497,7 @@ module ISM
             module Default
 
                 Title = "Kernel dependency resolution: "
-                AnimationText = "Calculating..."
+                AnimationText = "Checking kernel support"
                 ElapsedLabel = "Elapsed time: "
                 ElapsedFormat = "%d:%02d:%02d"
                 SymbolLabel = "Symbol in resolution process: "
@@ -1567,7 +1577,7 @@ module ISM
                         raise exception
                     end
                 else
-                    STDOUT.puts("#{calculationTitle}#{Default::AnimationText}")
+                    STDOUT.puts("#{calculationTitle}#{animationText}")
                 end
             end
 
@@ -1606,11 +1616,10 @@ module ISM
             end
 
             # Draws the animation above a separate set of labelled details.
-            # Example: elapsed time stays visible while the highlight sweeps across Calculating...
             private def draw
                 STDOUT.print(Default::HideCursor)
                 refreshDetails
-                Notification.calculationProgress(title: calculationTitle, text: Default::AnimationText, frame: @frame)
+                Notification.calculationProgress(title: calculationTitle, text: animationText, frame: @frame)
                 @frame += 1
             rescue exception
                 restoreCursor
@@ -1630,6 +1639,10 @@ module ISM
 
                 if !resized && details == @displayedDetails
                     return
+                end
+
+                if !resized && details.size < @displayedDetails.size
+                    details += Array.new(@displayedDetails.size - details.size, "")
                 end
 
                 details.each_with_index do |line, index|
@@ -1663,6 +1676,10 @@ module ISM
             # Provides the heading above the shared animated detail display.
             protected def calculationTitle : String
                 return Default::Title
+            end
+
+            protected def animationText : String
+                Default::AnimationText
             end
 
             # Formats elapsed wall time for each dependency display.
@@ -1725,6 +1742,24 @@ module ISM
                     @stopped.receive?
                     @animationStarted = false
                 end
+            end
+
+            # Give an interactive prompt exclusive access to the terminal.
+            def duringPrompt(&)
+                return yield unless @terminal && @independent && !@interrupted
+                stopAnimation
+                clear
+                restoreCursor
+                answer = yield
+                unless @interrupted
+                    @displayedDetails.clear
+                    @stop = Channel(Nil).new
+                    @stopped = Channel(Nil).new
+                    draw
+                    Fiber::ExecutionContext::Isolated.new(Default::SoftwareDisplayName) { animate }
+                    @animationStarted = true
+                end
+                answer
             end
 
             # Restores the display immediately during process shutdown.
@@ -1934,6 +1969,10 @@ module ISM
                 return Default::Title
             end
 
+            protected def animationText : String
+                CommandLine::Default::CalculationWaitingText
+            end
+
             # Uses the same port, software and active-option colours as the installation list.
             protected def renderDetail(label : String, lead : String, value : String, colour : ISM::Core::Colour::Value, width : Int32) : String
                 if label != Default::SoftwareLabel || @current.empty?
@@ -1953,7 +1992,7 @@ module ISM
                          {@current, Colour::Default::Green}] of Tuple(String, ISM::Core::Colour::Value)
 
                 unless @currentPass.empty?
-                    parts << {Default::PassFormat % {@currentPass}, Colour::Default::Red}
+                    parts << {Default::PassFormat % {@currentPass}, Colour::Default::Yellow}
                 end
 
                 remaining = width
@@ -2021,6 +2060,7 @@ module ISM
                 PreviewBytes = 4096
                 ReadSize = 32 * 1024
                 EventLimit = 384
+                LocalPatchEvent = "applied-local-patch:"
                 TracePart = "trace-part:"
                 TraceEnd = "trace-end"
                 ReportEnd = "report-end"
@@ -2049,6 +2089,9 @@ module ISM
                 ControlPattern = /[[:cntrl:]\x{2028}\x{2029}]/
 
             end
+
+            property failureReminder : Proc(Int32, Array(String), String)?
+            @localPatches = Array(String).new
 
             # Streams an installation into per-software logs and a bounded terminal view.
             # Example: each build adds its latest ten lines to the view while retaining the full log.
@@ -2316,6 +2359,13 @@ module ISM
 
                     if @index >= 0 && logPath
                         STDOUT.puts
+                        if reminder = @failureReminder
+                            message = reminder.call(@index, @localPatches)
+                            unless message.empty?
+                                writeSoftwareLog(message)
+                                STDOUT.print(@terminal ? message : @plainOutput.filter(message))
+                            end
+                        end
                         path = @terminal ? logPath.colorize(ISM::Core::Colour::Default::Green).to_s : logPath
                         STDOUT.puts (Default::BuildLogPathPrefix % {path})
                     end
@@ -2337,6 +2387,8 @@ module ISM
                 event = message[prefix.size..]
 
                 case event
+                when .starts_with?(Default::LocalPatchEvent)
+                    @localPatches << event.lchop(Default::LocalPatchEvent)
                 when .starts_with?(Default::TracePart)
                     @traceData << event.lchop(Default::TracePart)
                 when Default::TraceEnd
@@ -2491,6 +2543,7 @@ module ISM
                 @plainOutput = Terminal::OutputFilter.new
                 @logOutput = Terminal::OutputFilter.new(preserveStyles: true)
                 @log = File.open(path, "w")
+                @localPatches.clear
                 @index = nextIndex
 
                 if @index > 0

@@ -107,9 +107,9 @@ module ISM
             Title = "Ingenius System Manager"
             Name = "ism"
             SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
-            CompilationWaitingText = "Compiling the requested task"
-            CalculationWaitingText = "Checking dependency tree"
-            SynchronizationWaitingText = "Synchronization with the online database"
+            CompilationWaitingText = "Building the installer"
+            CalculationWaitingText = "Checking requirements"
+            SynchronizationWaitingText = "Refreshing the catalogue"
             SynchronizationWorkerLimit = 4
             CodependencyExtensionText = "Codependency"
             Separator = ">>>"

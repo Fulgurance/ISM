@@ -2,6 +2,8 @@ module ISM
 
     class CommandLine
 
+        @blacklistSelections = Hash(String, Set(String)).new
+
         property planningSoftware = false
         getter buildVariables = Hash(String, String).new
         @preferences = Hash(String, Software::Settings).new
@@ -47,6 +49,7 @@ module ISM
 
                 if choices.size == group.size && choices.size > 1 && allowed.size == 1
                     software.selectedDependencies << allowed.first.fullName
+                    (@blacklistSelections[software.fullVersionName] ||= Set(String).new) << allowed.first.fullName
                 end
             end
         end

@@ -571,7 +571,7 @@ module ISM
                 File.join(directory, installationLogFilename(software: software))
             end
 
-            process = streamInstallationTask(logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
+            process = streamInstallationTask(softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
                 exitProgram(code: ISM::Core::ExitCode.taskFailure(status: process))
@@ -596,11 +596,81 @@ module ISM
             return "#{software.versionName}.log"
         end
 
+        module InstallationReminder
+            Title = " Warning: Local changes may affect this build "
+            Variables = "Build environment"
+            Additional = "Additional dependencies"
+            Excluded = "Excluded dependencies"
+            Selections = "Locally selected dependencies"
+            Restricted = "Provider selected due to blacklist"
+            Patches = "Applied local patches"
+            Hidden = "(value hidden)"
+            SafeFlags = /\A(?:-(?:O[0-3sg]|pipe|march=native|g|flto|fPIC|Wall)(?: +|$))+\z/
+            SafePython = /\A\/usr\/(?:lib(?:64)?\/python\/[0-9.]+\/)?bin\/python[0-9.]*\z/
+        end
+
+        # Only disclose familiar flags and interpreter paths. Arbitrary variables may contain secrets.
+        private def installationReminder(software : Software::Information, patches : Array(String)) : String
+            variables = buildOverrides(software)
+            flags = @settings.buildOptions
+            if flags != Settings::Default::BuildOptions
+                variables["CFLAGS"] ||= flags
+                variables["CXXFLAGS"] ||= flags
+            end
+
+            sections = Hash(String, Array(String)).new
+            sections[InstallationReminder::Variables] = variables.keys.sort.map do |name|
+                value = variables[name]
+                safe = ({"CFLAGS", "CXXFLAGS"}.includes?(name) && InstallationReminder::SafeFlags.matches?(value)) ||
+                       (name == "PYTHON" && InstallationReminder::SafePython.matches?(value))
+                shown = safe ? value : InstallationReminder::Hidden
+                "#{name.colorize(Core::Colour::Default::Purple)}  #{shown.colorize(Core::Colour::Default::White)}"
+            end
+            unless software.passEnabled
+                sections[InstallationReminder::Additional] = localRequirements(software)
+                sections[InstallationReminder::Excluded] = excludedRequirements(software)
+            end
+            selected = preferences(software).selectedDependencies | preferences(software, software.version).selectedDependencies
+            sections[InstallationReminder::Selections] = software.selectedDependencies & selected
+            if restricted = @blacklistSelections[software.fullVersionName]?
+                sections[InstallationReminder::Restricted] = software.selectedDependencies & restricted.to_a
+            end
+            sections[InstallationReminder::Patches] = patches
+            return "" if sections.values.all?(&.empty?)
+
+            String.build do |output|
+                output.puts InstallationReminder::Title.colorize(Core::Colour::Default::WarningForeground).back(Core::Colour::Default::WarningBackground)
+                output.puts
+                sections.each do |label, entries|
+                    next if entries.empty?
+                    output.puts "    #{label.colorize(Core::Colour::Default::Green)}"
+                    entries.each do |entry|
+                        if label == InstallationReminder::Variables
+                            output.puts "        #{entry}"
+                        else
+                            clean = entry.gsub(/[[:cntrl:]]/, "")
+                            if match = /\A(@[^:]+):([A-Za-z0-9.+_-]+)(.*)\z/.match(clean)
+                                clean = "#{match[1].colorize(Core::Colour::Default::PortName)}:#{match[2].colorize(Core::Colour::Default::Green)}#{Core::Notification.colourVersionComparisons(match[3], Core::Colour::Default::SoftwareVersion)}"
+                            end
+                            output.puts "        #{clean}"
+                        end
+                    end
+                end
+                output.puts
+            end
+        rescue
+            # Reporting must never replace the original task failure.
+            ""
+        end
+
         # Streams a generated task with stdout and stderr in a single ordered pipe.
         # Example: a compiler diagnostic reaches the same log as the compiler's regular output.
-        private def streamInstallationTask(logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
+        private def streamInstallationTask(softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
+            display.failureReminder = ->(index : Int32, patches : Array(String)) {
+                installationReminder(softwareList[index], patches)
+            }
             @installationDisplay = display
             superviseInstallation(enabled: true)
             begin

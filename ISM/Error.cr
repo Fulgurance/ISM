@@ -29,13 +29,13 @@ module ISM
                 fullLog = "#{Default::CommandStatus % {functionName, failedProcess}}\n#{fullLog}"
             end
 
-            title = (className == "Software" ? Default::InstallerTitle.colorize(ISM::Core::Colour::Default::Red) : Default::Title.colorize(ISM::Core::Colour::Default::Red))
+            title = className == "Software" ? Default::InstallerTitle : Default::Title
 
             errorText = ("#{fullLog}".empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Red)}" : "\n#{Core::Notification.colourReasonLabels(text: fullLog, textColour: ISM::Core::Colour::Default::Red)}")
             help = "#{Default::Help.colorize(ISM::Core::Colour::Default::Red)}"
 
             errorReport = <<-REPORT
-            [ #{title} ]
+            #{Core::Notification.errorHeading(title)}
 
             Class: #{className.colorize(ISM::Core::Colour::Default::Red)}
             Function: #{functionName.colorize(ISM::Core::Colour::Default::Red)}

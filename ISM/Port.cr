@@ -490,6 +490,13 @@ module ISM
             return !!File.info?(filePath, follow_symlinks: false) || !!File.info?(directoryPath, follow_symlinks: false)
         end
 
+        private def acceptKey(entry : ISM::Software::PublicKey) : Bool
+            Core::Notification.acceptPortPublicKeyQuestion(port: self, entry: entry)
+            answer = Ism.getUserAgreement
+            puts
+            answer
+        end
+
         # Prompts once per distinct INF record and keeps approvals pending until all are accepted.
         # Example: multiple software versions with identical INF get one prompt.
         private def approvePublicKeys(checkoutPath : String, keyring : Core::Security::Keyring) : Array(ISM::Software::PublicKey)?
@@ -503,9 +510,8 @@ module ISM
                     next
                 end
 
-                Core::Notification.acceptPortPublicKeyQuestion(port: self, entry: entry)
-                acceptedKey = Ism.getUserAgreement
-                puts
+                display = Core::KernelCalculationOutput.activeTerminalDisplay
+                acceptedKey = display ? display.duringPrompt { acceptKey(entry) } : acceptKey(entry)
 
                 if !acceptedKey
                     return nil
@@ -609,8 +615,14 @@ module ISM
         # Counts package names that have at least one version's information file.
         # Example: two versions of curl and a README count as one package.
         def availableSoftwareCount : Int32
+            availableSoftwareCount { |_| }
+        end
+
+        def availableSoftwareCount(& : String ->) : Int32
             return Dir.children(directoryPath).count do |entry|
-                hasSoftwareVersion?(softwarePath: File.join(directoryPath, entry))
+                found = hasSoftwareVersion?(softwarePath: File.join(directoryPath, entry))
+                yield entry if found
+                found
             end
         end
 

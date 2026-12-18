@@ -25,6 +25,9 @@ module ISM
                 Red = :red
                 White = :white
                 Yellow = :yellow
+                WarningBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(255, 213, 64), indexed: 220, basic: :yellow)
+                WarningForeground = :black
+                ErrorBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(184, 32, 48), indexed: 124, basic: :red)
                 Magenta = :magenta
                 DarkGray = :dark_gray
                 Blue = :blue

@@ -26,7 +26,6 @@ module ISM
                 Column = "    Column: "
                 Function = "    Function: "
                 Reason = "Reason: "
-                Changed = "The installer changed or is unavailable. Showing the copy used for this task."
                 Arrow = " -> "
                 Indent = "    "
                 LogName = "task-compilation.log"
@@ -230,7 +229,7 @@ module ISM
             # Display the cause and call site separately without repeating a direct installer error.
             private def describe(origin : Location, title : String, reason : String, installer : Location?) : String
                 return String.build do |text|
-                    text << "\n[ " << title.colorize(Colour::Default::Red) << " ]\n\n"
+                    text << "\n" << Notification.errorHeading(title) << "\n\n"
                     entry = installer.try { |position| position.installer }
 
                     if entry
@@ -245,13 +244,13 @@ module ISM
                     end
 
                     text << '\n' << Default::Reason.colorize(Colour::Default::White)
-                    text << reason.colorize(Colour::Default::ErrorDetails) << "\n\n"
+                    text << Notification.colourVersionComparisons(reason, Colour::Default::ErrorDetails) << "\n\n"
                 end
             end
 
             # Show the snapshot even if a port was updated during compilation.
             private def showLocation(text : IO, position : Location)
-                text << Default::Source << position.path.colorize(Colour::Default::Purple) << '\n'
+                text << Default::Source << position.path.colorize(Colour::Default::Purple) << "\n\n"
                 text << Default::Line << position.line.colorize(Colour::Default::Amber)
                 text << Default::Column << position.column.colorize(Colour::Default::Amber)
 
@@ -264,10 +263,6 @@ module ISM
 
                 if entry
                     lines = entry.lines
-
-                    if readLines(path: entry.path) != lines
-                        text << Default::Changed.colorize(Colour::Default::Amber) << '\n'
-                    end
                 elsif position.kind == Default::Generated
                     lines = @taskLines
                 else
