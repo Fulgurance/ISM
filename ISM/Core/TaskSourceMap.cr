@@ -229,7 +229,7 @@ module ISM
             # Display the cause and call site separately without repeating a direct installer error.
             private def describe(origin : Location, title : String, reason : String, installer : Location?) : String
                 return String.build do |text|
-                    text << "\n" << Notification.errorHeading(title) << "\n\n"
+                    text << "\n" << Notification.errorHeading(title, installation: true) << "\n\n"
                     entry = installer.try { |position| position.installer }
 
                     if entry

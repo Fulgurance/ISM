@@ -35,7 +35,7 @@ module ISM
             help = "#{Default::Help.colorize(ISM::Core::Colour::Default::Red)}"
 
             errorReport = <<-REPORT
-            #{Core::Notification.errorHeading(title)}
+            #{Core::Notification.errorHeading(title, installation: className == "Software")}
 
             Class: #{className.colorize(ISM::Core::Colour::Default::Red)}
             Function: #{functionName.colorize(ISM::Core::Colour::Default::Red)}

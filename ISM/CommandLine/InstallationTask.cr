@@ -184,8 +184,6 @@ module ISM
             taskDirectory = File.realpath(taskDirectory)
             sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
             header = <<-CODE
-                    puts
-
                     #LOADING LIBRARIES
                     #{getRequiredLibraries(taskDirectory: taskDirectory)}
 
@@ -513,7 +511,6 @@ module ISM
             binaryPath = File.join(taskDirectory, Filename::Task)
             puts
             status, diagnostics = compileTask(taskDirectory: taskDirectory, sourcePath: sourcePath, binaryPath: binaryPath)
-            puts
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?

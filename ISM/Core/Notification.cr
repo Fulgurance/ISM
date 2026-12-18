@@ -565,9 +565,10 @@ module ISM
                 STDOUT.flush
             end
 
-            def self.errorHeading(title : String) : String
+            def self.errorHeading(title : String, installation : Bool = false) : String
                 return title unless Colorize.enabled?
-                " #{title} ".colorize(Colour::Default::White).back(Colour::Default::ErrorBackground).to_s
+                heading = " #{title} ".colorize(Colour::Default::White).back(Colour::Default::ErrorBackground).to_s
+                installation ? "  #{heading}" : heading
             end
 
             def self.internalError(error : String, path : String)
