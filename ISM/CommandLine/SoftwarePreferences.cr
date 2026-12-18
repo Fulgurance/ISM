@@ -58,6 +58,19 @@ module ISM
             return general | release
         end
 
+        # An exclusion applies to mandatory recipe entries only, never to a pass or a provider choice.
+        def excludedRequirements(software : Software::Information) : Array(String)
+            general = preferences(software).excludedDependencies
+            release = preferences(software, software.version).excludedDependencies
+            return general if general.empty? && release.empty?
+
+            return (general | release).select do |name|
+                # Installed records omit the excluded edges and retain their names separately.
+                declared = software.builtExcludedDependencies.includes?(name) || software.recipeDependencies.any? { |entry| entry.fullName == name }
+                declared && !software.dependencyIsUnique(name)
+            end.sort
+        end
+
         # Version settings override only the names they explicitly define.
         def buildOverrides(software : Software::Information) : Hash(String, String)
             values = Hash(String, String).new
@@ -95,24 +108,29 @@ module ISM
 
         def localRequirementsChanged?(installed : Software::Information) : Bool
             return false if installed.passEnabled
-            return installed.builtAdditionalDependencies != localRequirements(installed).sort
+            return true if installed.builtAdditionalDependencies != localRequirements(installed).sort
+            return installed.builtExcludedDependencies != excludedRequirements(installed)
         end
 
         def beginBuildEnvironment(software : Software::Information)
-            software.builtAdditionalDependencies = localRequirements(software).sort unless software.passEnabled
+            unless software.passEnabled
+                software.builtAdditionalDependencies = localRequirements(software).sort
+                software.builtExcludedDependencies = excludedRequirements(software)
+            end
             @providedBuild = resolveBuildEnvironment(software, pinned: true)
             @buildVariables = buildOverrides(software)
             software.buildEnvironmentDigest = buildDigest(software, @providedBuild.fingerprint)
         end
 
         # Enumerate both scope levels so closed ports can still be unblocked.
-        private def preferenceTargets(blocked : Bool) : Array(Software::Information)
+        private def preferenceTargets(blocked : Bool, excluded : Bool = false) : Array(Software::Information)
             targets = Array(Software::Information).new
             root = File.join(@settings.rootPath, Path::SettingsSoftwaresDirectory)
             {"*/*", "*/*/*"}.each do |pattern|
                 Dir.glob(File.join(root, pattern, Filename::SoftwareSettings)).each do |path|
                     settings = Software::Settings.load(path: path)
-                    if blocked ? settings.blocked : !settings.additionalDependencies.empty?
+                    matches = excluded ? !settings.excludedDependencies.empty? : !settings.additionalDependencies.empty?
+                    if blocked ? settings.blocked : matches
                         parts = path.lchop(root).strip('/').split('/')
                         version = parts.size == 4 ? parts[2] : ""
                         targets << Software::Information.new(port: parts[0], name: parts[1], version: version)
@@ -137,7 +155,7 @@ module ISM
         end
 
         # Match complete names only. Never broaden a misspelled version into a software-wide rule.
-        def preferenceTarget(request : String, removing : Bool = false, additional : Bool = false)
+        def preferenceTarget(request : String, removing : Bool = false, additional : Bool = false, excluded : Bool = false)
             targets = Hash(String, Software::Information).new
             @softwares.each do |available|
                 available.versions.each do |software|
@@ -150,10 +168,10 @@ module ISM
             end
 
             if removing
-                preferenceTargets(blocked: !additional).each do |software|
+                preferenceTargets(blocked: !additional && !excluded, excluded: excluded).each do |software|
                     entry = software.version.empty? ? software.fullName : software.fullVersionName
                     short = software.version.empty? ? software.name : software.versionName
-                    if additional && {software.name.downcase, software.fullName.downcase}.includes?(request.downcase)
+                    if (additional || excluded) && {software.name.downcase, software.fullName.downcase}.includes?(request.downcase)
                         targets[software.fullName] = Software::Information.new(port: software.port, name: software.name)
                     elsif entry.downcase == request.downcase || short.downcase == request.downcase
                         targets[entry] = software

@@ -49,6 +49,13 @@ module ISM
                                 Parser.appendLineToFile(line: "    operation: #{variable.operation}", path: path)
                             end
                         end
+                    when Parser::SectionKeywords[:builtExcludedDependencies]
+                        unless @builtExcludedDependencies.empty?
+                            Parser.appendLineToFile(line: section, path: path)
+                            @builtExcludedDependencies.each do |entry|
+                                Parser.appendLineToFile(line: "    #{entry}", path: path)
+                            end
+                        end
                     when Parser::SectionKeywords[:builtAdditionalDependencies]
                         unless @builtAdditionalDependencies.empty?
                             Parser.appendLineToFile(line: section, path: path)
@@ -97,6 +104,7 @@ module ISM
                         Parser.appendLineToFile(line: section, path: path)
 
                         @dependencies.each do |dependency|
+                            next if @builtExcludedDependencies.includes?(dependency.fullName)
                             Parser.appendLineToFile(line: "        @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
                         end
                     when Parser::SectionKeywords[:kernelDependencies]
@@ -196,6 +204,7 @@ module ISM
                                     :description => "DESCRIPTION",
                                     :website => "WEBSITE",
                                     :providedEnvironment => "PROVIDEDENVIRONMENT",
+                                    :builtExcludedDependencies => "BUILTEXCLUDEDDEPENDENCIES",
                                     :builtAdditionalDependencies => "BUILTADDITIONALDEPENDENCIES",
                                     :buildEnvironmentDigest => "BUILDENVIRONMENTDIGEST",
                                     :appliedPatches => "APPLIEDPATCHES",
@@ -302,6 +311,7 @@ module ISM
                     website = String.new
                     providedLines = Array(String).new
                     providedSection = false
+                    builtExcludedDependencies = Array(String).new
                     builtAdditionalDependencies = Array(String).new
                     buildEnvironmentDigest = String.new
                     patchLines = Array(String).new
@@ -429,6 +439,8 @@ module ISM
                                     end
                                 when Parser::SectionKeywords[:providedEnvironment]
                                     providedLines << line
+                                when Parser::SectionKeywords[:builtExcludedDependencies]
+                                    builtExcludedDependencies << strippedLine
                                 when Parser::SectionKeywords[:builtAdditionalDependencies]
                                     builtAdditionalDependencies << strippedLine
                                 when Parser::SectionKeywords[:buildEnvironmentDigest]
@@ -581,6 +593,7 @@ module ISM
                         raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path) if providedLines.empty?
                         ProvidedEnvironmentVariable.parse(providedLines, information)
                     end
+                    information.builtExcludedDependencies = builtExcludedDependencies
                     information.builtAdditionalDependencies = builtAdditionalDependencies
                     information.buildEnvironmentDigest = buildEnvironmentDigest
                     if !patchLines.empty?

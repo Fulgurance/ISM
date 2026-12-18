@@ -64,10 +64,12 @@ module ISM
                 DependencyRequest = /\A((?:@[\w-]+:)?[\w.-]+)([<>=].*?)?(\([\w.-]+(?:,[\w.-]+)*\))?\z/
                 VersionConstraint = /\A(?:=|[<>]=?)\d+\.\d+\.\d+(?:[-+][\w.-]+)?(?: ~ [<>]=?\d+\.\d+\.\d+(?:[-+][\w.-]+)?)?\z/
                 InvalidDependency = "Invalid additional dependency %s. Use a software name or a dependency descriptor."
+                InvalidExclusion = "Invalid excluded dependency %s. Expected @Port:Software."
                 AnyVersion = ">=0.0.0"
 
             end
 
+            getter excludedDependencies = Array(String).new
             getter additionalDependencies = Array(String).new
             property blocked = false
             getter environment = Array(EnvironmentVariable).new
@@ -83,8 +85,13 @@ module ISM
                 end
 
                 document = Core::Data.parse(content: File.read(path), source: path)
-                document.validateSections("ADDITIONALDEPENDENCIES", "BLOCKED", "ENVIRONMENT", "ENABLEDOPTIONS", "DISABLEDOPTIONS", "SELECTEDDEPENDENCIES")
+                document.validateSections("EXCLUDEDDEPENDENCIES", "ADDITIONALDEPENDENCIES", "BLOCKED", "ENVIRONMENT", "ENABLEDOPTIONS", "DISABLEDOPTIONS", "SELECTEDDEPENDENCIES")
                 settings = fromData(document)
+                settings.excludedDependencies.each do |entry|
+                    unless Information::Parser::DependencyFilter.matches?(entry)
+                        raise ArgumentError.new(Default::InvalidExclusion % entry.inspect)
+                    end
+                end
                 settings.additionalDependencies.each do |entry|
                     parseAdditionalDependency(entry)
                 end

@@ -449,7 +449,9 @@ module ISM
 
         private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
             begin
-                return Software::Information.loadConfiguration(  "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
+                software = Software::Information.loadConfiguration("#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
+                software.installedRecord = true
+                return software
             rescue
                 return Software::Information.new
             end
@@ -674,6 +676,7 @@ module ISM
                 # Keep the saved selection independent of later changes to the installer.
                 # For example, disabling Pass1 after recording must not alter the database.
                 installed = softwareInformation.dup
+                installed.installedRecord = true
                 installed.options = softwareInformation.options.clone
                 @installedSoftwares << installed
             end

@@ -118,7 +118,8 @@ module ISM
             case option
             when ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
+            when ISM::Option::Software::ShowExcludedDependencies,
+                 ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
@@ -151,6 +152,7 @@ module ISM
             case option
             when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
+                 ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Port::Open
@@ -190,7 +192,8 @@ module ISM
             case option
             when ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
                 loadFavouriteSelection
-            when ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
+            when ISM::Option::Software::ShowExcludedDependencies,
+                 ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
@@ -253,6 +256,7 @@ module ISM
                 return
             when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
+                 ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
                 @settings = Settings.loadConfiguration
                 if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
@@ -291,7 +295,9 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
+            if option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
+               option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
+               option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
                option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies) ||
                option.is_a?(ISM::Option::Settings::Favourites::ShowGroup) || option.is_a?(ISM::Option::Settings::Favourites::Add) ||
                option.is_a?(ISM::Option::Settings::Favourites::Remove)

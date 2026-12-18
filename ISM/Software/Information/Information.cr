@@ -221,6 +221,8 @@ module ISM
             property architectures : Array(String)
             property description : String
             property website : String
+            property builtExcludedDependencies = Array(String).new
+            property installedRecord = false
             property builtAdditionalDependencies = Array(String).new
             property buildEnvironmentDigest = String.new
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
@@ -562,8 +564,11 @@ module ISM
             private def baseDependencies : Array(Software::Dependency)
                 return @dependencies if @name.empty? || @port.empty? || passEnabled
                 local = @localDependencies ||= Ism.localRequirements(self).map { |entry| Settings.parseAdditionalDependency(entry) }
-                return @dependencies if local.empty?
-                return (@dependencies + local).uniq { |entry| {entry.fullName, entry.versionDescriptor, entry.options} }
+                # A settings edit cannot change what was linked into an already installed build.
+                exclusions = @installedRecord ? @builtExcludedDependencies : Ism.excludedRequirements(self)
+                base = exclusions.empty? ? @dependencies : @dependencies.reject { |entry| exclusions.includes?(entry.fullName) }
+                return base if local.empty?
+                return (base + local).uniq { |entry| {entry.fullName, entry.versionDescriptor, entry.options} }
             end
 
             def dependencies(allowDeepSearch = false, unsorted = false, includeInstalled = false) : Array(Software::Dependency)
