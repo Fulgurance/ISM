@@ -3,6 +3,15 @@ module ISM
     class CommandLine
 
         module Default
+            module CommandFile
+                CloseOnExec = 1_u32
+                AllowSealing = 2_u32
+                AddSeals = 1033
+                SealWriteGrowShrinkAndSeals = 15
+                Shell = "/bin/bash"
+                Chroot = {"/usr/sbin/chroot", "/usr/bin/chroot"}
+            end
+
             module PreferenceText
                 Redacted = "Build command omitted because it contains software build variables."
                 Blocked = "Installation blocked by the software blacklist for %s."
@@ -134,6 +143,7 @@ module ISM
         getter versionReplacements = Hash(String, String).new
         setter softwarePlannedForInstallation : Array(Software::Information)
         getter options : Array(CommandLine::Option)
+        property installationManager : Core::TaskChannel?
         property systemAccessNeedsRestore : Bool = false
         getter readOnly : Bool = false
         getter settings : CommandLine::Settings
@@ -518,6 +528,10 @@ module ISM
             end
         end
 
+        def notePendingInstallation(software : Software::Information)
+            @pendingSoftwareInstallations << software.fullVersionName
+        end
+
         # Publishes the marker before writing installed files or metadata.
         # A retry still treats the software as incomplete if the process stops after writing its record.
         def beginSoftwareInstallation(software : Software::Information)
@@ -547,9 +561,7 @@ module ISM
             end
         end
 
-        # Clears the marker only after install, kernel requirement recording and cleanup succeed.
-        def finishSoftwareInstallation(software : Software::Information, favourite : Bool = false)
-            identity = software.fullVersionName
+        def finishSoftwareInstallation(software : Software::Information)
             if @libraryProviders.selected?
                 verifyLibraryCache
                 @libraryProviders.clearSelection
@@ -560,18 +572,15 @@ module ISM
                 finishVersionReplacement(software: software, previous: previous)
             end
 
-            updateInstalledRecords do
-                membershipPending = commitInstallation(software, favourite)
-                @pendingSoftwareInstallations.delete(identity)
-                @pendingReplacements.delete(identity)
-                if !software.passEnabled
-                    @versionReplacements.delete(identity)
-                    if membershipPending
-                        loadFavouriteGroupsDatabase
-                        recoverFavourites
-                    end
-                end
-            end
+            installationManager.not_nil!.request(Core::TaskChannel::Operation::Complete)
+            forgetPendingInstallation(software)
+        end
+
+        private def forgetPendingInstallation(software : Software::Information)
+            identity = software.fullVersionName
+            @pendingSoftwareInstallations.delete(identity)
+            @pendingReplacements.delete(identity)
+            @versionReplacements.delete(identity) unless software.passEnabled
         end
 
         # Retire only the selected release after the new installer and its cleanup have succeeded.
@@ -2249,26 +2258,6 @@ module ISM
             File.delete(temporary)
         end
 
-        #Relative to chroot
-        private def taskRelativeDirectoryPath : String
-            root = ((targetSystemInformation.handleChroot || !targetSystemInformation.handleChroot && @settings.rootPath != "/") ? "/" : @settings.rootPath)
-
-            return "#{root}#{Path::TemporaryDirectory}"
-        end
-
-        #Relative to chroot
-        private def taskRelativeFilePath : String
-            return "#{taskRelativeDirectoryPath}#{Filename::Task}"
-        end
-
-        private def taskAbsoluteDirectoryPath : String
-            return "#{@settings.rootPath}#{Path::TemporaryDirectory}"
-        end
-
-        private def taskAbsoluteFilePath : String
-            return "#{taskAbsoluteDirectoryPath}#{Filename::Task}"
-        end
-
         private def hostSystemInformationFilePath : String
             return "/#{CommandLine::SystemInformation::Default::SystemInformationFilePath}"
         end
@@ -2293,46 +2282,44 @@ module ISM
                         output = Process::Redirect::Inherit,
                         error = Process::Redirect::Inherit) : Process::Status
 
-            # We first check if there is any task left
-            if File.exists?("#{taskAbsoluteFilePath}")
-                process = Core::Security.runAsSuperUser {
-                    Process.run(command: "rm #{taskAbsoluteFilePath}",
-                                shell: true)
-                }
+            # Keep the script out of argv and the filesystem. Read it before starting
+            # commands, even during bootstrap when /proc is unavailable in the target.
+            command = Default::CommandFile::Shell
+            flags = Default::CommandFile::CloseOnExec | Default::CommandFile::AllowSealing
+            descriptor = LibC.createCommandFile("ism-command", flags)
+            raise RuntimeError.from_errno("Cannot create command file") if descriptor.negative?
+            script = IO::FileDescriptor.new(descriptor)
+            begin
+                raise IO::Error.new("Unsafe command descriptor") if descriptor < 3
+                raise ArgumentError.new("Invalid command text") if tasks.includes?('\0')
+                script.print(tasks)
+                script.write_byte(0_u8)
+                script.flush
+                script.rewind
+                if LibC.fcntl(descriptor, Default::CommandFile::AddSeals, Default::CommandFile::SealWriteGrowShrinkAndSeals).negative?
+                    raise RuntimeError.from_errno("Cannot seal command file")
+                end
+
+                reader = %q(IFS= read -r -d '' ism_script <&) + descriptor.to_s +
+                         " && exec #{descriptor}<&- && " + %q(eval "$ism_script")
+                arguments = ["-c", reader]
+                if viaChroot
+                    user = asRoot ? "0" : Core::Security::Default::Id.to_s
+                    arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @settings.rootPath, command] + arguments
+                    command = Default::CommandFile::Chroot.find! { |path| File::Info.executable?(path) }
+                end
+
+                return Core::Security.runAsSuperUser(validCondition: viaChroot || asRoot) do
+                    script.close_on_exec = false
+                    Process.run(command: command, args: arguments, shell: false,
+                                env: viaChroot ? {"HOME" => "/var/lib/#{Default::Name}"} : nil,
+                                input: quiet ? Process::Redirect::Close : input,
+                                output: quiet ? Process::Redirect::Close : output,
+                                error: quiet ? Process::Redirect::Close : error)
+                end
+            ensure
+                script.close
             end
-
-            if !Dir.exists?(taskAbsoluteDirectoryPath)
-                Dir.mkdir_p(taskAbsoluteDirectoryPath)
-            end
-
-            File.write(taskAbsoluteFilePath, tasks)
-
-            process = Core::Security.runAsSuperUser {
-                Process.run(command:    "chmod +x #{taskAbsoluteFilePath}",
-                            input: (quiet ? Process::Redirect::Close : input),
-                            output: (quiet ? Process::Redirect::Close : output),
-                            error: (quiet ? Process::Redirect::Close : error),
-                            shell:      true)
-            }
-
-            if viaChroot
-                user = (asRoot ? "0" : Core::Security::Default::Id.to_s)
-                userspec = "--userspec=#{user}:#{user}"
-
-                command = "HOME=/var/lib/#{Default::Name} chroot #{userspec} #{@settings.rootPath} #{taskRelativeFilePath}"
-            else
-                command = "#{taskAbsoluteFilePath}"
-            end
-
-            process = Core::Security.runAsSuperUser(validCondition: (viaChroot || asRoot)) {
-                Process.run(command:    command,
-                            input: (quiet ? Process::Redirect::Close : input),
-                            output: (quiet ? Process::Redirect::Close : output),
-                            error: (quiet ? Process::Redirect::Close : error),
-                            shell:      true)
-            }
-
-            return process
 
             rescue exception
                 raisedError =  <<-ERROR
@@ -2448,8 +2435,6 @@ module ISM
             end
 
             tasks = <<-TASKS
-            #!/bin/bash
-
             #{profile}
 
             #{requestedCommands}

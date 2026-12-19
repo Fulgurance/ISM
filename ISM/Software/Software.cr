@@ -2536,7 +2536,9 @@ module ISM
             handleChroot = Ism.targetSystemInformation.handleChroot
             condition = handleChroot || Ism.settings.rootPath == "/"
 
-            if handleChroot
+            if manager = Ism.installationManager
+                manager.request(Core::TaskChannel::Operation::OpenPublication)
+            elsif handleChroot
                 ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             end
 
@@ -2744,7 +2746,9 @@ module ISM
             end
             Ism.refreshKernelSelection(replaced, @information) if replaced && self.is_a?(KernelSourcesSoftware)
 
-            if Ism.targetSystemInformation.handleChroot
+            if manager = Ism.installationManager
+                manager.request(Core::TaskChannel::Operation::ClosePublication)
+            elsif Ism.targetSystemInformation.handleChroot
                 ISM::Core::Security.lockSystemAccess(commandLine: Ism)
             end
 

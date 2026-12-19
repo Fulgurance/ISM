@@ -79,9 +79,9 @@ module ISM
                 #GENERATE TARGET OPTION ARRAY
                 software.options.each do |option|
                     if option.active
-                        requiredTargetOptionsResult << "targets[#{index}].information.enableOption(\"#{option.name}\")\n"
+                        requiredTargetOptionsResult << "targets[#{index}].information.enableOption(#{option.name.inspect})\n"
                     else
-                        requiredTargetOptionsResult << "targets[#{index}].information.disableOption(\"#{option.name}\")\n"
+                        requiredTargetOptionsResult << "targets[#{index}].information.disableOption(#{option.name.inspect})\n"
                     end
                 end
 
@@ -180,6 +180,10 @@ module ISM
                 apiDigest.update(File.read(path))
             end
             outputToken = Random::Secure.hex(16)
+            unless Core::TaskWorkspace::Default::SetPrivileges.any? { |path| File::Info.executable?(path) }
+                raise IO::Error.new("Task cleanup requires setpriv from util-linux")
+            end
+            Core::Security.restrictInstallation
             workspace = Core::TaskWorkspace.create
             @taskCleanup = ->do
                 workspace.close
@@ -193,6 +197,7 @@ module ISM
 
                     # Start ordinary task work with the service account's credentials.
                     ISM::Core::Security.dropToIsm
+                    manager = ISM::Core::TaskChannel.connect
 
                     # The task sends its output through a pipe to the invoking terminal.
                     Colorize.enabled = #{Colorize.enabled?}
@@ -220,6 +225,7 @@ module ISM
 
                     #LOADING DATABASE
                     Ism = ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new)
+                    Ism.installationManager = manager
                     at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
                     Ism.installEmergencyCleanup
                     Ism.loadSettingsFiles
@@ -253,7 +259,6 @@ module ISM
                         version = information.version
                         passNumber = information.getEnabledPassNumber
                         fullVersionName = information.fullVersionName
-                        builtSoftwareDirectoryPath = \"#\{Ism.settings.rootPath\}#\{ISM::Path::BuiltSoftwaresDirectory\}#\{information.port\}/#\{information.name\}/\"
                         colouredFullVersionName = \"#\{information.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#\{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/\"
 
                         #START INSTALLATION PROCESS
@@ -263,7 +268,7 @@ module ISM
                         ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "software")
                         ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
 
-                        Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
+                        manager.request(ISM::Core::TaskChannel::Operation::Prepare)
 
                         checkpoint = ISM::Software::InstallationCheckpoint::Session.new(target, "#{apiDigest.hexfinal}")
                         bypass = freshBuilds.includes?({fullVersionName, information.getEnabledPass})
@@ -415,7 +420,8 @@ module ISM
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
                             checkpoint.discard
-                            Ism.beginSoftwareInstallation(software: information)
+                            manager.request(ISM::Core::TaskChannel::Operation::BeginInstallation)
+                            Ism.notePendingInstallation(information)
                             target.install
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                         rescue exception
@@ -451,8 +457,8 @@ module ISM
                             Ism.installedSoftwares << information
                         end
 
-                        Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
-                        Ism.finishSoftwareInstallation(software: information, favourite: #{addFavourites} && requestedSoftwareFullVersionNames.includes?(fullVersionName))
+                        manager.request(ISM::Core::TaskChannel::Operation::Clean)
+                        Ism.finishSoftwareInstallation(software: information)
 
                         ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
 
@@ -460,7 +466,8 @@ module ISM
 
                     end
 
-                    Ism.rebuildKernelForInstalledRequirements
+                    manager.request(ISM::Core::TaskChannel::Operation::CheckKernel)
+                    manager.close
                     libraryReport = Ism.verifyInstalledLibraries
 
                     targetsAdditionalInformationIndex.each do |index|
@@ -491,7 +498,7 @@ module ISM
 
             buildTasksFile(workspace, sourceMap: sourceMap)
 
-            runTasksFile(workspace, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
+            runTasksFile(workspace, addFavourites: addFavourites, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -542,6 +549,8 @@ module ISM
                 compilerOutput = IO::Memory.new
                 superviseInstallation(enabled: true)
                 environment = workspace.environment
+                environment["HOME"] = workspace.build
+                environment["CRYSTAL_CACHE_DIR"] = workspace.compilerCache
                 environment["CRYSTAL_WORKERS"] = @settings.makeOptions[2..-1]
                 mask = LibC.umask(0o077)
                 begin
@@ -574,7 +583,7 @@ module ISM
             end
         end
 
-        private def runTasksFile(workspace : Core::TaskWorkspace, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
+        private def runTasksFile(workspace : Core::TaskWorkspace, addFavourites : Bool, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
             digest = workspace.publish
 
             logPaths = softwareList.map do |software|
@@ -583,7 +592,7 @@ module ISM
                 File.join(directory, installationLogFilename(software: software))
             end
 
-            process = streamInstallationTask(workspace, digest, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
+            process = streamInstallationTask(workspace, digest, addFavourites, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
                 exitProgram(code: ISM::Core::ExitCode.taskFailure(status: process))
@@ -675,9 +684,72 @@ module ISM
             ""
         end
 
-        # Streams a generated task with stdout and stderr in a single ordered pipe.
-        # Example: a compiler diagnostic reaches the same log as the compiler's regular output.
-        private def streamInstallationTask(workspace : Core::TaskWorkspace, digest : String, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
+        # Neither the destination nor the identity of the package comes from the worker.
+        private def serveInstallation(channel : Core::TaskChannel, plan : Array(Software::Information), addFavourites : Bool)
+            kernelItems = Set(Int32).new
+            plan.each_with_index { |item, index| kernelItems << index if item.type == "KernelSoftware" }
+            channel.serve(plan.size, kernelItems) do |operation, index|
+                software = plan[index]
+                identity = software.fullVersionName
+                case operation
+                when .prepare?, .clean?
+                    path = File.join(@settings.rootPath, Path::BuiltSoftwaresDirectory, software.port, software.name)
+                    cleanBuildingDirectory(path)
+                when .begin_installation?
+                    beginSoftwareInstallation(software)
+                when .open_publication?
+                    unless File.info(pendingSoftwareInstallationPath(identity), follow_symlinks: false).file?
+                        raise IO::Error.new("Missing installation marker for #{identity}")
+                    end
+                    Core::Security.unlockSystemAccess(self) if targetSystemInformation.handleChroot
+                when .close_publication?
+                    if systemAccessNeedsRestore || targetSystemInformation.handleChroot
+                        Core::Security.lockSystemAccess(self)
+                    end
+                when .complete?
+                    updateInstalledRecords do
+                        marker = pendingSoftwareInstallationPath(identity)
+                        unless File.info(marker, follow_symlinks: false).file? && File.read_lines(marker).first? == identity &&
+                               File.info(software.installedFilePath, follow_symlinks: false).file?
+                            raise IO::Error.new("Invalid installation records for #{identity}")
+                        end
+                        record = loadInstalledSoftware(software.port, software.name, software.version)
+                        if record.fullVersionName != identity
+                            raise IO::Error.new("Incomplete installation of #{identity}")
+                        end
+                        @installedSoftwares.reject! { |old| old.fullVersionName == identity }
+                        @installedSoftwares << record
+                        favourite = addFavourites && @requestedSoftwares.any? { |item| item.fullVersionName == identity }
+                        if commitInstallation(software, favourite)
+                            loadFavouriteGroupsDatabase
+                            recoverFavourites
+                        end
+                        forgetPendingInstallation(software)
+                    end
+                when .install_kernel?
+                    if @settings.autoBuildKernel
+                        loadSystemInformationFile
+                        @installedSoftwares.clear
+                        loadInstalledSoftwareDatabase
+                        loadNeededKernelOptions
+                        generateKernelConfiguration
+                        cleanKernelSources
+                        buildKernel
+                        installKernel
+                    end
+                when .check_kernel?
+                    loadSystemInformationFile
+                    if @settings.autoBuildKernel && kernelIsSelected
+                        @installedSoftwares.clear
+                        loadInstalledSoftwareDatabase
+                        loadPendingSoftwareInstallations
+                        rebuildKernelForInstalledRequirements
+                    end
+                end
+            end
+        end
+
+        private def streamInstallationTask(workspace : Core::TaskWorkspace, digest : String, addFavourites : Bool, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
             display.failureReminder = ->(index : Int32, patches : Array(String)) {
@@ -688,14 +760,36 @@ module ISM
             begin
                 reader, writer = IO.pipe(write_blocking: true)
                 begin
-                    process = workspace.launch(digest, writer)
-                    writer.close
-                    display.readTask(input: reader, replies: process.input)
+                    status = UNIXSocket.pair do |parent, child|
+                        channel = Core::TaskChannel.new(parent)
+                        process = workspace.launch(digest, writer, child)
+                        writer.close
+                        result = Channel(Exception?).new(1)
+                        spawn do
+                            begin
+                                serveInstallation(channel, softwareList, addFavourites)
+                                result.send(nil)
+                            rescue error
+                                result.send(error)
+                            end
+                        end
+                        begin
+                            display.readTask(input: reader, replies: process.input)
+                            outcome = process.wait
+                        ensure
+                            channel.close
+                            fault = result.receive
+                        end
+                        Core::Security.restoreSystemAccess(self)
+                        if fault && (outcome.success? || !fault.is_a?(IO::EOFError))
+                            raise fault
+                        end
+                        outcome
+                    end
                 ensure
                     writer.close
                     reader.close
                 end
-                status = process.wait
                 success = status.success?
                 return status
             ensure

@@ -9,6 +9,9 @@ module ISM
                 Build = "build"
                 Execution = "execution"
                 Compiler = "/usr/bin/crystal"
+                SetPrivileges = {"/usr/bin/setpriv", "/usr/sbin/setpriv"}
+                Remove = "/usr/bin/rm"
+                Cache = "compiler-cache"
                 Environment = {"PATH" => "/usr/bin:/usr/sbin:/bin:/sbin", "HOME" => "/var/lib/ism"}
             end
 
@@ -71,6 +74,10 @@ module ISM
 
             def build
                 File.join(@directory, Default::Build)
+            end
+
+            def compilerCache
+                File.join(build, Default::Cache)
             end
 
             def execution
@@ -161,7 +168,7 @@ module ISM
                 end
             end
 
-            def launch(digest : String, stream : IO::FileDescriptor)
+            def launch(digest : String, stream : IO::FileDescriptor, control : UNIXSocket)
                 Security.runAsSuperUser(propagate: true) do
                     File.open(binary, "r") do |file|
                         verify(file, 0)
@@ -170,8 +177,15 @@ module ISM
                             raise IO::Error.new("Published task failed verification")
                         end
                         # The child resolves this open descriptor before close-on-exec.
-                        Process.new("/proc/self/fd/#{file.fd}", env: environment, clear_env: true,
-                                    input: Process::Redirect::Pipe, output: stream, error: stream, chdir: "/")
+                        env = environment
+                        env[TaskChannel::Descriptor] = control.fd.to_s
+                        control.close_on_exec = false
+                        begin
+                            Process.new("/proc/self/fd/#{file.fd}", env: env, clear_env: true,
+                                        input: Process::Redirect::Pipe, output: stream, error: stream, chdir: "/")
+                        ensure
+                            control.close
+                        end
                     end
                 end
             end
@@ -208,7 +222,19 @@ module ISM
                 eraseProtected(source)
                 if info = File.info?(build, follow_symlinks: false)
                     raise IO::Error.new("Invalid compiler directory") unless info.directory?
-                    Dir.each_child(build) { |entry| File.delete(File.join(build, entry)) }
+                    # A compiler can leave nested directories. Only the build account
+                    # may traverse them, including during recovery after a crash.
+                    if info.owner_id == Security::Default::Id.to_s
+                        utility = Default::SetPrivileges.find! { |path| File::Info.executable?(path) }
+                        id = Security::Default::Id
+                        entries = Dir.children(build).map { |entry| File.join(build, entry) }
+                        entries.each_slice(64) do |batch|
+                            arguments = ["--clear-groups", "--reuid=#{id}", "--regid=#{id}", "--no-new-privs",
+                                         Default::Remove, "-rf", "--one-file-system", "--"] + batch
+                            status = Process.run(utility, arguments, env: Default::Environment, clear_env: true)
+                            raise IO::Error.new("Cannot clean compiler directory") unless status.success?
+                        end
+                    end
                     Dir.delete(build)
                 end
                 Dir.delete(@directory)

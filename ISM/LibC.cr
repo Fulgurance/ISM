@@ -1,9 +1,14 @@
 lib LibC
+    fun createCommandFile = memfd_create(name : Char*, flags : UInt) : Int
+
     # Linux child adoption and signalling through stable process descriptors.
     fun setChildSubreaper = prctl(option : Int, enabled : ULong, third : ULong, fourth : ULong, fifth : ULong) : Int
     fun openProcessDescriptor = pidfd_open(pid : PidT, flags : UInt) : Int
     fun signalProcessDescriptor = pidfd_send_signal(fd : Int, signal : Int, info : Void*, flags : UInt) : Int
     fun pauseInstallationCleanup = usleep(microseconds : UInt) : Int
+
+    fun clearGroups = setgroups(count : SizeT, groups : UidT*) : Int
+    fun restrictExec = prctl(option : Int, enabled : ULong, third : ULong, fourth : ULong, fifth : ULong) : Int
 
     #uid and gid
     fun setuid(id : UidT): Int

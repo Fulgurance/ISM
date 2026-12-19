@@ -13,6 +13,7 @@ module ISM
                 FunctionExecutionFailure = "Failed to execute the function"
 
                 Id = 250
+                SetNoNewPrivileges = 38
                 ProtectedDirectories = {"usr/lib64", "usr/bin", "usr/sbin", "usr/libexec"}
                 AttributeCommand = "/usr/bin/chattr"
                 AttributeBatchBytes = 32768
@@ -24,8 +25,19 @@ module ISM
 
             end
 
+            # Applies to the compiler, its macros and every subsequent installation child.
+            # This limits exec transitions. Existing saved IDs are unaffected.
+            def self.restrictInstallation
+                if LibC.restrictExec(Default::SetNoNewPrivileges, 1, 0, 0, 0).negative?
+                    raise RuntimeError.from_errno("Cannot restrict installation children")
+                end
+            end
+
             # Drops the task to the service account while retaining saved root credentials.
             def self.dropToIsm
+                if LibC.clearGroups(0, Pointer(LibC::UidT).null).negative?
+                    raise RuntimeError.from_errno("Cannot clear supplementary groups")
+                end
                 gidResult = LibC.setresgid(realId: Default::Id, effectiveId: Default::Id, savedId: 0)
                 if gidResult.negative?
                     raise IO::Error.new(Default::CheckWhetherTheUidAndGidBitsAreText)
@@ -81,21 +93,18 @@ module ISM
                                     exception: exception)
             end
 
+            def self.member?(line : String, name : String, primary : String) : Bool
+                fields = line.chomp.split(':')
+                return false unless fields.size == 4 && fields[0] == CommandLine::Default::Name && fields[2] == Default::Id.to_s
+                primary == fields[2] || fields[3].split(',').includes?(name)
+            end
+
             def self.ranAsMemberOfIsmGroup : Bool
-                groupSystemFile = Core::Security.runAsSuperUser {
-                    File.read_lines("/etc/group")
-                }
-
-                groupSystemFile.each do |line|
-                    userName = System::User.find_by(id: LibC.getuid.to_s).username
-
-                    if line.starts_with?(CommandLine::Default::Name) && (line.includes?(userName) || userName == CommandLine::Default::Name)
-                        return true
-                    end
+                user = System::User.find_by(id: LibC.getuid.to_s)
+                File.each_line("/etc/group") do |line|
+                    return true if member?(line, user.username, LibC.getgid.to_s)
                 end
-
                 return false
-
 
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",

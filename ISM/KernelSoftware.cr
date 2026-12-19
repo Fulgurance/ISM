@@ -5,7 +5,9 @@ module ISM
         def deploy
             super
 
-            if autoBuildKernel
+            if manager = Ism.installationManager
+                manager.request(Core::TaskChannel::Operation::InstallKernel)
+            elsif autoBuildKernel
                 loadNeededKernelOptions
                 generateKernelConfiguration
                 cleanKernelSources
