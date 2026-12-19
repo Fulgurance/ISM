@@ -9,6 +9,14 @@ module ISM
         def initialize(@port = String.new, @name = String.new, @versions = Array(Software::Information).new)
         end
 
+        # Cache catalogue versions only. Request constraints can be arbitrary.
+        @parsedVersions : Hash(String, SemanticVersion)?
+
+        private def parsedVersion(version : String) : SemanticVersion
+            versions = @parsedVersions ||= Hash(String, SemanticVersion).new
+            versions[version] ||= SemanticVersion.parse(version)
+        end
+
         def fullName : String
             return "@#{@port}:#{@name}"
 
@@ -117,10 +125,10 @@ module ISM
 
                 @versions.each do |entry|
 
-                    if greaterComparator(startCondition) && SemanticVersion.parse(entry.version) > startSemanticVersion ||
-                        lessComparator(startCondition) && SemanticVersion.parse(entry.version) < startSemanticVersion ||
-                        greaterOrEqualComparator(startCondition) && SemanticVersion.parse(entry.version) >= startSemanticVersion ||
-                        lessOrEqualComparator(startCondition) && SemanticVersion.parse(entry.version) <= startSemanticVersion
+                    if greaterComparator(startCondition) && parsedVersion(entry.version) > startSemanticVersion ||
+                        lessComparator(startCondition) && parsedVersion(entry.version) < startSemanticVersion ||
+                        greaterOrEqualComparator(startCondition) && parsedVersion(entry.version) >= startSemanticVersion ||
+                        lessOrEqualComparator(startCondition) && parsedVersion(entry.version) <= startSemanticVersion
 
                         firstConditionFulfilledArray.push(entry)
                     end
@@ -129,10 +137,10 @@ module ISM
 
                 firstConditionFulfilledArray.each do |software|
 
-                    if greaterComparator(endCondition) && SemanticVersion.parse(software.version) > endSemanticVersion ||
-                        lessComparator(endCondition) && SemanticVersion.parse(software.version) < endSemanticVersion ||
-                        greaterOrEqualComparator(endCondition) && SemanticVersion.parse(software.version) >= endSemanticVersion ||
-                        lessOrEqualComparator(endCondition) && SemanticVersion.parse(software.version) <= endSemanticVersion
+                    if greaterComparator(endCondition) && parsedVersion(software.version) > endSemanticVersion ||
+                        lessComparator(endCondition) && parsedVersion(software.version) < endSemanticVersion ||
+                        greaterOrEqualComparator(endCondition) && parsedVersion(software.version) >= endSemanticVersion ||
+                        lessOrEqualComparator(endCondition) && parsedVersion(software.version) <= endSemanticVersion
 
                         temp.push(software)
                     end
@@ -145,13 +153,13 @@ module ISM
                 semanticVersion = SemanticVersion.parse(version)
 
                 if greaterComparator(condition)
-                    temp = @versions.select {|entry| SemanticVersion.parse(entry.version) > semanticVersion}
+                    temp = @versions.select {|entry| parsedVersion(entry.version) > semanticVersion}
                 elsif lessComparator(condition)
-                    temp = @versions.select {|entry| SemanticVersion.parse(entry.version) < semanticVersion}
+                    temp = @versions.select {|entry| parsedVersion(entry.version) < semanticVersion}
                 elsif greaterOrEqualComparator(condition)
-                    temp = @versions.select {|entry| SemanticVersion.parse(entry.version) >= semanticVersion}
+                    temp = @versions.select {|entry| parsedVersion(entry.version) >= semanticVersion}
                 elsif lessOrEqualComparator(condition)
-                    temp = @versions.select {|entry| SemanticVersion.parse(entry.version) <= semanticVersion}
+                    temp = @versions.select {|entry| parsedVersion(entry.version) <= semanticVersion}
                 else
                     temp = Array(Software::Information).new
                 end
@@ -184,16 +192,15 @@ module ISM
             end
 
             if !installedOnes.empty?
-                return (returnGreatest ? installedOnes.max_by {|entry| SemanticVersion.parse(entry.version)} : installedOnes.min_by {|entry| SemanticVersion.parse(entry.version)})
+                return (returnGreatest ? installedOnes.max_by {|entry| parsedVersion(entry.version)} : installedOnes.min_by {|entry| parsedVersion(entry.version)})
             else
                 if temp.empty?
                     return Software::Information.new
                 else
-                    return (returnGreatest ? temp.max_by {|entry| SemanticVersion.parse(entry.version)} : temp.min_by {|entry| SemanticVersion.parse(entry.version)})
+                    return (returnGreatest ? temp.max_by {|entry| parsedVersion(entry.version)} : temp.min_by {|entry| parsedVersion(entry.version)})
                 end
             end
 
-            #return temp.empty? ? Software::Information.new : (returnGreatest ? temp.max_by {|entry| SemanticVersion.parse(entry.version)} : temp.min_by {|entry| SemanticVersion.parse(entry.version)})
 
             rescue exception
                 ISM::Error.show(className: "ISM::AvailableSoftware",
@@ -206,7 +213,7 @@ module ISM
         def greatestVersion(condition=String.new) : Software::Information
             if @versions.size > 0
                 if condition == "" || condition == ">=0.0.0"
-                    return @versions.max_by {|entry| SemanticVersion.parse(entry.version)}
+                    return @versions.max_by {|entry| parsedVersion(entry.version)}
                 elsif !includeComparators(condition) && condition != ""
                     @versions.each do |software|
                         if software.version == condition.lchop('=')

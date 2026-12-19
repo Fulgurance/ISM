@@ -430,6 +430,7 @@ module ISM
         end
 
         def getNeededSoftwares : Array(Software::Information)
+            refreshSoftwareDatabase
             withComponentConditions { planInstallation }
         end
 
@@ -437,7 +438,6 @@ module ISM
             puts
             @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
             roots = @requestedSoftwares.dup
-            @planMetadata = Hash(String, Software::Information).new
             graph = Software::DependencyGraph::Plan.new(roots: roots)
             @dependencySelector = ->graph.select(Software::Dependency, AvailableSoftware)
             softwareHash = getRequiredDependencies(roots, allowRebuild: true)
@@ -485,7 +485,6 @@ module ISM
                                 exception: exception)
             ensure
                 @dependencySelector = nil
-                @planMetadata = nil
                 graph.try { |plan| plan.close }
                 stopSoftwareCalculation
         end
@@ -914,12 +913,12 @@ module ISM
 
             # Consider a version upgrade only for the most recent installed release.
             # Check every retained release against its own installed patch sequence.
-            catalogue = @softwares.to_h { |entry| {entry.fullName, entry} }
+            refreshSoftwareDatabase
             installedVersions = completedInstalledSoftwares.reject { |entry| entry.passEnabled }
 
             installedVersions.group_by { |entry| entry.fullName }.each do |name, releases|
-                available = catalogue[name]?
-                if !available
+                available = @catalogueIndex[name.downcase]?
+                if !available || available.fullName != name
                     next
                 end
 

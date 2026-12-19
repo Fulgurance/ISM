@@ -386,6 +386,7 @@ module ISM
         end
 
         private def componentCandidates(key : String)
+            refreshSoftwareDatabase
             indexComponents if @indexedComponents != @components.size
             @componentIndex[key]?
         end
@@ -401,10 +402,52 @@ module ISM
             choice.active
         end
 
-        @planMetadata : Hash(String, Software::Information)?
+        @releaseIndex = Hash(String, Software::Information).new
+        @shortNames = Hash(String, Array(String)).new
+        @catalogueChanged = false
+
+        # A command can write several settings before the next lookup.
+        def invalidateSoftwareSettings
+            @preferences.clear
+            @blacklistSelections.clear
+            @componentChoices.try(&.clear)
+            @catalogueChanged = true unless @softwares.empty?
+        end
+
+        private def refreshSoftwareDatabase
+            loadSoftwareDatabase if @catalogueChanged
+        end
+
+        private def indexSoftware(available : AvailableSoftware)
+            name = available.fullName
+            @catalogueIndex[name.downcase] ||= available
+            (@shortNames[available.name.downcase] ||= [] of String) << name
+
+            available.versions.each do |release|
+                full = release.fullVersionName
+                key = full.downcase
+                @catalogueIndex[release.fullName.downcase] ||= available
+                owner = @catalogueIndex[key] ||= available
+                @releaseIndex[key] ||= release if owner.same?(available)
+                (@shortNames[release.versionName.downcase] ||= [] of String) << full
+            end
+        end
+
         @dependencySelector : Proc(Software::Dependency, AvailableSoftware, Software::Information)?
 
         def loadSoftwareDatabase
+            @catalogueChanged = false
+            @softwares.clear
+            @components.clear
+            @catalogueIndex.clear
+            @releaseIndex.clear
+            @shortNames.clear
+            @preferences.clear
+            @blacklistSelections.clear
+            @componentIndex.clear
+            @indexedComponents = 0
+            @componentChoices.try(&.clear)
+
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
             portDirectories = Dir.children(path)
@@ -438,11 +481,7 @@ module ISM
 
                     available = ISM::AvailableSoftware.new(portDirectory, softwareDirectory, softwaresInformations)
                     @softwares << available
-                    @catalogueIndex[available.fullName.downcase] ||= available
-                    softwaresInformations.each do |version|
-                        @catalogueIndex[version.fullName.downcase] ||= available
-                        @catalogueIndex[version.fullVersionName.downcase] ||= available
-                    end
+                    indexSoftware(available)
 
                 end
 
@@ -1728,21 +1767,8 @@ module ISM
         end
 
         def getAvailableSoftware(userEntry : String) : ISM::AvailableSoftware
-            indexed = @catalogueIndex[userEntry.downcase]?
-            return indexed if indexed
-            @softwares.each do |software|
-                if userEntry.downcase.includes?(software.fullName.downcase) && userEntry.size == software.fullName.size
-                    return software
-                else
-                    software.versions.each do |version|
-                        if userEntry.downcase == version.fullName.downcase || userEntry.downcase == version.fullVersionName.downcase
-                            return software
-                        end
-                    end
-                end
-            end
-
-            return ISM::AvailableSoftware.new
+            refreshSoftwareDatabase
+            @catalogueIndex[userEntry.downcase]? || ISM::AvailableSoftware.new
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1753,86 +1779,30 @@ module ISM
         end
 
         def getSoftwareInformation(userEntry : String, allowSearchByNameOnly = false, searchComponentsOnly = false) : Software::Information
-            entry = String.new
-            matches = Array(String).new
-            result = Software::Information.new
-
-            if allowSearchByNameOnly
-
-                if searchComponentsOnly
-                    unless userEntry.starts_with?('@')
-                        componentCandidates(userEntry.downcase).try do |candidates|
-                            candidates.each { |component| matches << component.fullName }
-                        end
-                    end
-                else
-
-                    #Check first if the user entry if by name only or version name, and if it is valid
-                    @softwares.each do |availableSoftware|
-
-                        #Check if the user request a specific version or not
-                        if availableSoftware.name.downcase == userEntry.downcase
-                            matches.push(availableSoftware.fullName)
-                        else
-                            availableSoftware.versions.each do |software|
-                                if software.versionName.downcase == userEntry.downcase
-                                    matches.push(software.fullVersionName)
-                                end
-                            end
-                        end
-                    end
-
+            refreshSoftwareDatabase
+            key = userEntry.downcase
+            if allowSearchByNameOnly && !key.starts_with?('@')
+                matches = searchComponentsOnly ? componentCandidates(key).try(&.map(&.fullName)) : @shortNames[key]?
+                if matches && matches.size > 1
+                    ISM::Core::Notification.ambiguousSearch(matches)
+                    exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
                 end
+                return Software::Information.new unless matches && (match = matches.first?)
+                key = match.downcase
             end
 
-            #There are more than one match, the user need to specify a port (Ambiguous)
-            if matches.size > 1
-                ISM::Core::Notification.ambiguousSearch(matches)
-                exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
-            end
-
-            #If there is only one match, it mean the user enter by name only, we record the fullName
-            if !matches.empty? && matches.size == 1
-                entry = matches[0]
-            end
-
-            if entry == ""
-                entry = userEntry
-            end
-
+            # Dependency options and pass selections belong to the caller.
             if searchComponentsOnly
-                if entry.starts_with?('@') && (component = componentCandidates(entry.downcase).try(&.first?))
-                    return loadSoftware(component.port, component.name, component.version)
+                if key.starts_with?('@') && (component = componentCandidates(key).try(&.first?))
+                    return component.clone
                 end
-            else
-                availableSoftware = getAvailableSoftware(entry)
-                versions = availableSoftware.versions
-
-                if !versions.empty?
-
-                    versions.each do |software|
-                        if software.fullVersionName.downcase == entry.downcase
-
-                            cache = @planMetadata
-                            if cache
-                                original = cache[software.fullVersionName] ||= loadSoftware(software.port, software.name, software.version)
-                                result = original.clone
-                            else
-                                result = loadSoftware(software.port, software.name, software.version)
-                            end
-
-                            break
-                        end
-                    end
-
-                    if !result.isValid
-                        return availableSoftware.greatestVersion
-                    end
-                end
+            elsif release = @releaseIndex[key]?
+                return release.clone
+            elsif available = @catalogueIndex[key]?
+                return available.greatestVersion.clone
             end
 
-            #No match found
-            return result
+            Software::Information.new
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1843,15 +1813,9 @@ module ISM
         end
 
         def softwareIsGreatestVersion(information : Software::Information)
-            @softwares.each do |availableSoftware|
-                software = availableSoftware.greatestVersion
-
-                if information.fullName == software.fullName && SemanticVersion.parse(information.version) >= SemanticVersion.parse(software.version)
-                    return true
-                end
-            end
-
-            return false
+            latest = getAvailableSoftware(information.fullName).greatestVersion
+            return false if latest.version.empty? || information.fullName != latest.fullName
+            SemanticVersion.parse(information.version) >= SemanticVersion.parse(latest.version)
         end
 
         # Starts a progress line with the heading used by this command.

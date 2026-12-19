@@ -49,6 +49,7 @@ module ISM
             def save(path : String)
                 Dir.mkdir_p(File.dirname(path))
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self)
+                Ism.invalidateSoftwareSettings
             end
 
         end
