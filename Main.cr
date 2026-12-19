@@ -69,6 +69,7 @@ begin
                 end
             else
                 ISM::Core::Security.dropToIsm
+                Ism.prepareWorkingDirectory(option, ARGV)
             end
 
             if readResources

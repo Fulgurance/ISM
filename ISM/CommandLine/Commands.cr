@@ -14,6 +14,27 @@ module ISM
             initialize(options: Default::Options)
         end
 
+        def prepareWorkingDirectory(option : CommandLine::Option, arguments : Array(String))
+            Dir.current
+        rescue error : File::AccessDeniedError | File::NotFoundError
+            # Crystal also inspects the current directory for absolute glob patterns.
+            case option
+            when ISM::Option::Port::Open
+                source = arguments[2]?
+                relative = source && !source.starts_with?('/') && !ISM::Option::Port::Open::Default::RemoteSourcePattern.matches?(source)
+            when ISM::Option::Software::AddPatch
+                relative = arguments[3]?.try { |path| !path.starts_with?('/') }
+            when ISM::Option::Security::Keyring::Add
+                source = arguments[3]?
+                relative = source && !source.starts_with?('/') && !Core::Security::Keyring::Default::ImportUrlPattern.matches?(source)
+            end
+            if relative
+                STDERR.puts "ISM cannot access the current directory. Specify an absolute file or directory path."
+                exitProgram(code: Core::ExitCode::InvalidArgument)
+            end
+            Dir.cd("/")
+        end
+
         # Recognise help before acquiring privileges or loading the catalogue.
         # Example: "help software clean" must never execute the cleanup action.
         def operationOption(arguments : Array(String)) : CommandLine::Option?

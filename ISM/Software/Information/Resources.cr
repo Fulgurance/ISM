@@ -65,7 +65,7 @@ module ISM
                 raise ArgumentError.new("Reserved accounts cannot request extra groups")
             end
             if home = @home
-                unless home.starts_with?('/') && home != "/" && File.expand_path(home) == home
+                unless home.starts_with?('/') && home != "/" && File.expand_path(home, "/") == home
                     raise ArgumentError.new("Invalid home directory")
                 end
             end
@@ -120,7 +120,7 @@ module ISM
             end
 
             def self.validateProgram(path : String)
-                unless path.matches?(/\A\/[a-zA-Z0-9_.+\/-]+\z/) && File.expand_path(path) == path
+                unless path.matches?(/\A\/[a-zA-Z0-9_.+\/-]+\z/) && File.expand_path(path, "/") == path
                     raise ArgumentError.new("Invalid program path #{path.inspect}")
                 end
             end

@@ -345,7 +345,8 @@ module ISM
         end
 
         private def loadSoftware(port : String, name : String, version : String) : Software::Information
-            software = Software::Information.loadConfiguration(  "#{@settings.rootPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
+            path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}"
+            software = Software::Information.loadConfiguration(path)
 
             path = software.settingsFilePath
             if File.exists?(path)
@@ -356,11 +357,7 @@ module ISM
             return software
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadSoftware",
-                                errorTitle: "Execution failure",
-                                error: "Failed to load the software @#{port}:#{name}-#{version}",
-                                exception: exception)
+                ISM::Error.softwareLoadFailure("@#{port}:#{name}-#{version}", path || Filename::Information, exception)
         end
 
         @catalogueIndex = Hash(String, AvailableSoftware).new

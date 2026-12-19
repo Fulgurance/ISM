@@ -13,6 +13,23 @@ module ISM
 
         end
 
+        def self.softwareLoadFailure(software : String, path : String, exception : Exception) : NoReturn
+            if Core::InstallationOutput.taskToken
+                show(className: "ISM::CommandLine", functionName: "loadSoftware",
+                     errorTitle: "Software database error", error: "Cannot load #{software} from #{path}",
+                     exception: exception)
+            end
+
+            reason = exception.message.to_s.split('\n', 2).first.strip
+            reason = exception.class.name if reason.empty?
+            Ism.clearInterruptedProgress
+            STDERR.puts "\n#{Core::Notification.errorHeading("Software database error")}"
+            STDERR.puts "Software: #{software.gsub(/[[:cntrl:]]/, " ").colorize(Core::Colour::Default::Red)}"
+            STDERR.puts "File: #{path.gsub(/[[:cntrl:]]/, " ")}"
+            STDERR.puts "Reason: #{reason.gsub(/[[:cntrl:]]/, " ")[0, 240]}\n"
+            Ism.exitProgram(code: Core::ExitCode::ExecutionFailure)
+        end
+
         def self.show(  className : String,
                         functionName : String,
                         errorTitle : String,
