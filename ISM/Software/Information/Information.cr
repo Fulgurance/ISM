@@ -3,6 +3,7 @@ module ISM
     class Software
 
         class Information
+            include ConditionalRequirements
 
             module Default
 
@@ -581,17 +582,18 @@ module ISM
 
             # Local requirements are evaluated in the target root. Never export them as port metadata.
             def recipeDependencies : Array(Software::Dependency)
-                return @dependencies
+                return effective(@dependencies, false)
             end
 
             @localDependencies : Array(Software::Dependency)?
 
             private def baseDependencies : Array(Software::Dependency)
-                return @dependencies if @name.empty? || @port.empty? || passEnabled
+                declared = recipeDependencies
+                return declared if @name.empty? || @port.empty? || passEnabled
                 local = @localDependencies ||= Ism.localRequirements(self).map { |entry| Settings.parseAdditionalDependency(entry) }
                 # A settings edit cannot change what was linked into an already installed build.
                 exclusions = @installedRecord ? @builtExcludedDependencies : Ism.excludedRequirements(self)
-                base = exclusions.empty? ? @dependencies : @dependencies.reject { |entry| exclusions.includes?(entry.fullName) }
+                base = exclusions.empty? ? declared : declared.reject { |entry| exclusions.includes?(entry.fullName) }
                 return base if local.empty?
                 return (base + local).uniq { |entry| {entry.fullName, entry.versionDescriptor, entry.options} }
             end
@@ -682,7 +684,7 @@ module ISM
 
                 end
 
-                return @kernelDependencies+dependenciesArray
+                return effective(@kernelDependencies, true) + dependenciesArray
 
                 rescue exception
                         ISM::Error.show(className: "ISM::Software::Information",

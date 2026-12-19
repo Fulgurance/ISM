@@ -3,6 +3,7 @@ module ISM
     class Software
 
         class Option
+            include ConditionalRequirements
 
             def_clone
 
@@ -11,7 +12,11 @@ module ISM
             property description : String
             property active : Bool
             setter dependencies : Array(Software::Dependency)
-            property kernelDependencies : Array(String)
+            setter kernelDependencies : Array(String)
+
+            def kernelDependencies : Array(String)
+                effective(@kernelDependencies, true, @active)
+            end
 
             def initialize( @name = String.new,
                             @description = String.new,
@@ -49,7 +54,7 @@ module ISM
             def dependencies(allowDeepSearch = false, includeInstalled = false) : Array(Software::Dependency)
                 result = Array(Software::Dependency).new
 
-                @dependencies.each do |dependency|
+                effective(@dependencies, false, @active).each do |dependency|
                     if includeInstalled || allowDeepSearch || !Ism.softwareIsInstalled(dependency.information)
                         result.push(dependency)
                     end

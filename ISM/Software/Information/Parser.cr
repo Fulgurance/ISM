@@ -113,18 +113,20 @@ module ISM
                             end
                         end
                     when Parser::SectionKeywords[:dependencies]
-                        next if @dependencies.all? { |dependency| @builtExcludedDependencies.includes?(dependency.fullName) }
+                        requirements = recipeDependencies
+                        next if requirements.all? { |dependency| @builtExcludedDependencies.includes?(dependency.fullName) }
                         Parser.appendLineToFile(line: section, path: path)
 
-                        @dependencies.each do |dependency|
+                        requirements.each do |dependency|
                             next if @builtExcludedDependencies.includes?(dependency.fullName)
-                            Parser.appendLineToFile(line: "        @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
+                            Parser.appendLineToFile(line: "    @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
                         end
                     when Parser::SectionKeywords[:kernelDependencies]
-                        next if @kernelDependencies.empty?
+                        kernelRequirements = effective(@kernelDependencies, true)
+                        next if kernelRequirements.empty?
                         Parser.appendLineToFile(line: section, path: path)
 
-                        @kernelDependencies.each do |kernelDependency|
+                        kernelRequirements.each do |kernelDependency|
                             Parser.appendLineToFile(line: "    #{kernelDependency}", path: path)
                         end
                     when Parser::SectionKeywords[:options]
@@ -143,8 +145,9 @@ module ISM
                                 Parser.appendLineToFile(line: "        @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
                             end
 
-                            Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:kernelDependencies]}:", path: path) unless option.kernelDependencies.empty?
-                            option.kernelDependencies.each do |kernelDependency|
+                            optionKernel = option.kernelDependencies
+                            Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:kernelDependencies]}:", path: path) unless optionKernel.empty?
+                            optionKernel.each do |kernelDependency|
                                 Parser.appendLineToFile(line: "        #{kernelDependency}", path: path)
                             end
 
@@ -201,7 +204,6 @@ module ISM
                     InvalidArchitectureListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared architecture list contains an invalid character or is incorrectly formatted."
                     InvalidDescriptionMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared description contains an invalid character."
                     InvalidWebsiteMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared website contains an invalid character."
-                    UnmatchedConditionalEndMessage = "Line %s\nFile: %s\nUnexpected end: %s\nThere is no matching conditional block."
                     InvalidDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared dependency list contains an invalid character or is incorrectly formatted."
                     InvalidKernelDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency list contains an invalid character or is incorrectly formatted."
                     InvalidKernelDependencyMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared kernel dependency contains an invalid character or is incorrectly formatted."
@@ -211,9 +213,6 @@ module ISM
 
                     InvalidSelectedDependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared selected dependency list contains an invalid character, references an unknown dependency, or is incorrectly formatted."
                     InvalidAllowedCodependencyListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared allowed codependency list contains an invalid character or is incorrectly formatted."
-                    AmbiguousComparisonValueMessage = "Ambiguous value: %s\n for comparison: %s"
-                    UnknownKeywordForComparisonText = "Unknown keyword: %s\nfor comparison: %s"
-                    UnknownComparatorForComparisonText = "Unknown comparator: %s\nfor comparison: %s"
 
                 end
 
@@ -247,44 +246,12 @@ module ISM
                                     :dependencies => "dependencies",
                                     :kernelDependencies => "kernelDependencies"}
 
-                ConditionKeywords = {   :if => "if",
-                                        :elsif => "elsif",
-                                        :else => "else",
-                                        :end => "end"}
-
-                LogicalKeywords = { :and => "&&",
-                                    :or => "||"}
-
-                ComparatorKeywords = {  :equal => "=",
-                                        :lessOrEqual => "<=",
-                                        :greaterOrEqual => ">=",
-                                        :less => "<",
-                                        :greater => ">",
-                                        :selected => "selected"}
-
-                APIKeywords = { :component => "component",
-                                :software => "software"}
-
-                APIKeywordsFilters = {:component => /(#{APIKeywords[:component]}\(\"[\s\S]+\"\))/}
+                ComparatorGroupFilter = ">=|<=|=|>|<"
 
                 BoleanKeywords = {  :true => "true",
                                     :false => "false"}
 
-                ComparatorGroupFilter = "#{ComparatorKeywords.values.join("|")}"
-                APIKeywordsGroupFilter = "#{APIKeywordsFilters.values.join("|")}"
                 BoleanGroupFilter = "#{BoleanKeywords.values.join("|")}"
-
-                ComparisonFilter1 = /#{APIKeywordsGroupFilter}/
-                ComparisonFilter2 = /\"[\s\S]+\"/
-                ComparisonFilter = /(#{ComparisonFilter1})\s+(#{ComparatorGroupFilter})\s+(#{ComparisonFilter2})/
-
-                AndFilter = /\s+#{LogicalKeywords[:and].split.map {|char| "\\#{char}"}.join}\s+(#{ComparisonFilter})/
-                OrFilter = /\s+#{LogicalKeywords[:or].split.map {|char| "\\#{char}"}.join}\s+(#{ComparisonFilter})/
-
-                IfFilter = /\A#{ConditionKeywords[:if]}\s+#{ComparisonFilter}((#{AndFilter})|(#{OrFilter}))*\z/
-                ElsifFilter = /\A#{ConditionKeywords[:elsif]}\s+#{ComparisonFilter}((#{AndFilter})|(#{OrFilter}))*\z/
-                ElseFilter = /\A\s*#{ConditionKeywords[:else]}\s*\z/
-                EndFilter = /\A\s*#{ConditionKeywords[:end]}\s*\z/
 
                 PortFilter = /\A[\w-]+\z/
                 NameFilter = /\A[\w-]+\z/
@@ -306,11 +273,11 @@ module ISM
                                         :active => "active",
                                         :dependencies => "dependencies",
                                         :kernelDependencies => "kernelDependencies"}
-                OptionNameFilter = /#{OptionFieldKeywords[:name]}:\s+[\w-]/
-                OptionDescriptionFilter = /#{OptionFieldKeywords[:description]}:\s+[\w-]/
+                OptionNameFilter = /\A#{OptionFieldKeywords[:name]}:\s+[\w-]/
+                OptionDescriptionFilter = /\A#{OptionFieldKeywords[:description]}:\s+[\w-]/
                 OptionActiveFilter = /\A#{OptionFieldKeywords[:active]}:\s+(#{BoleanGroupFilter})\z/
-                OptionDependenciesFilter = /#{OptionFieldKeywords[:dependencies]}:\s*/
-                OptionKernelDependenciesFilter = /#{OptionFieldKeywords[:kernelDependencies]}:\s*/
+                OptionDependenciesFilter = /\A#{OptionFieldKeywords[:dependencies]}:\s*\z/
+                OptionKernelDependenciesFilter = /\A#{OptionFieldKeywords[:kernelDependencies]}:\s*\z/
 
                 AllowCodependenciesFilter = DependencyFilter
 
@@ -319,7 +286,9 @@ module ISM
 
                     currentSection = String.new
 
-                    ifArray = Array(Bool).new
+                    installed = path.includes?("/#{Path::InstalledSoftwaresDirectory}")
+                    baseBlock = RequirementBlock.new
+                    optionBlock = RequirementBlock.new
 
                     currentOption = Hash(String, String).new
                     underOptionDependenciesSubSection = false
@@ -362,10 +331,19 @@ module ISM
 
                         strippedLine = line.strip
 
+                        if Parser::SectionKeywords.values.includes?(line) || index == file.size - 1
+                            baseBlock.finish
+                            optionBlock.finish
+                        end
+
                         # Close the previous option at the next name, section or end of file.
                         if currentSection == Parser::SectionKeywords[:options] && !currentOption.empty? &&
                            (Parser::OptionNameFilter.matches?(strippedLine) || Parser::SectionKeywords.values.includes?(line) || index == file.size - 1)
-                            options << parseOption(currentOption, currentOptionDependencies, currentOptionKernelDependencies)
+                            optionBlock.finish
+                            option = parseOption(currentOption, currentOptionDependencies, currentOptionKernelDependencies)
+                            option.conditions = optionBlock.conditions
+                            options << option
+                            optionBlock = RequirementBlock.new
                             currentOption.clear
                             currentOptionDependencies.clear
                             currentOptionKernelDependencies.clear
@@ -483,32 +461,16 @@ module ISM
                                 when Parser::SectionKeywords[:installedFiles]
                                     parseInstalledFile(record: strippedLine, files: installedFiles, path: path, number: index + 1)
                                 when Parser::SectionKeywords[:dependencies]
-                                    #It is the line declaration for dependencies
-                                    #We ensure the dependencies pass the filter
-                                    if Parser::DependencyVersionFilter.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
-                                        if ifArray.size == 0
-                                            dependencies.push(parseDependencyDescriptor(strippedLine))
-                                        else
-                                            if !ifArray.any? { |entry| entry == false}
-                                                dependencies.push(parseDependencyDescriptor(strippedLine))
-                                            end
-                                        end
-                                    elsif Parser::IfFilter.matches?(strippedLine)
-                                        ifArray.push(parseCondition(conditions: strippedLine.gsub(/\A#{Parser::ConditionKeywords[:if]}\s+/,"")))
-                                    elsif Parser::ElsifFilter.matches?(strippedLine)
-
-                                    elsif Parser::ElseFilter.matches?(strippedLine)
-
-                                    elsif Parser::EndFilter.matches?(strippedLine)
-                                        if ifArray.size == 0
-                                            raise((ISM::Software::Information::Parser::Default::UnmatchedConditionalEndMessage % {index + 1, path, line}))
-                                        else
-                                            ifArray = ifArray[0..-2]
-                                        end
-                                    else
-                                        raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
+                                    # Saved dependencies are already resolved. Their indentation has no scope.
+                                    unless installed
+                                        next unless baseBlock.accept(line, path, index + 1, 4, false, dependencies.size)
                                     end
+                                    unless Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
+                                        raise(Default::InvalidDependencyListMessage % {index + 1, path, line})
+                                    end
+                                    dependencies << parseDependencyDescriptor(strippedLine)
                                 when Parser::SectionKeywords[:kernelDependencies]
+                                    next unless baseBlock.accept(line, path, index + 1, 4, true, kernelDependencies.size)
                                     #It is the line declaration for kernelDependencies
                                     #We ensure the kernelDependencies pass the filter
                                     if Parser::KernelDependenciesFilter.matches?(strippedLine)
@@ -517,6 +479,12 @@ module ISM
                                         raise((ISM::Software::Information::Parser::Default::InvalidKernelDependencyListMessage % {index + 1, path, line}))
                                     end
                                 when Parser::SectionKeywords[:options]
+                                    if OptionFieldKeywords.values.any? { |key| strippedLine.starts_with?("#{key}:") }
+                                        optionBlock.finish
+                                        unless line.starts_with?("    #{strippedLine}")
+                                            raise ArgumentError.new("#{path}:#{index + 1} Indent option fields by four spaces.")
+                                        end
+                                    end
                                     if Parser::OptionNameFilter.matches?(strippedLine)
                                         underOptionDependenciesSubSection = false
                                         underOptionKernelDependenciesSubSection = false
@@ -533,22 +501,24 @@ module ISM
 
                                         currentOption[Parser::OptionFieldKeywords[:active]] = strippedLine.gsub(/\A#{Parser::OptionFieldKeywords[:active]}:\s+/,"")
                                     elsif Parser::OptionDependenciesFilter.matches?(strippedLine)
+                                        raise ArgumentError.new("#{path}:#{index + 1} Repeated option dependencies.") unless currentOptionDependencies.empty?
                                         underOptionDependenciesSubSection = true
                                         underOptionKernelDependenciesSubSection = false
 
-                                        currentOptionDependencies.clear
                                     elsif Parser::OptionKernelDependenciesFilter.matches?(strippedLine)
+                                        raise ArgumentError.new("#{path}:#{index + 1} Repeated option kernel dependencies.") unless currentOptionKernelDependencies.empty?
                                         underOptionDependenciesSubSection = false
                                         underOptionKernelDependenciesSubSection = true
 
-                                        currentOptionKernelDependencies.clear
                                     elsif underOptionDependenciesSubSection
+                                        next unless optionBlock.accept(line, path, index + 1, 8, false, currentOptionDependencies.size)
                                         if Parser::DependencyVersionFilter.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
                                             currentOptionDependencies.push(parseDependencyDescriptor(strippedLine))
                                         else
                                             raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
                                         end
                                     elsif underOptionKernelDependenciesSubSection
+                                        next unless optionBlock.accept(line, path, index + 1, 8, true, currentOptionKernelDependencies.size)
                                         if Parser::KernelDependenciesFilter.matches?(strippedLine)
                                             currentOptionKernelDependencies.push(strippedLine)
                                         else
@@ -616,6 +586,7 @@ module ISM
                                             selectedDependencies,
                                             allowCodependencies)
 
+                    information.conditions = baseBlock.conditions
                     information.resources = resources unless resources.empty?
                     information.indexKernelFiles do |entry|
                         if entry.installationPass.to_s.strip.empty?
@@ -703,83 +674,6 @@ module ISM
                     version = descriptor.gsub("@#{port}:#{name}","").partition('(').first
 
                     return Dependency.new(port,name,version,options)
-                end
-
-                #Parse a single comparison
-                #Note: no need to check the structure, because was already tested previously
-                def self.parseComparison(comparison : String) : Bool
-                    comparator = comparison.match(/(#{Parser::ComparatorGroupFilter})/).to_s
-
-                    case comparator
-                    when Parser::ComparatorKeywords[:selected]
-                        values = comparison.split(/\s+#{Parser::ComparatorKeywords[:selected]}\s+/)
-
-                        stringFilter = /\(\"[\s\S]*\"\)/
-
-                        value1 = values[0].match(/(#{Parser::APIKeywordsGroupFilter})/).to_s
-                        keyword1 = value1.gsub(stringFilter,"")
-                        string1 = value1.match(stringFilter).to_s[2..-3]
-
-                        case keyword1
-                        when Parser::APIKeywords[:component], Parser::APIKeywords[:software]
-                            component = keyword1 == Parser::APIKeywords[:component]
-                            directory = component ? Path::SettingsComponentsDirectory : Path::SettingsSoftwaresDirectory
-                            parts = string1.lchop('@').split(':')
-                            port = parts.size == 2 ? parts.first : "*"
-                            pattern = File.join(CommandLine::Settings.loadConfiguration.rootPath, directory, port, parts.last, "*", Filename::SoftwareSettings)
-                            # A version with only build overrides does not select a dependency.
-                            results = Dir.glob(pattern).map do |path|
-                                component ? ComponentSettings.load(path: path) : Software::Settings.load(path: path)
-                            end.reject { |settings| settings.selectedDependencies.empty? }
-
-                            if results.size > 1
-                                raise (Default::AmbiguousComparisonValueMessage % {string1, comparison})
-                            elsif results.empty?
-                                return false
-                            end
-
-                            settings = results.first
-                            return settings.selectedDependencies.any? { |entry| entry.downcase == values[1][1..-2].downcase }
-                        else
-                            raise (ISM::Software::Information::Parser::Default::UnknownKeywordForComparisonText % {keyword1, comparison})
-                        end
-                    else
-                        raise (ISM::Software::Information::Parser::Default::UnknownComparatorForComparisonText % {comparator, comparison})
-                    end
-                end
-
-                #Parse multiple comparisons with AND comparator
-                #Note: no need to check the structure, because was already tested previously
-                def self.parseComparisonGroup(conditions : String) : Bool
-                    filter = /\s+(?:#{Parser::LogicalKeywords[:and].split.map {|char| "\\#{char}"}.join})\s+/
-
-                    comparisons = conditions.split( filter,
-                                                    remove_empty: true)
-
-                    comparisons.each do |comparison|
-                        if parseComparison(comparison) == false
-                            return false
-                        end
-                    end
-
-                    return true
-                end
-
-                #Parse multiple comparisons with logical comparator (&&,||).
-                #Note: no need to check the structure, because was already tested previously
-                def self.parseCondition(conditions : String) : Bool
-                    filter = /\s+(?:#{Parser::LogicalKeywords[:or].split.map {|char| "\\#{char}"}.join})\s+/
-
-                    comparisonGroups = conditions.split(filter,
-                                                        remove_empty: true)
-
-                    comparisonGroups.each do |comparisonGroup|
-                        if parseComparisonGroup(comparisonGroup) == true
-                            return true
-                        end
-                    end
-
-                    return false
                 end
 
                 def self.appendLineToFile(line : String, path : String)

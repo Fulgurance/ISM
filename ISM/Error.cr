@@ -40,6 +40,13 @@ module ISM
                         kernelSymbols = false,
                         failedProcess : Process::Status? = nil)
 
+            if exception.is_a?(Software::ComponentCondition::Failure) && !Core::InstallationOutput.taskToken
+                Ism.clearInterruptedProgress
+                STDERR.puts Core::Notification.errorHeading("Component condition")
+                STDERR.puts exception.message.to_s.gsub(/[[:cntrl:]]/, " ")
+                Ism.exitProgram(code: exception.code)
+            end
+
             fullLog = "#{exception.message}\n#{exception.backtrace? ? exception.backtrace.join("\n") : ""}"
 
             if failedProcess
