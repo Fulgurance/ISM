@@ -29,9 +29,7 @@ module ISM
                 KernelIntegerValuePrompt = "Type the decimal integer: "
                 KernelHexadecimalValuePrompt = "Type the hexadecimal value (0x prefix optional): "
                 KernelStringValuePrompt = "Type the string value (Enter for an empty string): "
-                KernelOptionEnableQuestion = "How should this kernel option be enabled?"
-                KernelOptionEnableChoices = "module/built-in"
-                KernelOptionEnableChoiceHelpText = "Type module or built-in, or press Enter for built-in."
+                KernelOptionEnableChoiceHelpText = "Type 1 for built-in or 2 for a module. Enter selects built-in."
                 KernelEditQuestion = "Enable, disable or quit?"
                 KernelEditChoices = "e/d/q"
                 KernelEnablePrompt = "Symbol to enable (Tab to complete): "
@@ -328,8 +326,14 @@ module ISM
                     return "y"
                 end
 
+                Display.heading("Select the new mode")
+                puts "    #{"1".colorize(Colour::Default::Amber)}    Built into the kernel"
+                puts "    #{"2".colorize(Colour::Default::Amber)}    Loadable module"
+                puts
                 loop do
-                    printQuestion(question: Default::KernelOptionEnableQuestion, choices: Default::KernelOptionEnableChoices)
+                    print "  How should this option be enabled?  ".colorize(Colour::Default::Yellow),
+                          "1".colorize(Colour::Default::Amber), " / ", "2 ".colorize(Colour::Default::Amber)
+                    STDOUT.flush
                     answer = STDIN.gets
                     if !answer
                         puts
@@ -337,9 +341,9 @@ module ISM
                     end
 
                     case answer.strip.downcase
-                    when "m", "module"
+                    when "2", "m", "module"
                         return "m"
-                    when "", "b", "y", "built-in", "builtin"
+                    when "", "1", "b", "y", "built-in", "builtin"
                         return "y"
                     else
                         kernelResolutionMessage(message: Default::KernelOptionEnableChoiceHelpText)
@@ -1281,16 +1285,13 @@ module ISM
             # Example: the prompt accepts the existing yes and no replies.
             def self.acceptPortPublicKeyQuestion(port : ISM::Port, entry : ISM::Software::PublicKey)
                 puts
-                if port.local?
-                    colour = ISM::Core::Colour::Default::White
-                    heading = (Default::NewPublicKeyForText % {""}).colorize(colour).to_s
-                    puts "#{heading}#{port.colouredDisplayName}#{ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s}#{port.colouredLocalPath}"
-                else
-                    puts (Default::NewPublicKeyForText % {port.colouredDisplayName})
-                end
-                keyringPublicKey(entry: entry)
-                print (ISM::Core::Notification::Default::AcceptThisPublicKeyText % {CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green), CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)})
-                STDOUT.flush
+                Display.field("Port", port.name, Colour::Default::PortName)
+                Display.field("Source", port.url, Colour::Default::Lavender)
+                Display.heading("Public key")
+                Display.field("Author", entry.author, Colour::Default::Green)
+                Display.field("Email", entry.email, Colour::Default::Lavender)
+                Display.field("Key URL", entry.url, Colour::Default::Purple)
+                Display.confirm("Trust this public key?")
             end
 
             # Separates entries with the teal band and one blank line on each side.

@@ -2,6 +2,7 @@ class ISM::Software::Configuration
     class Manager
         include ISM::Core::Notification::CatalogueDisplay
         alias Paint = ISM::Core::Colour::Default
+        alias View = ISM::Core::Display
         alias Notice = ISM::Core::Notification
 
         module Text
@@ -20,13 +21,10 @@ class ISM::Software::Configuration
             Mismatch = "The two values do not match."
             Again = "Modify another entry?"
             Save = "Save these changes?"
-            Pending = "Pending configuration changes"
+            Pending = "Pending changes"
             Success = "Configuration successfully updated"
             Set = "Successfully set %s to %s"
             Reset = "Successfully reset %s"
-            Fields = "Keyword"
-            Current = "Current value"
-            Original = "Default value"
             Invalid = "Invalid value"
             Unavailable = "Cannot safely interpret this configuration."
             EmptyFile = "File absent"
@@ -37,13 +35,7 @@ class ISM::Software::Configuration
             Empty = "No explicit value"
             Matches = "Multiple configuration entries match your request"
             Failure = "Configuration operation failed"
-            Allowed = "Accepted values"
             Global = "Global settings only"
-            Minimum = "Minimum"
-            Maximum = "Maximum"
-            Type = "Type"
-            Description = "Description"
-            FilePath = "File"
             Units = "Units"
         end
 
@@ -77,13 +69,25 @@ class ISM::Software::Configuration
             entry.secret? ? Configuration::Default::Hidden : printable(value)
         end
 
-        private def field(label, value, colour)
-            puts "    #{"#{label}:".ljust(20)}#{printable(value).colorize(colour)}"
+        private def limits(entry)
+            low = entry.minimum || ("1" if entry.kind == "port")
+            high = entry.maximum || ("65535" if entry.kind == "port")
+            return "#{low} to #{high}" if low && high
+            return "At least #{low}" if low
+            return "At most #{high}" if high
+            nil
         end
 
-        def show(search : String? = nil)
+        private def fileHeading(label, file)
             puts
-            title(@software)
+            puts "  #{printable(label).colorize(Paint::Green)}    #{printable(file.path).colorize(Paint::Lavender)}"
+        end
+
+        def show(search : String? = nil, header = true)
+            if header
+                puts
+                title(@software)
+            end
             found = false
             @config.files.each do |file|
                 entries = file.entries.select do |entry|
@@ -91,9 +95,8 @@ class ISM::Software::Configuration
                 end
                 next if entries.empty?
                 found = true
-                puts "\n  #{file.description.colorize(Paint::Green)}"
-                puts "  #{file.path.colorize(Paint::Magenta)}"
-                if file.grammar.scoped?
+                fileHeading(file.description, file) unless search
+                if file.grammar.scoped? && !search
                     puts "    #{Text::Global.colorize(Paint::DarkGray)}"
                 end
                 change = @store.document(file) rescue nil
@@ -104,31 +107,35 @@ class ISM::Software::Configuration
                 puts "    #{Text::Unavailable.colorize(Paint::Red)}" unless doc
                 entries.group_by(&.section).each do |section, group|
                     puts "\n    #{section.colorize(Paint::Green)}" unless section.empty?
-                    width = Math.min(36, Math.max(22, group.max_of(&.keyword.size) + 2))
-                    puts "\n    #{Text::Fields.ljust(width)}#{Text::Current.ljust(22)}#{Text::Original}" unless search
+                    widths = View.widths(Math.max(26, group.max_of(&.keyword.size)), 21, 18)
+                    unless search
+                        puts
+                        View.row(widths, {"Keyword", "Current", "Type"}, {Paint::White, Paint::White, Paint::White})
+                        puts
+                    end
                     group.each do |entry|
                         values = doc.try(&.occurrences(entry).map(&.value)) || [] of String
                         values << "false" if doc && entry.kind == "flag" && values.empty?
                         valid = values.all? { |v| entry.valid?(v) }
                         current = values.map { |v| visible(entry, v) }.join(" | ").presence || (doc ? Text::Empty : Configuration::Default::Absent)
-                        current = %("") if values == [""]
+                        current = %("") if values == [""] && !entry.secret?
                         colour = !valid ? Paint::Red : (values.empty? ? Paint::DarkGray : Paint::Amber)
-                        original = entry.defaultValue || Text::Undeclared
+                        original = entry.defaultValue.try { |v| visible(entry, v) } || Text::Undeclared
                         if search
-                            puts "\n  #{entry.keyword.colorize(Paint::Magenta)}\n"
-                            field(Text::Description, entry.description, Paint::Green)
-                            field(Text::Type, entry.kind, Paint::Magenta)
-                            entry.minimum.try { |v| field(Text::Minimum, v, Paint::Amber) }
-                            entry.maximum.try { |v| field(Text::Maximum, v, Paint::Amber) }
-                            field(Text::Units, entry.units.join(" | "), Paint::Amber) unless entry.units.empty?
-                            unless entry.values.empty?
-                                puts "    #{"#{Text::Allowed}:".ljust(20)}#{entry.values.map { |v| v.colorize(Paint::Amber) }.join(" | ")}"
-                            end
-                            field(Text::Original, original, Paint::DarkGray)
-                            field(Text::Current, current, colour)
-                            field(Text::Status, Text::Modified, Paint::Amber) if valid && entry.defaultValue && !values.empty? && values != [original]
+                            fileHeading(entry.keyword, file)
+                            puts "    #{Text::Global.colorize(Paint::DarkGray)}" if file.grammar.scoped?
+                            puts
+                            puts "  #{printable(entry.description)}"
+                            View.field("Current", current, colour)
+                            View.field("Default", original, Paint::Amber)
+                            View.field("Type", entry.kind, Paint::Purple)
+                            limits(entry).try { |v| View.field("Range", v, Paint::Purple) }
+                            View.field("Multiple", "yes", Paint::Green) if entry.multiple
+                            View.field(Text::Units, entry.units.join(", "), Paint::Amber) unless entry.units.empty?
+                            View.field("Choices", entry.values.join(", "), Paint::Purple) unless entry.values.empty? || entry.secret?
+                            View.field(Text::Status, Text::Modified, Paint::Amber) if valid && !entry.secret? && entry.defaultValue && !values.empty? && values != [entry.defaultValue]
                         else
-                            puts "    #{entry.keyword.ljust(width).colorize(Paint::Magenta)}#{current.ljust(22).colorize(colour)} #{original.colorize(Paint::DarkGray)}"
+                            View.row(widths, {entry.keyword, current, entry.kind}, {Paint::Green, colour, Paint::Purple})
                         end
                         puts "    #{Text::Invalid.colorize(Paint::Red)}" unless valid
                     end
@@ -139,15 +146,16 @@ class ISM::Software::Configuration
         end
 
         private def choose(labels : Array(String), question : String)
-            labels.each_with_index { |label, i| puts "    [#{(i+1).to_s.colorize(Paint::Green)}] #{label}" }
-            Notice.printQuestion(question, (1..labels.size).to_a.join("/"))
+            labels.each_with_index { |label, i| puts "    #{(i+1).to_s.colorize(Paint::Amber)}    #{label}" }
+            print "  #{question} ".colorize(Paint::Yellow)
+            STDOUT.flush
             index = STDIN.gets.try(&.to_i?)
             raise ArgumentError.new(Text::Cancel) unless index && (1..labels.size).includes?(index)
             index - 1
         end
 
         private def ask(prompt)
-            Notice.printQuestion(prompt)
+            View.confirm(prompt)
             Ism.getUserAgreement
         end
 
@@ -200,6 +208,7 @@ class ISM::Software::Configuration
             end
             return supplied if supplied
             if {"boolean", "enumeration", "flag"}.includes?(entry.kind)
+                puts
                 return entry.values[choose(entry.values, Text::Choice)]
             end
             input(Text::Value, entry.values) { |v| entry.valid?(v) }
@@ -213,26 +222,46 @@ class ISM::Software::Configuration
             index = 0
             if matches.size > 1
                 puts "\n  #{Text::Matches}\n"
-                labels = matches.map { |f, e| "#{f.description}  #{f.path.colorize(Paint::Magenta)}  #{e.section}" }
+                labels = matches.map { |f, e| "#{f.description}  #{printable(f.path).colorize(Paint::Lavender)}  #{e.section}" }
                 index = choose(labels, Text::Select)
             end
             file, entry = matches[index]
-            if file.grammar.scoped?
-                puts "#{Text::Global}  #{file.path.colorize(Paint::Magenta)}"
+            if file.grammar.scoped? && (supplied || reset)
+                puts "  #{Text::Global}  #{file.path.colorize(Paint::Lavender)}"
             end
             change = @store.document(file)
             items = change.parser.occurrences(entry)
             i = 0
             if entry.multiple && !items.empty? && (!reset || items.size > 1)
+                puts
                 choices = items.map { |item| visible(entry, item.value) }
                 choices << Text::Additional unless reset
                 i = choose(choices, Text::Occurrence)
             end
             value = reset ? nil : readValue(entry, supplied)
+            previous = items[i]?.try { |item| visible(entry, item.value) } || Text::Empty
+            if value && !entry.valid?(value)
+                fileHeading(file.description, file)
+                puts
+                View.field("Keyword", entry.keyword, Paint::Green)
+                View.field("Entered value", visible(entry, value), Paint::Red)
+                range = limits(entry)
+                View.field("Allowed range", range, Paint::Purple) if range
+                View.field("Choices", entry.values.join(", "), Paint::Purple) unless entry.values.empty? || entry.secret?
+                puts
+                outside = range && value.to_i64? && {"integer", "port"}.includes?(entry.kind)
+                puts Notice.errorHeading(outside ? "Value outside the allowed range" : Text::Invalid, installation: true)
+                puts
+                View.field("Current", previous, Paint::Amber) if items[i]?
+                puts "  No file was changed."
+                Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
+            end
             @store.queue(change, entry, value, i)
-            label = entry.keyword.colorize(Paint::Magenta)
-            message = value ? Text::Set % {label, visible(entry, value).colorize(Paint::Amber)} : Text::Reset % label
-            {message, "#{file.path}  #{entry.section}  #{label}  #{value ? visible(entry, value) : "reset"}"}
+            label = entry.keyword.colorize(Paint::Green)
+            nextValue = value ? visible(entry, value) : "reset"
+            message = value ? Text::Set % {label, nextValue.colorize(Paint::Amber)} : Text::Reset % label
+            summary = "#{printable(file.path).colorize(Paint::Lavender)}  #{printable(entry.section)}  #{label}:  #{previous.colorize(Paint::DarkGray)} -> #{nextValue.colorize(Paint::Green)}"
+            {message, summary}
         end
 
         def run(action : Symbol, args : Array(String))
@@ -245,11 +274,11 @@ class ISM::Software::Configuration
                 summary = Array(String).new
                 loop do
                     word = input(Text::Keyword, keywords) { |v| keywords.any? { |k| k.downcase == v.downcase } }
-                    show(word)
+                    show(word, header: false)
                     summary << modify(word, nil, false)[1]
                     break unless ask(Text::Again)
                 end
-                puts "\n#{Text::Pending.colorize(Paint::Green)}"
+                View.heading(Text::Pending)
                 summary.each { |row| puts "    #{row}" }
                 return unless ask(Text::Save)
                 @store.commit

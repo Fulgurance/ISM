@@ -17,7 +17,6 @@ module ISM
 
                     Selected = "Selected patches"
                     Excluded = "Excluded patches"
-                    Common = "Patch properties"
                     Applied = "Installed patch sequence"
                     None = "No patches."
                     Unavailable = "Original patch unavailable"
@@ -30,7 +29,6 @@ module ISM
                     Checksum = "SHA-512"
                     Verified = "Verified"
                     Mismatch = "Mismatch"
-                    Order = "Order"
                     Date = "Date"
                     Category = "Category"
                     Description = "Description"
@@ -42,8 +40,8 @@ module ISM
                     Options = "Required options"
                     Exclusions = "Excluded options"
                     Security = "Security"
-                    Indent = "    "
-                    Detail = "        "
+                    Indent = "  "
+                    Detail = "      "
                     Gap = "    "
                     Separator = ", "
 
@@ -84,7 +82,6 @@ module ISM
                 @selected : Array(Inspection)
                 @excluded : Array(Inspection)
                 @titles : Hash(String, String)
-                @common : Array(Field)
 
                 def initialize(@software : ISM::Software::Information)
                     entries = PatchInformation.patchFiles(software: @software).map do |path, local|
@@ -95,7 +92,6 @@ module ISM
                     @selected = PatchInformation.selectEntries(all: @entries, software: @software)
                     @excluded = @entries - @selected
                     @titles = @entries.to_h { |entry| {entry.information.id, entry.information.title} }
-                    @common = commonFields
                 end
 
                 # Wrap long descriptions and titles without losing indentation or colour.
@@ -130,24 +126,12 @@ module ISM
                     puts "#{indent}#{lead}#{remaining.colorize(colour)}"
                 end
 
-                # Print shared values once across the complete version, including excluded entries.
                 def show(installed : ISM::Software::Information?) : Bool
                     puts
                     title(software: @software)
 
                     if @entries.empty?
                         puts Default::None
-                    elsif !@common.empty?
-                        if !@selected.empty? && !@excluded.empty?
-                            heading(text: Default::Common)
-                        elsif @selected.empty?
-                            heading(text: Default::Excluded)
-                        else
-                            heading(text: Default::Selected)
-                        end
-
-                        puts
-                        fields(values: @common, indent: Default::Indent)
                     end
 
                     section(text: Default::Selected, entries: @selected)
@@ -169,14 +153,13 @@ module ISM
 
                 private def heading(text : String)
                     puts
-                    puts text.colorize(Colour::Default::Green)
+                    puts "  #{text.colorize(Colour::Default::Green)}"
                 end
 
                 private def source(local : Bool) : Field
                     return Field.new(Default::Source, local ? Default::Local : Default::Port, Colour::Default::Purple)
                 end
 
-                # A matching status can be shared even when the patch digests differ.
                 private def properties(entry : Inspection) : Array(Field)
                     info = entry.information
                     upstream = info.upstreamStatus.presence || PatchInformation::Default::Unknown
@@ -185,65 +168,39 @@ module ISM
                     checksumColour = entry.verified ? Colour::Default::Green : Colour::Default::SoftRed
 
                     return [
-                        source(local: entry.local),
                         Field.new(Default::Strip, info.stripLevel.to_s, Colour::Default::Amber),
                         Field.new(Default::Upstream, printable(upstream), statusColour),
                         Field.new(Default::Checksum, checksum, checksumColour)
                     ]
                 end
 
-                # Each property is independent. A local addition need not repeat an identical strip level.
-                private def commonFields : Array(Field)
-                    if @entries.empty?
-                        return Array(Field).new
-                    end
-
-                    common = properties(entry: @entries.first)
-                    @entries.each do |entry|
-                        common &= properties(entry: entry)
-                        if common.empty?
-                            break
-                        end
-                    end
-
-                    return common
-                end
-
+                # Preserve application order when local and port patches alternate.
                 private def section(text : String, entries : Array(Inspection))
-                    if entries.empty?
-                        return
+                    entries.each_with_index do |entry, index|
+                        if index == 0 || entry.local != entries[index - 1].local
+                            origin = entry.local ? Default::Local : Default::Port
+                            heading(text: text == Default::Selected ? "#{origin} patches" : "#{text} (#{origin})")
+                        end
+                        info = entry.information
+                        puts
+                        number = (index + 1).to_s.ljust(4)
+                        print Default::Indent, number.colorize(Colour::Default::Amber)
+                        lines = Display.wrap(printable(info.title), Math.max(2, columns - number.size - 3))
+                        puts lines.join("\n#{Default::Detail}").colorize(Colour::Default::Purple)
+                        attributes(info: info)
+                        details = [] of Field
+                        if !info.date.empty?
+                            details << Field.new(Default::Date, printable(info.date), Colour::Default::Blue)
+                        end
+
+                        if !info.category.empty?
+                            colour = info.category.compare(Default::Security, case_insensitive: true) == 0 ? Colour::Default::SoftRed : Colour::Default::Purple
+                            details << Field.new(Default::Category, printable(info.category), colour)
+                        end
+
+                        fields(values: details)
+                        fields(values: properties(entry: entry))
                     end
-
-                    if @common.empty? || entries.size != @entries.size
-                        heading(text: text)
-                    end
-
-                    entries.each do |entry|
-                        showEntry(entry: entry)
-                    end
-                end
-
-                # Keep source beside order and date. Print only differing properties on the next line.
-                private def showEntry(entry : Inspection)
-                    info = entry.information
-                    puts
-                    wrapped(value: printable(info.title), indent: Default::Indent, colour: Colour::Default::Purple)
-                    different = properties(entry: entry) - @common
-                    details = different.select { |field| field.label == Default::Source }
-                    details << Field.new(Default::Order, info.order.to_s, Colour::Default::Amber)
-
-                    if !info.date.empty?
-                        details << Field.new(Default::Date, printable(info.date), Colour::Default::Blue)
-                    end
-
-                    if !info.category.empty?
-                        colour = info.category.compare(Default::Security, case_insensitive: true) == 0 ? Colour::Default::SoftRed : Colour::Default::Purple
-                        details << Field.new(Default::Category, printable(info.category), colour)
-                    end
-
-                    fields(values: details)
-                    fields(values: different.reject { |field| field.label == Default::Source })
-                    attributes(info: info)
                 end
 
                 # Resolve prerequisite names to their titles so identifiers stay internal.

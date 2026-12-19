@@ -15,12 +15,6 @@ module ISM
                     Examples = Array(String){"#{CommandLine::Default::Name} port search Web"}
                     NoMatchFound = "No match found with the database for "
                     NoMatchFoundAdvice = "Try synchronizing the port database."
-                    NameText = "Name:"
-                    UrlText = "Url:"
-                    TypeText = "Type:"
-                    LocalPortText = "Local port"
-                    LocalPathText = "Path:"
-                    AvailableSoftwareText = "Available %s:"
 
                 end
 
@@ -33,6 +27,9 @@ module ISM
                             minimumArguments: 1)
                 end
 
+                alias View = ISM::Core::Display
+                alias Paint = ISM::Core::Colour::Default
+
                 def start
                     if ARGV.size == 2
                         showHelp
@@ -40,7 +37,7 @@ module ISM
                         matchingPortArray = Array(ISM::Port).new
 
                         Ism.ports.each do |port|
-                            if port.name.includes?(ARGV[2]) || port.name.downcase.includes?(ARGV[2])
+                            if port.name.downcase.includes?(ARGV[2].downcase)
                                 matchingPortArray << port
                             end
                         end
@@ -49,34 +46,19 @@ module ISM
                             puts "#{Default::NoMatchFound}#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
                             puts Default::NoMatchFoundAdvice
                         else
-                            matchingPortArray.each_with_index do |port, index|
-
-                                if port.local?
-                                    name = port.colouredDisplayName
-                                else
-                                    name = port.name.colorize(ISM::Core::Colour::Default::PortName).to_s
-                                end
-
-                                nameField = "#{Default::NameText.colorize(ISM::Core::Colour::Default::White)} #{name}"
-                                urlField = "#{Default::UrlText.colorize(ISM::Core::Colour::Default::White)} #{port.url.colorize(ISM::Core::Colour::Default::Green)}"
-                                softwareCount = port.softwareNumber
-                                softwareNoun = ISM::Core::Notification.softwareCountNoun(count: softwareCount)
-                                availableSoftwareLabel = Default::AvailableSoftwareText % {softwareNoun}
-                                availableSoftwareField = "#{availableSoftwareLabel.colorize(ISM::Core::Colour::Default::White)} #{softwareCount}"
-
-                                puts nameField
-                                if port.local?
-                                    puts "#{Default::TypeText.colorize(ISM::Core::Colour::Default::White)} #{Default::LocalPortText.colorize(ISM::Core::Colour::Default::PortName)}"
-                                    puts "#{Default::LocalPathText.colorize(ISM::Core::Colour::Default::White)} #{port.colouredLocalPath}"
-                                else
-                                    puts urlField
-                                end
-                                puts availableSoftwareField
-
-                                if index < matchingPortArray.size-1
-                                    ISM::Core::Notification.separator
-                                end
-
+                            widths = View.widths(Math.max(20, matchingPortArray.max_of(&.name.size)), 11, 8, 9)
+                            puts
+                            View.row(widths, {"Port", "Source", "State", "Packages"}, {Paint::Green, Paint::White, Paint::White, Paint::White})
+                            puts
+                            matchingPortArray.each do |port|
+                                View.row(widths, {port.name, port.local? ? "Local" : "Remote", "Open", port.softwareNumber},
+                                         {Paint::PortName, Paint::White, Paint::Green, Paint::Amber})
+                            end
+                            View.heading("Sources")
+                            matchingPortArray.each do |port|
+                                puts "  #{View.safe(port.name).colorize(Paint::PortName)}"
+                                puts "    #{View.safe(port.url).colorize(Paint::Lavender)}"
+                                puts
                             end
                         end
 

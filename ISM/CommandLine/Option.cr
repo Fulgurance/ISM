@@ -8,9 +8,9 @@ module ISM
 
                 Padding = "  "
                 Indent = "    "
-                Usage = "Usage:"
-                Example = "Example:"
-                Examples = "Examples:"
+                Usage = "Usage"
+                Example = "Example"
+                Examples = "Examples"
                 Commands = "Commands:"
                 UnknownArgument = "Unknown argument %s"
                 Placeholder = /\[[^\]]+\]/
@@ -43,37 +43,40 @@ module ISM
             # Example: both "software search" and "help software search" show the search guide.
             def showHelp
                 puts
-                showDescription(text: @description, prefix: "", columns: Core::Notification.outputTerminalSize.first)
+                showDescription(text: @description, prefix: Default::Padding, columns: Core::Notification.outputTerminalSize.first)
                 showUsage
                 showExamples
                 showAvailableOptions
                 puts
             end
 
-            # Keep the literal command green and highlight the parts the user supplies.
             private def showUsage
                 puts
-                puts "#{Default::Indent}#{Default::Usage}".colorize(Core::Colour::Default::White)
-                print Default::Indent
+                puts "  #{Default::Usage}".colorize(Core::Colour::Default::Green)
+                print "      "
                 offset = 0
-
                 @usage.scan(Default::Placeholder) do |match|
-                    print @usage[offset...match.begin(0)].colorize(Core::Colour::Default::Green)
-                    print match[0].colorize(Core::Colour::Default::Purple)
+                    print @usage[offset...match.begin(0)].colorize(Core::Colour::Default::White)
+                    print match[0][1...-1].colorize(Core::Colour::Default::Purple)
                     offset = match.end(0)
                 end
-
-                puts @usage[offset..].colorize(Core::Colour::Default::Green)
+                puts @usage[offset..].colorize(Core::Colour::Default::White)
             end
 
-            # Use a singular heading when there is only one example.
             private def showExamples
-                heading = @examples.size == 1 ? Default::Example : Default::Examples
                 puts
-                puts "#{Default::Indent}#{heading}".colorize(Core::Colour::Default::White)
-
+                puts "  #{@examples.size == 1 ? Default::Example : Default::Examples}".colorize(Core::Colour::Default::Green)
+                prefix = @usage.split('[').first.rstrip
                 @examples.each do |example|
-                    puts "#{Default::Indent}#{example}".colorize(Core::Colour::Default::Green)
+                    print "      "
+                    if example.starts_with?(prefix)
+                        print prefix.colorize(Core::Colour::Default::White)
+                        example = example.lchop(prefix)
+                    end
+                    example.split(/(@[^ :]+:|-[0-9]+(?:\.[0-9]+)+(?:-r[0-9]+)?)/).each_with_index do |part, i|
+                        print part.colorize(i.odd? ? Core::Colour::Default::SoftRed : Core::Colour::Default::Green)
+                    end
+                    puts
                 end
             end
 

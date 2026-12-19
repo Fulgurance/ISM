@@ -31,6 +31,9 @@ module ISM
 
                     # List accepted public keys.
                     # Example: list displays the current entry numbers used by delete.
+                    alias View = ISM::Core::Display
+                    alias Paint = ISM::Core::Colour::Default
+
                     def start
                         if ARGV.size != 3
                             showHelp
@@ -48,13 +51,15 @@ module ISM
 
                         puts
 
+                        widths = View.widths(6, 20, 45)
+                        View.row(widths, {"Key", "Author", "Email"}, {Paint::Green, Paint::White, Paint::White})
                         entries.each_with_index do |entry, index|
-                            ISM::Core::Notification.keyringPublicKey(entry: entry, number: index + 1)
-
-                            if index + 1 < entries.size
-                                ISM::Core::Notification.separator
-                            end
+                            puts
+                            View.row(widths, {index + 1, entry.author, entry.email}, {Paint::Amber, Paint::Green, Paint::Lavender})
+                            puts "    Key URL"
+                            puts "      #{View.safe(entry.url).colorize(Paint::Purple)}"
                         end
+                        puts
 
                         rescue exception
                             ISM::Error.show(className: "ISM::Option::Security::Keyring::List",

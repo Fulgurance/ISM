@@ -24,45 +24,27 @@ module ISM
                             examples: Default::Examples)
                 end
 
+                alias View = ISM::Core::Display
+                alias Paint = ISM::Core::Colour::Default
+
+                private def revision(arguments : Array(String)) : String?
+                    buffer = IO::Memory.new
+                    result = Process.run("git", arguments, chdir: "/#{Path::LibraryDirectory}",
+                                         output: buffer, error: Process::Redirect::Close)
+                    buffer.to_s.strip.presence if result.success?
+                rescue File::Error
+                    nil
+                end
+
                 def start
-                    puts CommandLine::Default::Title
-
-                    processResult = IO::Memory.new
-
-                    process = Process.run(  "git describe --all",
-                                            output: processResult,
-                                            shell: true,
-                                            chdir: "/#{Path::LibraryDirectory}")
-                    currentVersion = processResult.to_s.strip
-                    currentVersion = currentVersion.lchop(currentVersion[0..currentVersion.rindex("/")])
-
-                    processResult.clear
-
-                    process = Process.run(  "git describe --tags",
-                                            output: processResult,
-                                            shell: true,
-                                            chdir: "/#{Path::LibraryDirectory}")
-                    currentTag = processResult.to_s.strip
-
-                    processResult.clear
-
-                    snapshot = (currentVersion == currentTag)
-
-                    versionPrefix = snapshot ? "Version (snapshot): " : "Version (branch): "
-
-                    if !snapshot
-                        process = Process.run(  "git rev-parse HEAD",
-                                                output: processResult,
-                                                shell: true,
-                                                chdir: "/#{Path::LibraryDirectory}")
-
-                        currentVersion = "#{currentVersion}-#{processResult.to_s.strip}"
-                    end
-
-                    version = "#{versionPrefix}#{currentVersion.colorize(ISM::Core::Colour::Default::Green)}"
-
-                    puts version
-
+                    View.heading(CommandLine::Default::Title)
+                    branch = revision(["symbolic-ref", "--short", "-q", "HEAD"])
+                    commit = revision(["rev-parse", "--short", "HEAD"])
+                    tag = revision(["describe", "--tags", "--exact-match"])
+                    View.field("Branch", branch || (commit ? "Detached" : "Unknown"), Paint::Green)
+                    View.field("Snapshot", tag, Paint::Amber) if tag
+                    View.field("Revision", commit || "Unknown", Paint::Purple)
+                    puts
                 end
 
             end

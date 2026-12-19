@@ -46,7 +46,7 @@ module ISM
                 BuildOutputBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(27, 48, 52), indexed: 235, basic: :blue)
                 InstallationBandBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(36, 64, 60), indexed: 23, basic: :green)
 
-                TitleBackground = Terminal.supports256Colours ? InstallationBandBackground : Blue
+                TitleBackground = InstallationBandBackground
                 ConsoleHighlights = {:light_red, :light_yellow, :light_green, :light_cyan, :light_blue, :light_magenta}
                 ConsoleTrails = {:red, :yellow, :green, :cyan, :blue, :magenta}
                 ConsoleFramesPerColour = 20

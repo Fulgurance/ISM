@@ -393,12 +393,9 @@ module ISM
                 raise ArgumentError.new(SecurityText::Unknown % request.inspect)
             end
 
-            matches.uniq { |entry| entry.fullVersionName }.each_with_index do |software, index|
-                if index > 0
-                    Core::Notification.separator
-                end
-
-                puts software.colouredFullVersionName
+            matches.uniq { |entry| entry.fullVersionName }.each do |software|
+                puts
+                Core::Notification::CatalogueDisplay.title(software)
                 entries = review.relevant(software: software)
                 if entries.empty?
                     puts review.catalogue(software: software).empty? ? SecurityText::Missing : SecurityText::Empty
@@ -411,7 +408,14 @@ module ISM
                         status = recorded ? SecurityText::Patched : SecurityText::Planned
                     end
 
+                    puts
                     showAdvisory(entry: entry, status: status)
+                    unless entry.affectedVersions.empty?
+                        Core::Display.heading("Affected versions")
+                        entry.affectedVersions.each do |range|
+                            puts "      #{Core::Display.safe(range).colorize(Core::Colour::Default::Purple)}"
+                        end
+                    end
                 end
             end
         end

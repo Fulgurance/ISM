@@ -20,29 +20,16 @@ module ISM
                         }
                         NoKernelText = "Select a kernel before searching its symbols."
                         NoMatchesText = "No kernel symbols match %s."
-                        SymbolText = "Symbol: CONFIG_%s"
-                        StatesLabel = "Supported states:"
-                        StateSeparator = " | "
-                        BooleanStates = "built-in (y) | disabled (n)"
-                        TristateStates = "built-in (y) | module (m) with CONFIG_MODULES enabled | disabled (n)"
                         IntegerValue = "decimal integer"
                         HexadecimalValue = "hexadecimal number"
                         StringValue = "string"
-                        ValueTypeLabel = "Value type:"
-                        ValueOnlyText = "set a value"
-                        HiddenStates = "Managed by Kconfig"
-                        TransitionalStates = "Compatibility symbol (read-only)"
-                        CurrentValueLabel = "Current value:"
-                        CurrentBuiltIn = "built-in (y)"
-                        CurrentModule = "module (m)"
-                        CurrentDisabled = "disabled (n)"
-                        CurrentUnset = "not set"
-                        CurrentUnavailable = "unavailable (no saved configuration)"
-                        DescriptionLabel = "Description:"
                         FailedSearchText = "Failed to search kernel symbols for %s."
                         NoDescriptionText = "No description provided by Kconfig."
 
                     end
+
+                    alias View = ISM::Core::Display
+                    alias Paint = ISM::Core::Colour::Default
 
                     def initialize
                         super(  Default::ShortText,
@@ -83,108 +70,40 @@ module ISM
 
                         values = Ism.savedKernelOptionValues
 
-                        names.each_with_index do |name, index|
-                            if index > 0
-                                Core::Notification.separator
+                        puts
+                        puts "  Kernel:      #{Ism.mainKernelName.colorize(Paint::Green)} #{Ism.mainKernelVersion.colorize(Paint::SoftRed)}"
+                        puts
+                        widths = View.widths(Math.max(32, names.max_of(&.size) + 7), 11, 16)
+                        View.row(widths, {"Symbol", "Current", "Type"}, {Paint::Green, Paint::White, Paint::White})
+                        puts
+                        names.each do |name|
+                            value, colour = View.kernelValue(catalog, name, values)
+                            kind = catalog.editableValueKind(name: name)
+                            type = if kind
+                                       valueType(kind)
+                                   elsif catalog.booleanOrTristate?(name: name)
+                                       catalog.modular?(name: name) ? "tristate" : "boolean"
+                                   else
+                                       "unspecified"
+                                   end
+                            View.row(widths, {"CONFIG_#{name}", value, type}, {Paint::Purple, colour, Paint::White})
+                            description = catalog.searchDescription(name: name).presence || Default::NoDescriptionText
+                            View.wrap(View.safe(description), Math.max(2, Core::Notification.outputTerminalSize.first - 5)).each do |line|
+                                puts "    #{line.colorize(Paint::DarkGray)}"
                             end
-
-                            showSymbol(catalog: catalog, name: name, values: values)
+                            if catalog.transitional?(name: name)
+                                puts "    Compatibility symbol (read-only)"
+                            elsif !catalog.editableSymbol?(name: name) && !kind
+                                puts "    Managed by Kconfig"
+                            end
                         end
+                        puts
+                        puts "  #{"y  Built in".colorize(Paint::Green)}   #{"m  Module".colorize(Paint::Amber)}   #{"n  Disabled".colorize(Paint::DarkGray)}"
+                        puts "  Modules require a tristate symbol and CONFIG_MODULES enabled."
                     rescue exception
                         showFailure(query: argument.to_s, reason: exception.message || exception.class.name)
                     end
 
-
-                    # Shows declared states, the saved value, and the kernel description.
-                    private def showSymbol(catalog : KernelOptionCatalog, name : String, values : Hash(String, String)?)
-                        Core::Notification.kernelResolutionMessage(message: Default::SymbolText % {name})
-                        showSupportedStates(states: supportedStates(catalog: catalog, name: name))
-                        showCurrentValue(value: currentValue(catalog: catalog, name: name, values: values))
-
-                        kind = catalog.editableValueKind(name: name)
-                        if kind
-                            showField(label: Default::ValueTypeLabel, value: valueType(kind: kind), colour: ISM::Core::Colour::Default::Magenta)
-                        end
-
-                        description = catalog.searchDescription(name: name)
-                        if description.empty?
-                            showField(label: Default::DescriptionLabel, value: Default::NoDescriptionText,
-                                      colour: ISM::Core::Colour::Default::DarkGray)
-                        else
-                            showField(label: Default::DescriptionLabel, value: description, colour: ISM::Core::Colour::Default::Green)
-                        end
-                    end
-
-                    # Colours each supported state and leaves the pipe separators white.
-                    private def showSupportedStates(states : String)
-                        white = ISM::Core::Colour::Default::White
-                        separator = Default::StateSeparator.colorize(white)
-                        values = states.split(Default::StateSeparator).map do |state|
-                            state.colorize(ISM::Core::Colour::Default::Amber).to_s
-                        end
-
-                        puts "#{Default::StatesLabel.colorize(white)} #{values.join(separator.to_s)}"
-                    end
-
-                    # Highlights just the saved value using the existing teal installation background.
-                    private def showCurrentValue(value : String)
-                        white = ISM::Core::Colour::Default::White
-                        highlighted = " #{value} ".colorize(white).back(ISM::Core::Colour::Default::InstallationBandBackground)
-                        puts "#{Default::CurrentValueLabel.colorize(white)} #{highlighted}"
-                    end
-
-                    # Keeps field names white while applying the caller's colour to the value.
-                    private def showField(label : String, value : String, colour : ISM::Core::Colour::Value)
-                        title = label.colorize(ISM::Core::Colour::Default::White)
-                        puts "#{title} #{value.colorize(colour)}"
-                    end
-
-                    # Decodes Boolean and tristate values from the saved configuration.
-                    # With no configuration available the command cannot infer a current state.
-                    private def currentValue(catalog : KernelOptionCatalog, name : String, values : Hash(String, String)?) : String
-                        if !values
-                            return Default::CurrentUnavailable
-                        end
-
-                        value = values[name]?
-                        case value
-                        when "y"
-                            return Default::CurrentBuiltIn
-                        when "m"
-                            return Default::CurrentModule
-                        when "n"
-                            return Default::CurrentDisabled
-                        when nil
-                            if !catalog.transitional?(name: name) && catalog.booleanOrTristate?(name: name)
-                                return Default::CurrentDisabled
-                            end
-
-                            return Default::CurrentUnset
-                        else
-                            return value
-                        end
-                    end
-
-                    # A declaration describes possible states, subject to the selected configuration.
-                    private def supportedStates(catalog : KernelOptionCatalog, name : String) : String
-                        if catalog.transitional?(name: name)
-                            return Default::TransitionalStates
-                        end
-
-                        if catalog.editableSymbol?(name: name)
-                            if catalog.modular?(name: name)
-                                return Default::TristateStates
-                            end
-
-                            return Default::BooleanStates
-                        end
-
-                        if catalog.editableValueKind(name: name)
-                            return Default::ValueOnlyText
-                        end
-
-                        return Default::HiddenStates
-                    end
 
                     # Uses the terminology displayed by the corresponding value-entry prompts.
                     private def valueType(kind : KernelOptionCatalog::Default::ValueKind) : String

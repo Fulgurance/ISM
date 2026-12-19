@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-i"
                     LongText = "install"
-                    Description = "Install software and dependencies. Add the explicitly requested versions to Default after successful installation."
+                    Description = "Install packages with dependencies and mark requested packages as favourites."
                     Usage = "#{CommandLine::Default::Name} software install [softwarename] ..."
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} software install Python",
@@ -30,6 +30,17 @@ module ISM
                             examples: examples,
                             minimumArguments: 1,
                             multiple: true)
+                end
+
+                def showHelp
+                    super
+                    return unless longText == Default::LongText
+                    puts "  Related commands".colorize(Core::Colour::Default::Green)
+                    columns = Core::Display.widths(24, 36)
+                    colours = {Core::Colour::Default::White, Core::Colour::Default::DarkGray}
+                    Core::Display.row(columns, {"installtemporary", "Leave favourites unchanged"}, colours)
+                    Core::Display.row(columns, {"installwithoutcheckpoint", "Start a clean build"}, colours)
+                    puts
                 end
 
                 def start

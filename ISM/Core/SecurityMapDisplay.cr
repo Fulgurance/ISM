@@ -10,6 +10,7 @@ module ISM
             end
 
             module CatalogueDisplay
+                extend self
 
                 module Default
 
@@ -31,7 +32,7 @@ module ISM
                 end
 
                 # Colour each part of the title on the same background as installation separators.
-                private def title(software : ISM::Software::Information)
+                def title(software : ISM::Software::Information)
                     port = printable(ISM::Port.displayName(name: software.port))
                     name = printable(software.name)
                     version = printable(software.version)
@@ -44,8 +45,11 @@ module ISM
 
                     background = Colour::Default::TitleBackground
                     width = columns - 2
-                    if Terminal.displayWidth(text: label) > width
-                        puts label
+                    if !Terminal.supports256Colours || Terminal.displayWidth(text: label) > width
+                        ink = Terminal.supports256Colours ? Colour::Default::White : :black
+                        Display.wrap(label, Math.max(2, width)).each do |line|
+                            puts " #{Terminal.padded(text: line, width: Math.max(2, width)).colorize(ink).back(background)}"
+                        end
                         return
                     end
 
@@ -83,8 +87,8 @@ module ISM
                     Children = "Default child ACL"
                     Label = "SELinux"
                     None = "None"
-                    Indent = "    "
-                    TargetsIndent = "        "
+                    Indent = "  "
+                    TargetsIndent = "      "
                     Pattern = /[?*]+(?:\.[^\/\s*?]+)?/
                     CommonMode = "0755"
                     DirectoryWidth = 21
@@ -107,7 +111,7 @@ module ISM
 
                 private def heading(text : String)
                     puts
-                    puts text.colorize(Colour::Default::Green)
+                    puts "  #{text.colorize(Colour::Default::Green)}"
                     puts
                 end
 
@@ -157,7 +161,7 @@ module ISM
                     end
 
                     puts
-                    puts heading.colorize(Colour::Default::Green)
+                    puts "  #{heading.colorize(Colour::Default::Green)}"
                     exact, patterns = entries.partition { |entry| !@map.exactTarget(entry).nil? }
                     groups = exact.group_by { |entry| rule(entry: entry) }.values
                     patternGroups = wildcardGroups(entries: patterns)
@@ -210,7 +214,7 @@ module ISM
                 private def permissions(user : String, group : String, mode : String) : String
                     owner = printable(user).colorize(Colour::Default::Purple)
                     identity = printable(group).colorize(Colour::Default::Blue)
-                    return "[#{colouredMode(mode: mode)}] #{owner}:#{identity}"
+                    return "#{colouredMode(mode: mode)}  #{owner}:#{identity}"
                 end
 
                 # In 1777, highlight the sticky bit separately from the access bits.

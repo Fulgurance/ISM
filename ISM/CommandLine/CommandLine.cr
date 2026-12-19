@@ -2878,6 +2878,13 @@ module ISM
                 return "y"
             end
 
+            if Core::Terminal.isInteractive && STDIN.tty?
+                current, colour = Core::Display.kernelValue(catalog, name, savedKernelOptionValues)
+                puts
+                Core::Display.field("Symbol", "CONFIG_#{name}", Core::Colour::Default::Purple)
+                Core::Display.field("Description", catalog.searchDescription(name: name), Core::Colour::Default::Green)
+                Core::Display.field("Current", {"y" => "Built in", "n" => "Disabled", "m" => "Module"}[current]? || current, colour)
+            end
             value = Core::Notification.kernelOptionEnableMode
             if !value
                 raise ArgumentError.new(Default::KernelOptionChangeCancelledText)
