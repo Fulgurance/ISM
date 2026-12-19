@@ -44,6 +44,7 @@ begin
                 end
 
                 locks << operation
+                ISM::Core::TaskWorkspace.recover
             end
 
             resources = readResources || Ism.writeOperationResources(option: option, arguments: ARGV)

@@ -35,6 +35,7 @@ module ISM
 
         private def getRequestedSoftwareFullVersionNames
             names = @requestedSoftwares.map { |software| software.fullVersionName.inspect }
+            return "requestedSoftwareFullVersionNames = Array(String).new" if names.empty?
             return "requestedSoftwareFullVersionNames = Array(String){#{names.join(", ")}}"
 
             rescue exception
@@ -59,14 +60,14 @@ module ISM
             neededSoftwares.each_with_index do |software, index|
                 #GENERATE TARGET ARRAY
                 if neededSoftwares.size == 1
-                    requiredTargetArrayResult << "Target#{index}.new(\"#{software.filePath}\")]"
+                    requiredTargetArrayResult << "Target#{index}.new(#{software.filePath.inspect})]"
                 else
                     if index == 0
-                        requiredTargetArrayResult << "\tTarget#{index}.new(\"#{software.filePath}\"),\n"
+                        requiredTargetArrayResult << "\tTarget#{index}.new(#{software.filePath.inspect}),\n"
                     elsif index != neededSoftwares.size-1
-                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(\"#{software.filePath}\"),\n"
+                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(#{software.filePath.inspect}),\n"
                     else
-                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(\"#{software.filePath}\")]\n"
+                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(#{software.filePath.inspect})]\n"
                     end
                 end
 
@@ -179,9 +180,12 @@ module ISM
                 apiDigest.update(File.read(path))
             end
             outputToken = Random::Secure.hex(16)
-            taskDirectory = File.expand_path(File.join(@settings.rootPath, Path::RuntimeDataDirectory))
-            Dir.mkdir_p(taskDirectory)
-            taskDirectory = File.realpath(taskDirectory)
+            workspace = Core::TaskWorkspace.create
+            @taskCleanup = ->do
+                workspace.close
+                nil
+            end
+            taskDirectory = workspace.directory
             sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
             header = <<-CODE
                     #LOADING LIBRARIES
@@ -483,11 +487,11 @@ module ISM
 
             tasks = "#{header}\n#{targets}#{body}"
             sourceMap.taskLines = tasks.lines
-            generateTasksFile(tasks)
+            workspace.writeSource(tasks)
 
-            buildTasksFile(sourceMap: sourceMap)
+            buildTasksFile(workspace, sourceMap: sourceMap)
 
-            runTasksFile(softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
+            runTasksFile(workspace, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -495,24 +499,14 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+            ensure
+                @taskCleanup.try(&.call)
+                @taskCleanup = nil
         end
 
-        private def buildTasksFile(sourceMap : Core::TaskSourceMap)
-            if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}")
-                Core::Security.runAsSuperUser {
-                    Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
-                                shell: true)
-
-                    Process.run(command: "/usr/bin/rm #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
-                                shell: true)
-                }
-            end
-
-            taskDirectory = File.realpath(File.join(@settings.rootPath, Path::RuntimeDataDirectory))
-            sourcePath = File.join(taskDirectory, "#{Filename::Task}.cr")
-            binaryPath = File.join(taskDirectory, Filename::Task)
+        private def buildTasksFile(workspace : Core::TaskWorkspace, sourceMap : Core::TaskSourceMap)
             puts
-            status, diagnostics = compileTask(taskDirectory: taskDirectory, sourcePath: sourcePath, binaryPath: binaryPath)
+            status, diagnostics = compileTask(workspace)
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
@@ -540,18 +534,23 @@ module ISM
 
         # Compiles the task while refreshing the terminal line until Crystal exits.
         # Example: the first frame appears immediately, even for a short build.
-        private def compileTask(taskDirectory : String, sourcePath : String, binaryPath : String) : Tuple(Process::Status, String)
+        private def compileTask(workspace : Core::TaskWorkspace) : Tuple(Process::Status, String)
             success = false
 
             begin
                 Core::Notification.taskCompilationProgress(frame: 0)
                 compilerOutput = IO::Memory.new
                 superviseInstallation(enabled: true)
-                compiler = Process.new(command: "crystal",
-                                       args: ["build", sourcePath, "--no-color", "--error-trace", "-o", binaryPath],
-                                       env: {"CRYSTAL_WORKERS" => @settings.makeOptions[2..-1]},
-                                       error: compilerOutput,
-                                       chdir: taskDirectory)
+                environment = workspace.environment
+                environment["CRYSTAL_WORKERS"] = @settings.makeOptions[2..-1]
+                mask = LibC.umask(0o077)
+                begin
+                    compiler = Process.new(command: Core::TaskWorkspace::Default::Compiler,
+                                           args: ["build", workspace.source, "--no-color", "--error-trace", "-o", workspace.output],
+                                           env: environment, clear_env: true, error: compilerOutput, chdir: workspace.directory)
+                ensure
+                    LibC.umask(mask)
+                end
                 frame = 1
 
                 until compiler.terminated?
@@ -575,27 +574,8 @@ module ISM
             end
         end
 
-        private def runTasksFile(softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
-            # We first set proper rights for the binary and task file:
-            #   -owned by root (uid 0 and gid 0)
-            #   -suid bit set
-            #   -set as immutable to don't allow any suppression
-            Core::Security.runAsSuperUser {
-                Process.run(command: "/usr/bin/chown 0:0 #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
-                            shell: true)
-
-                Process.run(command: "/usr/bin/chmod ugo+s #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
-                            shell: true)
-
-                Process.run(command: "/usr/bin/chattr -f +i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}",
-                            shell: true)
-
-                Process.run(command: "/usr/bin/chown 0:0 #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
-                            shell: true)
-
-                Process.run(command: "/usr/bin/chattr -f +i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
-                            shell: true)
-            }
+        private def runTasksFile(workspace : Core::TaskWorkspace, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
+            digest = workspace.publish
 
             logPaths = softwareList.map do |software|
                 directory = File.join(@settings.rootPath, Path::LogsDirectory, software.port)
@@ -603,7 +583,7 @@ module ISM
                 File.join(directory, installationLogFilename(software: software))
             end
 
-            process = streamInstallationTask(softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
+            process = streamInstallationTask(workspace, digest, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
                 exitProgram(code: ISM::Core::ExitCode.taskFailure(status: process))
@@ -697,7 +677,7 @@ module ISM
 
         # Streams a generated task with stdout and stderr in a single ordered pipe.
         # Example: a compiler diagnostic reaches the same log as the compiler's regular output.
-        private def streamInstallationTask(softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
+        private def streamInstallationTask(workspace : Core::TaskWorkspace, digest : String, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
             display.failureReminder = ->(index : Int32, patches : Array(String)) {
@@ -706,12 +686,15 @@ module ISM
             @installationDisplay = display
             superviseInstallation(enabled: true)
             begin
-                process = Process.new(command: "exec ./#{Filename::Task} 2>&1",
-                                      shell: true,
-                                      input: Process::Redirect::Pipe,
-                                      output: Process::Redirect::Pipe,
-                                      chdir: File.join(@settings.rootPath, Path::RuntimeDataDirectory))
-                display.readTask(input: process.output, replies: process.input)
+                reader, writer = IO.pipe(write_blocking: true)
+                begin
+                    process = workspace.launch(digest, writer)
+                    writer.close
+                    display.readTask(input: reader, replies: process.input)
+                ensure
+                    writer.close
+                    reader.close
+                end
                 status = process.wait
                 success = status.success?
                 return status
@@ -726,29 +709,6 @@ module ISM
                     display.finish(success: success)
                 end
             end
-        end
-
-        # Synchronizes distinct ports concurrently and returns successes in registration order.
-        # Example: with five ports, the fifth starts after one of four workers finishes.
-        def generateTasksFile(tasks : String)
-            if File.exists?("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr")
-                Core::Security.runAsSuperUser {
-                    Process.run(command: "/usr/bin/chattr -f -i #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
-                                shell: true)
-
-                    Process.run(command: "/usr/bin/rm #{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr",
-                                shell: true)
-                }
-            end
-
-            File.write("#{@settings.rootPath}#{Path::RuntimeDataDirectory}#{Filename::Task}.cr", tasks)
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "generateTasksFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
         end
 
     end

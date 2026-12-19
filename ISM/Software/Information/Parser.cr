@@ -570,12 +570,6 @@ module ISM
 
                     end
 
-                    installedFiles.each do |entry|
-                        if entry.installationPass.to_s.strip.empty?
-                            raise Core::Data::ParseError.new(Default::MissingPass % {entry.path, path})
-                        end
-                    end
-
                     information = Information.new( port,
                                             name,
                                             version,
@@ -590,6 +584,12 @@ module ISM
                                             optionGroups,
                                             selectedDependencies,
                                             allowCodependencies)
+
+                    information.indexKernelFiles do |entry|
+                        if entry.installationPass.to_s.strip.empty?
+                            raise Core::Data::ParseError.new(Default::MissingPass % {entry.path, path})
+                        end
+                    end
 
                     if providedSection
                         raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path) if providedLines.empty?

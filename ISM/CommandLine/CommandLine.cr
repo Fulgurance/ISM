@@ -152,6 +152,7 @@ module ISM
 
         @calculationStartingTime : Time::Instant?
         @installationDisplay : Core::InstallationOutput?
+        @taskCleanup : Proc(Nil)?
         @supervisingInstallation = false
         @shutdownSignal : Signal?
         @temporaryKernelConfigs = Set(String).new
@@ -1979,7 +1980,13 @@ module ISM
                 begin
                     restoreInterruptedTerminal
                 ensure
-                    cleanupTemporaryKernelConfigurations
+                    begin
+                        @taskCleanup.try(&.call)
+                    rescue exception
+                        STDERR.puts(exception.message)
+                    ensure
+                        cleanupTemporaryKernelConfigurations
+                    end
                 end
             end
         end
@@ -3794,7 +3801,7 @@ module ISM
         end
 
         def kernelSourcesPath : String
-            return "#{File.join(@settings.rootPath, "usr", "src", mainKernelName)}/"
+            return "#{File.join(@settings.rootPath, KernelHeaders::Default::SourcesDirectory, mainKernelName)}/"
         end
 
         def kernelConfigPath : String

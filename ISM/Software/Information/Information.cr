@@ -12,6 +12,8 @@ module ISM
                 ArchiveSha512ExtensionName = ".sha512"
                 ArchiveSignatureExtensionName = ".sig"
                 SystemComponentSoftwareClassName = "ComponentSoftware"
+                KernelSourcesSoftwareClassName = "KernelSourcesSoftware"
+                TargetClass = /^\s*class\s+Target\s*<\s*(?:::)?ISM::([A-Z]\w*(?:::[A-Z]\w*)*)\s*(?:#.*)?$/
 
             end
 
@@ -231,7 +233,37 @@ module ISM
             getter providerSelections = Hash(String, String).new
             property providerFingerprint = String.new
             property appliedPatches = Array(PatchInformation::Applied).new
-            property installedFiles : Array(InstalledFile)
+            getter installedFiles : Array(InstalledFile)
+
+            @[ISM::Core::Data::Ignore]
+            @kernelFiles : Tuple(Bool, Bool)?
+
+            def installedFiles=(files : Array(InstalledFile))
+                @installedFiles = files
+                @kernelFiles = nil
+            end
+
+            # Cache the two facts during parsing. A replaced file list is indexed on first use.
+            def indexKernelFiles(&)
+                return @kernelFiles = {false, false} if @installedFiles.empty?
+                makefile = File.join(KernelHeaders.sourceDirectory(self), KernelHeaders::Default::Makefile)
+                candidate = owner = false
+                @installedFiles.each do |file|
+                    candidate = true if file.path == makefile
+                    owner = true if file.path == KernelHeaders::Default::VersionHeader
+                    yield file
+                end
+                @kernelFiles = {candidate, owner}
+            end
+
+            def kernelSourcesCandidate : Bool
+                (@kernelFiles || indexKernelFiles { })[0]
+            end
+
+            def ownsKernelHeaders : Bool
+                (@kernelFiles || indexKernelFiles { })[1]
+            end
+
             setter dependencies : Array(Software::Dependency)
             setter kernelDependencies : Array(String)
             property options : Array(Software::Option)
@@ -304,26 +336,17 @@ module ISM
                 end
 
                 File.each_line(requireFilePath) do |line|
-                    identifier = /(.)+ </
-                    prefix = "ISM::"
-
-                    if line.starts_with?(identifier)
-                        type = line.gsub(identifier,"").gsub(prefix,"").strip
-
-                        @installerType = type
-                        return type
+                    if declaration = Default::TargetClass.match(line)
+                        return @installerType = declaration[1]
                     end
-
                 end
+                @installerType = String.new
+            rescue File::NotFoundError
+                String.new
+            end
 
-                return String.new
-
-                rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "type",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+            def isKernelSources : Bool
+                type == Default::KernelSourcesSoftwareClassName
             end
 
             def isSystemComponent : Bool

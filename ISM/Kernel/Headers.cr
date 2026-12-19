@@ -5,7 +5,20 @@ module ISM
     class KernelHeaders
         alias Package = Software::Information
         alias Record = Software::Information::InstalledFile
-        Include = "/usr/include"
+        module Default
+            UsrDirectory = "/usr"
+            IncludeDirectory = "#{UsrDirectory}/include"
+            SourcesDirectory = "#{UsrDirectory}/src"
+            VersionHeader = "#{IncludeDirectory}/linux/version.h"
+            TypesHeader = "#{IncludeDirectory}/linux/types.h"
+            Makefile = "Makefile"
+            TemporaryDirectoryPrefix = "headers-"
+        end
+
+        def self.sourceDirectory(package : Package)
+            File.join(Default::SourcesDirectory, package.versionName.downcase)
+        end
+
         getter provider : Package
         getter previous : Package?
         @headers = Hash(String, String).new
@@ -14,13 +27,13 @@ module ISM
         @directories = Set(String).new
 
         def self.exported?(path : String) : Bool
-            path == Include || path.starts_with?("#{Include}/")
+            path == Default::IncludeDirectory || path.starts_with?("#{Default::IncludeDirectory}/")
         end
 
         def self.generate(command : CommandLine, sources : String, &)
             base = command.settings.temporaryPath
             Dir.mkdir_p(base)
-            name = "headers-#{Random::Secure.hex(16)}"
+            name = "#{Default::TemporaryDirectoryPrefix}#{Random::Secure.hex(16)}"
             scratch = File.join(base, name)
             Dir.mkdir(scratch, 0o700)
             begin
@@ -32,7 +45,7 @@ module ISM
                 arguments = "#{jobs} -C #{Process.quote(sources)} ARCH=#{Process.quote(arch)} O=#{Process.quote(output)} headers"
                 result = command.runSystemCommand(command: "make #{arguments}", installerOutput: true)
                 raise IO::Error.new("Failed to export Linux headers from #{sources}") unless result.success?
-                yield File.join(scratch, "usr/include")
+                yield File.join(scratch, Default::IncludeDirectory)
             ensure
                 FileUtils.rm_r(scratch)
             end
@@ -64,9 +77,9 @@ module ISM
 
         def initialize(@provider : Package, @previous : Package?, includePath : String, installed : Array(Package))
             KernelHeaders.eachHeader(includePath) do |relative, source|
-                @headers["#{Include}#{relative}"] = File.read(source)
+                @headers["#{Default::IncludeDirectory}#{relative}"] = File.read(source)
             end
-            unless @headers.has_key?("#{Include}/linux/version.h") && @headers.has_key?("#{Include}/linux/types.h")
+            unless @headers.has_key?(Default::VersionHeader) && @headers.has_key?(Default::TypesHeader)
                 raise IO::Error.new("Incomplete Linux API headers for #{@provider.fullVersionName}")
             end
 
@@ -101,7 +114,7 @@ module ISM
         end
 
         def check(root : String, guard : Software::SecurityMetadata::MountGuard)
-            (["/usr"] + @directories.to_a.sort).each do |path|
+            ([Default::UsrDirectory] + @directories.to_a.sort).each do |path|
                 destination = File.join(root, path)
                 guard.checkDestination(destination)
                 if info = File.info?(destination, follow_symlinks: false)
@@ -202,14 +215,16 @@ end
 module ISM
     class CommandLine
         private def kernelSources
-            @installedSoftwares.select do |software|
-                {"@Kernels-Main:Linux-Kernel-Sources", "@Kernels-Main:Selinux-Kernel-Sources"}.includes?(software.fullName)
-            end
+            @installedSoftwares.select { |software| software.kernelSourcesCandidate && software.isKernelSources }
         end
 
+        # An unavailable installer must never make a recorded owner disappear.
         private def headerOwner
-            owners = kernelSources.select do |software|
-                software.installedFiles.any? { |file| file.path == "/usr/include/linux/version.h" }
+            owners = @installedSoftwares.select(&.ownsKernelHeaders)
+            owners.each do |owner|
+                unless owner.kernelSourcesCandidate && owner.isKernelSources
+                    raise IO::Error.new("Cannot verify the Linux API header provider #{owner.fullVersionName}. Check #{owner.requireFilePath}.")
+                end
             end
             raise IO::Error.new("Multiple Linux API header providers recorded") if owners.size > 1
             owners.first?
@@ -245,10 +260,10 @@ module ISM
                     approveAddition(provider, review)
                 end
             end
-            relative = "/usr/src/#{provider.versionName.downcase}"
+            relative = KernelHeaders.sourceDirectory(provider)
             directory = File.join(File.realpath(@settings.rootPath), relative)
-            makefile = File.join(directory, "Makefile")
-            record = provider.installedFiles.find { |file| file.path == "#{relative}/Makefile" }
+            makefile = File.join(directory, KernelHeaders::Default::Makefile)
+            record = provider.installedFiles.find { |file| file.path == "#{relative}/#{KernelHeaders::Default::Makefile}" }
             unless record && record.checksum && File.realpath(directory) == directory &&
                    Software::Information::InstalledFile.capture(record.path, makefile).try(&.checksum) == record.checksum
                 raise IO::Error.new("Cannot verify installed kernel Makefile at #{makefile}")
@@ -263,7 +278,7 @@ module ISM
             provider = headerCandidate(incoming)
             return unless provider
             if provider.fullVersionName == incoming.fullVersionName
-                transfer = KernelHeaders.new(provider, headerOwner, File.join(stagedRoot, "usr/include"), @installedSoftwares)
+                transfer = KernelHeaders.new(provider, headerOwner, File.join(stagedRoot, KernelHeaders::Default::IncludeDirectory), @installedSoftwares)
             else
                 return if provider.fullVersionName == headerOwner.try(&.fullVersionName)
                 transfer = regenerateHeaders(provider)
@@ -323,7 +338,9 @@ module ISM
 
         private def prepareKernelRemoval(packages : Array(Software::Information))
             removed = packages.map(&.fullVersionName).to_set
-            return unless kernelSources.any? { |item| removed.includes?(item.fullVersionName) }
+            return unless @installedSoftwares.any? do |item|
+                removed.includes?(item.fullVersionName) && (item.ownsKernelHeaders || (item.kernelSourcesCandidate && item.isKernelSources))
+            end
             selected = selectedKernel(identityOnly: true)
             if owner = headerOwner
                 if removed.includes?(owner.fullVersionName)

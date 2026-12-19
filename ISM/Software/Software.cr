@@ -244,16 +244,16 @@ module ISM
         end
 
         def prepareKernelSourcesInstallation
-            staged = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath, "usr")
-            makeDirectoryNoChroot(File.join(staged, "src"))
+            staged = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath)
+            makeDirectoryNoChroot(File.join(staged, KernelHeaders::Default::SourcesDirectory))
             if Ism.exportsKernelHeaders(@information)
                 KernelHeaders.generate(Ism, "#{workDirectoryPath}/Sources") do |output|
-                    KernelHeaders.stage(output, File.join(staged, "include"))
+                    KernelHeaders.stage(output, File.join(staged, KernelHeaders::Default::IncludeDirectory))
                 end
             end
 
             moveFileNoChroot(path: "#{workDirectoryPathNoChroot}/Sources",
-                             newPath: File.join(staged, "src", @information.versionName.downcase))
+                             newPath: File.join(staged, KernelHeaders.sourceDirectory(@information)))
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2547,7 +2547,7 @@ module ISM
             headers = Ism.prepareHeaderTransfer(@information, stagedRoot) if self.is_a?(KernelSourcesSoftware)
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
             if headers
-                prefix = File.join(stagedRoot, "usr/include")
+                prefix = File.join(stagedRoot, KernelHeaders::Default::IncludeDirectory)
                 fileList.reject! { |entry| entry == prefix || entry.starts_with?("#{prefix}/") }
             end
             replaced = Ism.replacedVersion(software: @information)

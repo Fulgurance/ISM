@@ -95,6 +95,7 @@ require "./ISM/Software/Configuration/Parser/Ini"
 require "./ISM/Software/Configuration/Lifecycle"
 
 # Command-line commands
+require "./ISM/Core/TaskWorkspace"
 require "./ISM/Software/Configuration/Store"
 require "compiler/crystal/syntax"
 require "./ISM/Core/InstallerChecksums"
