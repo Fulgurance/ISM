@@ -103,6 +103,7 @@ module ISM
             end
 
             review.expected.clear
+            displayed = Set(Tuple(String, String, String, String)).new
             warned = false
             subjects.each do |software, installed, parent|
                 listed = false
@@ -111,6 +112,9 @@ module ISM
                        review.corrected(software: software, advisory: entry, installed: installed, remember: true)
                         next
                     end
+
+                    # Check every pass before suppressing repeated warnings for the same release.
+                    next unless displayed.add?({software.port, software.name, software.version, entry.id})
 
                     unless warned
                         showSecurityWarning(review)
