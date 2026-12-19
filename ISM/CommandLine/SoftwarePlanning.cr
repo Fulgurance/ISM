@@ -1,3 +1,4 @@
+require "./PlanGraph"
 module ISM
 
     class CommandLine
@@ -12,6 +13,8 @@ module ISM
                 end
             end
 
+            branches = Hash(Tuple(String, Array(String), Array(String), String), Array(Software::Dependency)).new
+            resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
             choices = Hash(String, Array(String)).new
             visited = Set(Hash(String, Array(String))).new
 
@@ -21,7 +24,7 @@ module ISM
                 end
 
                 optionPlan = PackageChoices::OptionPlan.new(choices)
-                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan)
+                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan, branches, resolvedVersions)
                 progress = @softwareCalculation
                 if progress
                     progress.checkConflicts(planned: plan.size)
@@ -68,13 +71,12 @@ module ISM
         # Rebuild the reachable graph from its roots so replaced defaults leave no stale dependencies.
         private def expandDependencies(softwares : Array(Software::Information), allowRebuild : Bool,
                                        allowDeepSearch : Bool, skipSystemComponents : Bool,
-                                       checkPackageChoices : Bool, optionPlan : PackageChoices::OptionPlan)
+                                       checkPackageChoices : Bool, optionPlan : PackageChoices::OptionPlan, branches, resolvedVersions)
             progress = @softwareCalculation
             dependencyHash = Hash(String, Software::Information).new
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
             nextDependencies = Array(Software::Dependency).new
             invalidDependencies = Array(Software::Information).new
-            resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
             providerConflict = nil
             processedRequests = Set(Tuple(String, Array(String))).new
             rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
@@ -178,14 +180,14 @@ module ISM
                                 end
 
                                 providerConflict ||= bindBuildProviders(dependencyHash[key])
-                                nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
+                                nextDependencies.concat(expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices))
                             end
 
                         else
                             dependencyHash[key] = dependencyInformation
 
                             providerConflict ||= bindBuildProviders(dependencyHash[key])
-                            nextDependencies.concat(dependencyHash[key].dependencies(allowDeepSearch, includeInstalled: checkPackageChoices))
+                            nextDependencies.concat(expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices))
                         end
 
                     end
@@ -203,6 +205,13 @@ module ISM
             end
 
             return {dependencyHash, invalidDependencies, providerConflict}
+        end
+
+        private def expandBranch(node, key, branches, deep, includeInstalled)
+            # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
+            return node.dependencies(deep, includeInstalled: includeInstalled) unless includeInstalled && @planningSoftware
+            signature = {key, node.toSoftwareDependency.options, node.selectedDependencies.dup, node.providerFingerprint}
+            branches[signature] ||= node.dependencies(deep, includeInstalled: true).map(&.clone)
         end
 
         private def bindBuildProviders(software : Software::Information) : String?
@@ -335,258 +344,83 @@ module ISM
             exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
         end
 
-        def getDependencyTree(software : Software::Information, softwareList : Hash(String, Software::Information), calculatedDependencies = Hash(String, Array(Software::Information)).new) : Array(Software::Information)
-
-            dependencies = Hash(String, Software::Information).new
-
-            # Keep the requested version and pass first, even when another tree is cached.
-            root = softwareList[software.hiddenName]? || software
-            dependencies[root.hiddenName] = root
-            currentDependencies = root.dependencies(includeInstalled: true)
-            nextDependencies = Array(Software::Dependency).new
-
-            until currentDependencies.empty?
-                playCalculationAnimation
-
-                currentDependencies.each do |dependency|
-                    playCalculationAnimation
-                    key = dependency.hiddenName
-
-                    if dependencies.has_key?(key)
-                        next
-                    end
-
-                    # Completed passes can still be listed by the recipe. They have no
-                    # work in this plan and must never count as another copy of the root.
-                    plannedSoftware = softwareList[key]?
-                    if !plannedSoftware
-                        next
-                    end
-
-                    previousTree = calculatedDependencies[key]?
-                    if previousTree
-                        previousTree.each do |prerequisite|
-                            playCalculationAnimation
-                            dependencies[prerequisite.hiddenName] = prerequisite
-                        end
-                    else
-                        dependencies[key] = plannedSoftware
-                        nextDependencies.concat(plannedSoftware.dependencies(includeInstalled: true))
-                    end
-                end
-
-                currentDependencies, nextDependencies = nextDependencies, currentDependencies
-                nextDependencies.clear
-            end
-
-            return dependencies.values
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getDependencyTree",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+        private def rejectCycle(members) : NoReturn
+            cleanCalculationAnimation
+            ISM::Core::Notification.calculationDone
+            ISM::Core::Notification.inextricableDependencies([members])
+            exitProgram(code: ISM::Core::ExitCode::CircularDependency)
         end
 
-        def getDependencyTable(softwareList : Hash(String, Software::Information)) : Hash(String, Array(Software::Information))
-
-            calculatedDependencies = Hash(String, Array(Software::Information)).new
-
+        # Keep port, release and pass in the identity. Assign IDs in discovery
+        # order so unrelated packages retain their previous display order.
+        private def orderDirect(plan : Hash(String, Software::Information))
             progress = @softwareCalculation
-
-            softwareList.each_value.with_index do |software, index|
-                if progress
-                    progress.buildTree(software: software, remaining: softwareList.size - index - 1, planned: softwareList.size)
-                else
-                    playCalculationAnimation
-                end
-
-                calculatedDependencies[software.hiddenName] = getDependencyTree(software, softwareList, calculatedDependencies)
-
-                software.dependencies.each do |dependency|
-                    playCalculationAnimation
-
-                    dependencyInformation = dependency.information
-
-                    if !softwareIsInstalled(dependencyInformation)
-                        calculatedDependencies[dependency.hiddenName] = getDependencyTree(dependencyInformation, softwareList, calculatedDependencies)
-                    end
-                end
-                if progress
-                    progress.treeBuilt
-                end
+            ids = Hash(String, Int32).new
+            links = Hash(String, Array(String)).new
+            plan.each_with_index do |(key, software), i|
+                progress.try &.buildTree(software: software, remaining: plan.size - i - 1, planned: plan.size)
+                ids[key] ||= ids.size
+                links[key] = software.dependencies(includeInstalled: true).map(&.hiddenName).select { |target| plan.has_key?(target) }.uniq
+                links[key].each { |target| ids[target] ||= ids.size }
+                progress.try &.treeBuilt
             end
+            progress.try &.orderPlan(planned: plan.size)
+            nodes = ids.keys.map { |key| plan[key] }
+            edges = ids.keys.map { |key| links[key].map { |target| ids[target] } }
+            groups = PlanGraph.components(edges) { playCalculationAnimation }
+            weights = PlanGraph.weights(edges, groups) { playCalculationAnimation }
+            satisfied = Set(Int32).new
 
-            if progress
-                progress.orderPlan(planned: softwareList.size)
-            end
-
-            keys = calculatedDependencies.keys
-            membership = calculatedDependencies.transform_values { |tree| tree.map { |entry| entry.hiddenName }.to_set }
-            keyToDelete = Array(String).new
-
-            keys.each do |key1|
-                playCalculationAnimation
-
-                keys.each do |key2|
-                    playCalculationAnimation
-
-                    if key1 != key2
-
-                        if membership[key1].includes?(key2) && membership[key2].includes?(key1)
-
-                            #Codependency case
-                            if softwaresAreCodependent(calculatedDependencies[key1][0], calculatedDependencies[key2][0])
-                                #For both entry:
-                                #-------------------
-                                #If it's related to an optional codependency:
-                                #   Clone and delete codependencies from clone list with different name (ex: name-codependency) (disable options if it relative to the options)
-                                if !key1.includes?("-#{Default::CodependencyExtensionText}") && !key2.includes?("-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?("#{key1}-#{Default::CodependencyExtensionText}") && !calculatedDependencies.has_key?("#{key2}-#{Default::CodependencyExtensionText}")
-
-                                    #RELATED TO OPTION OR DIRECT DEPENDENCY ?
-                                    key1HaveOptionalCodependency = calculatedDependencies[key1][0].option(calculatedDependencies[key2][0].name)
-                                    key2HaveOptionalCodependency = calculatedDependencies[key2][0].option(calculatedDependencies[key1][0].name)
-
-                                    #--------------------------------------------------------------------
-                                    if key1HaveOptionalCodependency
-                                        calculatedDependencies["#{key1}-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key1].clone
-
-                                        calculatedDependencies["#{key1}-#{Default::CodependencyExtensionText}"].each do |dependency|
-                                            playCalculationAnimation
-
-                                            if dependency.hiddenName == key2
-                                                calculatedDependencies[key1].delete(dependency)
-                                                membership[key1] = calculatedDependencies[key1].map { |entry| entry.hiddenName }.to_set
-                                            end
-                                        end
-
-                                        calculatedDependencies["#{key1}-#{Default::CodependencyExtensionText}"][0].options.each do |option|
-                                            playCalculationAnimation
-
-                                            option.dependencies.each do |dependency|
-                                                if dependency.hiddenName == key2
-                                                    calculatedDependencies[key1][0].disableOption(option.name)
-
-                                                    if softwareIsInstalled(calculatedDependencies[key1][0])
-                                                        keyToDelete.push(key1)
-                                                    end
-                                                end
-                                            end
-                                        end
-
-                                    end
-                                    #--------------------------------------------------------------------
-
-                                    #--------------------------------------------------------------------
-                                    if key2HaveOptionalCodependency
-
-                                        calculatedDependencies["#{key2}-#{Default::CodependencyExtensionText}"] = calculatedDependencies[key2].clone
-
-                                        calculatedDependencies["#{key2}-#{Default::CodependencyExtensionText}"].each do |dependency|
-                                            playCalculationAnimation
-
-                                            if dependency.hiddenName == key1
-                                                calculatedDependencies[key2].delete(dependency)
-                                                membership[key2] = calculatedDependencies[key2].map { |entry| entry.hiddenName }.to_set
-                                            end
-                                        end
-
-                                        calculatedDependencies["#{key2}-#{Default::CodependencyExtensionText}"][0].options.each do |option|
-                                            playCalculationAnimation
-
-                                            option.dependencies.each do |dependency|
-                                                if dependency.hiddenName == key1
-                                                    calculatedDependencies[key2][0].disableOption(option.name)
-
-                                                    if softwareIsInstalled(calculatedDependencies[key2][0])
-                                                        keyToDelete.push(key2)
-                                                    end
-                                                end
-                                            end
-                                        end
-
-                                    end
-                                    #--------------------------------------------------------------------
-
-                                end
-
-                            #Inextricable dependency case
-                            else
-                                cleanCalculationAnimation
-                                ISM::Core::Notification.calculationDone
-                                ISM::Core::Notification.inextricableDependencies([calculatedDependencies[key1],calculatedDependencies[key2]])
-                                exitProgram(code: ISM::Core::ExitCode::CircularDependency)
-                            end
-
+            # A self-edge is never a valid two-stage build. Only mutually declared
+            # pairs can be split into a reduced build and its full rebuild.
+            groups.select { |g| g.size > 1 || edges[g.first].includes?(g.first) }.sort_by(&.first).each do |group|
+                first = group.first
+                rejectCycle([nodes[first]]) if edges[first].includes?(first)
+                members = group.map { |i| nodes[i] }
+                unless group.size == 2 && softwaresAreCodependent(members[0],members[1])
+                    rejectCycle(members)
+                end
+                group.each do |v|
+                    w = group[0] == v ? group[1] : group[0]
+                    rejectCycle(members) if edges[v].includes?(v)
+                    node = nodes[v]
+                    next unless node.option(nodes[w].name)
+                    original = node.clone
+                    original.options.each do |option|
+                        next unless option.active
+                        if option.dependencies(includeInstalled: true).any? { |dep| dep.hiddenName == nodes[w].hiddenName }
+                            node.disableOption(option.name)
                         end
                     end
+                    # A mandatory edge cannot be dropped, even for a declared pair.
+                    if node.dependencies(includeInstalled: true).any? { |dep| dep.hiddenName == nodes[w].hiddenName }
+                        rejectCycle(members)
+                    end
+                    satisfied << v if softwareIsInstalled(node)
+                    nodes << original
+                    weights << weights[v]
+                    weights[v] -= 1
+                    edges << (edges[v] + [v])
+                    edges[v] = edges[v].reject { |u| u == w }
                 end
             end
 
-            keyToDelete.uniq!
-
-            keyToDelete.each do |key|
-                calculatedDependencies.delete(key)
-            end
-
-            return calculatedDependencies
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getDependencyTable",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        # Preserve the existing order for independent software. A smaller tree
-        # alone cannot guarantee that every required version and pass is ready.
-        def getSortedDependencies(dependencyTable : Hash(String, Array(Software::Information))) : Array(Software::Information)
-            remaining = dependencyTable.keys.sort_by { |key| dependencyTable[key].size }
-            pending = remaining.to_set
-            ordered = Array(Software::Information).new
-
-            until remaining.empty?
-                deferred = Array(String).new
-                remaining.each do |key|
-                    playCalculationAnimation
-                    tree = dependencyTable[key]
-                    if waitingForPrerequisite(key: key, tree: tree, pending: pending)
-                        deferred << key
+            # An installed reduced variant already satisfies its incoming edges.
+            unless satisfied.empty?
+                edges.each_with_index do |deps, i|
+                    if satisfied.includes?(i)
+                        deps.clear
                     else
-                        ordered << tree.first
-                        pending.delete(key)
+                        deps.reject! { |v| satisfied.includes?(v) }
                     end
                 end
-
-                # Stop if no remaining entry can be installed safely.
-                if deferred.size == remaining.size
-                    cleanCalculationAnimation
-                    ISM::Core::Notification.calculationDone
-                    ISM::Core::Notification.inextricableDependencies(deferred.map { |key| dependencyTable[key] })
-                    exitProgram(code: ISM::Core::ExitCode::CircularDependency)
-                end
-
-                remaining = deferred
             end
-
-            return ordered
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getSortedDependencies",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        # The tree includes its own root. Only other entries in this plan can block it.
-        private def waitingForPrerequisite(key : String, tree : Array(Software::Information), pending : Set(String)) : Bool
-            return tree.any? do |prerequisite|
-                identity = prerequisite.hiddenName
-                identity != key && pending.includes?(identity)
+            ordered = PlanGraph.order(edges, weights) { playCalculationAnimation }
+            unless ordered
+                cycle = PlanGraph.components(edges) { playCalculationAnimation }.find { |g| g.size > 1 || edges[g.first].includes?(g.first) }.not_nil!
+                rejectCycle(cycle.map { |v| nodes[v] })
             end
+            ordered.reject { |v| satisfied.includes?(v) }.map { |v| nodes[v] }
         end
 
         def getNeededSoftwares : Array(Software::Information)
@@ -626,7 +460,7 @@ module ISM
             softwareHash.each_value do |software|
                 resolveBuildEnvironment(software) if @planningSoftware
             end
-            order = getSortedDependencies(getDependencyTable(softwareHash))
+            order = orderDirect(softwareHash)
             if reverseLinks
                 _, edges = libraryRebuildPlan(plan: order, installedByName: installedByName, reverseLinks: reverseLinks)
                 return orderLinkedRebuilds(plan: order, libraryEdges: edges)
