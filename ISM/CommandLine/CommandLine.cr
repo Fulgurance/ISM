@@ -361,6 +361,46 @@ module ISM
         end
 
         @catalogueIndex = Hash(String, AvailableSoftware).new
+        @componentIndex = Hash(String, Array(Software::Information)).new
+        @indexedComponents = 0
+        @componentChoices : Hash(Tuple(String, String), Software::ComponentCondition::Resolution)?
+
+        # Keep every match, including alternate ports and configured versions.
+        private def indexComponents
+            @componentChoices.try(&.clear)
+            @componentIndex.clear
+            @components.each do |component|
+                (@componentIndex[component.name.downcase] ||= [] of Software::Information) << component
+                (@componentIndex[component.fullName.downcase] ||= [] of Software::Information) << component
+            end
+            @indexedComponents = @components.size
+        end
+
+        # Nested update probes share the outer plan. No answer survives its exit.
+        private def withComponentConditions(&)
+            previous = @componentChoices
+            @componentChoices ||= Hash(Tuple(String, String), Software::ComponentCondition::Resolution).new
+            yield
+        ensure
+            @componentChoices = previous
+        end
+
+        private def componentCandidates(key : String)
+            indexComponents if @indexedComponents != @components.size
+            @componentIndex[key]?
+        end
+
+        def componentChoice(key : Tuple(String, String), &) : Bool
+            candidates = componentCandidates(key[0])
+            cache = @componentChoices
+            if cache && (known = cache[key]?)
+                return known.active if known.current?
+            end
+            choice = yield candidates
+            cache[key] = choice if cache
+            choice.active
+        end
+
         @planMetadata : Hash(String, Software::Information)?
         @dependencySelector : Proc(Software::Dependency, AvailableSoftware, Software::Information)?
 
@@ -407,6 +447,8 @@ module ISM
                 end
 
             end
+
+            indexComponents
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1718,13 +1760,11 @@ module ISM
             if allowSearchByNameOnly
 
                 if searchComponentsOnly
-                    #For now, by default, we can search only component by fullName or name, not by fullVersionName
-                    @components.each do |component|
-                        if component.name.downcase == userEntry.downcase
-                            matches.push(component.fullName)
+                    unless userEntry.starts_with?('@')
+                        componentCandidates(userEntry.downcase).try do |candidates|
+                            candidates.each { |component| matches << component.fullName }
                         end
                     end
-
                 else
 
                     #Check first if the user entry if by name only or version name, and if it is valid
@@ -1761,12 +1801,8 @@ module ISM
             end
 
             if searchComponentsOnly
-                @components.each do |component|
-                    if component.fullName.downcase == entry.downcase
-
-                        return loadSoftware(component.port, component.name, component.version)
-
-                    end
+                if entry.starts_with?('@') && (component = componentCandidates(entry.downcase).try(&.first?))
+                    return loadSoftware(component.port, component.name, component.version)
                 end
             else
                 availableSoftware = getAvailableSoftware(entry)

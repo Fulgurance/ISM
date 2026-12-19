@@ -12,9 +12,27 @@ module ISM
                 end
             end
 
+            # Check the live option flag or the selected dependencies before reusing an
+            # answer. Clearing a required choice must still raise an error.
+            struct Resolution
+                getter active : Bool
+
+                def initialize(@component : Information, @active : Bool, @option : Option? = nil)
+                    @selected = @option ? nil : @component.selectedDependencies.dup
+                end
+
+                def current? : Bool
+                    if option = @option
+                        return option.active == @active
+                    end
+                    @selected == @component.selectedDependencies
+                end
+            end
+
             getter location : String
 
             def initialize(@component : String, @choice : String, @negative : Bool, @location : String)
+                @key = {@component.downcase, @choice.downcase}
             end
 
             private def matches(reference, fullName)
@@ -23,8 +41,12 @@ module ISM
             end
 
             def satisfied? : Bool
-                components = Ism.components.select { |item| matches(@component, item.fullName) }
-                if components.empty?
+                active = Ism.componentChoice(@key) { |components| resolve(components) }
+                active != @negative
+            end
+
+            private def resolve(components : Array(Information)?) : Resolution
+                if !components || components.empty?
                     raise Failure.new("#{@location} Unknown component #{@component}.", Core::ExitCode::UnknownComponent)
                 end
                 if components.map(&.fullName).uniq.size > 1
@@ -55,11 +77,10 @@ module ISM
                         if component.getMissingSelectedDependencies.any?(&.includes?(name))
                             raise Failure.new("#{@location} Select a dependency for #{@component} first.", Core::ExitCode::MissingSelectedDependency)
                         end
-                        active = component.uniqueDependencyIsEnabled(name)
+                        Resolution.new(component, component.uniqueDependencyIsEnabled(name))
                     else
-                        active = options.first.active
+                        Resolution.new(component, options.first.active, options.first)
                     end
-                    active != @negative
                 else
                     raise Failure.new("#{@location} Ambiguous choice #{@choice} for #{@component}. Specify @Port:Software.")
                 end

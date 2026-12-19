@@ -4,6 +4,12 @@ module ISM
     class CommandLine
 
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
+            withComponentConditions do
+                resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, skipSystemComponents, checkPackageChoices)
+            end
+        end
+
+        private def resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, skipSystemComponents, checkPackageChoices)
 
             if @planningSoftware
                 softwares.each do |software|
@@ -424,6 +430,10 @@ module ISM
         end
 
         def getNeededSoftwares : Array(Software::Information)
+            withComponentConditions { planInstallation }
+        end
+
+        private def planInstallation : Array(Software::Information)
             puts
             @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
             roots = @requestedSoftwares.dup
@@ -627,6 +637,10 @@ module ISM
         # Resolves removal arguments against installed records, including retired recipes.
         # Example: Tool selects Tool 1.0 when it is the only installed version.
         def getExplicitUninstallPlan(requests : Array(String)) : Array(Software::Information)
+            withComponentConditions { planExplicitRemoval(requests) }
+        end
+
+        private def planExplicitRemoval(requests : Array(String)) : Array(Software::Information)
             selected = requests.map do |request|
                 name = request.downcase
                 matches = @installedSoftwares.select do |software|
@@ -683,6 +697,10 @@ module ISM
         # Keeps the installed graph reachable from favourites and configured components.
         # Example: an installed 1.0 library remains protected even when the ports offer 2.0.
         def getUnneededSoftwares : Array(Software::Information)
+            withComponentConditions { planCleanup }
+        end
+
+        private def planCleanup : Array(Software::Information)
             unless @pendingSoftwareInstallations.empty?
                 raise ArgumentError.new(FavouriteGroup::Default::PendingCleanup)
             end
@@ -887,6 +905,10 @@ module ISM
         end
 
         def getSoftwaresToUpdate : Array(Software::Information)
+            withComponentConditions { planUpdates }
+        end
+
+        private def planUpdates : Array(Software::Information)
             softwareToUpdate = Array(Software::Information).new
             skippedUpdates = false
 
