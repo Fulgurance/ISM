@@ -11,6 +11,7 @@ module ISM::Core
             CheckKernel
             InstallKernel
             RegisterSoftware
+            RegisterInstalledShells
         end
 
         Descriptor = "ISM_TASK_CONTROL_FD"
@@ -38,9 +39,16 @@ module ISM::Core
             @socket.close
         end
 
-        private def expect(operation : Operation, index : Int32, &)
+        private def expect(operation : Operation, index : Int32, allowShells = false, &)
             value = @socket.read_byte
             raise IO::EOFError.new if value.nil?
+            # One optional request inside publication, followed by the mandatory close.
+            if allowShells && value == Operation::RegisterInstalledShells.value
+                yield Operation::RegisterInstalledShells, index
+                @socket.write_byte(Accepted)
+                value = @socket.read_byte
+                raise IO::EOFError.new if value.nil?
+            end
             unless value == operation.value
                 raise IO::Error.new("Unexpected installation request for item #{index + 1}")
             end
@@ -48,7 +56,8 @@ module ISM::Core
             @socket.write_byte(Accepted)
         end
 
-        def serve(count : Int32, kernelItems = Set(Int32).new, declarativeItems = Set(Int32).new, &)
+        def serve(count : Int32, kernelItems = Set(Int32).new, declarativeItems = Set(Int32).new,
+                  offlinePasses = Set(Int32).new, &)
             raise ArgumentError.new("Empty installation plan") unless count > 0
             count.times do |index|
                 if declarativeItems.includes?(index)
@@ -62,7 +71,8 @@ module ISM::Core
                     if expected.close_publication? && kernelItems.includes?(index)
                         expect(Operation::InstallKernel, index) { |operation, position| yield operation, position }
                     end
-                    expect(expected, index) { |operation, position| yield operation, position }
+                    allowShells = expected.close_publication? && offlinePasses.includes?(index)
+                    expect(expected, index, allowShells) { |operation, position| yield operation, position }
                 end
             end
             expect(Operation::CheckKernel, count - 1) { |operation, position| yield operation, position }

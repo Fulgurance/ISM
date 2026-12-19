@@ -173,7 +173,7 @@ module ISM
                     verifyAllowed(software: software)
                     software.notifyRegistration(index, neededSoftwares.size)
                     beginSoftwareInstallation(software)
-                    registerSoftware(software, neededSoftwares)
+                    registerSoftware(software)
                     if previous = replacedVersion(software: software)
                         finishVersionReplacement(software, previous)
                     end
@@ -721,20 +721,20 @@ module ISM
             @retiringResources[software.fullVersionName] = previous
         end
 
-        private def registerSoftware(software, plan)
+        private def registerSoftware(software)
             if @securityAssessment.try(&.expected[software.hiddenName]?).try { |patches| !patches.empty? }
                 raise IO::Error.new("A metadata-only package cannot apply security patches")
             end
             prepareResources(software, metadataOnly: true)
             software.builtAdditionalDependencies = localRequirements(software).sort
             software.builtExcludedDependencies = excludedRequirements(software)
-            applyResources(software, plan)
+            applyResources(software)
             addInstalledSoftware(software)
         end
 
-        private def applyResources(software, plan)
+        private def applyResources(software)
             return if software.passEnabled || software.accounts.empty?
-            ShellRegistry.validateAccounts(software, plan)
+            ShellRegistry.validateAccounts(software)
             software.accounts.each { |account| account.install(software) }
         end
 
@@ -769,7 +769,11 @@ module ISM
         private def serveInstallation(channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
             kernelItems = Set(Int32).new
             plan.each_with_index { |item, index| kernelItems << index if item.type == "KernelSoftware" }
-            channel.serve(plan.size, kernelItems, declarative) do |operation, index|
+            offlinePasses = Set(Int32).new
+            if File.realpath(@settings.rootPath) != "/"
+                plan.each_with_index { |item, index| offlinePasses << index if item.passEnabled }
+            end
+            channel.serve(plan.size, kernelItems, declarative, offlinePasses) do |operation, index|
                 software = plan[index]
                 identity = software.fullVersionName
                 case operation
@@ -779,16 +783,19 @@ module ISM
                 when .begin_installation?
                     beginSoftwareInstallation(software)
                 when .register_software?
-                    registerSoftware(software, plan)
+                    registerSoftware(software)
                 when .open_publication?
                     unless File.info(pendingSoftwareInstallationPath(identity), follow_symlinks: false).file?
                         raise IO::Error.new("Missing installation marker for #{identity}")
                     end
                     prepareResources(software, metadataOnly: false)
-                    applyResources(software, plan)
+                    applyResources(software)
                     Core::Security.unlockSystemAccess(self) if targetSystemInformation.handleChroot
+                when .register_installed_shells?
+                    ShellRegistry.registerInstalledPasses(completedInstalledSoftwares)
                 when .close_publication?
-                    if !software.passEnabled && (!software.shells.empty? || !software.loginDenialPrograms.empty?)
+                    if (!software.shells.empty? || !software.loginDenialPrograms.empty?) &&
+                       (!software.passEnabled || @settings.rootPath == "/" || targetSystemInformation.handleChroot)
                         record = loadInstalledSoftware(software.port, software.name, software.version)
                         raise IO::Error.new("Mismatched provider record") unless record.fullVersionName == identity && record.resources == software.resources
                         ShellRegistry.publish(record)

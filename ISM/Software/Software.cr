@@ -332,6 +332,7 @@ module ISM
             ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             setupChrootPermissions
             applyBootstrapSecurityMaps(deferUnavailableAccounts: true)
+            Ism.installationManager.not_nil!.request(Core::TaskChannel::Operation::RegisterInstalledShells)
 
             begin
                 mounts.prepare

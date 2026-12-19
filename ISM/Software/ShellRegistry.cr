@@ -88,6 +88,8 @@ module ISM
 
         private def verify(provider, path)
             logical = resolve(path)
+            # An intermediate pass can legitimately provide only some declared programs.
+            return nil if !logical && provider.passEnabled
             raise IO::Error.new("Missing program #{path}") unless logical
             record = provider.installedFiles.find { |entry| entry.path == logical }
             actual = Software::Information::InstalledFile.capture(logical, File.join(@root, logical))
@@ -97,44 +99,51 @@ module ISM
             logical
         end
 
-        def register(provider)
-            denied = provider.loginDenialPrograms.map { |path| verify(provider, path) }
+        # Verify the whole batch before changing the shared file.
+        def register(providers)
+            denied = Set(String).new
+            candidates = Hash(String, String).new
+            providers.each do |provider|
+                provider.loginDenialPrograms.each do |path|
+                    if program = verify(provider, path)
+                        denied << program
+                    end
+                end
+                provider.shells.each do |path|
+                    if program = verify(provider, path)
+                        candidates[path] = program
+                    end
+                end
+            end
+            return if candidates.empty? && denied.empty?
+
             text = read(Default::Registry)
-            if !denied.empty? && text.lines.any? { |line| line.starts_with?('/') && denied.includes?(resolve(line.strip)) }
-                raise IO::Error.new("A login denial program is registered as a login shell")
+            existing = text.lines.map(&.strip).select(&.starts_with?('/')).to_set
+            if candidates.values.any? { |program| denied.includes?(program) } ||
+               (!denied.empty? && existing.any? { |path| denied.includes?(resolve(path)) })
+                raise IO::Error.new("A login denial program cannot be registered as a login shell")
             end
-            return if provider.shells.empty?
-            updated = text
-            provider.shells.each do |path|
-                executable = verify(provider, path)
-                raise IO::Error.new("Conflicting login policy for #{path}") if denied.includes?(executable)
-                next if text.lines.any? { |line| line.strip == path }
-                updated += "\n" unless updated.empty? || updated.ends_with?('\n')
-                updated += "#{Default::Marker}#{path}\n#{path}\n"
-                Core::Notification.runningProcess("Register login shell #{path}")
+            additions = candidates.keys.reject { |path| existing.includes?(path) }
+            return if additions.empty?
+            updated = String.build do |output|
+                output << text
+                output << '\n' unless text.empty? || text.ends_with?('\n')
+                additions.each { |path| output.puts("#{Default::Marker}#{path}", path) }
             end
-            write(updated) if updated != text
+            write(updated)
+            additions.each { |path| Core::Notification.runningProcess("Register login shell #{path}") }
         end
 
-        def validate(software, plan)
+        def validate(software)
             shells = read(Default::Registry).lines.map(&.strip).select(&.starts_with?('/'))
+            providers = Ism.completedInstalledSoftwares
             software.accounts.each do |entry|
                 path = entry.shell
                 next unless path
                 resolved = resolve(path)
                 next if resolved && shells.includes?(path)
-                providers = Ism.installedSoftwares
                 if resolved && providers.any? { |item| item.loginDenialPrograms.any? { |program| resolve(program) == resolved && verify(item, program) == resolved } }
                     next
-                end
-                # Before the final provider is installed, only accept an explicitly
-                # planned shell or a verified program from its earlier build pass.
-                if @root != "/" && shells.empty?
-                    candidates = plan + providers.select(&.passEnabled)
-                    if candidates.any? { |item| (item.shells + item.loginDenialPrograms).any? { |program| path == program || (resolved && resolve(program) == resolved) } }
-                        next unless resolved
-                        next if providers.any? { |item| item.passEnabled && (item.shells + item.loginDenialPrograms).any? { |program| resolve(program) == resolved && verify(item, program) == resolved } }
-                    end
                 end
                 raise IO::Error.new("Unregistered login shell #{path} for #{entry.name}")
             end
@@ -159,13 +168,20 @@ module ISM
             write(updated) if !preview && updated != text
         end
 
-        def self.validateAccounts(software, plan)
+        def self.validateAccounts(software)
             return unless software.accounts.any?(&.shell)
-            Core::Security.runAsSuperUser(propagate: true) { new.validate(software, plan) }
+            Core::Security.runAsSuperUser(propagate: true) { new.validate(software) }
+        end
+
+        def self.registerInstalledPasses(completed)
+            raise IO::Error.new("Shell initialization requires an offline target") if File.realpath(Ism.settings.rootPath) == "/"
+            providers = completed.select { |item| item.passEnabled && (!item.shells.empty? || !item.loginDenialPrograms.empty?) }
+            return if providers.empty?
+            Core::Security.runAsSuperUser(propagate: true) { new.register(providers) }
         end
 
         def self.publish(software)
-            Core::Security.runAsSuperUser(propagate: true) { new.register(software) }
+            Core::Security.runAsSuperUser(propagate: true) { new.register([software]) }
         end
 
         def self.remove(software, remaining, preview = false)
