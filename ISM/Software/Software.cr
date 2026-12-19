@@ -98,7 +98,7 @@ module ISM
 
         delegate version, name, versionName, passEnabled, to: @information
 
-        delegate mainKernelHeadersName, mainKernelName, mainKernelVersion,
+        delegate mainKernelName, mainKernelVersion,
                  selectedKernel, kernelIsSelected, cleanKernelSources,
                  loadNeededKernelOptions, generateKernelConfiguration, buildKernel,
                  installKernel, kernelSourcesPath, to: Ism
@@ -227,41 +227,13 @@ module ISM
         end
 
         def recordSelectedKernel
-            settingInformation = Ism.getSoftwareInformation(@information.fullVersionName)
-
-            settingInformation.uniqueDependencies.each do |uniqueDependency|
-                uniqueDependency.each do |entry|
-
-                    if settingInformation.uniqueDependencyIsEnabled(entry)
-
-                        settingInformation.dependencies(allowDeepSearch: true).each do |dependency|
-                            if dependency.fullName.downcase == entry.downcase
-
-                                needUpdateKernelFile = false
-
-                                kernel = Ism.selectedKernel(identityOnly: true)
-                                if kernel.isValid
-                                    installedVersion = SemanticVersion.parse(kernel.version)
-                                    availableVersion = SemanticVersion.parse(Ism.getSoftwareInformation(entry).version)
-
-                                    if kernel.fullName.downcase == entry.downcase && availableVersion > installedVersion
-                                        needUpdateKernelFile = true
-                                    end
-                                else
-                                    needUpdateKernelFile = true
-                                end
-
-                                #Record kernel as default if it's a newer version of the selected one OR if none are selected
-                                if needUpdateKernelFile
-                                    CommandLine::KernelSettings.save(software: dependency.information)
-                                end
-
-                            end
-                        end
-
-                    end
+            @information.uniqueDependencies.each do |group|
+                if entry = group.find { |item| @information.uniqueDependencyIsEnabled(item) }
+                    Ism.selectKernelSources(entry)
+                    return
                 end
             end
+            raise IO::Error.new("No kernel source dependency selected.")
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -271,62 +243,17 @@ module ISM
                                 exception: exception)
         end
 
-        # Create links where the command runs. Only the host reads the staged headers directly.
-        # Example: inside the chroot, the staging directory starts at /tmp/ism.
-        def updateKernelSymlinks
-            if !kernelIsSelected || isCurrentKernel
-                stagedUsr = File.join(builtSoftwareDirectoryPath, Ism.settings.rootPath, "usr")
-
-                makeLink(   target: @information.versionName.downcase,
-                            path:   "#{stagedUsr}/src/main-kernel-sources",
-                            type:   :symbolicLinkByOverwrite)
-
-                makeLink(   target: "#{@information.name.downcase}-headers-#{@information.version.downcase}",
-                            path:   "#{stagedUsr}/src/main-kernel-sources-headers",
-                            type:   :symbolicLinkByOverwrite)
-
-                makeLink(   target: "../../src/main-kernel-sources/Documentation",
-                            path:   "#{stagedUsr}/share/doc/main-kernel-sources-documentation",
-                            type:   :symbolicLinkByOverwrite)
-
-                headerPath = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath, "usr/src/main-kernel-sources-headers")
-
-                Dir.children(headerPath).each do |headerDirectory|
-                    makeLink(   target: "../src/main-kernel-sources-headers/#{headerDirectory}",
-                                path:   "#{stagedUsr}/include/#{headerDirectory}",
-                                type:   :symbolicLinkByOverwrite)
+        def prepareKernelSourcesInstallation
+            staged = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath, "usr")
+            makeDirectoryNoChroot(File.join(staged, "src"))
+            if Ism.exportsKernelHeaders(@information)
+                KernelHeaders.generate(Ism, "#{workDirectoryPath}/Sources") do |output|
+                    KernelHeaders.stage(output, File.join(staged, "include"))
                 end
             end
 
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "updateKernelSymlinks",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
-        def prepareKernelSourcesInstallation
-            makeDirectoryNoChroot("#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/")
-            makeDirectoryNoChroot("#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/share/doc/")
-            makeDirectoryNoChroot("#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/include")
-
-            #Install the kernel sources
-            moveFileNoChroot(   path:       "#{workDirectoryPathNoChroot}/Sources",
-                                newPath:    "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/#{@information.versionName.downcase}")
-
-            #Generate headers
-            makeSource( arguments:   "clean",
-                        path: "#{builtSoftwareDirectoryPath}#{Ism.settings.rootPath}/usr/src/#{@information.versionName.downcase}")
-
-            makeSource( arguments:  "headers",
-                        path: "#{builtSoftwareDirectoryPath}#{Ism.settings.rootPath}/usr/src/#{@information.versionName.downcase}")
-
-            #Make a copy of the headers for the system
-            copyDirectoryNoChroot(  path:       "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/#{@information.versionName.downcase}/usr/include",
-                                    targetPath: "#{builtSoftwareDirectoryPathNoChroot}#{Ism.settings.rootPath}/usr/src/#{@information.name.downcase}-headers-#{@information.version.downcase}")
-
-            updateKernelSymlinks
+            moveFileNoChroot(path: "#{workDirectoryPathNoChroot}/Sources",
+                             newPath: File.join(staged, "src", @information.versionName.downcase))
 
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -2616,7 +2543,13 @@ module ISM
             targetRoot = File.realpath(Ism.settings.rootPath)
             stagedRoot = File.expand_path("#{builtSoftwareDirectoryPathNoChroot}/#{Ism.settings.rootPath}").rstrip('/')
             stageDefaultSymlinks(stagedRoot: stagedRoot)
+            # Publish the header set together with its ownership transfer.
+            headers = Ism.prepareHeaderTransfer(@information, stagedRoot) if self.is_a?(KernelSourcesSoftware)
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
+            if headers
+                prefix = File.join(stagedRoot, "usr/include")
+                fileList.reject! { |entry| entry == prefix || entry.starts_with?("#{prefix}/") }
+            end
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
             unless @information.passEnabled
@@ -2793,6 +2726,11 @@ module ISM
                 end
             end
 
+            # A reinstall keeps the current export until the replacement is ready.
+            if headers && headers.previous.try(&.fullVersionName) == @information.fullVersionName
+                installedFiles.concat(previousFiles.values.select { |file| KernelHeaders.exported?(file.path) })
+            end
+
             if Ism.removeObsoleteInstalledPaths(software: @information, installedFiles: installedFiles, privileged: condition)
                 updateSystemCache
             end
@@ -2800,6 +2738,11 @@ module ISM
             Ism.addInstalledSoftware(softwareInformation: @information,
                                      installedFiles: installedFiles,
                                      transferredSymlinks: @replaceableInstalledSymlinks)
+            if headers
+                Ism.publishKernelHeaders(headers)
+                @information.installedFiles = Ism.installedSoftwares.find! { |item| item.fullVersionName == @information.fullVersionName }.installedFiles
+            end
+            Ism.refreshKernelSelection(replaced, @information) if replaced && self.is_a?(KernelSourcesSoftware)
 
             if Ism.targetSystemInformation.handleChroot
                 ISM::Core::Security.lockSystemAccess(commandLine: Ism)
@@ -3272,10 +3215,6 @@ module ISM
 
         def kernelSelected : Bool
             return kernelIsSelected
-        end
-
-        def isCurrentKernel : Bool
-            return Ism.selectedKernel(identityOnly: true).versionName == @information.versionName
         end
 
         def showInfo(message : String)

@@ -858,6 +858,7 @@ module ISM
                     Core::Security.unlockSystemAccess(commandLine: self)
                 end
 
+                prepareKernelRemoval(packages)
                 removalPlan = Core::Security.runAsSuperUser do
                     planUninstallPaths(packages: packages)
                 end
@@ -3786,11 +3787,6 @@ module ISM
 
         def mainKernelName : String
             return selectedKernel(identityOnly: true).versionName.downcase
-        end
-
-        def mainKernelHeadersName : String
-            kernel = selectedKernel(identityOnly: true)
-            return "#{kernel.name.downcase}-headers-#{kernel.version.downcase}"
         end
 
         def mainKernelVersion : String

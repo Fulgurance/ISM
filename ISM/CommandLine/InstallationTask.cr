@@ -442,8 +442,10 @@ module ISM
                                             exception: exception)
                         end
 
-                        #Update the ISM instance to make sure the database is up to date and avoiding to reload everything
-                        Ism.installedSoftwares.push(target.information)
+                        # addInstalledSoftware already published the independent installed record.
+                        unless Ism.installedSoftwares.any? { |item| item.fullVersionName == information.fullVersionName }
+                            Ism.installedSoftwares << information
+                        end
 
                         Ism.cleanBuildingDirectory(builtSoftwareDirectoryPath)
                         Ism.finishSoftwareInstallation(software: information, favourite: #{addFavourites} && requestedSoftwareFullVersionNames.includes?(fullVersionName))
