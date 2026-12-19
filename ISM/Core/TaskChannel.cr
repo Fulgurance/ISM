@@ -10,6 +10,7 @@ module ISM::Core
             Complete
             CheckKernel
             InstallKernel
+            RegisterSoftware
         end
 
         Descriptor = "ISM_TASK_CONTROL_FD"
@@ -47,9 +48,15 @@ module ISM::Core
             @socket.write_byte(Accepted)
         end
 
-        def serve(count : Int32, kernelItems = Set(Int32).new, &)
+        def serve(count : Int32, kernelItems = Set(Int32).new, declarativeItems = Set(Int32).new, &)
             raise ArgumentError.new("Empty installation plan") unless count > 0
             count.times do |index|
+                if declarativeItems.includes?(index)
+                    {Operation::BeginInstallation, Operation::RegisterSoftware, Operation::Complete}.each do |expected|
+                        expect(expected, index) { |operation, position| yield operation, position }
+                    end
+                    next
+                end
                 {Operation::Prepare, Operation::BeginInstallation,
                  Operation::OpenPublication, Operation::ClosePublication, Operation::Clean, Operation::Complete}.each do |expected|
                     if expected.close_publication? && kernelItems.includes?(index)

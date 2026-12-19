@@ -1,0 +1,176 @@
+module ISM
+    # The manager validates paths inside the target, including merged /usr links.
+    class ShellRegistry
+        module Default
+            Registry = Software::Information::ShellRegistryPath
+            Accounts = "etc/passwd"
+            Marker = "# ISM login shell "
+        end
+
+        def initialize
+            @root = File.realpath(Ism.settings.rootPath)
+            @guard = Software::SecurityMetadata::MountGuard.new(@root)
+        end
+
+        private def trusted(path, directory = false)
+            @guard.checkDestination(path)
+            info = File.info(path, follow_symlinks: false)
+            unless (directory ? info.directory? : info.file?) && info.owner_id == "0" && (info.permissions.value & 0o022).zero?
+                raise IO::Error.new("Unsafe shell configuration path #{path}")
+            end
+            info
+        end
+
+        private def read(relative)
+            path = File.join(@root, relative)
+            trusted(File.dirname(path), true)
+            return "" unless File.info?(path, follow_symlinks: false)
+            trusted(path)
+            File.read(path)
+        end
+
+        private def write(text)
+            path = File.join(@root, Default::Registry)
+            @guard.checkDestination(path)
+            previous = File.info?(path, follow_symlinks: false)
+            temporary = File.tempfile("shells", nil, dir: File.dirname(path))
+            begin
+                temporary.print(text)
+                temporary.flush
+                if previous
+                    trusted(path)
+                    File.chown(temporary.path, 0, previous.group_id.to_i)
+                end
+                File.chmod(temporary.path, previous.try(&.permissions.value) || 0o644)
+                temporary.fsync
+                temporary.close
+                File.rename(temporary.path, path)
+            ensure
+                temporary.close
+                File.delete?(temporary.path)
+            end
+        end
+
+        private def resolve(path : String)
+            Software::Information.validateProgram(path)
+            pending = path.split('/', remove_empty: true)
+            parts = Array(String).new
+            links = 0
+            until pending.empty?
+                part = pending.shift
+                next if part == "."
+                if part == ".."
+                    raise IO::Error.new("Shell escapes target") if parts.empty?
+                    parts.pop
+                    next
+                end
+                current = File.join([@root] + parts + [part])
+                @guard.checkDestination(current)
+                info = File.info?(current, follow_symlinks: false)
+                return nil unless info
+                if info.symlink?
+                    links += 1
+                    raise IO::Error.new("Unsafe shell link #{current}") unless links <= 40 && info.owner_id == "0"
+                    target = File.readlink(current)
+                    parts.clear if target.starts_with?('/')
+                    pending = target.split('/', remove_empty: true) + pending
+                elsif pending.empty?
+                    mode = trusted(current).permissions.value
+                    raise IO::Error.new("Invalid executable #{path}") unless (mode & 0o6111) == 0o111
+                    return "/#{(parts + [part]).join('/')}"
+                else
+                    trusted(current, true)
+                    parts << part
+                end
+            end
+            raise IO::Error.new("Invalid shell #{path}")
+        end
+
+        private def verify(provider, path)
+            logical = resolve(path)
+            raise IO::Error.new("Missing program #{path}") unless logical
+            record = provider.installedFiles.find { |entry| entry.path == logical }
+            actual = Software::Information::InstalledFile.capture(logical, File.join(@root, logical))
+            unless record && record.checksum && record.checksum == actual.try(&.checksum)
+                raise IO::Error.new("Cannot confirm ownership of #{path} by #{provider.fullVersionName}")
+            end
+            logical
+        end
+
+        def register(provider)
+            denied = provider.loginDenialPrograms.map { |path| verify(provider, path) }
+            text = read(Default::Registry)
+            if !denied.empty? && text.lines.any? { |line| line.starts_with?('/') && denied.includes?(resolve(line.strip)) }
+                raise IO::Error.new("A login denial program is registered as a login shell")
+            end
+            return if provider.shells.empty?
+            updated = text
+            provider.shells.each do |path|
+                executable = verify(provider, path)
+                raise IO::Error.new("Conflicting login policy for #{path}") if denied.includes?(executable)
+                next if text.lines.any? { |line| line.strip == path }
+                updated += "\n" unless updated.empty? || updated.ends_with?('\n')
+                updated += "#{Default::Marker}#{path}\n#{path}\n"
+                Core::Notification.runningProcess("Register login shell #{path}")
+            end
+            write(updated) if updated != text
+        end
+
+        def validate(software, plan)
+            shells = read(Default::Registry).lines.map(&.strip).select(&.starts_with?('/'))
+            software.accounts.each do |entry|
+                path = entry.shell
+                next unless path
+                resolved = resolve(path)
+                next if resolved && shells.includes?(path)
+                providers = Ism.installedSoftwares
+                if resolved && providers.any? { |item| item.loginDenialPrograms.any? { |program| resolve(program) == resolved && verify(item, program) == resolved } }
+                    next
+                end
+                # Before the final provider is installed, only accept an explicitly
+                # planned shell or a verified program from its earlier build pass.
+                if @root != "/" && shells.empty?
+                    candidates = plan + providers.select(&.passEnabled)
+                    if candidates.any? { |item| (item.shells + item.loginDenialPrograms).any? { |program| path == program || (resolved && resolve(program) == resolved) } }
+                        next unless resolved
+                        next if providers.any? { |item| item.passEnabled && (item.shells + item.loginDenialPrograms).any? { |program| resolve(program) == resolved && verify(item, program) == resolved } }
+                    end
+                end
+                raise IO::Error.new("Unregistered login shell #{path} for #{entry.name}")
+            end
+        end
+
+        def unregister(provider, remaining, preview = false)
+            active = read(Default::Accounts).lines.compact_map { |line| line.split(':')[6]? }.select(&.starts_with?('/'))
+            text = read(Default::Registry)
+            updated = text
+            (provider.shells + provider.loginDenialPrograms).each do |path|
+                next if remaining.any? do |item|
+                    !item.passEnabled && (provider.shells.includes?(path) ? item.shells.includes?(path) : item.loginDenialPrograms.includes?(path))
+                end
+                resolved = resolve(path)
+                if active.any? { |used| used == path || (resolved && resolve(used) == resolved) }
+                    raise IO::Error.new("Cannot remove #{path} while it is assigned to a user")
+                end
+                next unless provider.shells.includes?(path)
+                pair = "#{Default::Marker}#{path}\n#{path}\n"
+                updated = ("\n" + updated).sub("\n#{pair}", "\n").lchop('\n')
+            end
+            write(updated) if !preview && updated != text
+        end
+
+        def self.validateAccounts(software, plan)
+            return unless software.accounts.any?(&.shell)
+            Core::Security.runAsSuperUser(propagate: true) { new.validate(software, plan) }
+        end
+
+        def self.publish(software)
+            Core::Security.runAsSuperUser(propagate: true) { new.register(software) }
+        end
+
+        def self.remove(software, remaining, preview = false)
+            return if software.shells.empty? && software.loginDenialPrograms.empty?
+            Core::Security.runAsSuperUser(propagate: true) { new.unregister(software, remaining, preview) }
+        end
+    end
+end

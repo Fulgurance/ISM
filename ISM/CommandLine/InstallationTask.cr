@@ -46,7 +46,7 @@ module ISM
                                 exception: exception)
         end
 
-        private def getRequiredTargets(neededSoftwares : Array(Software::Information), sourceMap : Core::TaskSourceMap, firstLine : Int32) : String
+        private def getRequiredTargets(declarative : Set(Int32), neededSoftwares : Array(Software::Information), sourceMap : Core::TaskSourceMap, firstLine : Int32) : String
             requiredTargetArrayResult = String::Builder.new
             requiredTargetArrayResult << "targets = ["
             requiredTargetOptionsResult = String::Builder.new
@@ -58,18 +58,11 @@ module ISM
             indexResult << "targetsAdditionalInformationIndex = ["
 
             neededSoftwares.each_with_index do |software, index|
-                #GENERATE TARGET ARRAY
-                if neededSoftwares.size == 1
-                    requiredTargetArrayResult << "Target#{index}.new(#{software.filePath.inspect})]"
-                else
-                    if index == 0
-                        requiredTargetArrayResult << "\tTarget#{index}.new(#{software.filePath.inspect}),\n"
-                    elsif index != neededSoftwares.size-1
-                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(#{software.filePath.inspect}),\n"
-                    else
-                        requiredTargetArrayResult << "\t\t\tTarget#{index}.new(#{software.filePath.inspect})]\n"
-                    end
-                end
+                declarative << index if software.declarative?
+                constructor = declarative.includes?(index) ? "ISM::VirtualSoftware" : "Target#{index}"
+                requiredTargetArrayResult << ",\n" unless index.zero?
+                requiredTargetArrayResult << "#{constructor}.new(#{software.filePath.inspect})"
+                requiredTargetArrayResult << "]" if index == neededSoftwares.size - 1
 
                 software.providerSelections.each do |key, version|
                     requiredTargetOptionsResult << "targets[#{index}].information.providerSelections[#{key.inspect}] = #{version.inspect}\n"
@@ -91,6 +84,7 @@ module ISM
                 end
 
                 # Record the exact interval before adding the next installer.
+                next if declarative.includes?(index)
                 fileContent = File.read_lines(software.requireFilePath)
                 Core::InstallerChecksums.calculate(fileContent).each do |name, digest|
                     requiredTargetOptionsResult << "targets[#{index}].installerChecksums[#{name.inspect}] = #{digest.inspect}\n"
@@ -174,6 +168,20 @@ module ISM
         end
 
         def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false)
+            if !neededSoftwares.empty? && neededSoftwares.all?(&.declarative?)
+                neededSoftwares.each_with_index do |software, index|
+                    verifyAllowed(software: software)
+                    software.notifyRegistration(index, neededSoftwares.size)
+                    beginSoftwareInstallation(software)
+                    registerSoftware(software, neededSoftwares)
+                    if previous = replacedVersion(software: software)
+                        finishVersionReplacement(software, previous)
+                    end
+                    completeRegistration(software, addFavourites)
+                end
+                rebuildKernelForInstalledRequirements if @settings.autoBuildKernel && kernelIsSelected
+                return
+            end
             freshBuilds = withoutCheckpoint ? @requestedSoftwares.map { |request| {request.fullVersionName, request.getEnabledPass} } : Array(Tuple(String, String)).new
             apiDigest = Digest::SHA512.new
             Dir.glob(File.join("/", Path::LibraryDirectory, "ISM/**/*.cr")).sort.each do |path|
@@ -220,7 +228,8 @@ module ISM
                     #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
                     CODE
 
-            targets = getRequiredTargets(neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: header.count('\n') + 2)
+            declarative = Set(Int32).new
+            targets = getRequiredTargets(declarative, neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: header.count('\n') + 2)
             body = <<-CODE
 
                     #LOADING DATABASE
@@ -243,6 +252,7 @@ module ISM
                     end
 
                     freshBuilds = Array(Tuple(String, String)).new#{freshBuilds.map { |entry| " << #{entry.inspect}" }.join}
+                    declarativeItems = Set(Int32).new#{declarative.map { |item| " << #{item}" }.join}
                     limit = targets.size
                     installationStarted = Time.local
                     installationClock = Time.instant
@@ -263,9 +273,19 @@ module ISM
 
                         #START INSTALLATION PROCESS
 
-                        Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
-
                         ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "software")
+                        if declarativeItems.includes?(index)
+                            information.notifyRegistration(index, limit)
+                            manager.request(ISM::Core::TaskChannel::Operation::BeginInstallation)
+                            Ism.notePendingInstallation(information)
+                            manager.request(ISM::Core::TaskChannel::Operation::RegisterSoftware)
+                            Ism.installedSoftwares.reject! { |entry| entry.fullVersionName == fullVersionName }
+                            Ism.installedSoftwares << information
+                            Ism.finishSoftwareInstallation(software: information)
+                            installationResults << ISM::Core::Notification::InstallationResult.new(name: name, version: version, buildTime: 0.seconds)
+                            next
+                        end
+                        Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
                         ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
 
                         manager.request(ISM::Core::TaskChannel::Operation::Prepare)
@@ -498,7 +518,7 @@ module ISM
 
             buildTasksFile(workspace, sourceMap: sourceMap)
 
-            runTasksFile(workspace, addFavourites: addFavourites, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
+            runTasksFile(workspace, declarative, addFavourites: addFavourites, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -583,7 +603,7 @@ module ISM
             end
         end
 
-        private def runTasksFile(workspace : Core::TaskWorkspace, addFavourites : Bool, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
+        private def runTasksFile(workspace : Core::TaskWorkspace, declarative : Set(Int32), addFavourites : Bool, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
             digest = workspace.publish
 
             logPaths = softwareList.map do |software|
@@ -592,7 +612,7 @@ module ISM
                 File.join(directory, installationLogFilename(software: software))
             end
 
-            process = streamInstallationTask(workspace, digest, addFavourites, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
+            process = streamInstallationTask(workspace, declarative, digest, addFavourites, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
                 exitProgram(code: ISM::Core::ExitCode.taskFailure(status: process))
@@ -685,10 +705,71 @@ module ISM
         end
 
         # Neither the destination nor the identity of the package comes from the worker.
-        private def serveInstallation(channel : Core::TaskChannel, plan : Array(Software::Information), addFavourites : Bool)
+        # Keep the original declarations until the manager commits the new record.
+        @retiringResources = Hash(String, Software::Information).new
+
+        private def prepareResources(software, metadataOnly : Bool)
+            return if software.passEnabled
+            previous = replacedVersion(software) || @installedSoftwares.find { |item| item.fullVersionName == software.fullVersionName }
+            return unless previous
+            if metadataOnly && !previous.installedFiles.empty?
+                raise IO::Error.new("Cannot replace installed files with a metadata-only recipe for #{software.fullVersionName}")
+            end
+            return if previous.resources.empty? || previous.resources == software.resources
+            remaining = @installedSoftwares.reject { |item| item.fullVersionName == previous.fullVersionName }
+            ShellRegistry.remove(previous, remaining + [software], preview: true)
+            @retiringResources[software.fullVersionName] = previous
+        end
+
+        private def registerSoftware(software, plan)
+            if @securityAssessment.try(&.expected[software.hiddenName]?).try { |patches| !patches.empty? }
+                raise IO::Error.new("A metadata-only package cannot apply security patches")
+            end
+            prepareResources(software, metadataOnly: true)
+            software.builtAdditionalDependencies = localRequirements(software).sort
+            software.builtExcludedDependencies = excludedRequirements(software)
+            applyResources(software, plan)
+            addInstalledSoftware(software)
+        end
+
+        private def applyResources(software, plan)
+            return if software.passEnabled || software.accounts.empty?
+            ShellRegistry.validateAccounts(software, plan)
+            software.accounts.each { |account| account.install(software) }
+        end
+
+        private def completeRegistration(software, addFavourites)
+            identity = software.fullVersionName
+            updateInstalledRecords do
+                marker = pendingSoftwareInstallationPath(identity)
+                unless File.info(marker, follow_symlinks: false).file? && File.read_lines(marker).first? == identity &&
+                       File.info(software.installedFilePath, follow_symlinks: false).file?
+                    raise IO::Error.new("Invalid installation records for #{identity}")
+                end
+                record = loadInstalledSoftware(software.port, software.name, software.version)
+                if record.fullVersionName != identity || record.resources != software.resources
+                    raise IO::Error.new("Incomplete installation of #{identity}")
+                end
+                if previous = @retiringResources.delete(identity)
+                    others = @installedSoftwares.reject { |item| item.fullVersionName == previous.fullVersionName }
+                    retireResources(previous, others + [record])
+                end
+                replaced = @versionReplacements[identity]?
+                @installedSoftwares.reject! { |old| old.fullVersionName == identity || (!software.passEnabled && old.fullVersionName == replaced) }
+                @installedSoftwares << record
+                favourite = addFavourites && @requestedSoftwares.any? { |item| item.fullVersionName == identity }
+                if commitInstallation(software, favourite)
+                    loadFavouriteGroupsDatabase
+                    recoverFavourites
+                end
+                forgetPendingInstallation(software)
+            end
+        end
+
+        private def serveInstallation(channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
             kernelItems = Set(Int32).new
             plan.each_with_index { |item, index| kernelItems << index if item.type == "KernelSoftware" }
-            channel.serve(plan.size, kernelItems) do |operation, index|
+            channel.serve(plan.size, kernelItems, declarative) do |operation, index|
                 software = plan[index]
                 identity = software.fullVersionName
                 case operation
@@ -697,35 +778,26 @@ module ISM
                     cleanBuildingDirectory(path)
                 when .begin_installation?
                     beginSoftwareInstallation(software)
+                when .register_software?
+                    registerSoftware(software, plan)
                 when .open_publication?
                     unless File.info(pendingSoftwareInstallationPath(identity), follow_symlinks: false).file?
                         raise IO::Error.new("Missing installation marker for #{identity}")
                     end
+                    prepareResources(software, metadataOnly: false)
+                    applyResources(software, plan)
                     Core::Security.unlockSystemAccess(self) if targetSystemInformation.handleChroot
                 when .close_publication?
+                    if !software.passEnabled && (!software.shells.empty? || !software.loginDenialPrograms.empty?)
+                        record = loadInstalledSoftware(software.port, software.name, software.version)
+                        raise IO::Error.new("Mismatched provider record") unless record.fullVersionName == identity && record.resources == software.resources
+                        ShellRegistry.publish(record)
+                    end
                     if systemAccessNeedsRestore || targetSystemInformation.handleChroot
                         Core::Security.lockSystemAccess(self)
                     end
                 when .complete?
-                    updateInstalledRecords do
-                        marker = pendingSoftwareInstallationPath(identity)
-                        unless File.info(marker, follow_symlinks: false).file? && File.read_lines(marker).first? == identity &&
-                               File.info(software.installedFilePath, follow_symlinks: false).file?
-                            raise IO::Error.new("Invalid installation records for #{identity}")
-                        end
-                        record = loadInstalledSoftware(software.port, software.name, software.version)
-                        if record.fullVersionName != identity
-                            raise IO::Error.new("Incomplete installation of #{identity}")
-                        end
-                        @installedSoftwares.reject! { |old| old.fullVersionName == identity }
-                        @installedSoftwares << record
-                        favourite = addFavourites && @requestedSoftwares.any? { |item| item.fullVersionName == identity }
-                        if commitInstallation(software, favourite)
-                            loadFavouriteGroupsDatabase
-                            recoverFavourites
-                        end
-                        forgetPendingInstallation(software)
-                    end
+                    completeRegistration(software, addFavourites)
                 when .install_kernel?
                     if @settings.autoBuildKernel
                         loadSystemInformationFile
@@ -749,7 +821,7 @@ module ISM
             end
         end
 
-        private def streamInstallationTask(workspace : Core::TaskWorkspace, digest : String, addFavourites : Bool, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
+        private def streamInstallationTask(workspace : Core::TaskWorkspace, declarative : Set(Int32), digest : String, addFavourites : Bool, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
             display.failureReminder = ->(index : Int32, patches : Array(String)) {
@@ -767,7 +839,7 @@ module ISM
                         result = Channel(Exception?).new(1)
                         spawn do
                             begin
-                                serveInstallation(channel, softwareList, addFavourites)
+                                serveInstallation(channel, declarative, softwareList, addFavourites)
                                 result.send(nil)
                             rescue error
                                 result.send(error)

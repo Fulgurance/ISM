@@ -1064,6 +1064,10 @@ module ISM
                 print "#{Default::UpdateQuestion.colorize.mode(:underline)}#{confirmationChoices}"
             end
 
+            def self.accountAction(index : Int32, limit : Int32, action : String, name : String)
+                puts "#{installationCounter(index, limit)} #{action} #{name.colorize(Colour::Default::Green)}\n"
+            end
+
             # Prints the installation counter before the software details.
             # Example: [1 / 3] Installing @Port:Firefox /145.0.0/.
             def self.softwareInstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)

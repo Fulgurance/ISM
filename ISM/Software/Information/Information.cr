@@ -342,7 +342,7 @@ module ISM
                 end
                 @installerType = String.new
             rescue File::NotFoundError
-                String.new
+                declarativeRecipe? ? "VirtualSoftware" : String.new
             end
 
             def isKernelSources : Bool

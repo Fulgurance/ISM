@@ -156,7 +156,7 @@ module ISM
                         exists?(id: requestedId, gid: primaryGroup(group: @name), nonUnique: nonUnique)
                     end
 
-                    return
+                    return false
                 end
 
                 program = @user ? Default::UserAdd : Default::GroupAdd
@@ -174,6 +174,32 @@ module ISM
                 if !exists?(id: requestedId, gid: gid, nonUnique: nonUnique)
                     raise Conflict.new(Default::Conflict % "#{@name} (#{program} #{status})")
                 end
+                status.success?
+            end
+
+            def fingerprint : String?
+                entries = records(@user ? Default::UserDatabase : Default::GroupDatabase).select { |row| row[0] == @name }
+                return nil if entries.empty?
+                raise Conflict.new(Default::Conflict % @name) if entries.size != 1
+                record = entries.first
+                # Membership changes must not transfer account ownership.
+                Digest::SHA256.hexdigest((@user ? record : record.first(3)).join(':'))
+            end
+
+            def validateGroup(name : String, id : Int32)
+                raise Conflict.new(Default::Conflict % name) unless primaryGroup(name) == id
+            end
+
+            def inUse?(id : Int32) : Bool
+                if @user
+                    # shadow can remove a same-named group as a side effect of userdel.
+                    return false unless records(Default::GroupDatabase).any? { |row| row[0] == @name }
+                    config = File.join(@root, "etc/login.defs")
+                    return true if File.symlink?(config) || !File.file?(config)
+                    return !File.read_lines(config).any? { |line| line.matches?(/^\s*USERGROUPS_ENAB\s+no(?:\s|$)/i) }
+                end
+                records(Default::UserDatabase).any? { |row| row[3].to_i64 == id } ||
+                    records(Default::GroupDatabase).any? { |row| row[0] == @name && !row[3].empty? }
             end
 
             # A repeated deletion is successful only when the requested entry is absent.
@@ -192,6 +218,11 @@ module ISM
             end
 
         end
+
+    end
+
+    class AccountPlan
+        alias Accounts = Software::Accounts
 
         # Append an optional value as a separate argument. Empty strings are explicit values.
         private def accountValue(arguments : Array(String), flag : String, value)
@@ -243,7 +274,7 @@ module ISM
 
         # Create a user or accept the same identity on reinstallation.
         # Example: addUser(name: "ntp", uid: 123, group: "ntp", createHome: false)
-        def addUser(name : String, *, uid : Int? = nil, group : String | Int | Nil = nil,
+        private def addUser(name : String, *, uid : Int? = nil, group : String | Int | Nil = nil,
                     supplementaryGroups = Array(String).new, comment : String? = nil,
                     homeDirectory : String? = nil, shell : String? = nil, createHome : Bool? = nil,
                     system = false, userGroup : Bool? = nil, nonUnique = false, baseDirectory : String? = nil,
@@ -286,7 +317,7 @@ module ISM
 
         # A fixed gid is never replaced by an automatically selected gid.
         # Example: addGroup(name: "dialout", gid: 10)
-        def addGroup(name : String, *, gid : Int? = nil, system = false, nonUnique = false,
+        private def addGroup(name : String, *, gid : Int? = nil, system = false, nonUnique = false,
                      encryptedPassword : String? = nil, users = Array(String).new, overrides = Hash(String, String).new)
             arguments = Array(String).new
             accountValue(arguments, "-g", gid)
@@ -301,26 +332,5 @@ module ISM
             accountError(operation: "addGroup", exception: exception)
         end
 
-        # Home removal, forced deletion and SELinux cleanup require explicit choices.
-        def deleteUser(name : String, *, force = false, removeHome = false, removeSelinuxUser = false)
-            arguments = Array(String).new
-            accountFlag(arguments, "-f", force)
-            accountFlag(arguments, "-r", removeHome)
-            accountFlag(arguments, "-Z", removeSelinuxUser)
-            Accounts.new(name: name, user: true, root: Ism.settings.rootPath).delete(arguments: arguments)
-        rescue exception
-            accountError(operation: "deleteUser", exception: exception)
-        end
-
-        # Delete by group name, including when the original installer requested a fixed gid.
-        def deleteGroup(name : String, *, force = false)
-            arguments = Array(String).new
-            accountFlag(arguments, "-f", force)
-            Accounts.new(name: name, user: false, root: Ism.settings.rootPath).delete(arguments: arguments)
-        rescue exception
-            accountError(operation: "deleteGroup", exception: exception)
-        end
-
     end
-
 end

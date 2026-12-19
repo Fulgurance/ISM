@@ -97,7 +97,7 @@ module ISM
         def buildChanged?(installed : Software::Information) : Bool
             return true if localRequirementsChanged?(installed)
             current = getAvailableSoftware(installed.fullName).versions.find { |item| item.version == installed.version }
-            return true if current && current.providedEnvironment != installed.providedEnvironment
+            return true if current && (current.resources != installed.resources || current.providedEnvironment != installed.providedEnvironment)
             fingerprint = resolveBuildEnvironment(installed.clone).fingerprint
             if installed.buildEnvironmentDigest.empty?
                 return true unless fingerprint.empty?

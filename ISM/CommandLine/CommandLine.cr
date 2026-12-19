@@ -933,7 +933,9 @@ module ISM
                                         installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
             newPaths = installedFiles.map { |file| file.path }.to_set
             # Only a final installation can retire its own old entries.
-            missingFiles = previous.installedFiles.reject { |file| newPaths.includes?(file.path) }
+            missingFiles = previous.installedFiles.reject do |file|
+                newPaths.includes?(file.path) || file.path == "/#{Software::Information::ShellRegistryPath}"
+            end
             obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
                 name = @retiringLibraries[file.path]?
                 if name
@@ -1389,10 +1391,20 @@ module ISM
                 return nil
         end
 
+        private def retireResources(software, remaining)
+            ShellRegistry.remove(software, remaining)
+            software.accounts.reverse_each do |account|
+                next if remaining.any? { |item| item.accounts.any? { |other| other.key == account.key } }
+                account.remove(software)
+            end
+        end
+
         # Removes one package's files before deleting its installation record.
         # Example: a failed unlink leaves that package's record available for retry.
         private def uninstallRecordedSoftware(software : Software::Information, paths : Array(String),
                                              directories : Set(String), index : Int32, total : Int32)
+            remaining = @installedSoftwares.reject { |item| item.fullVersionName == software.fullVersionName }
+            retireResources(software, remaining)
             ISM::Core::Notification.uninstall(software)
             updateUninstallationTerminalTitle(index: index, limit: total, port: software.port, name: software.name, version: software.version)
             ISM::Core::Notification.softwareUninstallationStarted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
@@ -2076,8 +2088,8 @@ module ISM
                                 exception: exception)
         end
 
-        def updateInstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0)
-            setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::InstallingText} @#{port}:#{name}#{passNumber == 0 ? "" : " (Pass#{passNumber})"} /#{version}/")
+        def updateInstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0, action = Default::InstallingText)
+            setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{action} @#{port}:#{name}#{passNumber == 0 ? "" : " (Pass#{passNumber})"} /#{version}/")
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
