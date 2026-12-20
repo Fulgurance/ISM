@@ -20,6 +20,8 @@ module ISM
                 OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
 
+                CheckingKernel = "Checking installed kernel requirements"
+                CheckingLibraries = "Checking installed shared libraries"
                 KernelExploreQuestion = "Explore solutions?"
                 KernelImageQuestion = "Rebuild the missing kernel image using the installed configuration?"
                 KernelSourceQuestion = "Use the configuration in the kernel sources to rebuild the kernel?"
@@ -278,13 +280,18 @@ module ISM
                 end
             end
 
-            def self.error(message : String, error)
-                report = "\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] #{colourVersionComparisons(message, Colour::Default::ErrorDetails)}"
-
-                if typeof(error) == Exception
-                    report = "#{report}\n[#{"!".colorize(ISM::Core::Colour::Default::Red)}] \n#{error.colorize(ISM::Core::Colour::Default::ErrorDetails)}"
+            def self.error(message : String, error, title : String = "ISM error", logPath : String? = nil)
+                report = String.build do |text|
+                    text << "\n" << errorHeading(title, installation: true) << "\n\n"
+                    text << Default::ReasonLabel.colorize(Colour::Default::White) << " "
+                    text << colourVersionComparisons(message, Colour::Default::ErrorDetails)
+                    if error && !error.to_s.empty? && error.to_s != message
+                        text << "\n" << error.to_s.colorize(Colour::Default::ErrorDetails)
+                    end
+                    if logPath
+                        text << "\n\n" << (InstallationOutput::Default::BuildLogPathPrefix % {logPath.colorize(Colour::Default::Green)})
+                    end
                 end
-
                 printTaskNotification(message: report)
             end
 
@@ -2342,6 +2349,8 @@ module ISM
                 end
             end
 
+            property managerOperation : Bool = false
+
             # Retains the last process lines and flushes the current software log on interruption.
             def interrupt(signal : Signal?)
                 message = Default::InterruptedInstallationLog
@@ -2350,7 +2359,7 @@ module ISM
                     message = Default::InterruptedInstallationSignalLog % {signal}
                 end
 
-                writeSoftwareLog(text: "\n#{message}\n")
+                writeSoftwareLog(text: "\n#{message}\n") unless @managerOperation
             ensure
                 calculation = @kernelCalculation
 
@@ -2368,7 +2377,7 @@ module ISM
                 finishKernelCalculation
                 finishStageOutput(keepPane: !success)
 
-                if !success
+                if !success && !@managerOperation
                     logPath = @logPaths[@index]?
 
                     if @index >= 0 && logPath
@@ -2411,6 +2420,9 @@ module ISM
                     @loggingReport = false
                 when "software"
                     startSoftware
+                when "packages-complete"
+                    finishStageOutput
+                    closeLog
                 when "stage-output"
                     @showingStageOutput = true
                     @firstStageLine = true

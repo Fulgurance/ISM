@@ -1159,6 +1159,8 @@ module ISM
                 return Core::LibraryDependencies::RuntimeReport.new
             end
 
+            puts
+            Core::Notification.runningProcess(Core::Notification::Default::CheckingLibraries)
             installed = @installedSoftwares.uniq { |software| software.fullVersionName }
             report = inspectInstalledLibraries(root: root, installed: installed)
             if report.problems.empty? && removeRetiredLibraries
@@ -2557,6 +2559,8 @@ module ISM
                 return
             end
 
+            puts
+            Core::Notification.runningProcess(Core::Notification::Default::CheckingKernel)
             image = File.join(@settings.rootPath, "boot", "vmlinuz-linux-#{mainKernelVersion}")
             if !kernelInstallationPresent?(image: image)
                 return
@@ -3759,19 +3763,40 @@ module ISM
             return "'#{path.gsub("'") { "'\\''" }}'"
         end
 
+        private def runKernelSteps(stage : String, steps : Array(Tuple(String, String)), publishing : Bool = false)
+            directory = File.join(@settings.rootPath, Path::LogsDirectory)
+            createSystemDirectory(directory) unless Dir.exists?(directory)
+            log = File.tempfile("kernel-#{mainKernelVersion}-#{stage}-", ".log", dir: directory)
+            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
+            output = IO::MultiWriter.new(STDOUT, log)
+            errors = IO::MultiWriter.new(STDERR, log)
+            restore = publishing && !systemAccessNeedsRestore && targetSystemInformation.handleChroot
+            Core::Security.unlockSystemAccess(self) if restore
+            steps.each do |phase, command|
+                Core::Notification.runningProcess(phase)
+                log.puts "\n#{phase} in #{kernelSourcesPath}\n#{command}"
+                log.flush
+                status = runSystemCommand(command: command, asRoot: true, path: path, output: output, error: errors)
+                log.puts "\nProcess status: #{status}"
+                log.flush
+                unless status.success?
+                    Core::Security.restoreSystemAccess(self) if restore
+                    Core::Notification.error(message: "#{phase} failed (process status #{status}).", error: nil,
+                                             title: "Kernel #{mainKernelVersion} error", logPath: log.path)
+                    exitProgram(code: Core::ExitCode::ExternalCommandFailure)
+                end
+            end
+        ensure
+            Core::Security.restoreSystemAccess(self) if restore
+            log.try &.close
+        end
+
         def buildKernel
             makeCommand = kernelMakeCommand
-            requestedCommands = "#{makeCommand} modules_prepare && #{makeCommand} && #{makeCommand} modules_install && #{makeCommand} install"
-            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
-
-            process = runSystemCommand( command: requestedCommands,
-                                        asRoot: true,
-                                        path: path)
-
-            if !process.success?
-                ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
-            end
+            runKernelSteps("build", [{"Preparing kernel modules", "#{makeCommand} modules_prepare"},
+                                     {"Compiling the kernel", makeCommand}])
+            runKernelSteps("install", [{"Installing kernel modules", "#{makeCommand} modules_install"},
+                                       {"Installing the kernel", "#{makeCommand} install"}], publishing: true)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -3788,16 +3813,7 @@ module ISM
             kernelImage = quoteKernelCommandPath(path: kernelPathForCommand(path: File.join(bootDirectory, "vmlinuz-linux-#{version}")))
             installedConfig = quoteKernelCommandPath(path: kernelPathForCommand(path: installedKernelConfigPath))
             requestedCommands = "mv System.map #{systemMap} && mv vmlinux #{kernelImage} && cp .config #{installedConfig}"
-            path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
-
-            process = runSystemCommand( command: requestedCommands,
-                                        asRoot: true,
-                                        path: path)
-
-            if !process.success?
-                ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
-                exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
-            end
+            runKernelSteps("boot", [{"Installing kernel boot files", requestedCommands}])
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",

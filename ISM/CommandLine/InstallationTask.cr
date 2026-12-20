@@ -486,6 +486,7 @@ module ISM
 
                     end
 
+                    ISM::Core::InstallationOutput.signalTaskNotification(event: "packages-complete")
                     manager.request(ISM::Core::TaskChannel::Operation::CheckKernel)
                     manager.close
                     libraryReport = Ism.verifyInstalledLibraries
@@ -807,6 +808,7 @@ module ISM
                     completeRegistration(software, addFavourites)
                 when .install_kernel?
                     if @settings.autoBuildKernel
+                        @installationDisplay.try { |display| display.managerOperation = true }
                         loadSystemInformationFile
                         @installedSoftwares.clear
                         loadInstalledSoftwareDatabase
@@ -815,8 +817,10 @@ module ISM
                         cleanKernelSources
                         buildKernel
                         installKernel
+                        @installationDisplay.try { |display| display.managerOperation = false }
                     end
                 when .check_kernel?
+                    @installationDisplay.try { |display| display.managerOperation = true }
                     loadSystemInformationFile
                     if @settings.autoBuildKernel && kernelIsSelected
                         @installedSoftwares.clear
