@@ -3007,9 +3007,11 @@ module ISM
             softwares = kernelRequirementPackages
             targets, exact = KernelConfiguration.requirements(packages: softwares, recorded: @neededKernelOptions)
             replacements = loadKernelReplacements
+            used = Hash(String, String).new
             originalNames = targets.keys | exact.keys
             targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
-                architecture: kernelConfigurationArchitecture, packages: softwares, recorded: @neededKernelOptions, replacements: replacements)
+                architecture: kernelConfigurationArchitecture, packages: softwares, recorded: @neededKernelOptions, replacements: replacements, used: used)
+            Core::Notification.usedKernelReplacements(used)
 
             unmet = KernelConfiguration.unmetSettings(config: configuration, targets: targets, exact: exact)
 
@@ -3175,9 +3177,12 @@ module ISM
         # Checks migrated names before rebuilding. Unresolved names are handled by the explorer.
         private def installedKernelRequirementsMet?(catalog : KernelOptionCatalog, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                                      exact : Hash(String, String), architecture : String, configuration : String) : Bool
+            used = Hash(String, String).new
             resolvedTargets, resolvedExact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
-                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: loadKernelReplacements)
-            return KernelConfiguration.unmetRequirements(config: configuration, targets: resolvedTargets, exact: resolvedExact).empty?
+                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: loadKernelReplacements, used: used)
+            return false unless KernelConfiguration.unmetRequirements(config: configuration, targets: resolvedTargets, exact: resolvedExact).empty?
+            Core::Notification.usedKernelReplacements(used)
+            return true
         rescue failure : KernelConfiguration::ResolutionFailure
             return false
         end
@@ -3188,17 +3193,20 @@ module ISM
                                                               catalog : KernelOptionCatalog? = nil) : Tuple(String, Hash(String, String))
             baseline = readKernelBaseline(configPath: configPath)
             replacements = loadKernelReplacements
+            used = Hash(String, String).new
 
             begin
                 configuration = resolveKernelConfiguration(configPath: configPath, targets: targets, exact: exact,
-                    preference: preference, catalog: catalog, replacements: replacements)
+                    preference: preference, catalog: catalog, replacements: replacements, used: used)
+                Core::Notification.usedKernelReplacements(used)
                 return {configuration, Hash(String, String).new}
             rescue failure : KernelConfiguration::ResolutionFailure
                 if explainKernelResolutionFailure(failure: failure) && (failure.canRetry? || failure.unresolvedSymbol)
                     catalog ||= KernelOptionCatalog.new(root: kernelSourcesPath, architecture: kernelConfigurationArchitecture)
                     result = editKernelConfiguration(configPath: configPath, baseline: baseline, targets: targets, exact: exact,
-                        preference: preference, catalog: catalog, replacements: replacements, failure: failure)
+                        preference: preference, catalog: catalog, replacements: replacements, used: used, failure: failure)
                     if result
+                        Core::Notification.usedKernelReplacements(used.select { |name, value| replacements[name]? == value })
                         return result
                     end
                 end
@@ -3258,7 +3266,7 @@ module ISM
         private def editKernelConfiguration(configPath : String, baseline : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                             exact : Hash(String, String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                             catalog : KernelOptionCatalog, replacements : Hash(String, String),
-                                            failure : KernelConfiguration::ResolutionFailure) : Tuple(String, Hash(String, String))?
+                                            used : Hash(String, String), failure : KernelConfiguration::ResolutionFailure) : Tuple(String, Hash(String, String))?
             symbols = catalog.editableSymbols.map { |name| KernelConfiguration::Default::KernelSymbolReference % {name} }.sort
             token = Core::InstallationOutput.taskToken
             if token
@@ -3278,7 +3286,7 @@ module ISM
                 writeKernelConfiguration(configPath: configPath, configuration: baseline)
                 begin
                     candidate = resolveKernelConfiguration(configPath: configPath, targets: targets, exact: exact, preference: preference,
-                        catalog: catalog, replacements: replacements.merge(pending), edits: edits)
+                        catalog: catalog, replacements: replacements.merge(pending), edits: edits, used: used)
                     if kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelApplyEvent,
                                                  question: Core::Notification::Default::KernelApplyQuestion)
                         return {candidate, pending}
@@ -3473,12 +3481,12 @@ module ISM
                                                targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                                exact : Hash(String, String),
                                                preference : ISM::KernelDependencySolver::Default::KconfigTristate,
-                                               catalog : KernelOptionCatalog? = nil, replacements = Hash(String, String).new,
-                                               edits = Hash(String, String).new) : String
+                                               used : Hash(String, String), catalog : KernelOptionCatalog? = nil,
+                                               replacements = Hash(String, String).new, edits = Hash(String, String).new) : String
             calculation = Core::KernelCalculationOutput.new
             return calculateKernelConfiguration(configPath: configPath, targets: targets, exact: exact,
                                                 preference: preference, catalog: catalog, replacements: replacements,
-                                                edits: edits, calculation: calculation)
+                                                edits: edits, used: used, calculation: calculation)
         ensure
             if calculation
                 calculation.finish
@@ -3490,7 +3498,8 @@ module ISM
         private def calculateKernelConfiguration(configPath : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?),
                                                  exact : Hash(String, String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                                  catalog : KernelOptionCatalog?, replacements : Hash(String, String),
-                                                 edits : Hash(String, String), calculation : Core::KernelCalculationOutput) : String
+                                                 edits : Hash(String, String), used : Hash(String, String), calculation : Core::KernelCalculationOutput) : String
+            used.clear
             baseline = KernelDependencySolver.readKernelConfiguration(configPath: configPath)
 
             if targets.empty? && exact.empty? && edits.empty?
@@ -3500,7 +3509,7 @@ module ISM
             architecture = kernelConfigurationArchitecture
             catalog ||= KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
             targets, exact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
-                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: replacements)
+                architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: replacements, used: used)
             applyKernelEdits(targets: targets, exact: exact, edits: edits)
             changes = exact.dup
 

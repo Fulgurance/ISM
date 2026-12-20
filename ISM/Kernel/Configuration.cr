@@ -141,7 +141,7 @@ module ISM
         # Example: an enabled OLD and an exact NEW=n are reported as a conflict.
         def self.resolveRequirements(catalog : KernelOptionCatalog, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String),
                                 architecture : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption),
-                                replacements = Hash(String, String).new)
+                                replacements = Hash(String, String).new, used : Hash(String, String)? = nil)
             resolvedTargets = Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?).new
             resolvedExact = Hash(String, String).new
             targetOrigins = Hash(String, String).new
@@ -151,7 +151,7 @@ module ISM
                 resolvedName = name
 
                 if catalog.transitional?(name: name) || !catalog.definitions.has_key?(name)
-                    replacement = replacementFor(catalog: catalog, name: name, replacements: replacements)
+                    replacement = replacementFor(catalog: catalog, name: name, replacements: replacements, used: used)
 
                     if replacement
                         resolvedName = replacement
@@ -228,7 +228,7 @@ module ISM
 
         # Finds the replacement of an obsolete name, favouring an explicit Kconfig migration.
         # Existing symbols keep their own identity even if a saved replacement exists.
-        def self.replacementFor(catalog : KernelOptionCatalog, name : String, replacements : Hash(String, String)) : String?
+        def self.replacementFor(catalog : KernelOptionCatalog, name : String, replacements : Hash(String, String), used : Hash(String, String)? = nil) : String?
             if catalog.transitional?(name: name)
                 explicit = catalog.transitionalReplacement(name: name)
                 if explicit
@@ -240,6 +240,7 @@ module ISM
 
             saved = replacements[name]?
             if saved && catalog.editableSymbol?(name: saved)
+                used[name] = saved if used
                 return saved
             end
 

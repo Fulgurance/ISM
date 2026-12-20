@@ -20,6 +20,7 @@ module ISM
                 OperationBusyAdvice = "No changes were made. Try again after the other command finishes."
                 ReasonLabel = "Reason:"
 
+                UsingKernelReplacements = "Using recorded kernel symbol replacements"
                 CheckingKernel = "Checking installed kernel requirements"
                 CheckingLibraries = "Checking installed shared libraries"
                 KernelExploreQuestion = "Explore solutions?"
@@ -368,6 +369,15 @@ module ISM
                 end
 
                 return answer
+            end
+
+            def self.usedKernelReplacements(used : Hash(String, String))
+                return if used.empty?
+
+                runningSubProcess(Default::UsingKernelReplacements)
+                used.each do |original, replacement|
+                    runningSubProcess(colourKernelSymbols("CONFIG_#{original} -> CONFIG_#{replacement}"))
+                end
             end
 
             # Gives kernel symbols the same red as software versions.
