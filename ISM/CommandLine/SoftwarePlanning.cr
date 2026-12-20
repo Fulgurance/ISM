@@ -1,4 +1,5 @@
 require "./PlanGraph"
+require "./CodependencyPlan"
 module ISM
 
     class CommandLine
@@ -431,50 +432,37 @@ module ISM
             edges = ids.keys.map { |key| links[key].map { |target| ids[target] } }
             groups = PlanGraph.components(edges) { playCalculationAnimation }
             weights = PlanGraph.weights(edges, groups) { playCalculationAnimation }
-            satisfied = Set(Int32).new
-
-            # A self-edge is never a valid two-stage build. Only mutually declared
-            # pairs can be split into a reduced build and its full rebuild.
-            groups.select { |g| g.size > 1 || edges[g.first].includes?(g.first) }.sort_by(&.first).each do |group|
-                first = group.first
-                rejectCycle([nodes[first]]) if edges[first].includes?(first)
+            groups.each do |group|
+                next if group.size == 1 && !edges[group.first].includes?(group.first)
                 members = group.map { |i| nodes[i] }
-                unless group.size == 2 && softwaresAreCodependent(members[0],members[1])
-                    rejectCycle(members)
-                end
-                group.each do |v|
-                    w = group[0] == v ? group[1] : group[0]
-                    rejectCycle(members) if edges[v].includes?(v)
-                    node = nodes[v]
-                    next unless node.option(nodes[w].name)
-                    original = node.clone
-                    original.options.each do |option|
-                        next unless option.active
-                        if option.dependencies(includeInstalled: true).any? { |dep| dep.hiddenName == nodes[w].hiddenName }
-                            node.disableOption(option.name)
-                        end
-                    end
-                    # A mandatory edge cannot be dropped, even for a declared pair.
-                    if node.dependencies(includeInstalled: true).any? { |dep| dep.hiddenName == nodes[w].hiddenName }
-                        rejectCycle(members)
-                    end
-                    satisfied << v if softwareIsInstalled(node)
-                    nodes << original
-                    weights << weights[v]
-                    weights[v] -= 1
-                    edges << (edges[v] + [v])
-                    edges[v] = edges[v].reject { |u| u == w }
-                end
-            end
+                steps = CodependencyPlan.new(self, members).solve
+                rejectCycle(members) unless steps
 
-            # An installed reduced variant already satisfies its incoming edges.
-            unless satisfied.empty?
-                edges.each_with_index do |deps, i|
-                    if satisfied.includes?(i)
-                        deps.clear
+                # Original IDs always identify the complete release. Only the
+                # local sequence can consume an intermediate variant.
+                external = group.to_h { |id| {id, edges[id].reject { |dep| group.includes?(dep) }} }
+                previous = nil
+                steps.each do |step|
+                    full = ids[step.hiddenName]
+                    if nodes[full].same?(step)
+                        id = full
                     else
-                        deps.reject! { |v| satisfied.includes?(v) }
+                        id = nodes.size
+                        nodes << step
+                        weights << weights[full] - 1
+                        edges << [] of Int32
                     end
+                    edges[id] = external[full].dup
+                    edges[id] << previous if previous
+                    previous = id
+                end
+
+                # A component may itself refer to an intermediate provider.
+                # Its outside consumers must wait until the entire group is ready.
+                last = previous.not_nil!
+                edges.each_with_index do |dependencies, id|
+                    next if group.includes?(ids[nodes[id].hiddenName])
+                    dependencies << last if dependencies.any? { |dep| group.includes?(dep) } && !dependencies.includes?(last)
                 end
             end
             ordered = PlanGraph.order(edges, weights) { playCalculationAnimation }
@@ -482,7 +470,7 @@ module ISM
                 cycle = PlanGraph.components(edges) { playCalculationAnimation }.find { |g| g.size > 1 || edges[g.first].includes?(g.first) }.not_nil!
                 rejectCycle(cycle.map { |v| nodes[v] })
             end
-            ordered.reject { |v| satisfied.includes?(v) }.map { |v| nodes[v] }
+            ordered.map { |v| nodes[v] }
         end
 
         def getNeededSoftwares : Array(Software::Information)
@@ -917,7 +905,8 @@ module ISM
                 end
             end
 
-            incoming = plan.reject { |entry| entry.passEnabled }.uniq { |entry| entry.fullVersionName }
+            # The last build of each release is the one left installed.
+            incoming = plan.reject(&.passEnabled).to_h { |entry| {entry.fullVersionName, entry} }.values
             installedNames = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.map { |entry| entry.fullVersionName }.to_set
             changes = incoming.select do |entry|
                 @versionReplacements.has_key?(entry.fullVersionName) || installedNames.includes?(entry.fullVersionName)

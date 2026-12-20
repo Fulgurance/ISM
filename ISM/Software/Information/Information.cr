@@ -454,6 +454,11 @@ module ISM
                                         exception: exception)
             end
 
+            # Preliminary and final builds can require different verified patches.
+            def patchSelectionKey : String
+                {hiddenName, @options.compact_map { |option| option.name if option.active }.sort}.inspect
+            end
+
             def hiddenName : String
                 passName = getEnabledPass
                 return "@#{@port}:#{versionName}#{passName == "" ? "" : "-#{passName}"}"

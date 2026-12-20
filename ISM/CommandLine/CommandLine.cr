@@ -1680,17 +1680,6 @@ module ISM
                                 exception: exception)
         end
 
-        def softwaresAreCodependent(software1 : Software::Information, software2 : Software::Information) : Bool
-            return software1.allowCodependencies.includes?(software2.fullName) && software2.allowCodependencies.includes?(software1.fullName) && !software1.passEnabled && !software2.passEnabled
-
-            rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "softwaresAreCodependent",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
         # Return only the version explicitly selected for replacement. Passes keep their shared record.
         # Example: upgrading Python 3.13 leaves a separately installed Python 3.12 protected.
         def replacedVersion(software : Software::Information) : Software::Information?

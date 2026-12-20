@@ -263,7 +263,7 @@ module ISM
 
                         information = target.information
                         Ism.verifyAllowed(software: information)
-                        requiredPatches = securityPatches[information.hiddenName]?
+                        requiredPatches = securityPatches[information.patchSelectionKey]?
                         port = information.port
                         name = information.name
                         version = information.version
@@ -722,7 +722,7 @@ module ISM
         end
 
         private def registerSoftware(software)
-            if @securityAssessment.try(&.expected[software.hiddenName]?).try { |patches| !patches.empty? }
+            if @securityAssessment.try(&.expected[software.patchSelectionKey]?).try { |patches| !patches.empty? }
                 raise IO::Error.new("A metadata-only package cannot apply security patches")
             end
             prepareResources(software, metadataOnly: true)

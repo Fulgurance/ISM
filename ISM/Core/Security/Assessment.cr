@@ -120,7 +120,7 @@ module ISM
                     end
 
                     if remember && !installed
-                        records = @expected[software.hiddenName] ||= Array(PatchInformation::Applied).new
+                        records = @expected[software.patchSelectionKey] ||= Array(PatchInformation::Applied).new
                         matches.each do |record, ids|
                             if !records.includes?(record)
                                 records << record
