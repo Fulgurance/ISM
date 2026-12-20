@@ -152,15 +152,15 @@ module ISM
                     end
 
                     software.optionGroups.each do |group|
-                        if group.defaultOption.empty? || !selected.includes?(group.defaultOption) ||
-                           group.options.any? { |member| requested.includes?(member) }
-                            next
-                        end
+                        next if group.options.any? { |member| requested.includes?(member) }
+                        current = group.options.select { |member| selected.includes?(member) }
+                        next unless current.size == 1
+                        fallback = current.first
 
                         trial = software.clone
                         trial.options.each do |option|
                             if group.options.includes?(option.name)
-                                option.active = option.name == group.defaultOption
+                                option.active = option.name == fallback
                             end
                         end
 
@@ -168,20 +168,21 @@ module ISM
                             next
                         end
 
-                        trial.disableOption(group.defaultOption)
+                        trial.disableOption(fallback)
                         if group.minimum == 0 && !exposed(software: trial, installed: false)
-                            selected.delete(group.defaultOption)
+                            selected.delete(fallback)
                             next
                         end
 
-                        group.options.each do |name|
-                            if name == group.defaultOption
+                        alternatives = group.defaultOption.empty? ? group.automaticOptions(software) : group.options
+                        alternatives.each do |name|
+                            if name == fallback
                                 next
                             end
 
                             trial.enableOption(name)
                             if !exposed(software: trial, installed: false)
-                                selected.delete(group.defaultOption)
+                                selected.delete(fallback)
                                 selected << name
                                 break
                             end

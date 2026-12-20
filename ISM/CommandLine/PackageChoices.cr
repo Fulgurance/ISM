@@ -15,7 +15,7 @@ module ISM
         class OptionPlan
 
             getter names = Set(String).new
-            getter groups = Hash(String, Array(Software::Information::OptionGroup)).new
+            getter groups = Hash(String, Software::Information).new
             getter requests = Hash(String, Set(String)).new
             getter conflict : String? = nil
 
@@ -29,7 +29,7 @@ module ISM
                 end
 
                 @names << software.fullName
-                @groups[key] = software.optionGroups
+                @groups[key] = software
                 requested = @requests[key] ||= Set(String).new
                 requested.concat(software.toSoftwareDependency.options)
                 requested.concat(dependency.options)
@@ -43,7 +43,7 @@ module ISM
             end
 
             def grouped(key : String, name : String) : Bool
-                definitions = @groups[key]?
+                definitions = @groups[key]?.try(&.optionGroups)
                 return !definitions.nil? && definitions.any? { |group| group.options.includes?(name) }
             end
 
@@ -51,11 +51,11 @@ module ISM
             def resolve : Hash(String, Array(String))
                 result = Hash(String, Array(String)).new
 
-                @groups.each do |key, definitions|
+                @groups.each do |key, software|
                     selected = Array(String).new
 
-                    definitions.each do |group|
-                        members = group.selection(@requests[key])
+                    software.optionGroups.each do |group|
+                        members = group.selection(@requests[key], software)
                         @conflict ||= group.conflict(key, members)
                         selected.concat(members)
                     end

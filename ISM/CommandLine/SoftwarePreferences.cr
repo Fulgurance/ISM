@@ -213,7 +213,7 @@ module ISM
             preview = software.clone
             requested = preview.toSoftwareDependency.options.to_set
             preview.optionGroups.each do |group|
-                group.selection(requested).each { |option| preview.enableOption(option) }
+                group.selection(requested, preview).each { |option| preview.enableOption(option) }
             end
             providers = resolveBuildEnvironment(preview)
             providers.entries.each do |entry|

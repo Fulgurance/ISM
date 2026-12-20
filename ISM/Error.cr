@@ -20,7 +20,14 @@ module ISM
                      exception: exception)
             end
 
-            reason = exception.message.to_s.split('\n', 2).first.strip
+            details = exception.message.to_s.lines
+            reason = details.first?.to_s.strip
+            if reason.starts_with?("Line ") && details.size > 1
+                details.skip(1).each do |detail|
+                    next if detail.starts_with?("File:") || detail.strip.empty?
+                    reason = "#{reason} — #{detail.strip}"
+                end
+            end
             reason = exception.class.name if reason.empty?
             Ism.clearInterruptedProgress
             STDERR.puts "\n#{Core::Notification.errorHeading("Software database error")}"

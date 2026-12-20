@@ -26,6 +26,7 @@ module ISM
 
                     Unlimited = "unlimited"
                     InvalidGroup = "Invalid option group in %s at line %d. Check its fields, limits and option names."
+                    MissingSelection = "%s requires an explicit selection for %s. Choose from %s."
                     InvalidSelection = "%s requires between %d and %s options in the %s group. Selected %d."
                     Header = "    name: "
                     Fallback = "    default:"
@@ -54,15 +55,17 @@ module ISM
                                available : Array(Option), previous : Array(OptionGroup)) : OptionGroup
                     error = ArgumentError.new(Default::InvalidGroup % {path, number})
 
-                    if lines.size < 6 || lines[4] != Default::Members
+                    hasDefault = lines[1]?.try(&.starts_with?(Default::Fallback))
+                    start = hasDefault ? 2 : 1
+                    if lines.size < start + 4 || lines[start + 2] != Default::Members
                         raise error
                     end
 
                     name = field(lines[0], Default::Header, error)
-                    fallback = field(lines[1], Default::Fallback, error)
-                    minimum = field(lines[2], Default::Minimum, error)
-                    maximum = field(lines[3], Default::Maximum, error)
-                    members = lines[5..].map { |line| field(line, Default::Member, error) }
+                    fallback = hasDefault ? field(lines[1], Default::Fallback, error) : String.new
+                    minimum = field(lines[start], Default::Minimum, error)
+                    maximum = field(lines[start + 1], Default::Maximum, error)
+                    members = lines[(start + 3)..].map { |line| field(line, Default::Member, error) }
 
                     if name.empty? || previous.any? { |group| group.name == name } || members.uniq != members
                         raise error
@@ -105,14 +108,11 @@ module ISM
 
                 # Preserve the same indentation when saving an installation or settings.
                 def lines : Array(String)
-                    fallback = Default::Fallback
-
-                    if !@defaultOption.empty?
-                        fallback = "#{Default::Fallback} #{@defaultOption}"
-                    end
-
-                    result = ["#{Default::Header}#{@name}", fallback, "#{Default::Minimum}#{@minimum.to_s}",
-                              "#{Default::Maximum}#{maximumText}", Default::Members]
+                    result = ["#{Default::Header}#{@name}"]
+                    result << "#{Default::Fallback} #{@defaultOption}" unless @defaultOption.empty?
+                    result << "#{Default::Minimum}#{@minimum}"
+                    result << "#{Default::Maximum}#{maximumText}"
+                    result << Default::Members
 
                     @options.each do |member|
                         result << "#{Default::Member}#{member}"
@@ -125,18 +125,61 @@ module ISM
                     return @maximum.try { |limit| limit.to_s } || Default::Unlimited
                 end
 
-                # A default only applies when there is no selection for this group.
-                def selection(requested : Set(String)) : Array(String)
+                def selection(requested : Set(String), software : Information) : Array(String)
                     selected = @options.select { |member| requested.includes?(member) }
+                    return selected unless selected.empty?
+                    return [@defaultOption] unless @defaultOption.empty?
+                    return selected if @minimum == 0
 
-                    if selected.empty? && !@defaultOption.empty?
-                        selected << @defaultOption
+                    automaticOptions(software).first(@minimum)
+                end
+
+                # Rank only a single common dependency whose version constraint varies.
+                # Companion requirements must also be satisfiable for this option.
+                def automaticOptions(software : Information) : Array(String)
+                    branches = @options.map do |name|
+                        option = software.options.find { |item| item.name == name }.not_nil!.clone
+                        option.active = true
+                        option.dependencies(allowDeepSearch: true).group_by(&.fullName)
                     end
+                    common = branches.first.keys.select do |key|
+                        branches.all? { |branch| branch.has_key?(key) } &&
+                            branches.map { |branch| branch[key].map(&.versionDescriptor).sort }.uniq.size > 1
+                    end
+                    return [] of String unless common.size == 1
 
-                    return selected
+                    shared = software.dependencies(unsorted: true).reject(&.passEnabled).group_by(&.fullName)
+                    ranked = [] of Tuple(SemanticVersion, String)
+                    branches.each_with_index do |branch, index|
+                        version = nil
+                        compatible = branch.all? do |key, requirements|
+                            available = Ism.getAvailableSoftware(key)
+                            candidates = available.versions.reject { |release| Ism.blocked?(release) }
+                            if mandatory = shared[key]?
+                                requirements = requirements + mandatory
+                            end
+                            requirements.each do |dependency|
+                                candidates = DependencyGraph.matches(AvailableSoftware.new(versions: candidates), dependency.versionDescriptor)
+                                candidates = candidates.select { |release| dependency.options.all? { |name| release.optionExist(name) } }
+                            end
+                            if key == common.first
+                                version = candidates.max_of? { |release| SemanticVersion.parse(release.version) }
+                            end
+                            !candidates.empty?
+                        end
+                        if compatible && (resolved = version)
+                            ranked << {resolved, @options[index]}
+                        end
+                    end
+                    ranked.sort_by!(&.first).reverse!
+                    return [] of String if ranked.size > @minimum && ranked[@minimum - 1][0] == ranked[@minimum][0]
+                    ranked.map(&.last)
                 end
 
                 def conflict(software : String, selected : Array(String)) : String?
+                    if selected.empty? && @minimum > 0 && @defaultOption.empty?
+                        return Default::MissingSelection % {software, @name, @options.join(", ")}
+                    end
                     if selected.size < @minimum || selected.size > (@maximum || @options.size)
                         return Default::InvalidSelection % {software, @minimum, maximumText, @name, selected.size}
                     end
