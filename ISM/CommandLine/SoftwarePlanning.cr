@@ -3,6 +3,18 @@ module ISM
 
     class CommandLine
 
+        # One solve has a fixed root set, catalogue, component configuration and security review.
+        # Reuse bindings only for the same effective options and selected providers.
+        private class ExpansionCache
+            alias Signature = Tuple(String, Array(String), Array(String))
+            alias Binding = Tuple(Hash(String, String), String, Array(String))
+            getter bindings = Hash(Signature, Binding).new
+            getter branches = Hash(Tuple(Signature, String), Array(Software::Dependency)).new
+            getter stable = Hash(String, Tuple(Array(String), Software::Information, Array(Software::Dependency))).new
+        end
+
+        @orderedBranches : Hash(String, Array(Software::Dependency))?
+
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
             withComponentConditions do
                 resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, skipSystemComponents, checkPackageChoices)
@@ -19,7 +31,7 @@ module ISM
                 end
             end
 
-            branches = Hash(Tuple(String, Array(String), Array(String), String), Array(Software::Dependency)).new
+            cache = ExpansionCache.new
             resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
             reused = Hash(PackageChoices::OptionPlan::Request, String).new
             choices = Hash(String, Array(String)).new
@@ -31,7 +43,7 @@ module ISM
                 end
 
                 optionPlan = PackageChoices::OptionPlan.new(choices)
-                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan, branches, resolvedVersions)
+                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan, cache, resolvedVersions)
                 progress = @softwareCalculation
                 if progress
                     progress.checkConflicts(planned: plan.size)
@@ -70,6 +82,7 @@ module ISM
                 validated = validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
                 # The task must see the same approved releases as the completed plan.
                 @securityVersions.merge!(reused) if @dependencyGraph && @planningSoftware && !allowSkipUnavailable && !validated.empty?
+                @orderedBranches = optionPlan.edges if @dependencyGraph && checkPackageChoices && !allowDeepSearch
                 return validated
             end
 
@@ -84,7 +97,7 @@ module ISM
         # Rebuild the reachable graph from its roots so replaced defaults leave no stale dependencies.
         private def expandDependencies(softwares : Array(Software::Information), allowRebuild : Bool,
                                        allowDeepSearch : Bool, skipSystemComponents : Bool,
-                                       checkPackageChoices : Bool, optionPlan : PackageChoices::OptionPlan, branches, resolvedVersions)
+                                       checkPackageChoices : Bool, optionPlan : PackageChoices::OptionPlan, cache, resolvedVersions)
             progress = @softwareCalculation
             dependencyHash = Hash(String, Software::Information).new
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
@@ -122,9 +135,11 @@ module ISM
                         playCalculationAnimation
                     end
 
-                    versionKey = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
+                    options = dependency.options
+                    sorted = options.size < 2 ? options : options.sort
                     resolvedVersion = dependency.providerVersion
                     if resolvedVersion.empty?
+                        versionKey = {dependency.fullName, dependency.versionDescriptor, sorted}
                         resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
                     end
                     # Wait for the option plan to settle before rejecting a missing release.
@@ -136,8 +151,22 @@ module ISM
                     key = dependency.hiddenName(resolvedVersion)
 
                     # Identical requests need only one metadata lookup per plan.
-                    if checkPackageChoices && !processedRequests.add?({key, dependency.options.sort})
+                    if checkPackageChoices && !processedRequests.add?({key, sorted})
                         next
+                    end
+
+                    # Replay unchanged single-input nodes, still walking every reachable edge.
+                    # A second demand that adds options invalidates the node before mutation.
+                    if previous = cache.stable[key]?
+                        if !dependencyHash.has_key?(key) && previous[0] == options
+                            node = previous[1]
+                            progress.try &.checked(key: key)
+                            optionPlan.apply(key, node, dependency)
+                            dependencyHash[key] = node
+                            optionPlan.edges[key] = previous[2]
+                            nextDependencies.concat(previous[2])
+                            next
+                        end
                     end
 
                     dependencyInformation = dependency.information(resolvedVersion, deferGroups: true)
@@ -177,32 +206,31 @@ module ISM
 
                         if dependencyHash.has_key?(key)
 
-                            hashOptions = dependencyHash[key].toSoftwareDependency.options.uniq
+                            node = dependencyHash[key]
                             dependencyOptions = dependency.options.uniq.reject { |name| optionPlan.grouped(key, name) }
-
-                            differentOptions = !((hashOptions - dependencyOptions | dependencyOptions - hashOptions).empty?)
-
-                            needToEnableNewOnes = (dependencyOptions.any? { |option| !hashOptions.includes?(option)})
-
-                            if differentOptions && needToEnableNewOnes
-
+                            if dependencyOptions.any? { |name| !node.option(name) }
+                                cache.stable.delete(key)
                                 dependencyOptions.each do |option|
                                     playCalculationAnimation
 
                                     dependencyHash[key].enableOption(option)
                                 end
 
-                                providerConflict ||= bindBuildProviders(dependencyHash[key])
-                                optionPlan.edges[key] = expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices)
+                                providerConflict ||= bindBuildProviders(dependencyHash[key], cache)
+                                optionPlan.edges[key] = expandBranch(dependencyHash[key], key, cache, allowDeepSearch, checkPackageChoices)
                                 nextDependencies.concat(optionPlan.edges[key])
                             end
 
                         else
                             dependencyHash[key] = dependencyInformation
 
-                            providerConflict ||= bindBuildProviders(dependencyHash[key])
-                            optionPlan.edges[key] = expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices)
+                            providerConflict ||= bindBuildProviders(dependencyHash[key], cache)
+                            optionPlan.edges[key] = expandBranch(dependencyHash[key], key, cache, allowDeepSearch, checkPackageChoices)
                             nextDependencies.concat(optionPlan.edges[key])
+                            if checkPackageChoices && @planningSoftware && !providerConflict && dependencyInformation.isValid &&
+                               dependencyInformation.optionGroups.empty? && dependencyInformation.uniqueDependencies.empty?
+                                cache.stable[key] = {options, dependencyInformation, optionPlan.edges[key]}
+                            end
                         end
 
                     end
@@ -222,17 +250,31 @@ module ISM
             return {dependencyHash, invalidDependencies, providerConflict}
         end
 
-        private def expandBranch(node, key, branches, deep, includeInstalled)
+        private def expandBranch(node, key, cache, deep, includeInstalled)
             @dependencyGraph.try(&.register(node))
             # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
             return node.dependencies(deep, includeInstalled: includeInstalled) unless includeInstalled && @planningSoftware
-            signature = {key, node.toSoftwareDependency.options, node.selectedDependencies.dup, node.providerFingerprint}
-            branches[signature] ||= node.dependencies(deep, includeInstalled: true).map(&.clone)
+            signature = {bindingKey(node, key), node.providerFingerprint}
+            cache.branches[signature] ||= node.dependencies(deep, includeInstalled: true).map(&.clone)
         end
 
-        private def bindBuildProviders(software : Software::Information) : String?
+        private def bindingKey(node, key)
+            {key, node.options.compact_map { |option| option.name if option.active }, node.selectedDependencies.dup}
+        end
+
+        private def bindBuildProviders(software : Software::Information, cache : ExpansionCache) : String?
             return nil unless @planningSoftware
-            resolveBuildEnvironment(software)
+            signature = bindingKey(software, software.hiddenName)
+            direct = software.installedChoiceDependencies
+            if binding = cache.bindings[signature]?
+                software.providerSelections.clear
+                software.providerSelections.merge!(binding[0])
+                software.providerFingerprint = binding[1]
+                direct.each_with_index { |item, index| item.providerVersion = binding[2][index] }
+            else
+                resolveBuildEnvironment(software)
+                cache.bindings[signature] = {software.providerSelections.dup, software.providerFingerprint, direct.map(&.providerVersion)}
+            end
             return nil
         rescue conflict : Core::BuildEnvironment::Conflict
             return conflict.message
@@ -376,7 +418,11 @@ module ISM
             plan.each_with_index do |(key, software), i|
                 progress.try &.buildTree(software: software, remaining: plan.size - i - 1, planned: plan.size)
                 ids[key] ||= ids.size
-                links[key] = software.dependencies(includeInstalled: true).map(&.hiddenName).select { |target| plan.has_key?(target) }.uniq
+                dependencies = @orderedBranches.try(&.[key]?) || software.dependencies(includeInstalled: true)
+                links[key] = dependencies.compact_map do |dependency|
+                    target = dependency.hiddenName
+                    target if plan.has_key?(target)
+                end.uniq!
                 links[key].each { |target| ids[target] ||= ids.size }
                 progress.try &.treeBuilt
             end
@@ -477,7 +523,8 @@ module ISM
                 progress.request(port: "", software: "", pass: "", pending: 0, planned: softwareHash.size, phase: Core::BuildEnvironment::Default::Phase)
             end
             softwareHash.each_value do |software|
-                resolveBuildEnvironment(software) if @planningSoftware
+                # Successful expansion has already bound these exact nodes.
+                resolveBuildEnvironment(software) if @planningSoftware && !@orderedBranches.try(&.has_key?(software.hiddenName))
             end
             order = orderDirect(softwareHash)
             if reverseLinks
@@ -493,6 +540,7 @@ module ISM
                                 error: "Failed to execute the function",
                                 exception: exception)
             ensure
+                @orderedBranches = nil
                 @dependencyGraph = nil
                 stopSoftwareCalculation
         end

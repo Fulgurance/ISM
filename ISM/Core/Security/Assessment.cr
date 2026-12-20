@@ -79,8 +79,14 @@ module ISM
                     end
                 end
 
+                # Advisory truth is fixed for one assessment. Patch verification and approval stay live.
+                @eligibility = Hash(Tuple(String, Array(String)), Array(Vulnerability)).new
+
                 def relevant(software : Software::Information) : Array(Vulnerability)
-                    return catalogue(software: software).select do |entry|
+                    entries = catalogue(software: software)
+                    return entries if entries.empty?
+                    key = {software.fullVersionName, software.options.compact_map { |option| option.name if option.active }}
+                    @eligibility[key] ||= entries.select do |entry|
                         entry.affected(version: software.version) && entry.applies(software: software, architecture: @architecture)
                     end
                 end

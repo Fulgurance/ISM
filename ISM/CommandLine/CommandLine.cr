@@ -344,9 +344,9 @@ module ISM
                                 exception: exception)
         end
 
-        private def loadSoftware(port : String, name : String, version : String) : Software::Information
+        private def loadSoftware(port : String, name : String, version : String, data : CatalogueData, stamp) : Software::Information
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}"
-            software = Software::Information.loadConfiguration(path)
+            software = data.fetch(path, stamp) { Software::Information.loadConfiguration(path) }
 
             path = software.settingsFilePath
             if File.exists?(path)
@@ -437,7 +437,7 @@ module ISM
 
         # Only non-component identities validated during an earlier load can be deferred.
         # Metadata, settings and providers always come from the current files.
-        private def deferSoftware(port : String, name : String, versions : Array(String))
+        private def deferSoftware(port : String, name : String, versions : Array(String), data, stamps)
             available = AvailableSoftware.new(port, name)
             @softwares << available
             fullName = available.fullName
@@ -450,7 +450,7 @@ module ISM
                 @releaseIndex[key] ||= {available, index} if owner.same?(available)
                 (@shortNames["#{name}-#{version}".downcase] ||= [] of String) << full
             end
-            available.deferVersions { versions.map { |version| loadSoftware(port, name, version) } }
+            available.deferVersions { versions.map_with_index { |version, i| loadSoftware(port, name, version, data, stamps[i]) } }
         end
 
         def loadSoftwareDatabase
@@ -468,7 +468,7 @@ module ISM
 
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
-            index = CatalogueIndex.new(@settings.rootPath)
+            index = CatalogueIndex.new(@settings.rootPath, writable: !@readOnly)
             portDirectories = Dir.children(path)
 
             portDirectories.each do |portDirectory|
@@ -489,12 +489,12 @@ module ISM
 
                     stamps = versionDirectories.map { |version| index.stamp(portDirectory, softwareDirectory, version) }
                     if stamps.all? { |stamp| index.known?(stamp) }
-                        deferSoftware(portDirectory, softwareDirectory, versionDirectories)
+                        deferSoftware(portDirectory, softwareDirectory, versionDirectories, index.data, stamps)
                         next
                     end
 
                     versionDirectories.each_with_index do |version, position|
-                        loaded = loadSoftware(portDirectory, softwareDirectory, version)
+                        loaded = loadSoftware(portDirectory, softwareDirectory, version, index.data, stamps[position])
                         softwaresInformations << loaded
                         if loaded.isSystemComponent
                             @components << loaded

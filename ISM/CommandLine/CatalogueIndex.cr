@@ -3,14 +3,17 @@ module ISM
         # A damaged or unavailable index costs one eager load. No paths are read from it.
         class CatalogueIndex
             Filename = "Catalogue.index"
-            Header = "ISM-CATALOGUE-1"
+            Header = "ISM-CATALOGUE-2"
             Limit = 16 * 1024 * 1024
             @previous = Set(String).new
             @current = Set(String).new
             @path : String
             @directory : String
 
-            def initialize(root : String)
+            getter data : CatalogueData
+
+            def initialize(root : String, writable : Bool)
+                @data = CatalogueData.new(root, writable)
                 @path = File.join(root, Path::RuntimeDataDirectory, Filename)
                 @directory = File.join(root, Path::SoftwaresDirectory)
                 read
@@ -48,7 +51,7 @@ module ISM
             end
 
             def known?(stamp)
-                if stamp && @previous.includes?(stamp)
+                if stamp && @previous.includes?(stamp) && @data.known?(stamp)
                     @current << stamp
                     return true
                 end
@@ -60,6 +63,7 @@ module ISM
             end
 
             def publish
+                @data.publish(@current)
                 return if @current == @previous || File.symlink?(@path)
                 body = @current.join("\n")
                 return if body.bytesize + 160 > Limit

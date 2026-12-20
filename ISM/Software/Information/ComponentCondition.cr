@@ -92,6 +92,10 @@ module ISM
             property conditions : Conditions?
 
             # The graph indexes all alternatives. Installation records use only effective requirements.
+            def declaredKernelDependencies
+                @kernelDependencies
+            end
+
             def declaredDependencies
                 @dependencies
             end
