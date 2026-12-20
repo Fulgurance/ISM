@@ -21,11 +21,12 @@ module ISM
 
             branches = Hash(Tuple(String, Array(String), Array(String), String), Array(Software::Dependency)).new
             resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
+            reused = Hash(PackageChoices::OptionPlan::Request, String).new
             choices = Hash(String, Array(String)).new
-            visited = Set(Hash(String, Array(String))).new
+            visited = Set(Tuple(Hash(String, Array(String)), Hash(PackageChoices::OptionPlan::Request, String))).new
 
             loop do
-                if !visited.add?(choices)
+                if !visited.add?({choices, reused})
                     return rejectPackageChoice(Default::OptionSelectionCycle, allowSkipUnavailable)
                 end
 
@@ -37,7 +38,7 @@ module ISM
                 end
 
                 preserveInstalledOptions(plan, optionPlan)
-                selected = optionPlan.resolve
+                selected = optionPlan.resolve(softwares, resolvedVersions)
                 review = @securityAssessment
                 if review
                     selected.each do |key, options|
@@ -48,7 +49,10 @@ module ISM
                     end
                 end
 
-                if selected != choices
+                if selected != choices || reused != optionPlan.reused
+                    reused.each_key { |request| resolvedVersions.delete(request) }
+                    reused = optionPlan.reused
+                    resolvedVersions.merge!(reused)
                     choices = selected
                     next
                 end
@@ -63,7 +67,10 @@ module ISM
                     return rejectPackageChoice(providerConflict, allowSkipUnavailable)
                 end
 
-                return validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
+                validated = validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
+                # The task must see the same approved releases as the completed plan.
+                @securityVersions.merge!(reused) if @dependencyGraph && @planningSoftware && !allowSkipUnavailable && !validated.empty?
+                return validated
             end
 
             rescue exception
@@ -186,14 +193,16 @@ module ISM
                                 end
 
                                 providerConflict ||= bindBuildProviders(dependencyHash[key])
-                                nextDependencies.concat(expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices))
+                                optionPlan.edges[key] = expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices)
+                                nextDependencies.concat(optionPlan.edges[key])
                             end
 
                         else
                             dependencyHash[key] = dependencyInformation
 
                             providerConflict ||= bindBuildProviders(dependencyHash[key])
-                            nextDependencies.concat(expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices))
+                            optionPlan.edges[key] = expandBranch(dependencyHash[key], key, branches, allowDeepSearch, checkPackageChoices)
+                            nextDependencies.concat(optionPlan.edges[key])
                         end
 
                     end
@@ -214,6 +223,7 @@ module ISM
         end
 
         private def expandBranch(node, key, branches, deep, includeInstalled)
+            @dependencyGraph.try(&.register(node))
             # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
             return node.dependencies(deep, includeInstalled: includeInstalled) unless includeInstalled && @planningSoftware
             signature = {key, node.toSoftwareDependency.options, node.selectedDependencies.dup, node.providerFingerprint}
@@ -438,8 +448,7 @@ module ISM
             puts
             @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
             roots = @requestedSoftwares.dup
-            graph = Software::DependencyGraph::Plan.new(roots: roots)
-            @dependencySelector = ->graph.select(Software::Dependency, AvailableSoftware)
+            @dependencyGraph = Software::DependencyGraph::Plan.new(roots: roots)
             softwareHash = getRequiredDependencies(roots, allowRebuild: true)
             installed = completedInstalledSoftwares.reject(&.passEnabled)
             installedByName = installed.group_by(&.fullName)
@@ -484,8 +493,7 @@ module ISM
                                 error: "Failed to execute the function",
                                 exception: exception)
             ensure
-                @dependencySelector = nil
-                graph.try { |plan| plan.close }
+                @dependencyGraph = nil
                 stopSoftwareCalculation
         end
 

@@ -402,7 +402,7 @@ module ISM
             choice.active
         end
 
-        @releaseIndex = Hash(String, Software::Information).new
+        @releaseIndex = Hash(String, Tuple(AvailableSoftware, Int32)).new
         @shortNames = Hash(String, Array(String)).new
         @catalogueChanged = false
 
@@ -423,17 +423,35 @@ module ISM
             @catalogueIndex[name.downcase] ||= available
             (@shortNames[available.name.downcase] ||= [] of String) << name
 
-            available.versions.each do |release|
+            available.versions.each_with_index do |release, index|
                 full = release.fullVersionName
                 key = full.downcase
                 @catalogueIndex[release.fullName.downcase] ||= available
                 owner = @catalogueIndex[key] ||= available
-                @releaseIndex[key] ||= release if owner.same?(available)
+                @releaseIndex[key] ||= {available, index} if owner.same?(available)
                 (@shortNames[release.versionName.downcase] ||= [] of String) << full
             end
         end
 
-        @dependencySelector : Proc(Software::Dependency, AvailableSoftware, Software::Information)?
+        @dependencyGraph : Software::DependencyGraph::Plan?
+
+        # Only non-component identities validated during an earlier load can be deferred.
+        # Metadata, settings and providers always come from the current files.
+        private def deferSoftware(port : String, name : String, versions : Array(String))
+            available = AvailableSoftware.new(port, name)
+            @softwares << available
+            fullName = available.fullName
+            @catalogueIndex[fullName.downcase] ||= available
+            (@shortNames[name.downcase] ||= [] of String) << fullName
+            versions.each_with_index do |version, index|
+                full = "#{fullName}-#{version}"
+                key = full.downcase
+                owner = @catalogueIndex[key] ||= available
+                @releaseIndex[key] ||= {available, index} if owner.same?(available)
+                (@shortNames["#{name}-#{version}".downcase] ||= [] of String) << full
+            end
+            available.deferVersions { versions.map { |version| loadSoftware(port, name, version) } }
+        end
 
         def loadSoftwareDatabase
             @catalogueChanged = false
@@ -450,6 +468,7 @@ module ISM
 
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
+            index = CatalogueIndex.new(@settings.rootPath)
             portDirectories = Dir.children(path)
 
             portDirectories.each do |portDirectory|
@@ -468,18 +487,23 @@ module ISM
                         next
                     end
 
-                    versionDirectories.each do |versionDirectory|
-
-                        loadedSoftware = loadSoftware(portDirectory,softwareDirectory,versionDirectory)
-                        softwaresInformations << loadedSoftware
-
-                        if loadedSoftware.isSystemComponent
-                            @components << loadedSoftware
-                        end
-
+                    stamps = versionDirectories.map { |version| index.stamp(portDirectory, softwareDirectory, version) }
+                    if stamps.all? { |stamp| index.known?(stamp) }
+                        deferSoftware(portDirectory, softwareDirectory, versionDirectories)
+                        next
                     end
 
-                    available = ISM::AvailableSoftware.new(portDirectory, softwareDirectory, softwaresInformations)
+                    versionDirectories.each_with_index do |version, position|
+                        loaded = loadSoftware(portDirectory, softwareDirectory, version)
+                        softwaresInformations << loaded
+                        if loaded.isSystemComponent
+                            @components << loaded
+                        elsif loaded.port == portDirectory && loaded.name == softwareDirectory && loaded.version == version
+                            index.record(stamps[position])
+                        end
+                    end
+
+                    available = AvailableSoftware.new(portDirectory, softwareDirectory, softwaresInformations)
                     @softwares << available
                     indexSoftware(available)
 
@@ -488,6 +512,7 @@ module ISM
             end
 
             indexComponents
+            index.publish unless @readOnly
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -1797,7 +1822,7 @@ module ISM
                     return component.clone
                 end
             elsif release = @releaseIndex[key]?
-                return release.clone
+                return release[0].versions[release[1]].clone
             elsif available = @catalogueIndex[key]?
                 return available.greatestVersion.clone
             end

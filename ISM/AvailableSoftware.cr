@@ -4,7 +4,20 @@ module ISM
 
         getter port : String
         getter name : String
-        getter versions : Array(Software::Information)
+        @versions : Array(Software::Information)
+        @loader : Proc(Array(Software::Information))?
+
+        def deferVersions(&loader : -> Array(Software::Information))
+            @loader = loader
+        end
+
+        def versions : Array(Software::Information)
+            if loader = @loader
+                @versions = loader.call
+                @loader = nil
+            end
+            @versions
+        end
 
         def initialize(@port = String.new, @name = String.new, @versions = Array(Software::Information).new)
         end
@@ -106,7 +119,16 @@ module ISM
                                 exception: exception)
         end
 
+        # Keep the cache local to this catalogue snapshot, including filtered catalogues.
+        @ranges : Hash(String, Array(Software::Information))?
+
         def getVersionsByCondition(condition : String) : Array(Software::Information)
+            ranges = @ranges ||= Hash(String, Array(Software::Information)).new
+            ranges.clear if ranges.size >= 128 && !ranges.has_key?(condition)
+            (ranges[condition] ||= matchRange(condition)).dup
+        end
+
+        private def matchRange(condition : String) : Array(Software::Information)
 
             temp = Array(Software::Information).new
 
@@ -123,7 +145,7 @@ module ISM
 
                 firstConditionFulfilledArray = Array(Software::Information).new
 
-                @versions.each do |entry|
+                versions.each do |entry|
 
                     if greaterComparator(startCondition) && parsedVersion(entry.version) > startSemanticVersion ||
                         lessComparator(startCondition) && parsedVersion(entry.version) < startSemanticVersion ||
@@ -153,13 +175,13 @@ module ISM
                 semanticVersion = SemanticVersion.parse(version)
 
                 if greaterComparator(condition)
-                    temp = @versions.select {|entry| parsedVersion(entry.version) > semanticVersion}
+                    temp = versions.select {|entry| parsedVersion(entry.version) > semanticVersion}
                 elsif lessComparator(condition)
-                    temp = @versions.select {|entry| parsedVersion(entry.version) < semanticVersion}
+                    temp = versions.select {|entry| parsedVersion(entry.version) < semanticVersion}
                 elsif greaterOrEqualComparator(condition)
-                    temp = @versions.select {|entry| parsedVersion(entry.version) >= semanticVersion}
+                    temp = versions.select {|entry| parsedVersion(entry.version) >= semanticVersion}
                 elsif lessOrEqualComparator(condition)
-                    temp = @versions.select {|entry| parsedVersion(entry.version) <= semanticVersion}
+                    temp = versions.select {|entry| parsedVersion(entry.version) <= semanticVersion}
                 else
                     temp = Array(Software::Information).new
                 end
@@ -170,7 +192,7 @@ module ISM
 
             rescue exception
                 ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "getVersionsByCondition",
+                                functionName: "matchRange",
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
@@ -211,11 +233,11 @@ module ISM
         end
 
         def greatestVersion(condition=String.new) : Software::Information
-            if @versions.size > 0
+            if versions.size > 0
                 if condition == "" || condition == ">=0.0.0"
-                    return @versions.max_by {|entry| parsedVersion(entry.version)}
+                    return versions.max_by {|entry| parsedVersion(entry.version)}
                 elsif !includeComparators(condition) && condition != ""
-                    @versions.each do |software|
+                    versions.each do |software|
                         if software.version == condition.lchop('=')
                             return software
                         end

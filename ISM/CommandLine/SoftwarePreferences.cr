@@ -19,6 +19,11 @@ module ISM
             return preferences(software).blocked || preferences(software, software.version).blocked
         end
 
+        def disabledForReuse(software : Software::Information, name : String) : Bool
+            return false if software.isSystemComponent
+            preferences(software, software.version).disabledOptions.includes?(name)
+        end
+
         # Leave the catalogue and installed records intact for searches and removal.
         def permitted(available : AvailableSoftware) : AvailableSoftware
             if !@planningSoftware
@@ -26,6 +31,7 @@ module ISM
             end
 
             versions = available.versions.reject { |software| blocked?(software) }
+            return available if versions.size == available.versions.size
             return AvailableSoftware.new(port: available.port, name: available.name, versions: versions)
         end
 

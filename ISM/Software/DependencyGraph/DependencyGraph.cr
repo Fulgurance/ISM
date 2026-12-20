@@ -7,28 +7,11 @@ module ISM
             module Default
 
                 Filename = "DependencyGraph.inf"
-                Header = "FORMATVERSION\n    1\nINFORMATIONCHECKSUM\n    "
-                Index = "INDEX"
-                Branches = "BRANCHES"
-                Node = "    id: "
-                Port = "    port: "
-                Name = "    name: "
-                Version = "    version: "
-                Checksum = "    checksum: "
-                Locations = "    branches:"
-                Option = "        option: "
-                Offset = "        offset: "
-                Length = "        length: "
-                Target = "    software: "
-                Requirement = "    requirement: "
-                Candidates = "    candidates:"
-                Limit = 32 * 1024 * 1024
-                LineLimit = 4096
-                BranchLimit = 1024 * 1024
-                ReaderLimit = 16
-                Inventory = "    versions: "
+                Header = "FORMATVERSION\n    2\nBRANCHES\n"
+                PreviousHeader = "FORMATVERSION\n    1\nINFORMATIONCHECKSUM\n    "
+                Limit = 1024 * 1024
+                Budget = 32 * Limit
                 TooLarge = "The graph exceeds the supported size."
-                Invalid = "Invalid dependency graph."
                 SourceChanged = "Information.inf changed during generation. Run the command again."
                 InvalidDestination = "Choose a new output file or an existing dependency graph."
                 Progress = "Calculating dependencies ... "
@@ -68,83 +51,56 @@ module ISM
                 return Digest::SHA512.hexdigest(File.read(path))
             end
 
-            # Traverse every reachable release once, including cycles and unpublished roots.
+            # One release owns its direct branches. Consumers share them by reference.
             def generate(root : Information, source : String, destination : String)
                 started = Time.instant
-                queue = [root]
-                ids = {root.fullVersionName => 0}
+                checksum = DependencyGraph.checksum(source)
+                old = Reader.load(destination)
                 index = IO::Memory.new
-                body = IO::Memory.new
-                rootChecksum = DependencyGraph.checksum(path: source)
-                index.puts "#{Default::Header}#{rootChecksum}"
-                index.puts Default::Index
-                @versions = 0
+                index << Default::Header
                 @branches = 0
-
-                while @versions < queue.size
-                    current = queue[@versions]
-                    checksum = @versions.zero? ? rootChecksum : DependencyGraph.checksum(path: current.filePath)
-                    index.puts "#{Default::Node}#{@versions}"
-                    index.puts "#{Default::Port}#{current.port}"
-                    index.puts "#{Default::Name}#{current.name}"
-                    index.puts "#{Default::Version}#{current.version}"
-                    index.puts "#{Default::Checksum}#{checksum}"
-                    index.puts Default::Locations
-                    DependencyGraph.entries(software: current).each do |option, dependency|
-                        offset = body.size
-                        writeBranch(body: body, dependency: dependency, ids: ids, queue: queue)
-                        if body.size - offset > Default::BranchLimit
-                            raise ArgumentError.new(Default::TooLarge)
-                        end
-                        index.puts "#{Default::Option}#{Core::Data.encodeScalar(option)}"
-                        index.puts "#{Default::Offset}#{offset}"
-                        index.puts "#{Default::Length}#{body.size - offset}"
-                        @branches += 1
+                @versions = 1
+                seen = Set(Tuple(String, String)).new
+                DependencyGraph.entries(root).each do |_, dependency|
+                    key = {dependency.fullName, dependency.versionDescriptor}
+                    next unless seen.add?(key)
+                    available = Ism.getAvailableSoftware(userEntry: key[0])
+                    inventory = DependencyGraph.inventory(available)
+                    row = Reader.branch(old[key]?)
+                    if !row || row[0] != inventory
+                        candidates = DependencyGraph.matches(available, key[1])
+                        ordered = candidates.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
+                        row = {inventory, ordered.map(&.version).join(",")}
                     end
-                    @versions += 1
-                    if index.size + body.size + 16 > Default::Limit
-                        raise ArgumentError.new(Default::TooLarge)
-                    end
-                    elapsed = (Time.instant - started).total_seconds.to_i
-                    Ism.playCalculationAnimation(text: Default::Status % {current.fullVersionName, @versions, @branches, elapsed})
+                    data = [key[0], key[1], row[0], row[1]].join("\t")
+                    index.puts "#{data}\t#{Digest::SHA512.hexdigest(data)}"
+                    raise ArgumentError.new(Default::TooLarge) if index.size > Default::Limit
+                    @branches += 1
                 end
-                index.puts Default::Branches
-                if DependencyGraph.checksum(path: source) != rootChecksum
-                    raise IO::Error.new(Default::SourceChanged)
-                end
-                publish(destination: destination, index: index, body: body)
+                raise IO::Error.new(Default::SourceChanged) if DependencyGraph.checksum(source) != checksum
+                publish(destination, index)
+                elapsed = (Time.instant - started).total_seconds.to_i
+                Ism.playCalculationAnimation(text: Default::Status % {root.fullVersionName, @versions, @branches, elapsed})
             end
 
-            private def writeBranch(body : IO, dependency : Dependency, ids : Hash(String, Int32), queue : Array(Information))
-                available = Ism.getAvailableSoftware(userEntry: dependency.fullName)
-                candidates = DependencyGraph.matches(available: available, requirement: dependency.versionDescriptor)
-                body.puts "#{Default::Target}#{dependency.fullName}"
-                body.puts "#{Default::Requirement}#{Core::Data.encodeScalar(dependency.versionDescriptor)}"
-                body.puts "#{Default::Inventory}#{DependencyGraph.inventory(available: available)}"
-                body.puts Default::Candidates
-                candidates.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse_each do |candidate|
-                    key = candidate.fullVersionName
-                    if !ids.has_key?(key)
-                        ids[key] = queue.size
-                        queue << candidate
-                    end
-                    body.puts "        #{ids[key]}"
-                end
-            end
-
-            private def publish(destination : String, index : IO::Memory, body : IO::Memory)
+            private def publish(destination : String, index : IO::Memory)
                 existing = File.info?(destination, follow_symlinks: false)
                 if existing
-                    if !existing.file? || existing.size < Default::Header.bytesize ||
-                       File.open(destination) { |file| file.read_string(Default::Header.bytesize) } != Default::Header
-                        raise ArgumentError.new(Default::InvalidDestination)
+                    raise ArgumentError.new(Default::InvalidDestination) unless existing.file?
+                    File.open(destination) do |file|
+                        header = file.gets_to_end if existing.size <= Default::Limit
+                        return if header && header == index.to_s
+                        valid = {Default::Header, Default::PreviousHeader}.any? do |signature|
+                            file.rewind
+                            existing.size >= signature.bytesize && file.read_string(signature.bytesize) == signature
+                        end
+                        raise ArgumentError.new(Default::InvalidDestination) unless valid
                     end
                 end
 
                 temporary = File.tempfile(".graph-", ".tmp", dir: File.dirname(destination))
                 begin
                     temporary.write(index.to_slice)
-                    temporary.write(body.to_slice)
                     temporary.flush
                     temporary.chmod(existing ? existing.permissions : File::Permissions.new(0o644))
                     temporary.fsync

@@ -19,11 +19,17 @@ module ISM
             getter requests = Hash(String, Set(String)).new
             getter conflict : String? = nil
 
+            alias Request = Tuple(String, String, Array(String))
+            getter reused = Hash(Request, String).new
+            getter edges = Hash(String, Array(Software::Dependency)).new
+            @providers = Hash(String, Software::Information).new
+
             def initialize(@previous : Hash(String, Array(String)))
             end
 
             # Each visit uses the same choices so traversal order cannot select a winner.
             def apply(key : String, software : Software::Information, dependency : Software::Dependency)
+                @providers[key] ||= software unless dependency.passEnabled
                 if software.optionGroups.empty? || dependency.passEnabled
                     return
                 end
@@ -47,8 +53,62 @@ module ISM
                 return !definitions.nil? && definitions.any? { |group| group.options.includes?(name) }
             end
 
+            # Follow independent requests only. A tentative selection must never justify itself.
+            private def reuse(owner, software, group, roots, versions)
+                pending = roots.map(&.hiddenName)
+                seen = Set(String).new
+                providers = Hash(String, Array(Software::Information)).new
+                until pending.empty?
+                    key = pending.pop
+                    next if key == owner || !seen.add?(key)
+                    if provider = @providers[key]?
+                        (providers[provider.fullName] ||= [] of Software::Information) << provider
+                    end
+                    if dependencies = @edges[key]?
+                        dependencies.each do |dependency|
+                            version = dependency.providerVersion
+                            if version.empty?
+                                version = versions[{dependency.fullName, dependency.versionDescriptor, dependency.options.sort}]?
+                            end
+                            pending << dependency.hiddenName(version) if version && !version.empty?
+                        end
+                    end
+                end
+
+                selections = Hash(String, Hash(Request, String)).new
+                compatible = group.options.select do |name|
+                    next false if Ism.disabledForReuse(software, name)
+                    pins = selections[name] = Hash(Request, String).new
+                    option = software.options.find { |item| item.name == name }.not_nil!.clone
+                    option.active = true
+                    branch = option.dependencies(allowDeepSearch: true)
+                    !branch.empty? && branch.all? do |dependency|
+                        candidates = providers[dependency.fullName]?
+                        next false if !candidates || dependency.passEnabled
+                        matches = Software::DependencyGraph.matches(AvailableSoftware.new(versions: candidates), dependency.versionDescriptor)
+                        matches = matches.reject do |candidate|
+                            Ism.blocked?(candidate) || !(dependency.options - candidate.toSoftwareDependency.options).empty?
+                        end
+                        next false if matches.empty?
+                        request = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
+                        preferred = dependency.version
+                        next true if matches.any? { |candidate| candidate.version == preferred }
+                        # A build provider or a security decision already has its own binding.
+                        next false if Ism.securityVersions.has_key?(request) || !dependency.providerVersion.empty?
+                        next false if matches.any? { |candidate| !candidate.providedEnvironment.empty? }
+                        release = matches.max_by { |candidate| SemanticVersion.parse(candidate.version) }
+                        next false if Ism.securityAssessment.try(&.exposed(software: release, installed: false))
+                        pins[request] = release.version
+                        true
+                    end
+                end
+                return [] of String unless compatible.size == 1
+                @reused.merge!(selections[compatible.first])
+                compatible
+            end
+
             # Keep different groups independent and evaluate their limits after merging.
-            def resolve : Hash(String, Array(String))
+            def resolve(roots, versions) : Hash(String, Array(String))
                 result = Hash(String, Array(String)).new
 
                 @groups.each do |key, software|
@@ -56,6 +116,9 @@ module ISM
 
                     software.optionGroups.each do |group|
                         members = group.selection(@requests[key], software)
+                        if members.empty? && group.minimum == 1 && group.defaultOption.empty?
+                            members = reuse(key, software, group, roots, versions)
+                        end
                         @conflict ||= group.conflict(key, members)
                         selected.concat(members)
                     end

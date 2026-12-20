@@ -3,183 +3,89 @@ module ISM
         class DependencyGraph
 
             class Reader
+                alias Branch = Tuple(String, String)
+                alias Index = Hash(Branch, String)
 
-                @nodes = Array(Tuple(Information?, String)).new
-                @offsets = Hash(Tuple(String, String), Tuple(Int32, Int32, Int32)).new
-                @verified = Hash(Int32, Bool).new
-                @start = 0_i64
-
-                def initialize(@file : File)
-                end
-
-                def close
-                    @file.close
-                end
-
-                private def field(prefix : String)
-                    line = @file.gets(Default::LineLimit, chomp: true)
-                    if !line || !line.valid_encoding? || !line.starts_with?(prefix)
-                        raise ArgumentError.new(Default::Invalid)
-                    end
-                    return line.byte_slice(prefix.bytesize, line.bytesize - prefix.bytesize)
-                end
-
-                # Read the small directory of offsets, leaving candidate lists on disk.
-                def readIndex(root : Information, catalogue : Hash(String, Information))
-                    if @file.read_string(Default::Header.bytesize) != Default::Header ||
-                       field("") != DependencyGraph.checksum(path: root.filePath) || field("") != Default::Index
-                        raise ArgumentError.new(Default::Invalid)
-                    end
-
-                    seen = Set(String).new
-                    line = field("")
-                    until line == Default::Branches
-                        id = @nodes.size
-                        if line != "#{Default::Node}#{id}"
-                            raise ArgumentError.new(Default::Invalid)
-                        end
-                        port = field(Default::Port)
-                        name = field(Default::Name)
-                        version = field(Default::Version)
-                        checksum = field(Default::Checksum)
-                        if field("") != Default::Locations
-                            raise ArgumentError.new(Default::Invalid)
-                        end
-                        key = "@#{port}:#{name}-#{version}"
-                        if !seen.add?(key) || (id.zero? && key != root.fullVersionName)
-                            raise ArgumentError.new(Default::Invalid)
-                        end
-                        software = catalogue[key]?
-                        @nodes << {software, checksum}
-                        entries = software ? DependencyGraph.entries(software: software) : nil
-                        slot = 0
-                        line = field("")
-                        while line.starts_with?(Default::Option)
-                            offset = field(Default::Offset).to_i
-                            length = field(Default::Length).to_i
-                            if offset < 0 || length <= 0 || length > Default::BranchLimit
-                                raise ArgumentError.new(Default::Invalid)
-                            end
-                            pair = entries.try { |list| list[slot]? }
-                            if pair && line == "#{Default::Option}#{Core::Data.encodeScalar(pair[0])}"
-                                dependency = pair[1]
-                                @offsets[{dependency.fullName, dependency.versionDescriptor}] ||= {id, offset, length}
-                            end
-                            slot += 1
-                            line = field("")
+                # A damaged row is a local miss. Recipe data always supplies the constraint.
+                def self.load(path : String, budget = Default::Limit) : Index
+                    result = Index.new
+                    info = File.info?(path, follow_symlinks: false)
+                    return result unless info && info.file? && info.size <= {budget, Default::Limit}.min
+                    File.open(path) do |file|
+                        return result unless file.info.same_file?(info)
+                        return result unless file.read_string(Default::Header.bytesize) == Default::Header
+                        file.each_line do |line|
+                            fields = line.split('\t', limit: 3)
+                            next unless fields.size == 3
+                            result[{fields[0], fields[1]}] = line
                         end
                     end
-                    if @nodes.empty?
-                        raise ArgumentError.new(Default::Invalid)
-                    end
-                    @start = @file.pos
+                    result
+                rescue IO::Error | ArgumentError
+                    Index.new
                 end
 
-                # Paths always come from the local catalogue, never from the index.
-                private def verified(id : Int32, software : Information)
-                    local, checksum = @nodes[id]
-                    if !local || local.fullVersionName != software.fullVersionName
-                        return false
-                    end
-                    return @verified[id] ||= DependencyGraph.checksum(path: software.filePath) == checksum
-                end
-
-                def candidates(key : Tuple(String, String), available : AvailableSoftware) : Array(Information)?
-                    location = @offsets[key]?
-                    return nil unless location
-                    id, offset, length = location
-                    owner = @nodes[id][0]
-                    return nil unless owner && verified(id: id, software: owner)
-                    return nil if @start + offset + length > @file.size
-                    @file.seek(@start + offset)
-                    lines = @file.read_string(length).lines
-                    return nil unless lines.shift == "#{Default::Target}#{key[0]}" &&
-                                      lines.shift == "#{Default::Requirement}#{Core::Data.encodeScalar(key[1])}" &&
-                                      lines.shift == "#{Default::Inventory}#{DependencyGraph.inventory(available: available)}" &&
-                                      lines.shift == Default::Candidates
-
-                    # Reject omitted, added, duplicated or reordered candidates, even in a
-                    # well-formed graph. Recheck once per distinct live requirement.
-                    matches = DependencyGraph.matches(available: available, requirement: key[1])
-                    return nil if lines.size != matches.size || lines.empty?
-                    remaining = matches.to_h { |entry| {entry.fullVersionName, entry} }
-                    result = Array(Information).new
-                    lines.each do |line|
-                        reference = line.strip.to_i
-                        return nil if reference.negative?
-                        candidate = @nodes[reference][0]
-                        return nil unless candidate
-                        entry = remaining.delete(candidate.fullVersionName)
-                        return nil unless entry && verified(id: reference, software: entry)
-                        if !result.empty? && SemanticVersion.parse(result.last.version) <= SemanticVersion.parse(entry.version)
-                            return nil
-                        end
-                        result << entry
-                    end
-                    return result
-                rescue
-                    return nil
+                def self.branch(line : String?)
+                    return nil unless line
+                    fields = line.split('\t', limit: 5)
+                    return nil unless fields.size == 5
+                    digest = fields.pop
+                    return nil unless Digest::SHA512.hexdigest(fields.join("\t")) == digest
+                    {fields[2], fields[3]}
                 end
             end
 
-            # The lifetime of all cached choices is one installation plan.
             class Plan
-
-                @remainingBytes : Int64
-                @readers = Array(Reader).new
-                @catalogue = Hash(String, Information).new
-                @choices = Hash(Tuple(String, String), Array(Information)?).new
+                @loaded = Set(String).new
+                @rows = Reader::Index.new
+                @remaining : Int64 = Default::Budget.to_i64
+                @matches = Hash(Tuple(String, String, String), Array(Information)).new
 
                 def initialize(roots : Array(Information))
-                    @remainingBytes = Default::Limit.to_i64
-                    roots.uniq { |entry| entry.fullVersionName }.each do |root|
-                        break if @readers.size >= Default::ReaderLimit
-                        path = File.join(root.mainDirectoryPath, Default::Filename)
-                        openIndex(root: root, path: path)
-                    end
+                    roots.each { |root| register(root) }
                 end
 
-                private def openIndex(root : Information, path : String)
-                    info = File.info?(path, follow_symlinks: false)
-                    return unless info && info.file? && info.size <= @remainingBytes
-                    @remainingBytes -= info.size
-                    reader = Reader.new(File.open(path))
-                    if @catalogue.empty?
-                        Ism.softwares.each do |available|
-                            available.versions.each { |entry| @catalogue[entry.fullVersionName] = entry }
+                def register(owner : Information)
+                    return unless @remaining > 0 && @loaded.add?(owner.fullVersionName)
+                    path = File.join(owner.mainDirectoryPath, Default::Filename)
+                    size = File.info?(path, follow_symlinks: false).try(&.size)
+                    return unless size && size <= @remaining && size <= Default::Limit
+                    @remaining -= size
+                    @rows.merge!(Reader.load(path, size))
+                rescue IO::Error
+                    # Graph files are optional.
+                end
+
+                # Accept a precomputed order only for the complete live set, newest first.
+                private def ordered(matches, row, inventory)
+                    if row && row[0] == inventory
+                        remaining = matches.to_h { |entry| {entry.version, entry} }
+                        result = [] of Information
+                        order = row[1].split(',')
+                        order.each do |version|
+                            entry = remaining.delete(version)
+                            break unless entry
+                            break if !result.empty? && SemanticVersion.parse(result.last.version) <= SemanticVersion.parse(version)
+                            result << entry
                         end
+                        return result if result.size == matches.size && order.size == matches.size
                     end
-                    reader.readIndex(root: root, catalogue: @catalogue)
-                    @readers << reader
-                rescue
-                    reader.try { |entry| entry.close }
+                    matches.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
                 end
 
                 def select(dependency : Dependency, available : AvailableSoftware) : Information
                     requirement = dependency.versionDescriptor
-                    return available.greatestVersion(condition: requirement) if @readers.empty?
-                    key = {dependency.fullName, requirement}
-                    choices = @choices.fetch(key) do
-                        found = nil
-                        @readers.each do |reader|
-                            found = reader.candidates(key: key, available: available)
-                            break if found
-                        end
-                        @choices[key] = found
-                    end
-                    if !choices
-                        return available.greatestVersion(condition: requirement)
-                    end
+                    name = dependency.fullName
+                    inventory = DependencyGraph.inventory(available)
+                    choices = @matches[{name, requirement, inventory}] ||= ordered(
+                        DependencyGraph.matches(available, requirement), Reader.branch(@rows[{name, requirement}]?), inventory)
                     if requirement != ">=0.0.0" && (requirement.includes?('>') || requirement.includes?('<'))
                         installed = choices.find { |entry| Ism.softwareIsInstalled(entry) }
                         return installed if installed
                     end
-                    return choices.first
+                    choices.first? || Information.new
                 end
 
-                def close
-                    @readers.each { |reader| reader.close }
-                end
             end
         end
     end
