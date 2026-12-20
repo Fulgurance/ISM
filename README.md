@@ -29,12 +29,18 @@ Want a Plasma desktop with KWin and SDDM? Choose each one separately. You can ch
 Start by reviewing your selections.
 
 ```sh
-ism system component list
+ism system component show
+ism system component Architecture select X86
+ism system component Kernel select Linux-Kernel-Sources
+ism system component C-Library select Glibc
+ism system component Init select Openrc
+ism system component Shell activate Bash
+ism system component Bootloader select Grub
 ```
 
 ![Component selections including Glibc, OpenRC, Btrfs tools, LVM2, Bash, Plasma, KWin and SDDM.](Documentation/README/Components.png)
 
-Green values show active options and selected providers. A component marked `none` can still have requirements in its recipe.
+Each component lists its available providers. The selected providers are marked with `(selected)`.
 
 The list also gives you a way to check your changes. Run the same command again after activating an option to see it alongside the rest of your system.
 
@@ -56,17 +62,17 @@ ism system component FileSystem activate Lvm2
 ### Choose the desktop one layer at a time
 
 ```sh
-ism system component GraphicalServer activate Wayland
+ism system component GraphicalServer activate Wayland-Protocols
 ism system component GraphicalServer activate Xwayland
 ism system component DesktopEnvironment activate Plasma-Desktop
 ism system component WindowManager activate Kwin
 ism system component DisplayManager activate Sddm
 ```
 
-The Wayland option requests Wayland-Protocols. Xwayland supports X11 applications in a Wayland session. If you no longer need that option, remove just that request with the CLI’s `desactivate` command.
+Wayland-Protocols supplies additional Wayland protocol definitions. Xwayland supports X11 applications in a Wayland session. If you no longer need that option, remove just that request with the CLI’s `deactivate` command.
 
 ```sh
-ism system component GraphicalServer desactivate Xwayland
+ism system component GraphicalServer deactivate Xwayland
 ```
 
 ### Choose a provider once
@@ -74,7 +80,8 @@ ism system component GraphicalServer desactivate Xwayland
 Some choices affect several recipes. Select a C library and ISM can use that decision wherever another component needs a particular implementation.
 
 ```sh
-ism software C-Library selectdependency Glibc
+ism system component C-Library show
+ism system implementation Argp show
 ```
 
 | Required functionality | With Glibc | With Musl |
@@ -85,7 +92,9 @@ ism software C-Library selectdependency Glibc
 
 ## Explore ports and software
 
-A port is a collection of recipes. Each recipe tells ISM where to find the source, how to build it and what it requires. You can open a remote repository or a local directory.
+Each port has a mandatory root `Information.inf` declaring its name, description and type. Open the component and implementation ports alongside the software ports. Software recipes live in `Name/Version/`, while each component or implementation uses `Name/Information.inf`. The catalogue checks directory names exactly. Local Git repositories must contain these changes in the checked-out commit.
+
+A software port is a collection of recipes. Each recipe tells ISM where to find the source, how to build it and what it requires. You can open a remote repository or a local directory.
 
 ```sh
 ism port open https://github.com/Fulgurance/ProgrammingLanguages-Main

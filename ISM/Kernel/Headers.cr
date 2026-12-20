@@ -232,18 +232,16 @@ module ISM
 
         private def latestSources(name : String, excluding = Set(String).new)
             kernelSources.select do |item|
-                item.fullName.compare(name, case_insensitive: true) == 0 && !blocked?(item) &&
+                (name.empty? || item.fullName.compare(name, case_insensitive: true) == 0) &&
+                    item.architectures.includes?(@settings.systemTargetArchitecture) && !blocked?(item) &&
                     !excluding.includes?(item.fullVersionName) && !@pendingSoftwareInstallations.includes?(item.fullVersionName)
             end.max_by? { |item| SemanticVersion.parse(item.version) }
         end
 
         private def headerCandidate(incoming : Software::Information)
-            selected = selectedKernel(identityOnly: true)
-            active = selected.name.presence ? selected.fullName : headerOwner.try(&.fullName)
-            return nil if active && active != incoming.fullName
             excluded = Set{incoming.fullVersionName}
             replacedVersion(incoming).try { |item| excluded << item.fullVersionName }
-            latest = latestSources(incoming.fullName, excluded)
+            latest = latestSources("", excluded)
             return latest if latest && SemanticVersion.parse(latest.version) > SemanticVersion.parse(incoming.version)
             incoming
         end
@@ -317,16 +315,6 @@ module ISM
         # are already installed. A parallel source installation cannot do this.
         def selectKernelSources(name : String)
             provider = latestSources(name) || raise IO::Error.new("No installed kernel sources for #{name}")
-            if headerOwner.try(&.fullVersionName) != provider.fullVersionName
-                transfer = regenerateHeaders(provider)
-                unlock = targetSystemInformation.handleChroot
-                begin
-                    Core::Security.unlockSystemAccess(self) if unlock
-                    publishKernelHeaders(transfer)
-                ensure
-                    Core::Security.lockSystemAccess(self) if unlock
-                end
-            end
             KernelSettings.save(provider)
         end
 
@@ -344,7 +332,7 @@ module ISM
             selected = selectedKernel(identityOnly: true)
             if owner = headerOwner
                 if removed.includes?(owner.fullVersionName)
-                    fallback = latestSources(owner.fullName, removed)
+                    fallback = latestSources("", removed)
                     unless fallback
                         raise IO::Error.new("Select another kernel source provider before removing #{owner.fullVersionName}.")
                     end

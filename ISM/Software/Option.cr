@@ -54,7 +54,7 @@ module ISM
             def dependencies(allowDeepSearch = false, includeInstalled = false) : Array(Software::Dependency)
                 result = Array(Software::Dependency).new
 
-                effective(@dependencies, false, @active).each do |dependency|
+                Ism.registry.expand(effective(@dependencies, false, @active)).each do |dependency|
                     if includeInstalled || allowDeepSearch || !Ism.softwareIsInstalled(dependency.information)
                         result.push(dependency)
                     end

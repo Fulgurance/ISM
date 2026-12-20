@@ -206,7 +206,7 @@ module ISM
         end
 
         def self.softwareNumber(name : String) : Int32
-            return Dir.glob("#{self.directoryPath(name)}/*").size
+            return Dir.glob("#{self.directoryPath(name)}/*").count { |path| Dir.exists?(path) }
 
             rescue exception
                 ISM::Error.show(className: "ISM::Port",
@@ -285,12 +285,13 @@ module ISM
             Dir.mkdir(staging, 0o700)
 
             begin
-                checkoutPath = File.join(staging, "checkout")
+                checkoutPath = File.join(staging, @name)
 
                 if @localDirectory
                     stageLocalDirectory(checkoutPath: checkoutPath)
                 else
                     cloneOpeningCheckout(staging: staging, checkoutPath: checkoutPath)
+                    validateTree(checkoutPath)
                 end
 
                 keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
@@ -339,6 +340,19 @@ module ISM
             end
 
             Dir.mkdir(checkoutPath)
+            copyDescriptor(source, checkoutPath)
+            if Component.descriptor(checkoutPath, @name, "Port")["TYPE"].first != "Software"
+                Dir.children(source).reject(&.starts_with?(".")).each do |entry|
+                    child = File.join(source, entry)
+                    next unless localDirectoryEntry?(child)
+                    raise ArgumentError.new("Unexpected software versions in #{child}") if Dir.children(child).any? { |name| localDirectoryEntry?(File.join(child, name)) }
+                    target = File.join(checkoutPath, entry)
+                    Dir.mkdir(target)
+                    copyDescriptor(child, target)
+                end
+                validateTree(checkoutPath)
+                return
+            end
             count = 0
 
             Dir.children(source).sort.each do |softwareName|
@@ -348,6 +362,7 @@ module ISM
                     next
                 end
 
+                raise ArgumentError.new("Unexpected unversioned entry in #{softwarePath}") if File.exists?(File.join(softwarePath, Filename::Information))
                 advisory = Core::Security::Vulnerability::Default::Filename
                 catalogue = File.join(softwarePath, advisory)
                 if File.info?(catalogue, follow_symlinks: false)
@@ -414,6 +429,31 @@ module ISM
 
         # Checks the staged recipe against the layout used by the installed software database.
         # Example: Hello/1.0.0 must declare Hello and version 1.0.0.
+        private def copyDescriptor(source, destination)
+            contents = PatchInformation.readRegular(path: File.join(source, Filename::Information))
+            File.write(File.join(destination, Filename::Information), contents)
+        end
+
+        private def validateTree(root)
+            kind = Component.descriptor(root, @name, "Port")["TYPE"].first
+            Dir.children(root).each do |entry|
+                next if entry.starts_with?(".") || entry == Filename::Information
+                path = File.join(root, entry)
+                next unless localDirectoryEntry?(path)
+                if kind == "Software"
+                    raise ArgumentError.new("Unexpected unversioned entry in #{path}") if File.exists?(File.join(path, Filename::Information))
+                    Dir.children(path).each do |version|
+                        folder = File.join(path, version)
+                        next unless localDirectoryEntry?(folder)
+                        validateLocalRecipe(folder, entry, version)
+                    end
+                else
+                    raise ArgumentError.new("Unexpected software versions in #{path}") if Dir.children(path).any? { |name| localDirectoryEntry?(File.join(path, name)) }
+                    Component.descriptor(path, entry, kind)
+                end
+            end
+        end
+
         private def validateLocalRecipe(path : String, softwareName : String, version : String)
             information = Software::Information.loadConfiguration(File.join(path, Filename::Information))
 
@@ -633,6 +673,7 @@ module ISM
                 return false
             end
 
+            return true if File.file?(File.join(softwarePath, Filename::Information))
             return Dir.children(softwarePath).any? do |version|
                 File.file?(File.join(softwarePath, version, Filename::Information))
             end
@@ -666,7 +707,7 @@ module ISM
             previous = File.join(staging, "previous")
 
             begin
-                checkout = File.join(staging, "checkout")
+                checkout = File.join(staging, @name)
                 stageLocalDirectory(checkoutPath: checkout)
                 keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
                 newEntries = approvePublicKeys(checkoutPath: checkout, keyring: keyring)
@@ -728,9 +769,21 @@ module ISM
 
             nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD", failure: Default::CouldNotResolveTheFetchedCommitText)
             if !nextRevision || previousRevision == nextRevision
+                validateTree(path)
                 return
             end
 
+            # Check the fetched tree in isolation before moving the live checkout.
+            stage = File.join(File.dirname(path), "#{Default::OpeningDirectoryPrefix}#{Random::Secure.hex(12)}")
+            Dir.mkdir(stage, 0o700)
+            candidate = File.join(stage, @name)
+            begin
+                runSynchronizationGit(path: path, arguments: ["worktree", "add", "--detach", candidate, nextRevision])
+                validateTree(candidate)
+            ensure
+                runSynchronizationGit(path: path, arguments: ["worktree", "remove", "--force", candidate]) if File.exists?(File.join(candidate, ".git"))
+                FileUtils.rm_rf(stage)
+            end
             updateSynchronizationCheckout(path: path, revision: nextRevision)
         end
 

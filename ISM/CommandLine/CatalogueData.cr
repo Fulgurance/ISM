@@ -4,7 +4,7 @@ module ISM
         # Increase the format number whenever the parser or the stored fields change.
         class CatalogueData
             Filename = "Catalogue.data"
-            Header = "ISM-DATA-1\n"
+            Header = "ISM-DATA-2\n"
             Limit = 32 * 1024 * 1024
             MaxRecord = 1024 * 1024
             @records = Hash(String, String).new
@@ -133,7 +133,7 @@ module ISM
                     return cached if stamp.starts_with?("#{cached.port}/#{cached.name}/#{cached.version}\t")
                 end
                 software = yield
-                return software if !@writable || software.isSystemComponent
+                return software if !@writable
                 # A marker keeps special recipes lazy while requiring the live parser.
                 if software.conditions || software.options.any?(&.conditions) ||
                    !software.resources.empty? || !software.providedEnvironment.empty? ||

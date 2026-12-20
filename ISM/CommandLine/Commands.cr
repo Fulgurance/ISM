@@ -143,7 +143,7 @@ module ISM
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::List, ISM::Option::System::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -186,10 +186,10 @@ module ISM
                  ISM::Option::Software::AddPatch, ISM::Option::Software::DeletePatch
                 return [ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
-                 ISM::Option::Software::SelectDependency, ISM::Option::System::Component::Activate,
-                 ISM::Option::System::Component::Desactivate, ISM::Option::System::Component::Setup,
-                 ISM::Option::System::Component::SetupAll
+                 ISM::Option::Software::SelectDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
+            when ISM::Option::System::Component::Activate, ISM::Option::System::Component::Deactivate, ISM::Option::System::Component::Select
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Software::Clean,
                  ISM::Option::System::Kernel::Change
@@ -221,7 +221,7 @@ module ISM
                 loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::List, ISM::Option::System::Implementation::Show
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.

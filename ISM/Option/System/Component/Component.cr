@@ -1,80 +1,94 @@
-module ISM
+module ISM::Option
+  class System
+    class Component < CommandLine::Option
+      def initialize
+        super("-c", "component", "Inspect system components.", [List.new, Show.new, Select.new, Activate.new, Deactivate.new] of CommandLine::Option,
+          usage: "ism system component [name] [action]", examples: ["ism system component show"])
+      end
 
-    module Option
-
-        class System
-
-            class Component < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-c"
-                    LongText = "component"
-                    Description = "Manage and configure system components."
-                    Usage = "#{CommandLine::Default::Name} system component [command]"
-                    Examples = Array(String){
-                        "#{CommandLine::Default::Name} system component list",
-                        "#{CommandLine::Default::Name} system component DisplayManager activate Sddm"
-                    }
-                    UnknownComponent = "No component named %s was found. Run #{CommandLine::Default::Name} system component list."
-                    UnknownOption = "No option named %s was found for %s."
-                    Enabled = "Enabling the option %s for the component %s"
-                    Disabled = "Disabling the option %s for the component %s"
-                    Options = [ Option::System::Component::List.new,
-                                Option::System::Component::Setup.new,
-                                Option::System::Component::SetupAll.new,
-                                Option::System::Component::Activate.new,
-                                Option::System::Component::Desactivate.new]
-
-                end
-
-                def initialize
-                    super(  Default::ShortText,
-                            Default::LongText,
-                            Default::Description,
-                            Default::Options,
-                            usage: Default::Usage,
-                            examples: Default::Examples)
-                end
-
-                # Only change a component option after both names have been resolved.
-                # Example: DisplayManager activate Sddm updates the DisplayManager settings.
-                def self.changeOption(componentName : String, optionName : String, enabled : Bool)
-                    component = Ism.getSoftwareInformation(userEntry: componentName, allowSearchByNameOnly: true, searchComponentsOnly: true)
-
-                    if !component.isValid
-                        Core::Notification.error(message: Default::UnknownComponent % componentName.inspect, error: nil)
-                        Ism.exitProgram(code: ISM::Core::ExitCode::UnknownComponent)
-                        return
-                    end
-
-                    selection = component.options.find do |entry|
-                        entry.name.downcase == optionName.downcase
-                    end
-
-                    if !selection
-                        Core::Notification.error(message: Default::UnknownOption % {optionName.inspect, component.name}, error: nil)
-                        Ism.exitProgram(code: ISM::Core::ExitCode::UnknownOption)
-                        return
-                    end
-
-                    if enabled
-                        component.enableOption(selection.name)
-                    else
-                        component.disableOption(selection.name)
-                    end
-
-                    component.saveSelection(optionName: selection.name)
-                    message = enabled ? Default::Enabled : Default::Disabled
-                    port = ISM::Port.colouredDisplayName(name: component.port, remoteColour: Core::Colour::Default::Red)
-                    software = "#{port}:#{component.name.colorize(Core::Colour::Default::Green)}"
-                    Core::Notification.runningProcess(message % {selection.name.colorize(Core::Colour::Default::Green), software})
-                end
-
-            end
-
+      class List < CommandLine::Option
+        def initialize
+          super("-sh", "show", "Show component information or selection.",
+            usage: "ism system component show", examples: ["ism system component show"], minimumArguments: 0, subjectFirst: false)
         end
 
+        def start
+          Ism.registry.display("Component")
+        end
+      end
+
+      class Show < CommandLine::Option
+        def initialize
+          super("-sh", "show", "Show component information or selection.",
+            usage: "ism system component [name] show", examples: ["ism system component [name] show"], minimumArguments: 1, subjectFirst: true)
+        end
+
+        def start
+          Ism.registry.display("Component", ARGV[2])
+        end
+      end
+
+      class Select < CommandLine::Option
+        def initialize
+          super("-se", "select", "Select component information or selection.",
+            usage: "ism system component [name] select [software]", examples: ["ism system component [name] select [software]"], minimumArguments: 2, subjectFirst: true)
+        end
+
+        def start
+          Ism.registry.display("Component", ARGV[2], "select", ARGV[4])
+        end
+      end
+
+      class Activate < CommandLine::Option
+        def initialize
+          super("-ac", "activate", "Activate component information or selection.",
+            usage: "ism system component [name] activate [software]", examples: ["ism system component [name] activate [software]"], minimumArguments: 2, subjectFirst: true)
+        end
+
+        def start
+          Ism.registry.display("Component", ARGV[2], "activate", ARGV[4])
+        end
+      end
+
+      class Deactivate < CommandLine::Option
+        def initialize
+          super("-de", "deactivate", "Deactivate component information or selection.",
+            usage: "ism system component [name] deactivate [software]", examples: ["ism system component [name] deactivate [software]"], minimumArguments: 2, subjectFirst: true)
+        end
+
+        def start
+          Ism.registry.display("Component", ARGV[2], "deactivate", ARGV[4])
+        end
+      end
     end
 
+    class Implementation < CommandLine::Option
+      def initialize
+        super("-i", "implementation", "Inspect system implementations.", [List.new, Show.new] of CommandLine::Option,
+          usage: "ism system implementation [name] [action]", examples: ["ism system implementation show"])
+      end
+
+      class List < CommandLine::Option
+        def initialize
+          super("-sh", "show", "Show implementation information or selection.",
+            usage: "ism system implementation show", examples: ["ism system implementation show"], minimumArguments: 0, subjectFirst: false)
+        end
+
+        def start
+          Ism.registry.display("Implementation")
+        end
+      end
+
+      class Show < CommandLine::Option
+        def initialize
+          super("-sh", "show", "Show implementation information or selection.",
+            usage: "ism system implementation [name] show", examples: ["ism system implementation [name] show"], minimumArguments: 1, subjectFirst: true)
+        end
+
+        def start
+          Ism.registry.display("Implementation", ARGV[2])
+        end
+      end
+    end
+  end
 end

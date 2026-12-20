@@ -226,23 +226,6 @@ module ISM
                                 exception: exception)
         end
 
-        def recordSelectedKernel
-            @information.uniqueDependencies.each do |group|
-                if entry = group.find { |item| @information.uniqueDependencyIsEnabled(item) }
-                    Ism.selectKernelSources(entry)
-                    return
-                end
-            end
-            raise IO::Error.new("No kernel source dependency selected.")
-
-            rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "recordSelectedKernel",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
-        end
-
         def prepareKernelSourcesInstallation
             staged = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath)
             makeDirectoryNoChroot(File.join(staged, KernelHeaders::Default::SourcesDirectory))
@@ -3230,10 +3213,12 @@ module ISM
             ISM::Core::Notification.informationCode(message)
         end
 
-        def component(name : String) : Software::Information
-            return Ism.getSoftwareInformation(  userEntry: name,
-                                                allowSearchByNameOnly: true,
-                                                searchComponentsOnly: true)
+        def component(name : String) : String
+            key = "Component:#{name}"
+            Ism.registry.validate(key)
+            selected = Ism.registry.choices(key)
+            raise ArgumentError.new("Expected one provider for #{name}") unless selected.size == 1
+            selected.first.split(':').last
         end
 
     end

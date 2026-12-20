@@ -131,7 +131,7 @@ module ISM
             # Component selections have their own file. A blacklist never configures a component.
             def saveSelection(optionName : String? = nil)
                 path = settingsFilePath
-                settings = isSystemComponent ? ComponentSettings.load(path: path) : Settings.load(path: path)
+                settings = Settings.load(path: path)
                 settings.record(software: self, optionName: optionName)
                 settings.save(path: path)
             end

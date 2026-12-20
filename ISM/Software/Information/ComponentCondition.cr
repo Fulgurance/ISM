@@ -12,79 +12,16 @@ module ISM
                 end
             end
 
-            # Check the live option flag or the selected dependencies before reusing an
-            # answer. Clearing a required choice must still raise an error.
-            struct Resolution
-                getter active : Bool
-
-                def initialize(@component : Information, @active : Bool, @option : Option? = nil)
-                    @selected = @option ? nil : @component.selectedDependencies.dup
-                end
-
-                def current? : Bool
-                    if option = @option
-                        return option.active == @active
-                    end
-                    @selected == @component.selectedDependencies
-                end
-            end
-
             getter location : String
 
             def initialize(@component : String, @choice : String, @negative : Bool, @location : String)
-                @key = {@component.downcase, @choice.downcase}
-            end
-
-            private def matches(reference, fullName)
-                candidate = reference.starts_with?('@') ? fullName : fullName.partition(':').last
-                reference.compare(candidate, case_insensitive: true) == 0
             end
 
             def satisfied? : Bool
-                active = Ism.componentChoice(@key) { |components| resolve(components) }
+                active = Ism.registry.active?(@component, @choice)
                 active != @negative
             end
 
-            private def resolve(components : Array(Information)?) : Resolution
-                if !components || components.empty?
-                    raise Failure.new("#{@location} Unknown component #{@component}.", Core::ExitCode::UnknownComponent)
-                end
-                if components.map(&.fullName).uniq.size > 1
-                    raise Failure.new("#{@location} Ambiguous component #{@component}. Specify @Port:Component.")
-                end
-                configured = components.select(&.isConfigured)
-                if configured.empty?
-                    raise Failure.new("#{@location} Configure #{@component} before using this requirement.", Core::ExitCode::UnconfiguredSystemComponent)
-                end
-                if configured.size > 1
-                    raise Failure.new("#{@location} Several versions of #{@component} are configured.")
-                end
-
-                component = configured.first
-                choices = component.uniqueDependencies.flatten.uniq.select { |name| matches(@choice, name) }
-                options = component.options.reject(&.isPass).select do |option|
-                    if @choice.starts_with?('@')
-                        option.declaredDependencies.any? { |dep| matches(@choice, dep.fullName) && matches(option.name, dep.fullName) }
-                    else
-                        option.name.compare(@choice, case_insensitive: true) == 0
-                    end
-                end
-                case choices.size + options.size
-                when 0
-                    raise Failure.new("#{@location} Unknown choice #{@choice} for #{@component}.")
-                when 1
-                    if name = choices.first?
-                        if component.getMissingSelectedDependencies.any?(&.includes?(name))
-                            raise Failure.new("#{@location} Select a dependency for #{@component} first.", Core::ExitCode::MissingSelectedDependency)
-                        end
-                        Resolution.new(component, component.uniqueDependencyIsEnabled(name))
-                    else
-                        Resolution.new(component, options.first.active, options.first)
-                    end
-                else
-                    raise Failure.new("#{@location} Ambiguous choice #{@choice} for #{@component}. Specify @Port:Software.")
-                end
-            end
         end
 
         module ConditionalRequirements

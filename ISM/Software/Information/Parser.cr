@@ -24,9 +24,6 @@ module ISM
                     end
                     next if ResourceSections.includes?(section)
                     case section
-                    when Parser::SectionKeywords[:port]
-                        Parser.appendLineToFile(line: section, path: path)
-                        Parser.appendLineToFile(line: "    #{@port}", path: path)
                     when Parser::SectionKeywords[:name]
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@name}", path: path)
@@ -198,7 +195,6 @@ module ISM
                     UnexpectedDistributedChecksum = "Unexpected distributed configuration checksum"
 
                     InvalidInitialSectionMessage = "Line %s\nFile: %s\nInvalid section: %s\nThe file must begin with a valid section heading."
-                    InvalidPortMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared port contains an invalid character."
                     InvalidNameMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared name contains an invalid character."
                     InvalidVersionMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared version contains an invalid character."
                     InvalidArchitectureListMessage = "Line %s\nFile: %s\nIllegal character: %s\nThe declared architecture list contains an invalid character or is incorrectly formatted."
@@ -216,7 +212,9 @@ module ISM
 
                 end
 
-                SectionKeywords = { :port => "PORT",
+                SectionKeywords = { :components => "COMPONENTS", :provides => "PROVIDES",
+                                    :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
+                                    :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
                                     :architectures => "ARCHITECTURES",
@@ -282,11 +280,12 @@ module ISM
                 AllowCodependenciesFilter = DependencyFilter
 
                 def self.fromInformationFile(path : String) : Information
-                    file = File.read_lines(path)
+                    path = File.expand_path(path)
+                    file = PatchInformation.readRegular(path: path).lines
 
                     currentSection = String.new
 
-                    installed = path.includes?("/#{Path::InstalledSoftwaresDirectory}")
+                    installed = File.dirname(File.dirname(File.dirname(File.dirname(path)))) == File.expand_path(File.join(Ism.settings.rootPath, Path::InstalledSoftwaresDirectory)).chomp('/')
                     baseBlock = RequirementBlock.new
                     optionBlock = RequirementBlock.new
 
@@ -296,7 +295,10 @@ module ISM
                     currentOptionDependencies = Array(Dependency).new
                     currentOptionKernelDependencies = Array(String).new
 
-                    port = String.new
+                    folder = File.dirname(path)
+                    port = File.basename(File.dirname(File.dirname(folder)))
+                    raise ArgumentError.new("Obsolete PORT or invalid origin in #{path}") if file.includes?("PORT") || !PortFilter.matches?(port)
+                    raise ArgumentError.new("Reserved PORTCOMMIT in #{path}") if !installed && file.includes?("PORTCOMMIT")
                     name = String.new
                     version = String.new
                     architectures = Array(String).new
@@ -375,19 +377,6 @@ module ISM
                                     next
                                 end
                                 case currentSection
-                                when Parser::SectionKeywords[:port]
-                                    #It is the line declaration for port
-                                    #We ensure the port name pass the filter
-                                    if port.empty?
-                                        if Parser::PortFilter.matches?(strippedLine)
-                                            port = strippedLine
-                                        else
-                                            raise((ISM::Software::Information::Parser::Default::InvalidPortMessage % {index + 1, path, line}))
-                                        end
-                                    else
-                                        #Port already defined
-                                        raise("Line #{index+1}\nFile: #{path}\nInvalid line: #{line}\nThe port has already been defined.")
-                                    end
                                 when Parser::SectionKeywords[:name]
                                     #It is the line declaration for name
                                     #We ensure the name pass the filter
@@ -465,7 +454,7 @@ module ISM
                                     unless installed
                                         next unless baseBlock.accept(line, path, index + 1, 4, false, dependencies.size)
                                     end
-                                    unless Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
+                                    unless (AbstractReference.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine))
                                         raise(Default::InvalidDependencyListMessage % {index + 1, path, line})
                                     end
                                     dependencies << parseDependencyDescriptor(strippedLine)
@@ -512,7 +501,7 @@ module ISM
 
                                     elsif underOptionDependenciesSubSection
                                         next unless optionBlock.accept(line, path, index + 1, 8, false, currentOptionDependencies.size)
-                                        if Parser::DependencyVersionFilter.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine)
+                                        if Parser::DependencyVersionFilter.matches?(strippedLine) || (AbstractReference.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine))
                                             currentOptionDependencies.push(parseDependencyDescriptor(strippedLine))
                                         else
                                             raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
@@ -571,6 +560,9 @@ module ISM
 
                     end
 
+                    unless File.basename(folder) == version && File.basename(File.dirname(folder)) == name
+                        raise ArgumentError.new("Directory mismatch for #{name}-#{version} in #{path}")
+                    end
                     information = Information.new( port,
                                             name,
                                             version,
@@ -586,8 +578,12 @@ module ISM
                                             selectedDependencies,
                                             allowCodependencies)
 
+                    information.installedRecord = installed
                     information.conditions = baseBlock.conditions
-                    information.resources = resources unless resources.empty?
+                    unless resources.empty?
+                        information.resources = resources
+                        information.validateDeclarations
+                    end
                     information.indexKernelFiles do |entry|
                         if entry.installationPass.to_s.strip.empty?
                             raise Core::Data::ParseError.new(Default::MissingPass % {entry.path, path})
@@ -667,7 +663,11 @@ module ISM
                     end
                 end
 
+                AbstractReference = /\A(Component|Implementation):([\w-]+)((?:[><=]+[0-9][\w.-]*)?)(?:\(([\w,-]+)\))?\z/
                 def self.parseDependencyDescriptor(descriptor : String) : Dependency
+                    if match = AbstractReference.match(descriptor)
+                        return Dependency.new(":#{match[1]}", match[2], match[3].presence || ">=0.0.0", match[4]?.try(&.split(',')) || [] of String)
+                    end
                     port = descriptor[1..-1].partition(':').first
                     name = descriptor.gsub("@#{port}:","").partition(/[>=<]+/).first
                     options = descriptor.partition('(').last.gsub(")","").split(",").reject { |entry| entry.empty? }

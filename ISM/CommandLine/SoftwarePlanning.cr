@@ -16,13 +16,11 @@ module ISM
 
         @orderedBranches : Hash(String, Array(Software::Dependency))?
 
-        def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, skipSystemComponents = false, checkPackageChoices = true) : Hash(String, Software::Information)
-            withComponentConditions do
-                resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, skipSystemComponents, checkPackageChoices)
-            end
+        def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, checkPackageChoices = true) : Hash(String, Software::Information)
+            resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, checkPackageChoices)
         end
 
-        private def resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, skipSystemComponents, checkPackageChoices)
+        private def resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, checkPackageChoices)
 
             if @planningSoftware
                 softwares.each do |software|
@@ -44,7 +42,7 @@ module ISM
                 end
 
                 optionPlan = PackageChoices::OptionPlan.new(choices)
-                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, skipSystemComponents, checkPackageChoices, optionPlan, cache, resolvedVersions)
+                plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, checkPackageChoices, optionPlan, cache, resolvedVersions)
                 progress = @softwareCalculation
                 if progress
                     progress.checkConflicts(planned: plan.size)
@@ -97,7 +95,7 @@ module ISM
 
         # Rebuild the reachable graph from its roots so replaced defaults leave no stale dependencies.
         private def expandDependencies(softwares : Array(Software::Information), allowRebuild : Bool,
-                                       allowDeepSearch : Bool, skipSystemComponents : Bool,
+                                       allowDeepSearch : Bool,
                                        checkPackageChoices : Bool, optionPlan : PackageChoices::OptionPlan, cache, resolvedVersions)
             progress = @softwareCalculation
             dependencyHash = Hash(String, Software::Information).new
@@ -108,17 +106,6 @@ module ISM
             processedRequests = Set(Tuple(String, Array(String))).new
             rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
             rootKeys = rootsByKey.keys.to_set
-
-            if !skipSystemComponents
-                @components.each do |component|
-                    if !component.isConfigured
-                        cleanCalculationAnimation
-                        ISM::Core::Notification.calculationDone
-                        ISM::Core::Notification.unconfiguredSystemComponent(component)
-                        exitProgram(code: ISM::Core::ExitCode::UnconfiguredSystemComponent)
-                    end
-                end
-            end
 
             loop do
 
@@ -379,7 +366,7 @@ module ISM
             present.concat(planned)
             groups = Array(Tuple(String, Array(String))).new
 
-            (@components + plan + @installedSoftwares).each do |software|
+            (plan + @installedSoftwares).each do |software|
                 owner = software.fullName.downcase
 
                 software.uniqueDependencies.each do |group|
@@ -475,7 +462,7 @@ module ISM
 
         def getNeededSoftwares : Array(Software::Information)
             refreshSoftwareDatabase
-            withComponentConditions { planInstallation }
+            planInstallation
         end
 
         private def planInstallation : Array(Software::Information)
@@ -680,7 +667,7 @@ module ISM
         # Resolves removal arguments against installed records, including retired recipes.
         # Example: Tool selects Tool 1.0 when it is the only installed version.
         def getExplicitUninstallPlan(requests : Array(String)) : Array(Software::Information)
-            withComponentConditions { planExplicitRemoval(requests) }
+            planExplicitRemoval(requests)
         end
 
         private def planExplicitRemoval(requests : Array(String)) : Array(Software::Information)
@@ -740,7 +727,7 @@ module ISM
         # Keeps the installed graph reachable from favourites and configured components.
         # Example: an installed 1.0 library remains protected even when the ports offer 2.0.
         def getUnneededSoftwares : Array(Software::Information)
-            withComponentConditions { planCleanup }
+            planCleanup
         end
 
         private def planCleanup : Array(Software::Information)
@@ -798,7 +785,9 @@ module ISM
 
         # Includes configured system components as roots even when they have no installed file record.
         private def configuredRemovalComponents : Array(Software::Information)
-            return @components.select { |component| component.isConfigured }
+            @installedSoftwares.select { |item| !@registry.labels(item).empty? }.group_by(&.fullName).values.map do |items|
+                items.max_by { |item| SemanticVersion.parse(item.version) }
+            end
         end
 
         # Uses installed records first when a configured component also has an installation record.
@@ -839,59 +828,23 @@ module ISM
             return !software.passEnabled && dependency.options.all? { |name| software.option(name) }
         end
 
-        # Offer replacement only for a direct request. Dependencies and multiple requested releases coexist.
-        # Example: update targets the most recent installed version, retaining older parallel releases.
+        # Plan replacements per coexistence slot, including simultaneous upgrades.
         def planVersionChanges(automatic : Bool)
             @versionReplacements.clear
-            installed = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.group_by { |entry| entry.fullName }
-
-            @requestedSoftwares.group_by { |entry| entry.fullName }.each do |name, requests|
-                versions = installed[name]?
-                incoming = requests.first
-                previousRequest = @pendingReplacements[incoming.fullVersionName]?
-                if previousRequest
-                    @versionReplacements[incoming.fullVersionName] = previousRequest
+            installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
+            @requestedSoftwares.each do |incoming|
+                next if incoming.passEnabled
+                target = incoming.fullVersionName
+                if previous = @pendingReplacements[target]?
+                    @versionReplacements[target] = previous
                     next
                 end
-
-                if automatic && versions && requests.size > 1
-                    # An additional patch rebuild must not turn the upgrade into a parallel installation.
-                    previous = versions.max_by { |entry| SemanticVersion.parse(entry.version) }
-                    requests.each do |request|
-                        if SemanticVersion.parse(request.version) > SemanticVersion.parse(previous.version)
-                            @versionReplacements[request.fullVersionName] = previous.fullVersionName
-                        end
-                    end
-                    next
-                end
-
-                if !versions || requests.size > 1 || incoming.passEnabled || versions.any? { |entry| entry.version == incoming.version }
-                    next
-                end
-
-                versions = versions.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse
-                if automatic
-                    previous = versions.first
-                    if SemanticVersion.parse(previous.version) >= SemanticVersion.parse(incoming.version)
-                        next
-                    end
-                else
-                    Core::Notification.versionChoice(incoming: incoming, versions: versions)
-                    answer = gets
-                    choice = answer.try { |line| line.strip.to_i? }
-
-                    if !choice || choice < 1 || choice > versions.size + 1
-                        raise ArgumentError.new(Default::InvalidVersionSelection)
-                    end
-
-                    if choice == versions.size + 1
-                        next
-                    end
-
-                    previous = versions[choice - 1]
-                end
-
-                @versionReplacements[incoming.fullVersionName] = previous.fullVersionName
+                releases = installed[incoming.fullName]?
+                next unless releases
+                prior = releases.find { |old| old.slot == incoming.slot || old.slot.empty? || incoming.slot.empty? }
+                next unless prior && prior.version != incoming.version
+                next if automatic && SemanticVersion.parse(prior.version) > SemanticVersion.parse(incoming.version)
+                @versionReplacements[target] = prior.fullVersionName
             end
         end
 
@@ -907,6 +860,14 @@ module ISM
 
             # The last build of each release is the one left installed.
             incoming = plan.reject(&.passEnabled).to_h { |entry| {entry.fullVersionName, entry} }.values
+            retainedSlots = completedInstalledSoftwares.reject { |item| item.passEnabled || @versionReplacements.has_value?(item.fullVersionName) }
+            (retainedSlots + incoming).uniq(&.fullVersionName).group_by(&.fullName).each do |name, releases|
+                next if releases.size < 2
+                if releases.any?(&.slot.empty?) || releases.map(&.slot).uniq.size < releases.size
+                    raise ArgumentError.new("Incompatible parallel releases for #{name}: #{releases.map(&.version).join(", ")}")
+                end
+            end
+            incoming.each { |entry| @registry.checkPlan(entry) }
             installedNames = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.map { |entry| entry.fullVersionName }.to_set
             changes = incoming.select do |entry|
                 @versionReplacements.has_key?(entry.fullVersionName) || installedNames.includes?(entry.fullVersionName)
@@ -918,16 +879,13 @@ module ISM
 
             identities = incoming.map { |entry| entry.fullVersionName }.to_set
             removed = @versionReplacements.values.to_set
-            components = configuredRemovalComponents
-
             @versionReplacements.each do |target, previous|
-                if !identities.includes?(target) || !installedNames.includes?(previous) || identities.includes?(previous) ||
-                    components.any? { |entry| entry.fullVersionName == previous }
+                if !identities.includes?(target) || !installedNames.includes?(previous) || identities.includes?(previous)
                     raise ArgumentError.new(Default::InvalidReplacement % {previous, target})
                 end
             end
 
-            installed = completedInstalledSoftwares + components
+            installed = completedInstalledSoftwares
             retained = installed.reject { |entry| removed.includes?(entry.fullVersionName) || identities.includes?(entry.fullVersionName) }
             original = installed.group_by { |entry| entry.fullName.downcase }
             projected = (retained + incoming).group_by { |entry| entry.fullName.downcase }
@@ -949,25 +907,27 @@ module ISM
         end
 
         def getSoftwaresToUpdate : Array(Software::Information)
-            withComponentConditions { planUpdates }
+            planUpdates
         end
 
         private def planUpdates : Array(Software::Information)
             softwareToUpdate = Array(Software::Information).new
             skippedUpdates = false
 
-            # Consider a version upgrade only for the most recent installed release.
+            # Update each retained series separately. Full releases keep their own identity.
             # Check every retained release against its own installed patch sequence.
             refreshSoftwareDatabase
             installedVersions = completedInstalledSoftwares.reject { |entry| entry.passEnabled }
 
-            installedVersions.group_by { |entry| entry.fullName }.each do |name, releases|
+            installedVersions.group_by { |entry| {entry.fullName, entry.slot} }.each do |key, releases|
+                name, slot = key
                 available = @catalogueIndex[name.downcase]?
                 if !available || available.fullName != name
                     next
                 end
 
-                available = permitted(available)
+                eligible = permitted(available).versions.select { |candidate| candidate.slot == slot }
+                available = AvailableSoftware.new(available.port, available.name, eligible)
                 if available.versions.empty?
                     next
                 end

@@ -12,7 +12,6 @@ module ISM
                 ArchiveExtensionName = ".tar.xz"
                 ArchiveSha512ExtensionName = ".sha512"
                 ArchiveSignatureExtensionName = ".sig"
-                SystemComponentSoftwareClassName = "ComponentSoftware"
                 KernelSourcesSoftwareClassName = "KernelSourcesSoftware"
                 TargetClass = /^\s*class\s+Target\s*<\s*(?:::)?ISM::([A-Z]\w*(?:::[A-Z]\w*)*)\s*(?:#.*)?$/
 
@@ -393,25 +392,10 @@ module ISM
                 type == Default::KernelSourcesSoftwareClassName
             end
 
-            def isSystemComponent : Bool
-                return (type == Default::SystemComponentSoftwareClassName)
-
-                rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "isSystemComponent",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
-            end
-
             def isConfigured : Bool
                 path = settingsFilePath
                 if !File.exists?(path)
                     return false
-                end
-
-                if isSystemComponent
-                    return true
                 end
 
                 choices = Settings.load(path: path)
@@ -497,10 +481,6 @@ module ISM
             end
 
             def settingsFilePath : String
-                if isSystemComponent
-                    return File.join(Ism.settings.rootPath, Path::SettingsComponentsDirectory, @port, @name, @version, Filename::SoftwareSettings)
-                end
-
                 return Settings.path(root: Ism.settings.rootPath, port: @port, name: @name, version: @version)
             end
 
@@ -630,7 +610,11 @@ module ISM
 
             # Local requirements are evaluated in the target root. Never export them as port metadata.
             def recipeDependencies : Array(Software::Dependency)
-                return effective(@dependencies, false)
+                entries = Ism.registry.expand(effective(@dependencies, false))
+                if @resources.has_key?("COLLECTCOMPONENTS") && !@installedRecord
+                    entries = entries + Ism.registry.collect
+                end
+                return entries
             end
 
             @localDependencies : Array(Software::Dependency)?

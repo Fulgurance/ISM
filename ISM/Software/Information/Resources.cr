@@ -88,7 +88,7 @@ module ISM
     class Software
         class Information
             ShellRegistryPath = "etc/shells"
-            ResourceSections = {"GROUPS", "USERS", "SHELLS", "LOGINDENIALPROGRAMS"}
+            ResourceSections = {"GROUPS", "USERS", "SHELLS", "LOGINDENIALPROGRAMS", "COMPONENTS", "PROVIDES", "MULTIPLEVERSIONS", "COLLECTCOMPONENTS", "PORTCOMMIT"}
             getter resources = Hash(String, Array(String)).new
             getter accounts = Array(AccountPlan).new
             getter shells = Array(String).new
@@ -109,7 +109,7 @@ module ISM
 
             def declarativeRecipe?
                 @shells.empty? && @loginDenialPrograms.empty? &&
-                    (!@accounts.empty? || !@dependencies.empty? || @options.any? { |o| !o.dependencies(includeInstalled: true).empty? })
+                    (!@accounts.empty? || !@dependencies.empty? || @options.any? { |o| !o.declaredDependencies.empty? })
             end
 
             def declarative?

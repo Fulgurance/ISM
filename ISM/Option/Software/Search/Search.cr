@@ -77,6 +77,13 @@ module ISM
                                 #DESCRIPTION
                                 puts    "#{Default::DescriptionField}#{greatestVersion.description.colorize(ISM::Core::Colour::Default::Green)}"
 
+                                {"COMPONENTS" => "Components", "PROVIDES" => "Implementations"}.each do |key, label|
+                                    entries = greatestVersion.declarations(key).map do |name, fields|
+                                        fields["version"]?.try { |version| "#{name} /#{version}/" } || name
+                                    end
+                                    puts "#{label}: #{entries.join(", ").colorize(ISM::Core::Colour::Default::BrightMagenta)}" unless entries.empty?
+                                end
+
                                 #ARCHITECTURE
                                 architecturesText = greatestVersion.architectures.join(" | ")
 

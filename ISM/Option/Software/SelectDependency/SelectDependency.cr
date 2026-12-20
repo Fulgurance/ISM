@@ -12,7 +12,7 @@ module ISM
                     LongText = "selectdependency"
                     Description = "Select one of the mutually exclusive dependencies."
                     Usage = "#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software Kernel-Sources selectdependency Linux-Kernel-Sources"}
+                    Examples = Array(String){"#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"}
                     NoMatchFound = "No match found with the database for "
                     NoMatchFoundAdvice = "Try synchronizing the port database."
                     SetText1 = "Enabling the dependency "

@@ -62,6 +62,7 @@ module ISM
                 @versions = 1
                 seen = Set(Tuple(String, String)).new
                 DependencyGraph.entries(root).each do |_, dependency|
+                    next if dependency.port.starts_with?(':')
                     key = {dependency.fullName, dependency.versionDescriptor}
                     next unless seen.add?(key)
                     available = Ism.getAvailableSoftware(userEntry: key[0])

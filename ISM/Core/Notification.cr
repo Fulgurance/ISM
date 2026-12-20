@@ -965,6 +965,9 @@ module ISM
                     end
 
                     puts "\t#{softwareText} #{optionsText} #{additionalText}\n"
+                    Ism.registry.labels(software).each do |label|
+                        puts "\t    Component: #{label.colorize(Colour::Default::BrightMagenta)}"
+                    end
                     index += 1
                 end
 

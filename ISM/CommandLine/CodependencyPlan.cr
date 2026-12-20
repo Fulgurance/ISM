@@ -42,7 +42,7 @@ module ISM
             # Remove only active optional requirements that currently cannot be
             # met. A mandatory edge to the same target will still block this build.
             private def reduced(node : Info, ready : Inventory) : Info?
-                return nil if node.isSystemComponent || node.type == "VirtualSoftware"
+                return nil if node.type == "VirtualSoftware"
                 candidate = node.clone
                 removed = false
                 candidate.options.each do |option|

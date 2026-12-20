@@ -20,7 +20,6 @@ module ISM
         end
 
         def disabledForReuse(software : Software::Information, name : String) : Bool
-            return false if software.isSystemComponent
             preferences(software, software.version).disabledOptions.includes?(name)
         end
 

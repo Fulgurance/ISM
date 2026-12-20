@@ -147,7 +147,6 @@ module ISM
         property systemAccessNeedsRestore : Bool = false
         getter readOnly : Bool = false
         getter settings : CommandLine::Settings
-        getter components : Array(Software::Information)
         @availableKernels : Array(ISM::AvailableKernel)
         getter softwares : Array(ISM::AvailableSoftware)
         getter installedSoftwares : Array(Software::Information)
@@ -186,7 +185,6 @@ module ISM
             end
 
             @settings = CommandLine::Settings.new
-            @components = Array(Software::Information).new
             @availableKernels = Array(ISM::AvailableKernel).new
             @softwares = Array(ISM::AvailableSoftware).new
             @installedSoftwares = Array(Software::Information).new
@@ -350,7 +348,7 @@ module ISM
 
             path = software.settingsFilePath
             if File.exists?(path)
-                choices = software.isSystemComponent ? Software::ComponentSettings.load(path: path) : Software::Settings.load(path: path)
+                choices = Software::Settings.load(path: path)
                 choices.apply(software: software)
             end
 
@@ -361,47 +359,6 @@ module ISM
         end
 
         @catalogueIndex = Hash(String, AvailableSoftware).new
-        @componentIndex = Hash(String, Array(Software::Information)).new
-        @indexedComponents = 0
-        @componentChoices : Hash(Tuple(String, String), Software::ComponentCondition::Resolution)?
-
-        # Keep every match, including alternate ports and configured versions.
-        private def indexComponents
-            @componentChoices.try(&.clear)
-            @componentIndex.clear
-            @components.each do |component|
-                (@componentIndex[component.name.downcase] ||= [] of Software::Information) << component
-                (@componentIndex[component.fullName.downcase] ||= [] of Software::Information) << component
-            end
-            @indexedComponents = @components.size
-        end
-
-        # Nested update probes share the outer plan. No answer survives its exit.
-        private def withComponentConditions(&)
-            previous = @componentChoices
-            @componentChoices ||= Hash(Tuple(String, String), Software::ComponentCondition::Resolution).new
-            yield
-        ensure
-            @componentChoices = previous
-        end
-
-        private def componentCandidates(key : String)
-            refreshSoftwareDatabase
-            indexComponents if @indexedComponents != @components.size
-            @componentIndex[key]?
-        end
-
-        def componentChoice(key : Tuple(String, String), &) : Bool
-            candidates = componentCandidates(key[0])
-            cache = @componentChoices
-            if cache && (known = cache[key]?)
-                return known.active if known.current?
-            end
-            choice = yield candidates
-            cache[key] = choice if cache
-            choice.active
-        end
-
         @releaseIndex = Hash(String, Tuple(AvailableSoftware, Int32)).new
         @shortNames = Hash(String, Array(String)).new
         @catalogueChanged = false
@@ -410,7 +367,6 @@ module ISM
         def invalidateSoftwareSettings
             @preferences.clear
             @blacklistSelections.clear
-            @componentChoices.try(&.clear)
             @catalogueChanged = true unless @softwares.empty?
         end
 
@@ -456,27 +412,26 @@ module ISM
         def loadSoftwareDatabase
             @catalogueChanged = false
             @softwares.clear
-            @components.clear
             @catalogueIndex.clear
             @releaseIndex.clear
             @shortNames.clear
             @preferences.clear
             @blacklistSelections.clear
-            @componentIndex.clear
-            @indexedComponents = 0
-            @componentChoices.try(&.clear)
 
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
             index = CatalogueIndex.new(@settings.rootPath, writable: !@readOnly)
             portDirectories = Dir.children(path)
 
+            @registry = Component::Registry.new
             portDirectories.each do |portDirectory|
                 if portDirectory.starts_with?(ISM::Port::Default::OpeningDirectoryPrefix)
                     next
                 end
 
-                portSoftwareDirectories = Dir.children("#{path}#{portDirectory}").reject!(&.starts_with?(".git"))
+                root = File.join(path, portDirectory)
+                next unless @registry.scan(root, portDirectory)
+                portSoftwareDirectories = Dir.children(root).select { |entry| !entry.starts_with?(".") && Dir.exists?(File.join(root, entry)) }
 
                 portSoftwareDirectories.each do |softwareDirectory|
                     versionDirectories = Dir.children("#{path}#{portDirectory}/#{softwareDirectory}")
@@ -496,9 +451,8 @@ module ISM
                     versionDirectories.each_with_index do |version, position|
                         loaded = loadSoftware(portDirectory, softwareDirectory, version, index.data, stamps[position])
                         softwaresInformations << loaded
-                        if loaded.isSystemComponent
-                            @components << loaded
-                        elsif loaded.port == portDirectory && loaded.name == softwareDirectory && loaded.version == version
+                        @registry.add(loaded) unless loaded.resources.empty?
+                        if loaded.resources.empty? && loaded.port == portDirectory && loaded.name == softwareDirectory && loaded.version == version
                             index.record(stamps[position])
                         end
                     end
@@ -511,7 +465,6 @@ module ISM
 
             end
 
-            indexComponents
             index.publish unless @readOnly
 
             rescue exception
@@ -585,14 +538,20 @@ module ISM
             portDirectories = Dir.children(path)
 
             portDirectories.each do |portDirectory|
-                portSoftwareDirectories = Dir.children("#{path}#{portDirectory}")
+                root = File.join(path, portDirectory)
+                unless Component.descriptor(root, portDirectory, "Port")["TYPE"] == ["Software"]
+                    raise IO::Error.new("Invalid installed port #{portDirectory}")
+                end
+                portSoftwareDirectories = Dir.children(root).select { |name| Dir.exists?(File.join(root, name)) }
 
                 portSoftwareDirectories.each do |softwareDirectory|
                     versionDirectories = Dir.children(  "#{path}#{portDirectory}/#{softwareDirectory}")
 
                     versionDirectories.each do |versionDirectory|
 
-                        @installedSoftwares << loadInstalledSoftware(portDirectory, softwareDirectory, versionDirectory)
+                        item = loadInstalledSoftware(portDirectory, softwareDirectory, versionDirectory)
+                        raise IO::Error.new("Invalid record for #{portDirectory}/#{softwareDirectory}/#{versionDirectory}") if item.name.empty?
+                        @installedSoftwares << item
 
                     end
 
@@ -786,6 +745,7 @@ module ISM
                                  transferredSymlinks : Set(String) = Set(String).new)
             updateInstalledRecords do
                 softwareInformation.installedFiles = retainEarlierPassFiles(software: softwareInformation, installedFiles: installedFiles)
+                @registry.record(softwareInformation)
                 softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
                 Software::Configuration::Lifecycle.pin(softwareInformation) unless softwareInformation.passEnabled
                 removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
@@ -1532,6 +1492,11 @@ module ISM
 
                     if Dir.empty?(software.installedDirectoryPath)
                         Dir.delete(software.installedDirectoryPath)
+                        root = File.dirname(software.installedDirectoryPath.chomp('/'))
+                        if Dir.children(root) == [Filename::Information]
+                            File.delete(File.join(root, Filename::Information))
+                            Dir.delete(root)
+                        end
                     end
                 end
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
@@ -1794,11 +1759,11 @@ module ISM
                                 exception: exception)
         end
 
-        def getSoftwareInformation(userEntry : String, allowSearchByNameOnly = false, searchComponentsOnly = false) : Software::Information
+        def getSoftwareInformation(userEntry : String, allowSearchByNameOnly = false) : Software::Information
             refreshSoftwareDatabase
             key = userEntry.downcase
             if allowSearchByNameOnly && !key.starts_with?('@')
-                matches = searchComponentsOnly ? componentCandidates(key).try(&.map(&.fullName)) : @shortNames[key]?
+                matches = @shortNames[key]?
                 if matches && matches.size > 1
                     ISM::Core::Notification.ambiguousSearch(matches)
                     exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
@@ -1808,11 +1773,7 @@ module ISM
             end
 
             # Dependency options and pass selections belong to the caller.
-            if searchComponentsOnly
-                if key.starts_with?('@') && (component = componentCandidates(key).try(&.first?))
-                    return component.clone
-                end
-            elsif release = @releaseIndex[key]?
+            if release = @releaseIndex[key]?
                 return release[0].versions[release[1]].clone
             elsif available = @catalogueIndex[key]?
                 return available.greatestVersion.clone
@@ -2561,7 +2522,7 @@ module ISM
 
             puts
             Core::Notification.runningProcess(Core::Notification::Default::CheckingKernel)
-            image = File.join(@settings.rootPath, "boot", "vmlinuz-linux-#{mainKernelVersion}")
+            image = File.join(@settings.rootPath, "boot", "vmlinuz-#{publishedRelease}")
             if !kernelInstallationPresent?(image: image)
                 return
             end
@@ -2643,8 +2604,8 @@ module ISM
         # A selected source tree alone does not mean this release was installed.
         # For example, System.map can survive deletion of both boot files.
         private def kernelInstallationPresent?(image : String) : Bool
-            systemMap = File.join(@settings.rootPath, "boot", "System.map-linux-#{mainKernelVersion}")
-            modules = File.join(@settings.rootPath, "lib", "modules", mainKernelVersion)
+            systemMap = File.join(@settings.rootPath, "boot", "System.map-#{publishedRelease}")
+            modules = File.join(@settings.rootPath, "lib", "modules", publishedRelease)
             return File.file?(image) || File.file?(installedKernelConfigPath) || File.file?(systemMap) || Dir.exists?(modules)
         end
 
@@ -2674,7 +2635,7 @@ module ISM
                     setting = Default::KernelDisabledLine.match(line)
                 elsif line.starts_with?("#")
                     header = Default::KernelReleaseLine.match(line)
-                    if installed && header && header[1] != mainKernelVersion
+                    if installed && header && header[1] != publishedRelease
                         return false
                     end
                     next
@@ -2730,7 +2691,7 @@ module ISM
                 return false
             end
 
-            return File.read("/proc/sys/kernel/osrelease").strip == mainKernelVersion
+            return File.read("/proc/sys/kernel/osrelease").strip == publishedRelease
         rescue exception : IO::Error
             return false
         end
@@ -2800,7 +2761,7 @@ module ISM
         # Locates the saved configuration of the kernel that ISM last installed.
         # Example: version 6.18 uses boot/config-linux-6.18 inside the target root.
         private def installedKernelConfigPath : String
-            return File.join(@settings.rootPath, "boot", "config-linux-#{mainKernelVersion}")
+            return File.join(@settings.rootPath, "boot", "config-#{publishedRelease}")
         end
 
         # Generates a kernel .config and installs it only after Kconfig accepts the requirements.
@@ -3142,7 +3103,7 @@ module ISM
             stagingFile = File.tempfile(".#{Default::Name}-kconfig-", nil, dir: kernelSourcesPath)
 
             begin
-                stagingFile << configuration
+                stagingFile << Component::Kernel.configure(configuration, selectedKernel)
                 stagingFile.chmod(0o644)
                 stagingFile.close
                 File.rename(stagingFile.path, kernelConfigPath)
@@ -3804,9 +3765,6 @@ module ISM
             makeCommand = kernelMakeCommand
             runKernelSteps("build", [{"Preparing kernel modules", "#{makeCommand} modules_prepare"},
                                      {"Compiling the kernel", makeCommand}])
-            runKernelSteps("install", [{"Installing kernel modules", "#{makeCommand} modules_install"},
-                                       {"Installing the kernel", "#{makeCommand} install"}], publishing: true)
-
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "buildKernel",
@@ -3817,12 +3775,40 @@ module ISM
 
         def installKernel
             bootDirectory = File.join(@settings.rootPath, "boot")
-            version = mainKernelVersion
-            systemMap = quoteKernelCommandPath(path: kernelPathForCommand(path: File.join(bootDirectory, "System.map-linux-#{version}")))
-            kernelImage = quoteKernelCommandPath(path: kernelPathForCommand(path: File.join(bootDirectory, "vmlinuz-linux-#{version}")))
-            installedConfig = quoteKernelCommandPath(path: kernelPathForCommand(path: installedKernelConfigPath))
-            requestedCommands = "mv System.map #{systemMap} && mv vmlinux #{kernelImage} && cp .config #{installedConfig}"
-            runKernelSteps("boot", [{"Installing kernel boot files", requestedCommands}])
+            release = kernelOutput("kernelrelease")
+            image = kernelOutput("image_name")
+            source = selectedKernel
+            Component::Kernel.verify(source, release, image)
+            imagePath = File.join(kernelSourcesPath, image)
+            raise IO::Error.new("Missing kernel image #{image}") unless File.file?(imagePath) && File.size(imagePath) > 0 && File.realpath(imagePath).starts_with?(File.realpath(kernelSourcesPath).chomp('/') + "/")
+            owner = releaseOwner(release)
+            target = File.join(bootDirectory, "vmlinuz-#{release}")
+            modules = File.join(@settings.rootPath, "lib/modules", release)
+            if File.exists?(owner)
+                raise IO::Error.new("Kernel release already owned: #{release}") unless File.read(owner).strip == source.fullVersionName
+            elsif [target, modules, File.join(bootDirectory,"System.map-#{release}"), File.join(bootDirectory,"config-#{release}")].any? { |path| File.info?(path, follow_symlinks: false) }
+                raise IO::Error.new("Unmanaged kernel release #{release}. Choose another local version.")
+            end
+            if @settings.rootPath != "/" && !targetSystemInformation.handleChroot
+                raise IO::Error.new("Kernel publication requires the target chroot.")
+            end
+            saveKernelValue(owner, source.fullVersionName)
+            steps = [{"Installing kernel modules", "#{kernelMakeCommand} modules_install"}]
+            { {"System.map", "System.map"}, {".config", "config"}, {image, "vmlinuz"} }.each do |pair|
+                input, prefix = pair
+                from = quoteKernelCommandPath(input)
+                to = quoteKernelCommandPath(kernelPathForCommand(File.join(bootDirectory, "#{prefix}-#{release}")))
+                # Copy to the destination filesystem before replacing each directory entry.
+                operation = "set -e; tmp=$(mktemp -- #{to}.XXXXXXXX); trap 'rm -f -- \"$tmp\"' EXIT; install -m 0644 -- #{from} \"$tmp\"; cmp -s -- #{from} \"$tmp\"; mv -fT -- \"$tmp\" #{to}"
+                steps << {"Installing #{prefix}-#{release}", "bash -c #{quoteKernelCommandPath(operation)}"}
+            end
+            runKernelSteps("install", steps, publishing: true)
+            if File.read(kernelConfigPath).lines.includes?("CONFIG_MODULES=y") && !Dir.exists?(modules)
+                raise IO::Error.new("Missing kernel modules for #{release}")
+            end
+            saveKernelValue(releaseRecord, release)
+            Component::Bootloader.review(release)
+            @registry.reboot(source, release)
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
@@ -3830,6 +3816,38 @@ module ISM
                                 errorTitle: "Execution failure",
                                 error: "Failed to execute the function",
                                 exception: exception)
+        end
+
+        private def kernelOutput(target : String)
+            capture = IO::Memory.new
+            path = quoteKernelCommandPath(kernelPathForCommand(kernelSourcesPath))
+            status = runSystemCommand(command: "#{kernelMakeCommand} -s --no-print-directory #{target}", asRoot: true, path: path, output: capture)
+            raise IO::Error.new("Kernel query failed for #{target}") unless status.success?
+            capture.to_s.strip
+        end
+
+        private def releaseRecord
+            File.join(@settings.rootPath, Path::SettingsDirectory, "kernel-release-#{Digest::SHA256.hexdigest(selectedKernel(identityOnly: true).fullVersionName)}")
+        end
+
+        private def releaseOwner(release)
+            File.join(@settings.rootPath, Path::SettingsDirectory, "kernel-owner-#{Digest::SHA256.hexdigest(release)}")
+        end
+
+        private def saveKernelValue(path, value)
+            File.tempfile("kernel", dir: File.dirname(path)) do |tmp|
+                tmp.puts value
+                tmp.close
+                File.rename(tmp.path, path)
+            end
+        end
+
+        private def publishedRelease
+            path = releaseRecord
+            return mainKernelVersion unless File.file?(path)
+            value = File.read(path).strip
+            raise IO::Error.new("Invalid kernel release record") unless Component::Kernel::Release.matches?(value)
+            value
         end
 
         def mainKernelName : String

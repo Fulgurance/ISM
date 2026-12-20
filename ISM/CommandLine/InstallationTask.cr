@@ -168,6 +168,7 @@ module ISM
         end
 
         def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false)
+            @registry.reboot
             if !neededSoftwares.empty? && neededSoftwares.all?(&.declarative?)
                 neededSoftwares.each_with_index do |software, index|
                     verifyAllowed(software: software)
@@ -716,7 +717,7 @@ module ISM
             if metadataOnly && !previous.installedFiles.empty?
                 raise IO::Error.new("Cannot replace installed files with a metadata-only recipe for #{software.fullVersionName}")
             end
-            return if previous.resources.empty? || previous.resources == software.resources
+            return if previous.resources.reject("PORTCOMMIT").empty? || previous.resources.reject("PORTCOMMIT") == software.resources.reject("PORTCOMMIT")
             remaining = @installedSoftwares.reject { |item| item.fullVersionName == previous.fullVersionName }
             ShellRegistry.remove(previous, remaining + [software], preview: true)
             @retiringResources[software.fullVersionName] = previous
@@ -748,7 +749,7 @@ module ISM
                     raise IO::Error.new("Invalid installation records for #{identity}")
                 end
                 record = loadInstalledSoftware(software.port, software.name, software.version)
-                if record.fullVersionName != identity || record.resources != software.resources
+                if record.fullVersionName != identity || record.resources.reject("PORTCOMMIT") != software.resources.reject("PORTCOMMIT")
                     raise IO::Error.new("Incomplete installation of #{identity}")
                 end
                 if previous = @retiringResources.delete(identity)
@@ -762,6 +763,10 @@ module ISM
                 if commitInstallation(software, favourite)
                     loadFavouriteGroupsDatabase
                     recoverFavourites
+                end
+                @registry.reboot(software) if replaced && !software.passEnabled && !software.isKernelSources
+                if !software.passEnabled && software.isKernelSources && !@registry.labels(software).empty?
+                    KernelSettings.save(record) if !kernelIsSelected || selectedKernel(identityOnly: true).fullName != software.fullName
                 end
                 forgetPendingInstallation(software)
             end
@@ -798,7 +803,7 @@ module ISM
                     if (!software.shells.empty? || !software.loginDenialPrograms.empty?) &&
                        (!software.passEnabled || @settings.rootPath == "/" || targetSystemInformation.handleChroot)
                         record = loadInstalledSoftware(software.port, software.name, software.version)
-                        raise IO::Error.new("Mismatched provider record") unless record.fullVersionName == identity && record.resources == software.resources
+                        raise IO::Error.new("Mismatched provider record") unless record.fullVersionName == identity && record.resources.reject("PORTCOMMIT") == software.resources.reject("PORTCOMMIT")
                         ShellRegistry.publish(record)
                     end
                     if systemAccessNeedsRestore || targetSystemInformation.handleChroot
@@ -807,7 +812,7 @@ module ISM
                 when .complete?
                     completeRegistration(software, addFavourites)
                 when .install_kernel?
-                    if @settings.autoBuildKernel
+                    if @settings.autoBuildKernel && kernelIsSelected
                         @installationDisplay.try { |display| display.managerOperation = true }
                         loadSystemInformationFile
                         @installedSoftwares.clear

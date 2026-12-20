@@ -33,7 +33,11 @@ module ISM
                     request = ARGV[2]
                     directory = Dir.exists?(request) && (request.includes?('/') || File.file?(File.join(request, Filename::Information)))
                     if directory
-                        source = File.join(request, Filename::Information)
+                        source = File.expand_path(File.join(request, Filename::Information))
+                        portPath = File.dirname(File.dirname(File.dirname(source)))
+                        unless ISM::Component.descriptor(portPath, File.basename(portPath), "Port")["TYPE"] == ["Software"]
+                            raise ArgumentError.new(Default::Missing)
+                        end
                         if !File.file?(source)
                             raise ArgumentError.new(Default::Missing)
                         end
