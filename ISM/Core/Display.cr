@@ -73,7 +73,7 @@ module ISM::Core::Display
     end
 
     def self.field(label, value, colour)
-        row(widths(15, 60), {"#{label}:", value.to_s}, {Paint::White, colour})
+        Interface.field(label, safe(value.to_s), colour)
     rescue ismFailure
         ISM::Error.propagate(ismFailure)
     end
@@ -99,11 +99,7 @@ module ISM::Core::Display
     end
 
     def self.confirm(question : String)
-        puts
-        print "  ", " #{question} ".colorize(Paint::WarningForeground).back(Paint::WarningBackground),
-              "  ", ISM::CommandLine::Default::YesReplyOption.colorize(Paint::Green),
-              " / ".colorize(Paint::DarkGray), ISM::CommandLine::Default::NoReplyOption.colorize(Paint::Red), " "
-        STDOUT.flush
+        Notification.printWarningQuestion(question)
     rescue ismFailure
         ISM::Error.propagate(ismFailure)
     end

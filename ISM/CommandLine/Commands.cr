@@ -154,7 +154,7 @@ module ISM
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Component::Search, ISM::Option::System::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -232,7 +232,7 @@ module ISM
                 loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Component::Search, ISM::Option::System::Implementation::Show
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.

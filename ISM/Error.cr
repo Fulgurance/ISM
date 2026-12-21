@@ -123,25 +123,13 @@ module ISM
                      exception: exception)
             end
 
-            details = exception.message.to_s.lines
-            reason = details.first?.to_s.strip
-
-            if reason.starts_with?("Line ") && details.size > 1
-                details.skip(1).each do |detail|
-                    if detail.starts_with?("File:") || detail.strip.empty?
-                        next
-                    end
-                    reason = "#{reason} — #{detail.strip}"
-                end
-            end
-            if reason.empty?
-                reason = exception.class.name
-            end
+            details = exception.message.to_s
+            reason = Core::Interface.summary(details, exception.class.name)
             Ism.clearInterruptedProgress
             STDERR.puts "\n#{Core::Notification.errorHeading("Software database error", installation: true)}"
             STDERR.puts "Software: #{software.gsub(/[[:cntrl:]]/, " ").colorize(Core::Colour::Default::Red)}"
             STDERR.puts "File: #{path.gsub(/[[:cntrl:]]/, " ")}"
-            STDERR.puts "Reason: #{reason.gsub(/[[:cntrl:]]/, " ")[0, 240]}\n"
+            STDERR.puts "Reason: #{reason}\n"
             Ism.exitProgram(code: Core::ExitCode::ExecutionFailure)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -174,7 +162,11 @@ module ISM
 
             if exception.is_a?(Software::ComponentCondition::Failure) && !Core::InstallationOutput.taskToken
                 Ism.clearInterruptedProgress
-                Core::Notification.error(exception.message.to_s.gsub(/[[:cntrl:]]/, " "), nil, title: "Component condition")
+                if exception.is_a?(Component::Registry::RequiredChoice)
+                    Core::Interface.problem(exception.title, exception.message.to_s, exception.action)
+                else
+                    Core::Notification.error(Core::Interface.summary(exception.message.to_s, exception.class.name), nil, title: Core::Interface::Default::ProblemHeading)
+                end
                 Ism.exitProgram(code: exception.code)
             end
 
@@ -220,23 +212,26 @@ module ISM
                 logPath = diagnosticLog(report)
             end
 
-            action = nil
+            conflict = Core::Interface.conflictReport(reason, logPath)
 
-            if exception.is_a?(Component::Registry::SelectionError)
-                title = Component::Registry::Default::InvalidAction
-                action = exception.action
+            if !conflict.empty? || exception.is_a?(Component::Registry::SelectionError)
+                unless Core::InstallationOutput.taskToken
+                    if exception.is_a?(Component::Registry::SelectionError)
+                        Core::Interface.problem(exception.title, reason, exception.action, logPath)
+                    else
+                        STDERR.puts conflict
+                    end
+                end
+                Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::ReportEnd)
+                Ism.exitProgram(code: errorCode)
             end
 
-            summary = reason.lines.find { |line| !line.strip.empty? } || exception.class.name
-            summary = summary.strip.gsub(/[[:cntrl:]]/, " ")
+            summary = Core::Interface.summary(reason, exception.class.name)
 
-            if summary.size > 280
-                summary = summary[0, 277] + "..."
-            end
             if kernelSymbols
                 summary = Core::Notification.colourKernelSymbols(text: summary)
             end
-            Core::Notification.error(summary, nil, title: title, logPath: logPath, action: action)
+            Core::Notification.error(summary, nil, title: title, logPath: logPath)
             Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::ReportEnd)
             Ism.exitProgram(code: errorCode)
 

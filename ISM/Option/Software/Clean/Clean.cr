@@ -10,7 +10,9 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "clean"
-                    Description = "Review and remove software no longer needed by explicit requests or their dependencies."
+                    Description = "Review and remove unneeded software."
+                    CannotClean = "Cleanup cannot start"
+                    Reason = "ISM cannot determine what to keep without explicit requests or installed component providers."
                     Usage = "#{CommandLine::Default::Name} plan clean"
                     Examples = Array(String){"#{CommandLine::Default::Name} plan clean"}
 
@@ -49,7 +51,11 @@ module ISM
                     end
                 rescue exception : ArgumentError
                     Ism.cleanCalculationAnimation
-                    ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
+                    if exception.message == CommandLine::Default::InstalledRemovalNoRoots
+                        Core::Interface.problem(Default::CannotClean, Default::Reason, Plan::Default::ShowUsage)
+                    else
+                        ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
+                    end
                     Ism.exitProgram(code: ISM::Core::ExitCode::CleanupFailure)
                 end
 

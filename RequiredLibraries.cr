@@ -108,6 +108,9 @@ require "./ISM/Software/Configuration/Lifecycle"
 require "./ISM/Software/DependencyGraph/DependencyGraph"
 require "./ISM/Software/DependencyGraph/Reader"
 
+require "./ISM/Core/Interface"
+require "./ISM/Component/Presentation"
+require "./ISM/Core/InstallationPlan"
 # Command-line commands
 require "./ISM/Software/Accounts"
 require "./ISM/Software/AccountPlan"

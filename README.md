@@ -69,10 +69,14 @@ Use `ism component GraphicalServer deactivate Xwayland` to withdraw that selecti
 ### Choose a default locale and time zone
 
 ```sh
-ism component Language select en_GB.UTF-8
-ism component Language activate fr_FR.UTF-8
+ism component Language search english
+ism component Language select English/UK
+ism component Language activate French/France
+ism component Timezone search europe/p
 ism component Timezone select Europe/Paris
 ```
+
+Use `-s` for `show`, `-se` for `search` and `-sel` for `select`. Search requires a term. Language and timezone names are case-insensitive. The default encoding is UTF-8, so `english/uk` and `English/UK-UTF-8` select the same locale. Use `ism component Language show` to check your selections.
 
 Here, British English is the default, French is also available, and the clock follows Paris time. The Language and Timezone components manage `/etc/locale.conf` and `/etc/localtime`. ISM tracks ownership so an unrelated package cannot silently replace those files.
 

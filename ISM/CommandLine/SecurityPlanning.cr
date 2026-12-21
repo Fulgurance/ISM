@@ -4,10 +4,21 @@ module ISM
 
         module SecurityText
 
+            Policy = "Policy"
+            Threshold = "     Minimum severity   "
+            Advisory = "Advisory"
+            Severity = "Severity"
+            ScoreLabel = "     CVS Score   "
+            Date = "Published"
+            Issue = "Issue"
+            Fix = "Fixed in"
+            Parent = "Required by"
+            Reference = "Reference"
+            RequiredPatches = "Patches"
             Warning = "Security vulnerabilities detected"
             Refused = "Installation blocked by the security policy. No software was installed."
-            Question = "Proceed with this installation despite the listed vulnerabilities?"
-            Accepted = "Permission applies only to this installation plan."
+            Question = "Proceed despite the listed vulnerabilities?"
+            Accepted = "    Permission applies only to this installation plan."
             Missing = "No advisory catalogue available"
             Empty = "No applicable advisory declared"
             Vulnerable = "Vulnerable"
@@ -22,13 +33,13 @@ module ISM
             Patches = "    Required patches: %s"
             Source = "    Reference: %s"
             Fixed = "    Corrected releases: %s"
-            Score = "    CVSS: %s"
-            Required = "    Required by: %s"
+            Score = "    CVS Score: %s"
+
             AmbiguousAddition = "Multiple sources match %s. Specify the port and version."
             AdditionRefused = "The security policy blocked the additional source %s."
             Unknown = "No software matches %s."
             Cause = "    %s"
-            Rules = "    Policy: %s    Minimum severity: %s"
+
 
         end
 
@@ -135,13 +146,10 @@ module ISM
 
                     unless listed
                         puts
-                        puts software.colouredFullVersionName
+                        puts "    #{software.colouredFullVersionName}"
                         listed = true
                     end
-                    showAdvisory(entry: entry, status: SecurityText::Vulnerable)
-                end
-                if listed && !parent.empty?
-                    puts SecurityText::Required % parent
+                    warningDetails(entry, software.version, parent)
                 end
             end
 
@@ -170,10 +178,10 @@ module ISM
 
             showSecurityWarning(review)
             puts
-            puts software.colouredFullVersionName
+            puts "    #{software.colouredFullVersionName}"
 
             findings.each do |entry|
-                showAdvisory(entry: entry, status: SecurityText::Vulnerable)
+                warningDetails(entry, software.version, "")
             end
 
             confirmSecurityRisk(review: review, refusal: SecurityText::AdditionRefused % software.fullVersionName)
@@ -312,8 +320,11 @@ module ISM
                            end
 
             puts
-            puts Core::Notification.errorHeading(SecurityText::Warning)
-            puts SecurityText::Rules % {review.policy.colorize(policyColour), review.threshold.colorize(severityColour(review.threshold))}
+            puts Core::Notification.errorHeading(SecurityText::Warning, installation: true)
+            puts
+            policy = review.policy.capitalize.colorize(policyColour)
+            threshold = review.threshold.capitalize.colorize(severityColour(review.threshold))
+            Core::Interface.field(SecurityText::Policy, "#{policy}#{SecurityText::Threshold}#{threshold}")
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -335,6 +346,47 @@ module ISM
                 end
 
                 puts SecurityText::Accepted
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        private def warningDetails(entry, version, parent)
+            severity = severityColour(entry.severity)
+            level = entry.severity.capitalize.colorize(severity).to_s
+
+            unless entry.score.empty?
+                level += SecurityText::ScoreLabel + entry.score.colorize(severity).to_s
+            end
+            puts
+            Core::Interface.field(SecurityText::Advisory, entry.id, Core::Colour::Default::Purple)
+            Core::Interface.field(SecurityText::Severity, level)
+
+            unless entry.date.empty?
+                Core::Interface.field(SecurityText::Date, entry.date, Core::Colour::Default::Blue)
+            end
+            Core::Interface.field(SecurityText::Issue, entry.title)
+
+            unless entry.requiredPatches.empty?
+                Core::Interface.field(SecurityText::RequiredPatches, entry.requiredPatches.join(", "), Core::Colour::Default::Purple)
+            end
+
+            unless entry.fixedVersions.empty?
+                branch = version.split('.').first(2)
+                fixes = entry.fixedVersions.select { |release| release.split('.').first(2) == branch }
+
+                if fixes.empty?
+                    fixes = entry.fixedVersions
+                end
+                Core::Interface.field(SecurityText::Fix, fixes.join(", "), Core::Colour::Default::Green)
+            end
+
+            unless parent.empty?
+                Core::Interface.field(SecurityText::Parent, parent)
+            end
+
+            unless entry.referenceUrl.empty?
+                Core::Interface.field(SecurityText::Reference, entry.referenceUrl, Core::Colour::Default::Lavender)
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -398,7 +450,7 @@ module ISM
                         corrected += 1
                     else
                         if exposed == before
-                            puts software.colouredFullVersionName
+                            puts "    #{software.colouredFullVersionName}"
                             affected += 1
                         end
 

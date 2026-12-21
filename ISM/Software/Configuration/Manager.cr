@@ -46,8 +46,13 @@ class ISM::Software::Configuration
         def self.execute(action : Symbol)
             new(ARGV[1]).run(action, ARGV[3..])
         rescue error
-            Notice.runningProcess(Text::Failure, failed: true)
-            puts "Reason: #{error.message.to_s.inspect[1...-1].colorize(Paint::Red)}"
+            conflict = ISM::Core::Interface.conflictReport(error.message.to_s)
+
+            if conflict.empty?
+                Notice.error(ISM::Core::Interface.summary(error.message.to_s, error.class.name), nil, title: Text::Failure)
+            else
+                STDERR.puts conflict
+            end
             Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
         end
 
@@ -133,7 +138,16 @@ class ISM::Software::Configuration
                 if file.grammar.scoped? && !search
                     puts "    #{Text::Global.colorize(Paint::DarkGray)}"
                 end
-                change = @store.document(file) rescue nil
+                change = begin
+                    @store.document(file)
+                rescue error
+                    conflict = ISM::Core::Interface.conflictReport(error.message.to_s)
+
+                    unless conflict.empty?
+                        raise error
+                    end
+                    nil
+                end
                 doc = change.try(&.parser)
 
                 if change && !change.original && !@store.changes.has_key?(file.path)

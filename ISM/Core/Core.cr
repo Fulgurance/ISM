@@ -253,8 +253,6 @@ module ISM
                 LibraryName = /\A(?:lib|ld-)[^\/\s]*\.so(?:\.[^\/\s]+)*\z/
                 AmbiguousProvider = "Several staged files provide %s. Supply an explicit runtime link."
                 InvalidLink = "The staged runtime link %s does not select the expected library %s."
-                ProviderConflict = "Cannot replace the active shared library %s owned by %s."
-                UnmanagedLink = "Cannot replace the unmanaged runtime path %s."
                 IncorrectProvider = "Expected %s to select %s, but it selects %s."
                 WrongIdentity = "The installed ELF identity no longer matches %s at %s."
                 NoProvider = "no compatible provider"
@@ -307,7 +305,7 @@ module ISM
 
             # Identify providers by SONAME, ELF class, byte order and machine.
             # Example: installing a 32-bit library does not select it for a 64-bit consumer.
-            def stage(root : String, stagedRoot : String, files : Array(String), previous, retained)
+            def stage(root : String, stagedRoot : String, files : Array(String), previous, retained, requester : String)
                 clearSelection
                 candidates = files.select do |path|
                     recorded = path.lchop(stagedRoot)
@@ -333,7 +331,7 @@ module ISM
                     path = selectProvider(stagedRoot: stagedRoot, name: identity.first, paths: paths)
                     recorded = path.lchop(stagedRoot)
                     link = File.join(File.dirname(recorded), identity.first)
-                    checkOwnership(root: root, link: link, recorded: recorded, previous: previous, owners: owners)
+                    checkOwnership(root: root, link: link, recorded: recorded, previous: previous, owners: owners, requester: requester)
                     stageLink(stagedRoot: stagedRoot, link: link, recorded: recorded, files: files)
                     @selected[identity] = recorded
                 end
@@ -393,7 +391,7 @@ module ISM
 
             # Require an existing runtime link to belong to the selected release.
             # Example: installing an additional version cannot take the existing version's runtime link.
-            private def checkOwnership(root : String, link : String, recorded : String, previous, owners)
+            private def checkOwnership(root : String, link : String, recorded : String, previous, owners, requester : String)
                 active = LibraryDependencies.resolveTargetFile(root: root, path: link)
                 paths = [link, recorded]
 
@@ -405,14 +403,14 @@ module ISM
                     owner = owners[path]?
 
                     if owner
-                        raise IO::Error.new(Default::ProviderConflict % {path.inspect, owner})
+                        raise IO::Error.new(Interface.conflict(path, owner, requester))
                     end
                 end
 
                 provider = File.join(root, recorded.lchop('/'))
 
                 if link != recorded && File.info?(provider, follow_symlinks: false) && !previous.has_key?(recorded)
-                    raise IO::Error.new(Default::UnmanagedLink % recorded.inspect)
+                    raise IO::Error.new(Interface.conflict(recorded, Interface::Default::Unmanaged, requester))
                 end
 
                 destination = File.join(root, link.lchop('/'))
@@ -421,7 +419,7 @@ module ISM
                     return
                 end
 
-                raise IO::Error.new(Default::UnmanagedLink % link.inspect)
+                raise IO::Error.new(Interface.conflict(link, Interface::Default::Unmanaged, requester))
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

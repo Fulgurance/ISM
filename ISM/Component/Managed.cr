@@ -40,7 +40,7 @@ module ISM::Component
       TimezoneInvalid   = "Invalid timezone catalogue"
       LocaleInvalid     = "Invalid locale catalogue"
       InvalidTarget     = "Only 64Bits is supported for X86"
-      NoGenerator       = "The selected C library has no locale generator. Select C.UTF-8."
+      NoGenerator       = "The selected C library has no locale generator. Select C-UTF-8."
       LocaleVerify      = "Language verification failed"
       ZoneVerify        = "Timezone verification failed"
     end
@@ -57,7 +57,7 @@ module ISM::Component
       ISM::Error.propagate(ismFailure)
     end
 
-    def self.catalogue(folder, role, fields)
+    def self.catalogue(folder, role, fields, registry = nil)
       case role
       when Managed::Default::ArchitectureRole
         unless fields["VALUES"]? == ["X86"]
@@ -81,6 +81,7 @@ module ISM::Component
           end
           result << name
         end
+        registry.try(&.localeNames(lines))
         result.uniq
       else
         lines = PatchInformation.readRegular(File.join(folder, Managed::Default::ZoneCatalogue)).lines
@@ -156,7 +157,7 @@ module ISM::Component
           raise ArgumentError.new("Administrator changes detected in #{path}. Review the file before resolving #{key}.")
         end
       elsif current
-        raise ArgumentError.new("Unmanaged file #{path} already exists. Review its ownership before resolving #{key}.")
+        raise ArgumentError.new(Core::Interface.conflict(path, Core::Interface::Default::Unmanaged, key))
       end
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
@@ -221,7 +222,7 @@ module ISM::Component
           next
         end
         if files.includes?(File.join(stage, path))
-          raise ArgumentError.new("File ownership conflict\n    File          #{path}\n    Owner         #{key}\n    Requested by  #{identity}")
+          raise ArgumentError.new(Core::Interface.conflict(path,key,identity))
         end
       end
     rescue ismFailure

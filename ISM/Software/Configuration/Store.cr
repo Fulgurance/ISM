@@ -1,7 +1,6 @@
 class ISM::Software::Configuration
     class Store
         module Messages
-            Shared = "Another installed package owns %s"
             NoCreation = "The provider does not allow creation of %s"
             Permissions = "Unable to preserve the configuration permissions"
             Private = "A secret requires a private file with no group or public permissions"
@@ -42,7 +41,7 @@ class ISM::Software::Configuration
         private def checked(logical : String)
             ISM::Component::Managed::Default::Supported.each do |key, file|
                 if file == logical && (Ism.registry.definitions.has_key?(key) || File.exists?(ISM::Component::Managed.state(@root, key)))
-                    raise IO::Error.new(Default::Unsafe)
+                    raise IO::Error.new(ISM::Core::Interface.conflict(logical, key, @software.fullVersionName))
                 end
             end
 
@@ -76,9 +75,14 @@ class ISM::Software::Configuration
         def queue(change : Change, entry : Entry, value : String?, index : Int32)
             path = change.file.path
 
-            if Ism.installedSoftwares.any? { |other| other.fullVersionName != @software.fullVersionName && other.installedFiles.any? { |record| record.path == path } }
-                raise ArgumentError.new(Messages::Shared % path)
+            owners = Ism.installedSoftwares.select do |other|
+                other.fullVersionName != @software.fullVersionName && other.installedFiles.any? { |record| record.path == path }
             end
+
+            unless owners.empty?
+                raise ArgumentError.new(ISM::Core::Interface.conflict(path, owners.map(&.fullVersionName).join(", "), @software.fullVersionName))
+            end
+
             if change.original.nil? && entry.kind == "flag" && value == "false" && !@changes.has_key?(path)
                 return
             end

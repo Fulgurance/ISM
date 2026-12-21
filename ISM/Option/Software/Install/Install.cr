@@ -8,6 +8,9 @@ module ISM
 
                 module Default
 
+                    RebuildFailure = "Cannot rebuild %s"
+                    Absent = "%s is not installed on this system."
+                    InstallAction = "ism software install %s"
                     ShortText = "-i"
                     LongText = "install"
                     Description = "Install software and retain explicit requests in the plan."
@@ -101,7 +104,18 @@ module ISM
                         rebuild = self.is_a?(ISM::Option::Software::Rebuild)
 
                         if rebuild
-                            Ism.requestedSoftwares = Ism.installedTargets(userRequest).map { |s| Ism.getSoftwareInformation(s.fullVersionName) }
+                            targets = userRequest.map do |request|
+                                begin
+                                    Ism.installedTargets([request]).first
+                                rescue missing : ArgumentError
+                                    unless missing.message == CommandLine::Default::InstalledRemovalNoMatch % request.inspect
+                                        raise missing
+                                    end
+                                    Core::Interface.problem(Install::Default::RebuildFailure % request, Install::Default::Absent % request, Install::Default::InstallAction % request)
+                                    Ism.exitProgram(code: Core::ExitCode::InstallationFailure)
+                                end
+                            end
+                            Ism.requestedSoftwares = targets.map { |s| Ism.getSoftwareInformation(s.fullVersionName) }
                         else
                             Ism.requestedSoftwares = confirmReinstallations(softwares: Ism.requestedSoftwares)
                         end
@@ -124,7 +138,7 @@ module ISM
                         if temporary
                             ISM::Core::Notification.temporaryInstallation
                         end
-                        ISM::Core::Notification.installationQuestion(neededSoftwares.size)
+                        ISM::Core::Notification.planQuestion(installationStatuses, ISM::Core::Notification::Default::InstallQuestion)
 
                         userAgreement = Ism.getUserAgreement
 

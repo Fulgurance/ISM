@@ -144,7 +144,7 @@ module ISM
                 InstallQuestion = "Proceed with software installation?"
                 SingularSoftwareText = "package"
                 PluralSoftwareText = "packages"
-                InstallSummaryText = "%s %s will be installed."
+
                 InstallationDetailsText = "Installation Complete"
                 InstalledSizeDetailText = "Total size"
                 InstalledText = "is installed"
@@ -155,7 +155,7 @@ module ISM
                 NewSoftwareNumberDetailText = "New software number"
                 NewSymlinkNumberDetailText = "New symbolic links"
                 NewText = "New!"
-                NoCleaningRequiredMessage = "No cleaning required. Task complete."
+                NoCleaningRequiredMessage = "No cleaning required"
                 NoMatchFound = "No matching package found for "
                 NoMatchFoundAdvice = "Try synchronizing the port database."
                 NoUpdate = "System up to date."
@@ -182,7 +182,7 @@ module ISM
                 UninstallSummaryText = "%s %s will be removed, including unneeded dependencies."
                 UninstalledText = "is uninstalled"
                 UpdateQuestion = "Proceed with the software update?"
-                UpdateSummaryText = "%s %s will be built for the update."
+
                 UpdateText = "Update"
 
             end
@@ -281,6 +281,16 @@ module ISM
             end
 
             def self.error(message : String, error, title : String = "ISM error", logPath : String? = nil, action : String? = nil)
+                conflict = Interface.conflictReport(message, logPath)
+
+                unless conflict.empty?
+                    if InstallationOutput.taskToken
+                        printTaskNotification(message: conflict)
+                    else
+                        STDERR.puts conflict
+                    end
+                    return
+                end
                 report = String.build do |text|
                     text << "\n" << errorHeading(title, installation: true) << "\n\n"
                     text << Default::ReasonLabel.colorize(Colour::Default::White) << " "
@@ -927,7 +937,10 @@ module ISM
             end
 
             def self.noCleaningRequired
-                puts "#{Default::NoCleaningRequiredMessage.colorize(ISM::Core::Colour::Default::Green)}"
+                Panel.title(Default::CleanupHeading)
+                puts
+                Panel.field(Panel::Default::Status, Default::NoCleaningRequiredMessage, Ink::Green)
+                puts
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -1065,34 +1078,15 @@ module ISM
             end
 
             def self.softwareList(neededSoftwares : Array(Software::Information), installationStatuses : Array(Symbol)? = nil, temporary : Bool = false)
-                puts "\n"
-
-                index = 0
-
-                while index < neededSoftwares.size
-                    software = neededSoftwares[index]
-                    softwareText = "#{ISM::Port.colouredDisplayName(name: software.port)}:#{software.name.colorize(ISM::Core::Colour::Default::Green)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
-                    optionsText = colouredOptions(options: software.options)
-
-                    additionalText = ""
-
-                    if installationStatuses
-                        status = installationSoftwareStatusText(software: software, status: installationStatuses[index])
-                        additionalText = "(#{"#{software.type}:".colorize(ISM::Core::Colour::Default::BrightMagenta)} #{status})"
-                    end
-
-                    if temporary && Ism.softwareIsRequestedSoftware(software) && !software.passEnabled
-                        additionalText += Default::TemporaryLabel.colorize(Colour::Default::Amber).to_s
-                    end
-
-                    puts "\t#{softwareText} #{optionsText} #{additionalText}\n"
-                    Ism.registry.labels(software).each do |label|
-                        puts "\t    Component: #{label.colorize(Colour::Default::BrightMagenta)}"
-                    end
-                    index += 1
+                if installationStatuses
+                    planList(neededSoftwares, installationStatuses, temporary)
+                    return
                 end
-
-                puts "\n"
+                puts
+                neededSoftwares.each do |software|
+                    puts "  #{software.colouredFullVersionName} #{colouredOptions(options: software.options)}"
+                end
+                puts
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -1102,11 +1096,15 @@ module ISM
             private def self.installationSoftwareStatusText(software : Software::Information, status : Symbol) : String
                 case status
                 when :codependency
-                    "#{Default::RebuildDueOfCodependencyText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    "#{Default::RebuildDueOfCodependencyText.colorize(Default::RebuildColour)}"
                 when :new
-                    "#{Default::NewText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    "#{Default::NewText.colorize(Ink::DarkGray)}"
                 when :downgrade, :update
-                    action = status == :downgrade ? Default::DowngradeText : Default::UpdateText
+                    action = Default::UpdateText
+
+                    if status == :downgrade
+                        action = Default::DowngradeText
+                    end
                     previous = Ism.replacedVersion(software: software)
 
                     if previous
@@ -1117,11 +1115,11 @@ module ISM
                 when :additionalVersion
                     "#{Default::AdditionalVersionText.colorize(ISM::Core::Colour::Default::Yellow)}"
                 when :buildingPhase
-                    "#{Default::BuildingPhaseText.colorize(ISM::Core::Colour::Default::Yellow)} #{software.getEnabledPassNumber.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    "#{Default::BuildingPhaseText.colorize(Ink::White)} #{software.getEnabledPassNumber.colorize(Ink::Amber)}"
                 when :optionUpdate
-                    "#{Default::OptionUpdateText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    "#{Default::OptionUpdateText.colorize(Default::RebuildColour)}"
                 when :rebuild
-                    "#{Default::RebuildText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    "#{Default::RebuildText.colorize(Default::RebuildColour)}"
                 else
                     ""
                 end
@@ -1133,7 +1131,7 @@ module ISM
             private def self.confirmationChoices : String
                 yes = CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green)
                 no = CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)
-                return "[#{yes}/#{no}]"
+                return "#{yes} / #{no}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -1141,7 +1139,7 @@ module ISM
             def self.printWarningQuestion(question : String)
                 title = Colorize.enabled? ? " #{question} ".colorize(Colour::Default::WarningForeground).back(Colour::Default::WarningBackground).to_s : question
                 STDOUT.puts
-                STDOUT.print("#{title} #{confirmationChoices} ")
+                STDOUT.print("  #{title} #{confirmationChoices} ")
                 STDOUT.flush
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -1210,15 +1208,6 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.installationQuestion(softwareNumber : Int32)
-                summaryText = softwareCountSummary(count: softwareNumber, format: Default::InstallSummaryText)
-                puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
-
-                printQuestion(question: Default::InstallQuestion, highlight: true)
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
             def self.uninstallationQuestion(softwareNumber : Int32, includesUnneeded : Bool = true)
                 summary = includesUnneeded ? Default::UninstallSummaryText : Default::UninstallRequestedSummaryText
                 summaryText = softwareCountSummary(count: softwareNumber, format: summary)
@@ -1226,16 +1215,6 @@ module ISM
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 printQuestion(question: Default::UninstallQuestion, highlight: true)
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.updateQuestion(softwareNumber : Int32)
-                summaryText = softwareCountSummary(count: softwareNumber, format: Default::UpdateSummaryText)
-
-                puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
-
-                printQuestion(question: Default::UpdateQuestion, highlight: true)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -1727,8 +1706,9 @@ module ISM
             end
 
             def self.taskBuildError(error : String, path : String)
-                reason = error.lines.find { |line| line.includes?("Error:") } || error.lines.find { |line| !line.strip.empty? }
-                self.error(reason.try { |line| line.strip.lchop("Error: ").strip[0, 280] } || "Cannot compile #{path}.", nil, title: "Task compilation failed")
+                failures = error.lines.select { |line| line.includes?(Interface::Default::ErrorPrefix) }
+                reason = failures.last? || error
+                self.error(Interface.summary(reason.strip.lchop(Interface::Default::ErrorPrefix), Interface::Default::CompileFailure % path), nil, title: Interface::Default::CompileTitle)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -2130,9 +2110,11 @@ module ISM
 
             module Default
 
-                Title = "Software dependency resolution: "
-                PhaseLabel = "Phase: "
-                SoftwareLabel = "Current software: "
+                Title = "  Software dependency resolution: "
+                PhaseLabel = "    Phase".ljust(20)
+                Requested = "    Requested".ljust(20)
+                SoftwareLabel = "    Current".ljust(20)
+                StatsWidth = 36
                 CheckedLabel = "%s checked: "
                 PendingLabel = "Pending dependency requests: "
                 PlanLabel = "%s in the plan: "
@@ -2156,6 +2138,13 @@ module ISM
 
             # Opens the same live display used for kernel calculations in install and update planning.
             def initialize(initialRequests : Int32, @terminalOutput : Bool = Terminal.supportsAnimation)
+                @requestName = ""
+                @requestLabel = ""
+
+                if initialRequests == 1 && (item = Ism.requestedSoftwares.first?)
+                    @requestName = item.fullVersionName
+                    @requestLabel = item.colouredFullVersionName
+                end
                 @detected = 0
                 @corrected = 0
                 @checked = Set(String).new
@@ -2174,7 +2163,13 @@ module ISM
             # Read one consistent set of counters, labels and colours for the whole frame.
             protected def renderedDetails(visible : Int32, width : Int32) : Array(String)
                 @displayLock.synchronize do
-                    super(visible: visible, width: width)
+                    details = super(visible: visible, width: width)
+
+                    if visible >= details.size + 2
+                        details.insert(0, "")
+                        details.insert(details.size - 3, "")
+                    end
+                    details
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -2304,6 +2299,18 @@ module ISM
 
             # Uses the same port, software and active-option colours as the installation list.
             protected def renderDetail(label : String, lead : String, value : String, colour : ISM::Core::Colour::Value, width : Int32) : String
+                if label == Default::Requested
+                    text = label + @requestLabel
+
+                    if Interface.size(text) <= width
+                        return text
+                    end
+                end
+
+                unless {Default::SoftwareLabel, Default::PhaseLabel, Default::Requested}.includes?(label)
+                    label = ("    " + label.rstrip(": ")).ljust(Default::StatsWidth)
+                end
+
                 if label != Default::SoftwareLabel || @current.empty?
                     return super(label: label, lead: lead, value: value, colour: colour, width: width)
                 end
@@ -2349,10 +2356,13 @@ module ISM
 
                 checkedLabel = Default::CheckedLabel % {Notification.softwareCountNoun(count: @checked.size).capitalize}
                 planLabel = Default::PlanLabel % {Notification.softwareCountNoun(count: @planned).capitalize}
-                lines = [{KernelCalculationOutput::Default::ElapsedLabel, "", elapsedTime, Colour::Default::Amber},
-                        {Default::PhaseLabel, "", @phase, Colour::Default::Blue},
+                lines = [{Default::PhaseLabel, "", @phase, Colour::Default::Amber},
                         {Default::SoftwareLabel, "", current, colour},
                         {checkedLabel, "", @checked.size.to_s, Colour::Default::Green}] of Tuple(String, String, String, ISM::Core::Colour::Value)
+
+                unless @requestName.empty?
+                    lines.unshift({Default::Requested, "", @requestName, Colour::Default::Green})
+                end
 
                 if @detected > 0
                     lines << {Default::DetectedLabel, "", @detected.to_s, Colour::Default::SoftRed}
@@ -2491,9 +2501,12 @@ module ISM
                 frames = fields[2...boundary]
                 reason = fields[boundary..].join("\n")
                 writeSoftwareLog("\n#{reason}\n#{frames.join("\n")}\n")
-                summary = reason.lines.find { |line| !line.strip.empty? } || "The generated task stopped unexpectedly."
-                summary = summary.strip[0, 280]
-                message = report.try(&.call(frames, summary, fields.first == "true")).to_s
+                summary = Interface.summary(reason, Interface::Default::TaskStopped)
+                message = Interface.conflictReport(reason)
+
+                if message.empty?
+                    message = report.try(&.call(frames, summary, fields.first == "true")).to_s
+                end
 
                 if message.empty?
                     title = Notification.errorHeading("Installation task failed", installation: true)

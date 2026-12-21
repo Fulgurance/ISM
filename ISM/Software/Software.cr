@@ -29,7 +29,7 @@ module ISM
             PythonCommandFormat = "%s %s"
             PythonPipCommandFormat = "%s -m pip %s"
 
-            OtherVersionFileConflict = "Cannot install %s. The path %s belongs to another installed version and the staged entry differs."
+
 
 
             CouldNotLoadTheAcceptedSourcePublicKeyText = "Could not load the accepted source public key"
@@ -2620,7 +2620,7 @@ module ISM
                     fileList = (fileList - links) + links
                 end
 
-                sharedPaths = checkOtherVersionPaths(fileList: fileList, ownedPaths: otherVersionsFiles,
+                sharedPaths = checkOtherVersionPaths(fileList: fileList, ownedPaths: otherVersionsFiles, replacedName: replaced.try(&.fullVersionName),
                                                     stagedRoot: stagedRoot, targetRoot: targetRoot,
                                                     preserveLibtoolArchives: preserveLibtoolArchives)
 
@@ -2852,7 +2852,7 @@ module ISM
 
         # Allows unchanged shared files and directories without rewriting another version's files.
         # Checks every shared path before the installation starts moving staged entries.
-        private def checkOtherVersionPaths(fileList : Array(String), ownedPaths : Set(String), stagedRoot : String, targetRoot : String, preserveLibtoolArchives : Bool) : Set(String)
+        private def checkOtherVersionPaths(fileList : Array(String), ownedPaths : Set(String), replacedName : String?, stagedRoot : String, targetRoot : String, preserveLibtoolArchives : Bool) : Set(String)
             shared = Set(String).new
 
             if ownedPaths.empty?
@@ -2886,7 +2886,9 @@ module ISM
                 end
 
                 if !same
-                    raise IO::Error.new(Default::OtherVersionFileConflict % {@information.fullVersionName, recorded})
+                    owners = Ism.installedSoftwares.reject { |item| item.fullVersionName == @information.fullVersionName || item.fullVersionName == replacedName }
+                    identities = owners.select { |item| item.installedFilePaths.includes?(recorded) }.map(&.fullVersionName)
+                    raise IO::Error.new(Core::Interface.conflict(recorded, identities.join(", "), @information.fullVersionName))
                 end
 
                 shared.add(recorded)
@@ -2924,7 +2926,7 @@ module ISM
 
             Ism.loadLibraryDirectories(root: targetRoot)
             Ism.libraryProviders.stage(root: targetRoot, stagedRoot: stagedRoot, files: fileList,
-                                       previous: previousFiles, retained: retained)
+                                       previous: previousFiles, retained: retained, requester: @information.fullVersionName)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

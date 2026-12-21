@@ -86,13 +86,13 @@ module ISM
         end
         label = key.lchop(Component::Registry::Default::ComponentPrefix)
         (values | old).each_with_index do |item, index|
-          name = item.split(':').last
+          name = readable(key,item)
+          suffix = ""
 
-          if key == Component::Managed::Default::Language && index == 0 && !values.empty?
-            name += Component::Registry::Default::DefaultLabel
-          end
-          if key == Component::Managed::Default::Architecture
-            name += Component::Registry::Default::AbiLabel
+          if key == Keys::Language && index == 0 && !values.empty?
+            suffix = Default::DefaultLabel
+          elsif key == Keys::Architecture
+            suffix = Default::AbiLabel
           end
           column = String.new
 
@@ -101,11 +101,11 @@ module ISM
           end
           print "    ", column.ljust(22).colorize(Core::Colour::Default::Purple)
           if !values.includes?(item)
-            puts "- #{name}".colorize(:red)
+            puts "- #{name}".colorize(:red).to_s + suffix.colorize(Paint::Amber).to_s
           elsif !old.includes?(item) || (key == Component::Managed::Default::Language && index == 0 && old.first? != item)
-            puts "+ #{name}".colorize(:green)
+            puts "+ #{name}".colorize(:green).to_s + suffix.colorize(Paint::Amber).to_s
           else
-            puts "  #{name}".colorize(:white)
+            puts "  #{name}".colorize(:white).to_s + suffix.colorize(Paint::Amber).to_s
           end
         end
       end
@@ -118,23 +118,7 @@ module ISM
       end
       pending = !changes.empty?
       missing = @definitions.keys.select { |k| k.starts_with?(Component::Registry::Default::ComponentPrefix) && choices(k).size < @definitions[k]["MINIMUM"].first.to_i }
-      status = Component::Registry::Default::Current
-      colour = :green
-
-      if !missing.empty?
-        status = Component::Registry::Default::Missing
-        colour = :yellow
-      elsif pending
-        status = Component::Registry::Default::Pending
-        colour = :yellow
-      end
-      puts "\n    Status                  #{status.colorize(colour)}"
-      if !missing.empty?
-        puts "\n    Configure #{missing.join(", ")} before resolving the plan."
-      elsif pending
-        puts Component::Registry::Default::Instruction
-      end
-      puts
+      planStatus(pending,missing)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end
@@ -148,7 +132,7 @@ module ISM
           next
         end
         if owner = Ism.installedSoftwares.find { |s| s.installedFiles.any? { |f| f.path == path } }
-          raise ArgumentError.new("#{path} is already owned by #{owner.fullVersionName}. Review ownership before applying #{key}.")
+          raise ArgumentError.new(Core::Interface.conflict(path, owner.fullVersionName, key))
         end
       end
       begin
@@ -302,6 +286,7 @@ module ISM
       end
       planVersionChanges(automatic: update)
       plan = [] of Software::Information
+      statuses = [] of Symbol
 
       unless @requestedSoftwares.empty?
         plan = getNeededSoftwares
@@ -312,13 +297,14 @@ module ISM
         validateVersionChanges(plan)
         verifyTaskCleanup(plan)
         approveSecurityPlan(plan)
-        Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: getInstallationSoftwareStatuses(plan))
+        statuses = getInstallationSoftwareStatuses(plan)
+        Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
       end
       @registry.showPlan(@favouriteGroups.flat_map(&.softwares).uniq)
       if plan.empty?
         Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
       else
-        Core::Notification.installationQuestion(plan.size)
+        Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
       end
       unless getUserAgreement
         return

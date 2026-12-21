@@ -170,13 +170,7 @@ module ISM
         Select = "select"
         Activate = "activate"
         Deactivate = "deactivate"
-        AlreadySelected = "    %s is already set to %s."
-        AlreadyActive = "    %s is already active in %s."
-        AlreadyInactive = "    %s is already inactive in %s."
         SelectAnotherLanguage = "Select another default language first"
-        Actions = "    Actions     "
-        MultipleActions = "activate, deactivate"
-        LocaleActions = "select, activate, deactivate"
         AutomaticActions = "managed automatically"
         SingleReason = "%s accepts one selection at a time."
         MultipleReason = "%s accepts multiple selections."
@@ -196,8 +190,9 @@ module ISM
 
       class SelectionError < ArgumentError
         getter action : String
+        getter title : String
 
-        def initialize(reason : String, @action : String)
+        def initialize(reason : String, @action : String, @title = Default::InvalidAction)
           super(reason)
         end
       end
@@ -271,7 +266,7 @@ module ISM
               end
             end
             if Managed.value?(role)
-              @values[key] = Managed.catalogue(folder, role, fields)
+              @values[key] = Managed.catalogue(folder, role, fields, self)
             end
           end
         end
@@ -426,6 +421,16 @@ module ISM
         fields = @definitions[key]
         max = fields["MAXIMUM"].first
 
+        if selected.empty? && fields["MINIMUM"].first.to_i > 0
+          name = key.split(':').last
+          reason = Default::MissingReason % name
+
+          if key == Managed::Default::Architecture
+            reason = Default::ArchitectureReason
+          end
+          raise RequiredChoice.new(reason, suggestion(key), Default::ChoiceRequired % name)
+        end
+
         if selected.size < fields["MINIMUM"].first.to_i || (max != "unlimited" && selected.size > max.to_i)
           raise Software::ComponentCondition::Failure.new("Configure #{key} with ism component before installation.")
         end
@@ -458,19 +463,9 @@ module ISM
         ISM::Error.propagate(ismFailure)
       end
 
-      private def selectionActions(key) : String
-        case selectionMode(key)
-        in .automatic? then Default::AutomaticActions
-        in .locale? then Default::LocaleActions
-        in .single? then Default::Select
-        in .multiple? then Default::MultipleActions
-        end
-      rescue ismFailure
-        ISM::Error.propagate(ismFailure)
-      end
-
       def change(key, action, query)
         id = find(key, query)
+        query = readable(key, id)
         fields = @definitions[key]
         mode = selectionMode(key)
         single = mode.single?
@@ -525,18 +520,6 @@ module ISM
         end
 
         if nextSet == previous
-          component = name.colorize(Core::Colour::Default::BrightMagenta)
-          value = id.colorize(Core::Colour::Default::Green)
-
-          case action
-          when Default::Select
-            puts Default::AlreadySelected % {component, value}
-          when Default::Activate
-            puts Default::AlreadyActive % {value, component}
-          when Default::Deactivate
-            puts Default::AlreadyInactive % {value, component}
-          end
-
           return false
         end
 
@@ -600,53 +583,6 @@ module ISM
         end
         level = records.any?(&.starts_with?("required ")) ? "required" : "recommended"
         Core::Notification.kernelResolutionMessage(message: "System restart #{level} for #{records.map { |line| line.split(' ')[1] }.uniq.join(", ")}")
-      rescue ismFailure
-        ISM::Error.propagate(ismFailure)
-      end
-
-      def display(kind, query = nil, action = nil, provider = nil)
-        keys = @definitions.keys.select { |key| key.starts_with?("#{kind}:") && (!query || key.downcase == "#{kind}:#{query}".downcase) }
-
-        if keys.empty? && query
-          raise ArgumentError.new("Unknown #{kind} #{query}")
-        end
-        keys.sort.each do |key|
-          if action && provider
-            unless change(key, action, provider)
-              next
-            end
-          end
-
-          puts "#{key.colorize(Core::Colour::Default::BrightMagenta)}  #{@definitions[key]["DESCRIPTION"].first}"
-
-          if kind == Default::ComponentKind && !action
-            puts Default::Actions + selectionActions(key).colorize(Core::Colour::Default::BrightMagenta).to_s
-          end
-
-          if values = @values[key]?
-            if key == Managed::Default::Language
-              puts "    Default     #{choices(key).first?}"
-              if choices(key).size > 1
-                puts "    Additional  #{choices(key).skip(1).join(", ")}"
-              end
-            else
-              puts "    Selected    #{choices(key).join(", ")}"
-            end
-            if key == Managed::Default::Architecture
-              puts "    ABI         64Bits"
-            end
-            if query && !action
-              if key == Managed::Default::Language && !localeGenerator?
-                values = ["C.UTF-8"]
-              end
-              puts "    Available   #{values.join(", ")}"
-            end
-            next
-          end
-          candidates(key).map(&.fullName).uniq.sort.each do |id|
-            puts "    #{id}#{kind == "Component" && choices(key).includes?(id) ? " (selected)" : ""}"
-          end
-        end
       rescue ismFailure
         ISM::Error.propagate(ismFailure)
       end
