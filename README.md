@@ -1,100 +1,185 @@
-![ISM — Ingenius System Manager. Build Linux from source.](Documentation/README/ISM.png)
+![ISM — Ingenius System Manager. Build Linux from source.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/ISM.png)
+
+# ISM · Ingenius System Manager
 
 [Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
-**Build a Linux system from source, from the first compiler to the desktop.** With Ingenius System Manager (ISM), you choose the pieces of your system and inspect how they fit together before you build.
+**Build a Linux system from source, from the first compiler to the desktop.** Choose your C library, kernel, init system and desktop. ISM works out which packages can satisfy those choices, shows what will change and asks before starting the build.
 
 > [!WARNING]
-> ISM is in development. Test it in a disposable virtual machine. It is not ready for production.
+> ISM is under active development. Use a disposable virtual machine for testing. Follow the [installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) to prepare a fresh target and open the ports before trying these examples.
 
-| What do you want to do? | Where to start |
-| --- | --- |
-| Choose a C library, filesystem tools or a desktop | [System components](#configure-your-system-component-by-component) |
-| See what a build requires and why | [Dependency planning](#watch-the-installation-plan-take-shape) and [precompiled graphs](#precompiled-dependency-graphs) |
-| Decide which vulnerabilities should stop a build | [Security policy](#decide-how-to-handle-vulnerabilities) |
-| Retry a failed installation without recompiling | [Build checkpoints](#build-checkpoints) |
-| Find and change a setting without hunting for its file | [Unified configuration](#unified-configuration) |
-| Change a dependency without editing a port | [Local dependency rules](#local-dependency-rules) |
-| Inspect file permissions or kernel requirements | [Security maps](#inspect-file-ownership-and-permissions) and [kernel settings](#build-the-kernel-your-software-needs) |
-| Decide what stays during cleanup | [Favourites and temporary installations](#favourites-and-temporary-installations) |
+## How ISM builds your system
 
-Start with the [installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) for the complete build sequence. The examples below illustrate individual operations. Available versions and options depend on your ports.
-
-[Watch the original 40-second walkthrough](Documentation/README/Walkthrough.gif) · This earlier recording shows component selection and a simplified Python build. The security prompt has since changed.
-
-## Configure your system component by component
-
-Want a Plasma desktop with KWin and SDDM? Choose each one separately. You can change the login screen while keeping your desktop, window manager and storage tools. Each component collects related choices and tells ISM which software to include when it resolves that part of the system.
-
-Start by reviewing your selections.
+Suppose you want to add Btrfs tools to an existing desktop. You can make the selection, compare it with the last applied configuration and then apply it.
 
 ```sh
-ism system component show
-ism system component Architecture select X86
-ism system component Kernel select Linux-Kernel-Sources
-ism system component C-Library select Glibc
-ism system component Init select Openrc
-ism system component Shell activate Bash
-ism system component Bootloader select Grub
+ism component FileSystem activate Btrfs-Progs
+ism plan show
+ism plan resolve
 ```
 
-![Component selections including Glibc, OpenRC, Btrfs tools, LVM2, Bash, Plasma, KWin and SDDM.](Documentation/README/Components.png)
+The first command saves a choice. The second shows the pending change. The third calculates the packages and kernel features required, then asks for confirmation. Your partitions stay untouched.
 
-Each component lists its available providers. The selected providers are marked with `(selected)`.
-
-The list also gives you a way to check your changes. Run the same command again after activating an option to see it alongside the rest of your system.
-
-
-
-## From storage to the login screen
-
-For a Plasma system, choose the storage utilities, graphical server, desktop, window manager and login screen independently. You can revisit one choice at a time as your system evolves.
-
-### Choose the tools that belong on your system
-
-You can enable several options in one component. For example, select both Btrfs tools and logical volume management. These commands change the software selection and leave your partitions untouched.
-
-```sh
-ism system component FileSystem activate Btrfs-Progs
-ism system component FileSystem activate Lvm2
-```
-
-### Choose the desktop one layer at a time
-
-```sh
-ism system component GraphicalServer activate Wayland-Protocols
-ism system component GraphicalServer activate Xwayland
-ism system component DesktopEnvironment activate Plasma-Desktop
-ism system component WindowManager activate Kwin
-ism system component DisplayManager activate Sddm
-```
-
-Wayland-Protocols supplies additional Wayland protocol definitions. Xwayland supports X11 applications in a Wayland session. If you no longer need that option, remove just that request with the CLI’s `deactivate` command.
-
-```sh
-ism system component GraphicalServer deactivate Xwayland
-```
-
-### Choose a provider once
-
-Some choices affect several recipes. Select a C library and ISM can use that decision wherever another component needs a particular implementation.
-
-```sh
-ism system component C-Library show
-ism system implementation Argp show
-```
-
-| Required functionality | With Glibc | With Musl |
+| Concept | What it means | Example |
 | --- | --- | --- |
-| Argument parsing | Glibc | Argp-Standalone |
-| File tree traversal | Glibc | Musl-Fts |
-| Obstack allocation | Glibc | Musl-Obstack |
+| **[Component](#components)** | A system choice you control | Select Glibc for `C-Library` or activate several filesystem tools. |
+| **[Implementation](#implementations)** | A capability that software requires | A recipe asks for `Argp`. ISM finds a compatible provider. |
+| **[Plan](#the-system-plan)** | The difference between your selections and the last applied configuration | Review a pending Btrfs activation and apply it. |
+| **[Software](#individual-software)** | A package you can install, configure or update directly | Install Firefox or rebuild a particular version of GCC. |
+
+[Build checkpoints](#build-checkpoints) · [Security policy](#decide-how-to-handle-vulnerabilities) · [Unified configuration](#unified-configuration) · [Kernel settings](#build-the-kernel-your-software-needs) · [Maintenance](#maintain-the-system)
+
+## Components
+
+Start with `ism component show` to see the available components. Inspect a single one with `ism component C-Library show`. Its descriptor defines how many choices are allowed and which requirements apply.
+
+### Select one provider
+
+On a fresh x86-64 target, these commands choose the architecture, kernel sources, C library, init system and bootloader.
+
+```sh
+ism component Architecture select X86
+ism component Kernel select Linux-Kernel-Sources
+ism component C-Library select Glibc
+ism component Init select Openrc
+ism component Bootloader select Grub
+```
+
+Choose the C library before building the system. ISM prevents a direct switch between Glibc and Musl on an installed system because existing binaries depend on their runtime and dynamic linker.
+
+### Activate several providers
+
+A system can use multiple shells or filesystem tools. You can also choose the desktop, window manager and login screen independently.
+
+```sh
+ism component Shell activate Bash
+ism component FileSystem activate E2fsprogs
+ism component FileSystem activate Btrfs-Progs
+ism component GraphicalServer activate Wayland-Protocols
+ism component GraphicalServer activate Xwayland
+ism component DesktopEnvironment activate Plasma-Desktop
+ism component WindowManager activate Kwin
+ism component DisplayManager activate Display-Manager-Init
+ism component DisplayManager activate Sddm
+```
+
+Use `ism component GraphicalServer deactivate Xwayland` to withdraw that selection. Another package may still require Xwayland. Review unused packages separately with `ism plan clean`.
+
+### Choose a default locale and time zone
+
+```sh
+ism component Language select en_GB.UTF-8
+ism component Language activate fr_FR.UTF-8
+ism component Timezone select Europe/Paris
+```
+
+Here, British English is the default, French is also available, and the clock follows Paris time. The Language and Timezone components manage `/etc/locale.conf` and `/etc/localtime`. ISM tracks ownership so an unrelated package cannot silently replace those files.
+
+## Implementations
+
+A component answers **“What do I want my system to use?”** An implementation answers **“What functionality does this package need?”**
+
+Consider Libelf. Its recipe always requires Zlib. When you choose Musl, it also asks for three capabilities.
+
+```text
+DEPENDENCIES
+    @BaseLibraries-Main:Zlib>=1.2.13
+
+    C-Library = Musl ?
+        Implementation:Argp
+        Implementation:Fts
+        Implementation:Obstack
+```
+
+Glibc already supplies those functions. On a Musl system, ISM can use separate libraries. The recipe expresses each requirement once, and the resolver looks up the providers.
+
+| Capability | Purpose | With Glibc | With Musl |
+| --- | --- | --- | --- |
+| `Argp` | Parse command-line arguments | Glibc | Argp-Standalone |
+| `Fts` | Traverse file trees | Glibc | Musl-Fts |
+| `Obstack` | Allocate groups of objects | Glibc | Musl-Obstack |
+
+```sh
+ism implementation show
+ism implementation Argp show
+ism implementation Linux-Api-Headers show
+```
+
+Kernel headers are another example. The `Kernel` component selects the kernel sources to build. A package can independently require `Implementation:Linux-Api-Headers>=5.4.0`. This lets ISM distinguish the headers used to compile software from the kernel currently running.
+
+### How a port declares both roles
+
+This excerpt from Glibc's `Information.inf` shows how a single package can fulfil several requirements.
+
+```text
+COMPONENTS
+    name: C-Library
+
+PROVIDES
+    name: Argp
+    name: Fts
+    name: Obstack
+```
+
+A consumer can use `Component:C-Library` to depend on the selected C library. For a capability such as argument parsing, it can request `Implementation:Argp`. A reference to a multi-selection component such as `Component:FileSystem` would be ambiguous. The system plan collects the activated providers.
+
+## The system plan
+
+The plan takes the place of the former `SystemConfiguration` package. ISM tracks your desired choices separately from the last configuration it applied. Components contribute requirements, while the actual software appears in the installation list.
+
+| Command | When to use it |
+| --- | --- |
+| `ism plan show` | Inspect selections, explicitly requested software and pending changes. |
+| `ism plan resolve` | Build the selected system or apply structural changes. Reuse compatible installed providers where possible. |
+| `ism plan update` | Apply the plan and check installed software for updates and rebuilds. |
+| `ism plan clean` | Review software no longer required and confirm removals separately. |
+
+For example, after adding Btrfs tools, part of `ism plan show` might look like this.
+
+```text
+  System configuration
+
+    FileSystem              E2fsprogs
+                          + Btrfs-Progs
+
+    Status                  Pending changes
+
+    Run ism plan resolve to apply the changes.
+```
+
+A green `+` marks an addition and a red `-` marks a withdrawal. **Missing selections** means a mandatory choice is incomplete. **Up to date** means the component selections match the applied configuration. To check for newer software releases, synchronise the ports and run `ism plan update`.
+
+### What happens to a direct request?
+
+Suppose you enable Btrfs support in Udisks while the filesystem change is pending. If that change affects the installation, ISM explains the dependency and asks you to resolve the plan first. An unrelated request such as installing Nano can still proceed.
+
+## Individual software
+
+Use `ism software` for immediate package operations. Each installation request has its own dependency calculation and confirmation.
+
+```sh
+ism software search Firefox
+ism software install Firefox
+ism software update Firefox
+ism software rebuild Firefox
+```
+
+An ordinary installation records your explicit request. A temporary installation leaves the permanent request list unchanged.
+
+```sh
+ism software installtemporary Nano
+ism plan show
+ism plan clean
+```
+
+Cleanup considers explicit requests, selected component providers and the dependencies they still need. Review the proposed removals before confirming.
 
 ## Explore ports and software
 
 Each port has a mandatory root `Information.inf` declaring its name, description and type. Open the component and implementation ports alongside the software ports. Software recipes live in `Name/Version/`, while each component or implementation uses `Name/Information.inf`. The catalogue checks directory names exactly. Local Git repositories must contain these changes in the checked-out commit.
 
-A software port is a collection of recipes. Each recipe tells ISM where to find the source, how to build it and what it requires. You can open a remote repository or a local directory.
+A software port is a collection of recipes. A dependency-only virtual package can omit `Installer.cr`. Each recipe tells ISM where to find the source, how to build it and what it requires. You can open a remote repository or a local directory.
 
 ```sh
 ism port open https://github.com/Fulgurance/ProgrammingLanguages-Main
@@ -104,9 +189,12 @@ ism software search python
 
 Verify a new signing key before accepting it. Open the other ports your system needs before calculating dependencies.
 
-![Python search results showing the port, versions, architecture, build options and local patches.](Documentation/README/Search.png)
+![Python search results showing the port, versions, architecture, build options and local patches.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/Search.png)
 
-### Build with the selected tools
+### Build environments
+
+ISM separates the environment used to compile software from the settings users inherit at login. The Architecture component supplies build flags such as `CFLAGS` and `CXXFLAGS`. The Language component sets `LANG` for the target and uses `LC_ALL=C` during builds.
+
 
 A dependency can supply build variables through `PROVIDEDENVIRONMENT` in its recipe. For example, Python 3.13.0 supplies `PYTHON` as `/usr/lib/python/3.13.0/bin/python3.13` and adds its own directory to `PKG_CONFIG_PATH`. A dependent installer can use the selected interpreter even when several versions are installed.
 
@@ -124,7 +212,7 @@ Use `ism software Python-3.13.0 unsetbuildvariable CFLAGS` to inherit the softwa
 
 If a build fails, look for a reminder about local changes alongside the error. An added dependency, a local patch or a compiler flag can affect the result. The reminder gives you a starting point for troubleshooting.
 
-## Watch the installation plan take shape
+## How ISM calculates dependencies
 
 The Python 3.13.0 recipe requires Zlib. Enabling its Sqlite option adds a requirement for SQLite 3.42.0 or later.
 
@@ -133,11 +221,15 @@ ism software Python-3.13.0 enableoption Sqlite
 ism software install Python-3.13.0
 ```
 
-![Selected Python dependencies. Zlib 1.2.13 or later is required. SQLite 3.42.0 or later is added when Sqlite is enabled.](Documentation/README/PythonDependencies.png)
+![Selected Python dependencies. Zlib 1.2.13 or later is required. SQLite 3.42.0 or later is added when Sqlite is enabled.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/PythonDependencies.png)
 
 During calculation, ISM shows elapsed time, the current software and the work remaining. The pending count can increase as ISM discovers more requirements. It also checks installed options, conflicting requirements and security advisories before ordering the build.
 
-Review the installation plan before confirming. When you explicitly request a different version, you can choose which installed release to replace or keep an additional version if their files can coexist.
+If two packages need each other, ISM first looks for a compatible installed provider. Where an optional feature can safely break the cycle, ISM can build a reduced version, build its dependency and then complete the original package. Consumers that require the feature must wait for the completed version.
+
+### Installing multiple versions
+
+A recipe can declare `MULTIPLEVERSIONS` to allow one release per major version, one per minor series or multiple full versions. For example, Python declares `minor`, so Python 3.12 and 3.13 can coexist. Without this declaration, ISM allows a single release. Filesystem ownership checks still apply.
 
 ### Precompiled dependency graphs
 
@@ -205,7 +297,7 @@ ISM checks advisories supplied by your ports. A dependency can trigger a warning
 ism software Python-3.13.0 showvulnerabilities
 ```
 
-![Interactive warning for Python and Musl showing severity, patch status, corrected releases and a yellow confirmation question.](Documentation/README/SecurityWarning.png)
+![Interactive warning for Python and Musl showing severity, patch status, corrected releases and a yellow confirmation question.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/SecurityWarning.png)
 
 *This test plan simulates missing Musl patches. The warning groups findings by package. Answering yes approves only this plan.*
 
@@ -231,7 +323,7 @@ Use `ism settings chroot` to explore the corresponding target settings. A flexib
 
 How many authentication attempts should OpenSSH allow per connection? Search for the setting, check its current value and change it from the same interface you use for other installed software. ISM locates the file and validates the value against the port’s rules.
 
-![ISM browses SDDM settings, changes and resets OpenSSH MaxAuthTries, and creates a Wget configuration file.](Documentation/README/Configuration.gif)
+![ISM browses SDDM settings, changes and resets OpenSSH MaxAuthTries, and creates a Wget configuration file.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/Configuration.gif)
 
 ```sh
 ism software Openssh searchconfiguration MaxAuthTries
@@ -251,7 +343,7 @@ Search matches keywords and descriptions. For a setting such as `Port`, select t
 
 ISM saves the version’s `Configuration.inf` and security map at installation. Reinstall older packages if they lack the descriptor. When the provider permits a new file, ISM records it as belonging to the package. Resetting its last setting removes the generated file only if no other content remains. Review your changes before reloading the service.
 
-## How ports describe configuration files
+### How ports describe configuration files
 
 Use one record per file in `Configuration.inf`. ISM understands four formats. Use `directive` for space-separated directives, `keyvalue` for pairs separated by `=`, `ini` for named sections and `assignment` for literal shell assignments.
 
@@ -296,51 +388,44 @@ A security map sets the default owner, group and permissions for files and direc
 ism software Python showsecuritymap
 ```
 
-![Python security map showing default ownership, file and directory modes, and executable path patterns.](Documentation/README/SecurityMap.png)
+![Python security map showing default ownership, file and directory modes, and executable path patterns.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/SecurityMap.png)
 
 In this map, regular files default to `0644`. Only the owner can write, and nobody gets execute permission. Files matching `/usr/lib/python/*/bin/*` receive `0755` so everyone can run them.
 
 ISM checks staged files for ownership conflicts. It records installed paths and SHA-512 checksums. For symbolic links, the checksum covers the link text. When a shared library changes, ISM can plan rebuilds, retain libraries still in use by dependent software and identify running processes that need a restart.
+
+### Selective stripping
+
+A port can declare which binaries to strip in the `STRIPPING` section of `Information.inf`. The GRUB recipe includes command-line tools while excluding its modules and boot files.
+
+```text
+STRIPPING
+    include:
+        /usr/bin/grub-*
+        /usr/sbin/grub-*
+    exclude:
+        /usr/lib/grub/**
+        /boot/grub/**
+```
 
 ## Build the kernel your software needs
 
 Recipes can require a feature built into the kernel, a loadable module or a specific value. ISM combines these requirements and checks them against the selected kernel’s Kconfig rules.
 
 ```sh
-ism system kernel search CONFIG_USB_XHCI_HCD
+ism kernel search CONFIG_USB_XHCI_HCD
 ```
 
 Search a symbol to see its current value, supported states and description. When you change a setting, ISM checks whether installed software still has the features it requires. With automatic builds enabled and the sources and saved configuration available, ISM can rebuild the selected kernel after installation.
 
-## Favourites and temporary installations
-
-A normal installation adds the software you explicitly request to your favourites. If you only need a tool temporarily, install it without adding a favourite. Existing group memberships stay intact.
-
-```sh
-ism software installtemporary Python
-ism settings favourites show
-```
-
-Decided to keep Python? Add it to a group. ISM creates the group on first use.
-
-```sh
-ism settings favourites add Python Development
-ism settings favourites showGroup Development
-```
-
-Removing Python from that group leaves it installed. Omit the group from `remove` to remove it from all groups. Review the cleanup plan before confirming. ISM keeps software that another favourite still needs.
-
-```sh
-ism settings favourites remove Python Development
-ism software clean
-```
+ISM installs versioned images, module trees, system maps and configurations. Check your bootloader entry and any required initramfs before restarting. When ISM reuses an approved kernel symbol replacement, it reports that decision.
 
 ## Maintain the system
 
 | Command | Purpose |
 | --- | --- |
 | `ism security audit` | Check installed versions against advisories from your ports. |
-| `ism software update` | Review available updates and rebuilds. |
+| `ism software update Firefox` | Update an individual application and its requirements. |
 | `ism software blacklist Python-3.13.0` | Exclude a release from future installation plans. |
 | `ism software showpatches Python` | Inspect available patches for Python. |
 | `ism settings system` | Explore settings for the system. |
@@ -350,5 +435,5 @@ Run `ism` to list commands. For usage and examples, put `help` before the comman
 
 ```sh
 ism help software search
-ism help system kernel search
+ism help kernel search
 ```
