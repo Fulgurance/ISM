@@ -169,6 +169,11 @@ module ISM
         SingleMaximum = "1"
         Select = "select"
         Activate = "activate"
+        Deactivate = "deactivate"
+        AlreadySelected = "    %s is already set to %s."
+        AlreadyActive = "    %s is already active in %s."
+        AlreadyInactive = "    %s is already inactive in %s."
+        SelectAnotherLanguage = "Select another default language first"
         Actions = "    Actions     "
         MultipleActions = "activate, deactivate"
         LocaleActions = "select, activate, deactivate"
@@ -490,18 +495,26 @@ module ISM
           raise SelectionError.new(Default::MultipleReason % name, Default::AddSelection % {name, query})
         end
 
-        if language && action == "deactivate" && choices(key).first? == id
-          raise ArgumentError.new("Select another default language first")
+        previous = choices(key)
+
+        if language && action == Default::Deactivate && previous.first? == id
+          raise ArgumentError.new(Default::SelectAnotherLanguage)
         end
+
         if fields["TYPE"]? == ["C-Library"]
           CLibrary.validate(Ism.installedSoftwares, fields["NAME"].first, id)
         end
-        nextSet = single ? [id] : action == "activate" ? choices(key) | [id] : choices(key) - [id]
 
-        if language && action == "select"
-          nextSet = [id] | choices(key)
+        if single
+          nextSet = [id]
+        elsif language && action == Default::Select
+          nextSet = [id] | previous
+        elsif action == Default::Activate
+          nextSet = previous | [id]
+        else
+          nextSet = previous - [id]
         end
-        previous = choices(key)
+
         @selection[key] = nextSet
 
         begin
@@ -510,6 +523,23 @@ module ISM
           @selection[key] = previous
           raise failure
         end
+
+        if nextSet == previous
+          component = name.colorize(Core::Colour::Default::BrightMagenta)
+          value = id.colorize(Core::Colour::Default::Green)
+
+          case action
+          when Default::Select
+            puts Default::AlreadySelected % {component, value}
+          when Default::Activate
+            puts Default::AlreadyActive % {value, component}
+          when Default::Deactivate
+            puts Default::AlreadyInactive % {value, component}
+          end
+
+          return false
+        end
+
         kernel = fields["TYPE"]? == ["Kernel"]
 
         if kernel && Ism.installedSoftwares.any? { |s| s.fullName == id && s.isKernelSources }
@@ -525,6 +555,8 @@ module ISM
           File.chmod(tmp.path, 0o644)
           File.rename(tmp.path, file)
         end
+
+        true
       rescue ismFailure
         ISM::Error.propagate(ismFailure)
       end
@@ -580,8 +612,11 @@ module ISM
         end
         keys.sort.each do |key|
           if action && provider
-            change(key, action, provider)
+            unless change(key, action, provider)
+              next
+            end
           end
+
           puts "#{key.colorize(Core::Colour::Default::BrightMagenta)}  #{@definitions[key]["DESCRIPTION"].first}"
 
           if kind == Default::ComponentKind && !action
