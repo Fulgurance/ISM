@@ -1,13 +1,58 @@
+# Preserve the first ISM frame even when a release build has no debug symbols.
+class Exception
+    property ismOrigin : String?
+end
+
 module ISM
 
     module Error
 
         module Default
 
+            ExecutionTitle = "Execution failure"
+            ExecutionReason = "Failed to execute the function"
+            Unexpected = "Unexpected ISM error"
+            Unknown = "The program stopped due to an unknown error"
+            Main = "Main"
+            Origin = "First ISM frame: %s"
+            Operation = "ISM operation failed"
+            Handler = "Handled at %s:%s"
+            InstallerContext = "ISM::Software %s"
             InstallerTitle = "Installer failure"
             SystemCommandFailure = "The following system command failed to run: "
             CommandStatus = "%s returned status %s"
 
+        end
+
+        # Keep the same exception object so typed rescues and cleanup still work.
+        macro propagate(failure)
+            {{failure}}.ismOrigin ||= {{@def.name.stringify}} + " " + __FILE__ + ":" + __LINE__.to_s
+            raise {{failure}}
+        end
+
+        # Crystal requires non-nil fields to be assigned outside a method-wide
+        # constructor rescue. Cover application and generated task allocation here.
+        def self.startup(&)
+            yield
+        rescue failure
+            Core::Notification.error(failure.message || Default::ExecutionReason, nil, title: Default::Unexpected)
+            exit Core::ExitCode::ExecutionFailure
+        end
+
+        # Compile the handler location at the call site. Keep the original
+        # exception and its frames so a nested failure still points at its origin.
+        macro report(exception, software = nil)
+            ISM::Error.show(
+                {% if software %}
+                    className: ISM::Error::Default::InstallerContext % {{software}},
+                {% else %}
+                    className: typeof(self).to_s,
+                {% end %}
+                functionName: {{@def.name.stringify}},
+                errorTitle: ISM::Error::Default::ExecutionTitle,
+                error: ISM::Error::Default::ExecutionReason,
+                information: ISM::Error::Default::Handler % {__FILE__, __LINE__},
+                exception: {{exception}})
         end
 
         def self.softwareLoadFailure(software : String, path : String, exception : Exception) : NoReturn
@@ -19,25 +64,35 @@ module ISM
 
             details = exception.message.to_s.lines
             reason = details.first?.to_s.strip
+
             if reason.starts_with?("Line ") && details.size > 1
                 details.skip(1).each do |detail|
-                    next if detail.starts_with?("File:") || detail.strip.empty?
+                    if detail.starts_with?("File:") || detail.strip.empty?
+                        next
+                    end
                     reason = "#{reason} — #{detail.strip}"
                 end
             end
-            reason = exception.class.name if reason.empty?
+            if reason.empty?
+                reason = exception.class.name
+            end
             Ism.clearInterruptedProgress
             STDERR.puts "\n#{Core::Notification.errorHeading("Software database error", installation: true)}"
             STDERR.puts "Software: #{software.gsub(/[[:cntrl:]]/, " ").colorize(Core::Colour::Default::Red)}"
             STDERR.puts "File: #{path.gsub(/[[:cntrl:]]/, " ")}"
             STDERR.puts "Reason: #{reason.gsub(/[[:cntrl:]]/, " ")[0, 240]}\n"
             Ism.exitProgram(code: Core::ExitCode::ExecutionFailure)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A pre-task failure has no package log. Keep its diagnostics in a private file.
         def self.diagnosticLog(report : String) : String?
             directory = File.join(Ism.settings.rootPath, Path::LogsDirectory)
-            return unless Dir.exists?(directory)
+
+            unless Dir.exists?(directory)
+                return
+            end
             File.tempfile("ism-error-", ".log", dir: directory) do |file|
                 file.puts report
                 file.flush
@@ -63,20 +118,32 @@ module ISM
             end
 
             title = errorTitle
+
             if className == "Software" || className.starts_with?("ISM::Software ")
-                title = Default::InstallerTitle if title == "Execution failure"
-            elsif title == "Execution failure"
-                title = "ISM operation failed"
+                if title == Default::ExecutionTitle
+                    title = Default::InstallerTitle
+                end
+            elsif title == Default::ExecutionTitle
+                title = Default::Operation
             end
 
             reason = exception.message.presence || error
+
             if failedProcess
                 reason = "#{error} (#{Default::CommandStatus % {functionName, failedProcess}})"
             end
             frames = exception.backtrace? || caller
+
+            if origin = exception.ismOrigin
+                frames = frames + [Default::Origin % origin]
+            end
             Ism.clearInterruptedProgress
             Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
             if Core::InstallationOutput.taskToken
+                if !information.empty?
+                    frames = frames + [information]
+                end
+
                 Core::InstallationOutput.sendTaskTrace(frames: frames, reason: reason, command: !failedProcess.nil?)
             else
                 report = <<-REPORT
@@ -94,12 +161,19 @@ module ISM
 
             summary = reason.lines.find { |line| !line.strip.empty? } || exception.class.name
             summary = summary.strip.gsub(/[[:cntrl:]]/, " ")
-            summary = summary[0, 277] + "..." if summary.size > 280
-            summary = Core::Notification.colourKernelSymbols(text: summary) if kernelSymbols
+
+            if summary.size > 280
+                summary = summary[0, 277] + "..."
+            end
+            if kernelSymbols
+                summary = Core::Notification.colourKernelSymbols(text: summary)
+            end
             Core::Notification.error(summary, nil, title: title, logPath: logPath)
             Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::ReportEnd)
             Ism.exitProgram(code: errorCode)
 
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

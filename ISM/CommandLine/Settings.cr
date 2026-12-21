@@ -96,11 +96,15 @@ module ISM
 
             def self.fromData(content : String, source : String)
                 return fromData(Core::FieldInf.new(content, source).settings)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def writeData(io : IO, depth : Int32 = 0)
                 native = String.build { |buffer| super(buffer, 0) }
                 Core::FieldInf.new(native, self.class.name).writeSettings(io)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def initialize( #Generic parameters
@@ -141,6 +145,8 @@ module ISM
 
             def self.filePath : String
                 return "/#{Default::SettingsFilePath}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.generateConfiguration(path = filePath)
@@ -155,7 +161,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "generateConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: (ISM::CommandLine::Settings::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
                                     exception: exception)
             end
@@ -174,7 +180,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "loadConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to load configuration file from #{path}",
                                     exception: exception)
             end
@@ -264,7 +270,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to write configuration file to #{path}",
                                     exception: exception)
             end
@@ -311,7 +317,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeSystemConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to write system configuration file to #{self.class.filePath}",
                                     exception: exception)
             end
@@ -384,7 +390,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::Settings",
                                     functionName: "writeChrootConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to write chroot configuration file to #{"#{@rootPath}#{Default::SettingsFilePath}"}",
                                     exception: exception)
             end
@@ -392,20 +398,28 @@ module ISM
             #Generic methods
             def temporaryPath
                 return "#{@rootPath}#{Path::TemporaryDirectory}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def sourcesPath
                 return "#{@rootPath}#{Path::SourcesDirectory}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def toolsPath
                 return "#{@rootPath}#{Path::ToolsDirectory}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def chrootConfiguration
                 path = "#{@rootPath}#{Default::SettingsFilePath}"
 
                 return self.class.loadConfiguration(path)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             #Host/Chroot methods (Used by software installer API)
@@ -418,11 +432,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "defaultMirror",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def buildKernelOptionsAsModule(relatedToChroot = true) : Bool
@@ -433,11 +443,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "buildKernelOptionsAsModule",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def autoBuildKernel(relatedToChroot = true) : Bool
@@ -448,11 +454,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "autoBuildKernel",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def autoDeployServices(relatedToChroot = true) : Bool
@@ -463,11 +465,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "autoDeployServices",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def makeOptions(relatedToChroot = true) : String
@@ -478,11 +476,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "makeOptions",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def buildOptions(relatedToChroot = true) : String
@@ -493,11 +487,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "buildOptions",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemTargetArchitecture(relatedToChroot = true) : String
@@ -508,11 +498,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemTargetArchitecture",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemTargetVendor(relatedToChroot = true) : String
@@ -523,11 +509,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemTargetVendor",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemTargetOs(relatedToChroot = true) : String
@@ -538,11 +520,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemTargetOs",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemTargetAbi(relatedToChroot = true) : String
@@ -553,11 +531,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemTargetAbi",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemTarget(relatedToChroot = true) : String
@@ -568,11 +542,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemTarget",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemName(relatedToChroot = true) : String
@@ -583,11 +553,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemFullName(relatedToChroot = true) : String
@@ -598,11 +564,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemFullName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemId(relatedToChroot = true) : String
@@ -613,11 +575,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemRelease(relatedToChroot = true) : String
@@ -628,11 +586,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemRelease",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemCodeName(relatedToChroot = true) : String
@@ -643,11 +597,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemCodeName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemDescription(relatedToChroot = true) : String
@@ -658,11 +608,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemDescription",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemVersion(relatedToChroot = true) : String
@@ -673,11 +619,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemVersion",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemVersionId(relatedToChroot = true) : String
@@ -688,11 +630,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemVersionId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemAnsiColor(relatedToChroot = true) : String
@@ -703,11 +641,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemAnsiColor",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemCpeName(relatedToChroot = true) : String
@@ -718,11 +652,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemCpeName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemHomeUrl(relatedToChroot = true) : String
@@ -733,11 +663,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemHomeUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemSupportUrl(relatedToChroot = true) : String
@@ -748,11 +674,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemSupportUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemBugReportUrl(relatedToChroot = true) : String
@@ -763,11 +685,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemBugReportUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemPrivacyPolicyUrl(relatedToChroot = true) : String
@@ -778,11 +696,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemPrivacyPolicyUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemBuildId(relatedToChroot = true) : String
@@ -793,11 +707,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemBuildId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemVariant(relatedToChroot = true) : String
@@ -808,11 +718,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemVariant",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def systemVariantId(relatedToChroot = true) : String
@@ -823,125 +729,177 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "systemVariantId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             #Chroot getter methods
 
             def chrootDefaultMirror : String
                 return chrootConfiguration.defaultMirror
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootBuildKernelOptionsAsModule : Bool
                 return chrootConfiguration.buildKernelOptionsAsModule
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootAutoBuildKernel : Bool
                 return chrootConfiguration.autoBuildKernel
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootAutoDeployServices : Bool
                 return chrootConfiguration.autoDeployServices
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootMakeOptions : String
                 return chrootConfiguration.makeOptions
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootBuildOptions : String
                 return chrootConfiguration.buildOptions
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemTargetArchitecture : String
                 return chrootConfiguration.systemTargetArchitecture
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemTargetVendor : String
                 return chrootConfiguration.systemTargetVendor
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemTargetOs : String
                 return chrootConfiguration.systemTargetOs
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemTargetAbi : String
                 return chrootConfiguration.systemTargetAbi
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemTarget : String
                 return chrootConfiguration.systemTarget
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemName : String
                 return chrootConfiguration.systemName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemFullName : String
                 return chrootConfiguration.systemFullName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemId : String
                 return chrootConfiguration.systemId
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemRelease : String
                 return chrootConfiguration.systemRelease
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemCodeName : String
                 return chrootConfiguration.systemCodeName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemDescription : String
                 return chrootConfiguration.systemDescription
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemVersion : String
                 return chrootConfiguration.systemVersion
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemVersionId : String
                 return chrootConfiguration.systemVersionId
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemAnsiColor : String
                 return chrootConfiguration.systemAnsiColor
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemCpeName : String
                 return chrootConfiguration.systemCpeName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemHomeUrl : String
                 return chrootConfiguration.systemHomeUrl
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemSupportUrl : String
                 return chrootConfiguration.systemSupportUrl
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemBugReportUrl : String
                 return chrootConfiguration.systemBugReportUrl
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemPrivacyPolicyUrl : String
                 return systemPrivacyPolicyUrl = chrootConfiguration.systemPrivacyPolicyUrl
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemBuildId : String
                 return chrootConfiguration.systemBuildId
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemVariant : String
                 return chrootConfiguration.systemVariant
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def chrootSystemVariantId : String
                 return chrootConfiguration.systemVariantId
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             #Setter methods
@@ -953,11 +911,7 @@ module ISM
                 Ism.loadBaseDirectories
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setRootPath",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             #   Host
@@ -965,11 +919,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setDefaultMirror",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             # Use the destination settings whenever a separate installation root is selected.
@@ -979,6 +929,8 @@ module ISM
                 end
 
                 return self.class.loadConfiguration(path: "#{@rootPath}#{Default::SettingsFilePath}", createMissing: false)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Validate both fields before changing the corresponding Settings.inf.
@@ -999,6 +951,8 @@ module ISM
                     @securitySeverity = selectedSeverity
                     writeSystemConfiguration
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def validateSecurity(policy : String, severity : String)
@@ -1006,39 +960,29 @@ module ISM
                    !Core::Security::Vulnerability::Default::Levels.includes?(severity)
                     raise ArgumentError.new(Default::InvalidSecurity)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def setBuildKernelOptionsAsModule(@buildKernelOptionsAsModule)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setBuildKernelOptionsAsModule",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setAutoBuildKernel(@autoBuildKernel)
                 writeSystemConfiguration
 
                 rescue exception
-                ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                functionName: "setAutoBuildKernel",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
             end
 
             def setAutoDeployServices(@autoDeployServices)
                 writeSystemConfiguration
 
                 rescue exception
-                ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                functionName: "setAutoDeployServices",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
             end
 
             def setMakeOptions(value : String)
@@ -1051,22 +995,14 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setMakeOptions",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setBuildOptions(@buildOptions)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setBuildOptions",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemTargetArchitecture(@systemTargetArchitecture)
@@ -1074,11 +1010,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemTargetArchitecture",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemTargetVendor(@systemTargetVendor)
@@ -1086,11 +1018,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemTargetVendor",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemTargetOs(@systemTargetOs)
@@ -1098,11 +1026,7 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemTargetOs",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemTargetAbi(@systemTargetAbi)
@@ -1110,209 +1034,133 @@ module ISM
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemTargetAbi",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemTarget
                 @systemTarget = "#{@systemTargetArchitecture}-#{@systemTargetVendor}-#{@systemTargetOs}-#{@systemTargetAbi}"
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemTarget",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemName(@systemName)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemFullName(@systemFullName)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemFullName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemId(@systemId)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemRelease(@systemRelease)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemRelease",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemCodeName(@systemCodeName)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemCodeName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemDescription(@systemDescription)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemDescription",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemVersion(@systemVersion)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemVersion",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemVersionId(@systemVersionId)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemVersionId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemAnsiColor(@systemAnsiColor)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemAnsiColor",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemCpeName(@systemCpeName)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemCpeName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemHomeUrl(@systemHomeUrl)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemHomeUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemSupportUrl(@systemSupportUrl)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemSupportUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemBugReportUrl(@systemBugReportUrl)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemBugReportUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemPrivacyPolicyUrl(@systemPrivacyPolicyUrl)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemPrivacyPolicyUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemBuildId(@systemBuildId)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemBuildId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemVariant(@systemVariant)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemVariant",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setSystemVariantId(@systemVariantId)
                 writeSystemConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setSystemVariantId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             #   Chroot
@@ -1325,11 +1173,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootDefaultMirror",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootBuildKernelOptionsAsModule(value : Bool)
@@ -1341,11 +1185,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootBuildKernelOptionsAsModule",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootAutoBuildKernel(value : Bool)
@@ -1357,11 +1197,7 @@ module ISM
                 end
 
                 rescue exception
-                ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                functionName: "setChrootAutoBuildKernel",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
             end
 
             def setChrootAutoDeployServices(value : Bool)
@@ -1373,11 +1209,7 @@ module ISM
                 end
 
                 rescue exception
-                ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                functionName: "setChrootAutoDeployServices",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
             end
 
             def setChrootMakeOptions(value : String)
@@ -1394,11 +1226,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootMakeOptions",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootBuildOptions(value : String)
@@ -1410,11 +1238,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootBuildOptions",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemTargetArchitecture(value : String)
@@ -1427,11 +1251,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemTargetArchitecture",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemTargetVendor(value : String)
@@ -1444,11 +1264,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemTargetVendor",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemTargetOs(value : String)
@@ -1461,11 +1277,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemTargetOs",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemTargetAbi(value : String)
@@ -1478,11 +1290,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemTargetAbi",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemTarget(architecture = chrootConfiguration.systemTargetArchitecture,
@@ -1497,11 +1305,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemTarget",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemName(value : String)
@@ -1513,11 +1317,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
 
@@ -1530,11 +1330,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemFullName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemId(value : String)
@@ -1546,11 +1342,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemRelease(value : String)
@@ -1562,11 +1354,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemRelease",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemCodeName(value : String)
@@ -1578,11 +1366,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemCodeName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemDescription(value : String)
@@ -1594,11 +1378,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemDescription",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemVersion(value : String)
@@ -1610,11 +1390,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemVersion",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemVersionId(value : String)
@@ -1626,11 +1402,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemVersionId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemAnsiColor(value : String)
@@ -1642,11 +1414,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemAnsiColor",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemCpeName(value : String)
@@ -1658,11 +1426,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemCpeName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemHomeUrl(value : String)
@@ -1674,11 +1438,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemHomeUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemSupportUrl(value : String)
@@ -1690,11 +1450,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemSupportUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemBugReportUrl(value : String)
@@ -1706,11 +1462,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemBugReportUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemPrivacyPolicyUrl(value : String)
@@ -1722,11 +1474,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemPrivacyPolicyUrl",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemBuildId(value : String)
@@ -1738,11 +1486,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemBuildId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemVariant(value : String)
@@ -1754,11 +1498,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemVariant",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setChrootSystemVariantId(value : String)
@@ -1770,11 +1510,7 @@ module ISM
                 end
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "setChrootSystemVariantId",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
         end

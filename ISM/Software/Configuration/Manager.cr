@@ -53,34 +53,62 @@ class ISM::Software::Configuration
 
         def initialize(request : String)
             name = request.downcase
+
             matches = Ism.completedInstalledSoftwares.select do |item|
                 !item.passEnabled && {item.name, item.fullName, item.versionName, item.fullVersionName}.any? { |candidate| candidate.downcase == name }
             end
-            raise ArgumentError.new(Text::Unknown) if matches.empty?
-            raise ArgumentError.new(Text::Ambiguous) unless matches.size == 1
+            if matches.empty?
+                raise ArgumentError.new(Text::Unknown)
+            end
+            unless matches.size == 1
+                raise ArgumentError.new(Text::Ambiguous)
+            end
             @software = matches.first
             path = Lifecycle.descriptor(@software)
-            raise ArgumentError.new(Configuration::Default::Missing) unless File.file?(path)
+
+            unless File.file?(path)
+                raise ArgumentError.new(Configuration::Default::Missing)
+            end
             @config = Configuration.fromData(Lifecycle.safeRead(path), path)
             @store = Store.new(@software)
         end
 
         private def visible(entry, value)
             entry.secret? ? Configuration::Default::Hidden : printable(value)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def limits(entry)
-            low = entry.minimum || ("1" if entry.kind == "port")
-            high = entry.maximum || ("65535" if entry.kind == "port")
-            return "#{low} to #{high}" if low && high
-            return "At least #{low}" if low
-            return "At most #{high}" if high
+            low = entry.minimum || (
+                if entry.kind == "port"
+                    "1"
+                end
+            )
+            high = entry.maximum || (
+                if entry.kind == "port"
+                    "65535"
+                end
+            )
+            if low && high
+                return "#{low} to #{high}"
+            end
+            if low
+                return "At least #{low}"
+            end
+            if high
+                return "At most #{high}"
+            end
             nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def fileHeading(label, file)
             puts
             puts "  #{printable(label).colorize(Paint::Green)}    #{printable(file.path).colorize(Paint::Lavender)}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def show(search : String? = nil, header = true)
@@ -89,25 +117,37 @@ class ISM::Software::Configuration
                 title(@software)
             end
             found = false
+
             @config.files.each do |file|
                 entries = file.entries.select do |entry|
                     !search || entry.keyword.downcase.includes?(search.downcase) || entry.description.downcase.includes?(search.downcase)
                 end
-                next if entries.empty?
+                if entries.empty?
+                    next
+                end
                 found = true
-                fileHeading(file.description, file) unless search
+
+                unless search
+                    fileHeading(file.description, file)
+                end
                 if file.grammar.scoped? && !search
                     puts "    #{Text::Global.colorize(Paint::DarkGray)}"
                 end
                 change = @store.document(file) rescue nil
                 doc = change.try(&.parser)
+
                 if change && !change.original && !@store.changes.has_key?(file.path)
                     puts "    #{(file.creatable ? Text::CanCreate : Text::EmptyFile).colorize(Paint::DarkGray)}"
                 end
-                puts "    #{Text::Unavailable.colorize(Paint::Red)}" unless doc
+                unless doc
+                    puts "    #{Text::Unavailable.colorize(Paint::Red)}"
+                end
                 entries.group_by(&.section).each do |section, group|
-                    puts "\n    #{section.colorize(Paint::Green)}" unless section.empty?
+                    unless section.empty?
+                        puts "\n    #{section.colorize(Paint::Green)}"
+                    end
                     widths = View.widths(Math.max(26, group.max_of(&.keyword.size)), 21, 18)
+
                     unless search
                         puts
                         View.row(widths, {"Keyword", "Current", "Type"}, {Paint::White, Paint::White, Paint::White})
@@ -115,34 +155,57 @@ class ISM::Software::Configuration
                     end
                     group.each do |entry|
                         values = doc.try(&.occurrences(entry).map(&.value)) || [] of String
-                        values << "false" if doc && entry.kind == "flag" && values.empty?
+
+                        if doc && entry.kind == "flag" && values.empty?
+                            values << "false"
+                        end
                         valid = values.all? { |v| entry.valid?(v) }
                         current = values.map { |v| visible(entry, v) }.join(" | ").presence || (doc ? Text::Empty : Configuration::Default::Absent)
-                        current = %("") if values == [""] && !entry.secret?
+
+                        if values == [""] && !entry.secret?
+                            current = %("")
+                        end
                         colour = !valid ? Paint::Red : (values.empty? ? Paint::DarkGray : Paint::Amber)
                         original = entry.defaultValue.try { |v| visible(entry, v) } || Text::Undeclared
+
                         if search
                             fileHeading(entry.keyword, file)
-                            puts "    #{Text::Global.colorize(Paint::DarkGray)}" if file.grammar.scoped?
+                            if file.grammar.scoped?
+                                puts "    #{Text::Global.colorize(Paint::DarkGray)}"
+                            end
                             puts
                             puts "  #{printable(entry.description)}"
                             View.field("Current", current, colour)
                             View.field("Default", original, Paint::Amber)
                             View.field("Type", entry.kind, Paint::Purple)
                             limits(entry).try { |v| View.field("Range", v, Paint::Purple) }
-                            View.field("Multiple", "yes", Paint::Green) if entry.multiple
-                            View.field(Text::Units, entry.units.join(", "), Paint::Amber) unless entry.units.empty?
-                            View.field("Choices", entry.values.join(", "), Paint::Purple) unless entry.values.empty? || entry.secret?
-                            View.field(Text::Status, Text::Modified, Paint::Amber) if valid && !entry.secret? && entry.defaultValue && !values.empty? && values != [entry.defaultValue]
+                            if entry.multiple
+                                View.field("Multiple", "yes", Paint::Green)
+                            end
+                            unless entry.units.empty?
+                                View.field(Text::Units, entry.units.join(", "), Paint::Amber)
+                            end
+                            unless entry.values.empty? || entry.secret?
+                                View.field("Choices", entry.values.join(", "), Paint::Purple)
+                            end
+                            if valid && !entry.secret? && entry.defaultValue && !values.empty? && values != [entry.defaultValue]
+                                View.field(Text::Status, Text::Modified, Paint::Amber)
+                            end
                         else
                             View.row(widths, {entry.keyword, current, entry.kind}, {Paint::Green, colour, Paint::Purple})
                         end
-                        puts "    #{Text::Invalid.colorize(Paint::Red)}" unless valid
+                        unless valid
+                            puts "    #{Text::Invalid.colorize(Paint::Red)}"
+                        end
                     end
                 end
             end
-            raise ArgumentError.new(Text::NoMatch) unless found
+            unless found
+                raise ArgumentError.new(Text::NoMatch)
+            end
             puts
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def choose(labels : Array(String), question : String)
@@ -150,13 +213,20 @@ class ISM::Software::Configuration
             print "  #{question} ".colorize(Paint::Yellow)
             STDOUT.flush
             index = STDIN.gets.try(&.to_i?)
-            raise ArgumentError.new(Text::Cancel) unless index && (1..labels.size).includes?(index)
+
+            unless index && (1..labels.size).includes?(index)
+                raise ArgumentError.new(Text::Cancel)
+            end
             index - 1
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def ask(prompt)
             View.confirm(prompt)
             Ism.getUserAgreement
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def input(prompt, choices : Array(String), &valid : String -> Bool)
@@ -166,6 +236,7 @@ class ISM::Software::Configuration
                 return STDIN.gets || raise ArgumentError.new(Text::Cancel)
             end
             value = ""
+
             STDIN.raw do
                 loop do
                     print "\r\e[2K", prompt.colorize(Paint::Amber), value.colorize(valid.call(value) ? Paint::Green : Paint::Red)
@@ -173,86 +244,124 @@ class ISM::Software::Configuration
                     case key = STDIN.read_char
                     when nil, '\u0003', '\u0004', '\e' then raise ArgumentError.new(Text::Cancel)
                     when '\n', '\r' then break
-                    when '\b', '\u007f' then value = value.rchop unless value.empty?
+                    when '\b', '\u007f' then 
+                        unless value.empty?
+                            value = value.rchop
+                        end
+                    
                     when '\t'
                         matches = choices.select { |x| x.downcase.starts_with?(value.downcase) }
+
                         if matches.size == 1
                             value = matches.first
                         elsif !matches.empty?
                             print "\r\n", matches.join("  ").colorize(Paint::Magenta), "\r\n"
                         end
                     else
-                        value += key if !key.control? && value.bytesize < 8192
+                        if !key.control? && value.bytesize < 8192
+                            value += key
+                        end
                     end
                 end
             end
             puts
             value
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def hidden(prompt)
-            raise ArgumentError.new(Text::Secret) unless STDIN.tty?
+            unless STDIN.tty?
+                raise ArgumentError.new(Text::Secret)
+            end
             print prompt.colorize(Paint::Amber)
             STDOUT.flush
             STDIN.noecho { STDIN.gets } || raise ArgumentError.new(Text::Cancel)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             puts
         end
 
         private def readValue(entry, supplied)
             if entry.secret?
-                raise ArgumentError.new(Text::Secret) if supplied
+                if supplied
+                    raise ArgumentError.new(Text::Secret)
+                end
                 secret = hidden(Text::Value)
-                raise ArgumentError.new(Text::Mismatch) if secret != hidden(Text::Confirm)
+
+                if secret != hidden(Text::Confirm)
+                    raise ArgumentError.new(Text::Mismatch)
+                end
                 return secret
             end
-            return supplied if supplied
+            if supplied
+                return supplied
+            end
             if {"boolean", "enumeration", "flag"}.includes?(entry.kind)
                 puts
                 return entry.values[choose(entry.values, Text::Choice)]
             end
             input(Text::Value, entry.values) { |v| entry.valid?(v) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def modify(keyword, supplied, reset)
             matches = @config.files.flat_map do |file|
                 file.entries.select { |e| e.keyword.downcase == keyword.downcase }.map { |e| {file, e} }
             end
-            raise ArgumentError.new(Text::NoMatch) if matches.empty?
+            if matches.empty?
+                raise ArgumentError.new(Text::NoMatch)
+            end
             index = 0
+
             if matches.size > 1
                 puts "\n  #{Text::Matches}\n"
                 labels = matches.map { |f, e| "#{f.description}  #{printable(f.path).colorize(Paint::Lavender)}  #{e.section}" }
                 index = choose(labels, Text::Select)
             end
             file, entry = matches[index]
+
             if file.grammar.scoped? && (supplied || reset)
                 puts "  #{Text::Global}  #{file.path.colorize(Paint::Lavender)}"
             end
             change = @store.document(file)
             items = change.parser.occurrences(entry)
             i = 0
+
             if entry.multiple && !items.empty? && (!reset || items.size > 1)
                 puts
                 choices = items.map { |item| visible(entry, item.value) }
-                choices << Text::Additional unless reset
+
+                unless reset
+                    choices << Text::Additional
+                end
                 i = choose(choices, Text::Occurrence)
             end
             value = reset ? nil : readValue(entry, supplied)
             previous = items[i]?.try { |item| visible(entry, item.value) } || Text::Empty
+
             if value && !entry.valid?(value)
                 fileHeading(file.description, file)
                 puts
                 View.field("Keyword", entry.keyword, Paint::Green)
                 View.field("Entered value", visible(entry, value), Paint::Red)
                 range = limits(entry)
-                View.field("Allowed range", range, Paint::Purple) if range
-                View.field("Choices", entry.values.join(", "), Paint::Purple) unless entry.values.empty? || entry.secret?
+
+                if range
+                    View.field("Allowed range", range, Paint::Purple)
+                end
+                unless entry.values.empty? || entry.secret?
+                    View.field("Choices", entry.values.join(", "), Paint::Purple)
+                end
                 puts
                 outside = range && value.to_i64? && {"integer", "port"}.includes?(entry.kind)
                 puts Notice.errorHeading(outside ? "Value outside the allowed range" : Text::Invalid, installation: true)
                 puts
-                View.field("Current", previous, Paint::Amber) if items[i]?
+                if items[i]?
+                    View.field("Current", previous, Paint::Amber)
+                end
                 puts "  No file was changed."
                 Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
             end
@@ -262,6 +371,8 @@ class ISM::Software::Configuration
             message = value ? Text::Set % {label, nextValue.colorize(Paint::Amber)} : Text::Reset % label
             summary = "#{printable(file.path).colorize(Paint::Lavender)}  #{printable(entry.section)}  #{label}:  #{previous.colorize(Paint::DarkGray)} -> #{nextValue.colorize(Paint::Green)}"
             {message, summary}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def run(action : Symbol, args : Array(String))
@@ -272,15 +383,20 @@ class ISM::Software::Configuration
                 title(@software)
                 keywords = @config.files.flat_map(&.entries.map(&.keyword)).uniq.sort
                 summary = Array(String).new
+
                 loop do
                     word = input(Text::Keyword, keywords) { |v| keywords.any? { |k| k.downcase == v.downcase } }
                     show(word, header: false)
                     summary << modify(word, nil, false)[1]
-                    break unless ask(Text::Again)
+                    unless ask(Text::Again)
+                        break
+                    end
                 end
                 View.heading(Text::Pending)
                 summary.each { |row| puts "    #{row}" }
-                return unless ask(Text::Save)
+                unless ask(Text::Save)
+                    return
+                end
                 @store.commit
                 Notice.runningProcess(Text::Success)
             else
@@ -288,6 +404,8 @@ class ISM::Software::Configuration
                 @store.commit
                 Notice.runningProcess(message)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
     end
 end

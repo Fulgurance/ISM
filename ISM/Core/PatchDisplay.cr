@@ -7,6 +7,8 @@ module ISM
             # Return a failing status after displaying all mismatches, including excluded patches.
             def self.showPatches(software : ISM::Software::Information, installed : ISM::Software::Information?) : Bool
                 return PatchDisplay.new(software: software).show(installed: installed)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             class PatchDisplay
@@ -62,6 +64,8 @@ module ISM
 
                     def verified : Bool
                         return @checksum == @information.checksum.downcase
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end
@@ -109,11 +113,13 @@ module ISM
                     while Terminal.displayWidth(text: remaining) > width - lead.size
                         limit = width - lead.size
                         part = Terminal.fit(text: remaining, width: limit)
+
                         if part.empty?
                             break
                         end
 
                         split = part.rindex(' ') || part.size
+
                         if split == 0
                             split = part.size
                         end
@@ -124,6 +130,8 @@ module ISM
                     end
 
                     puts "#{indent}#{lead}#{remaining.colorize(colour)}"
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def show(installed : ISM::Software::Information?) : Bool
@@ -142,6 +150,7 @@ module ISM
                     end
 
                     verified = @entries.all? { |entry| entry.verified }
+
                     if !verified
                         puts
                         puts Default::Blocked.colorize(Colour::Default::SoftRed)
@@ -149,15 +158,21 @@ module ISM
 
                     puts
                     return verified
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def heading(text : String)
                     puts
                     puts "  #{text.colorize(Colour::Default::Green)}"
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def source(local : Bool) : Field
                     return Field.new(Default::Source, local ? Default::Local : Default::Port, Colour::Default::Purple)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def properties(entry : Inspection) : Array(Field)
@@ -172,6 +187,8 @@ module ISM
                         Field.new(Default::Upstream, printable(upstream), statusColour),
                         Field.new(Default::Checksum, checksum, checksumColour)
                     ]
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Preserve application order when local and port patches alternate.
@@ -189,6 +206,7 @@ module ISM
                         puts lines.join("\n#{Default::Detail}").colorize(Colour::Default::Purple)
                         attributes(info: info)
                         details = [] of Field
+
                         if !info.date.empty?
                             details << Field.new(Default::Date, printable(info.date), Colour::Default::Blue)
                         end
@@ -201,6 +219,8 @@ module ISM
                         fields(values: details)
                         fields(values: properties(entry: entry))
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Resolve prerequisite names to their titles so identifiers stay internal.
@@ -217,12 +237,16 @@ module ISM
                     attribute(label: Default::Exclusions, value: info.excludedOptions.join(Default::Separator))
                     required = info.requiredPatches.map { |id| @titles[id] }
                     attribute(label: Default::Required, value: required.join(Default::Separator))
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def attribute(label : String, value : String, colour = Colour::Default::Purple)
                     if !value.empty?
                         fields(values: [Field.new(label, printable(value), colour)])
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Measure plain text before applying colours. Move whole fields onto the next line.
@@ -236,6 +260,7 @@ module ISM
 
                     values.each do |field|
                         length = field.label.size + 2 + Terminal.displayWidth(text: field.value)
+
                         if used > 0 && used + Default::Gap.size + length > width
                             puts
                             used = 0
@@ -260,6 +285,8 @@ module ISM
                     if used > 0
                         puts
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Only associate an installed patch with a current title when its bytes and origin agree.
@@ -281,6 +308,8 @@ module ISM
                         puts "#{Default::Indent}[#{(index + 1).to_s.colorize(Colour::Default::Green)}] #{name.colorize(Colour::Default::Purple)}"
                         fields(values: [source(local: record.local), Field.new(Default::Strip, record.stripLevel.to_s, Colour::Default::Amber)])
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

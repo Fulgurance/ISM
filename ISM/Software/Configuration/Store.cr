@@ -40,29 +40,50 @@ class ISM::Software::Configuration
         end
 
         private def checked(logical : String)
+            ISM::Component::Managed::Default::Supported.each do |key, file|
+                if file == logical && (Ism.registry.definitions.has_key?(key) || File.exists?(ISM::Component::Managed.state(@root, key)))
+                    raise IO::Error.new(Default::Unsafe)
+                end
+            end
+
             path = Lifecycle.path(@root, logical)
             ISM::Software::SecurityMetadata::MountGuard.new(@root, false).checkDestination(path)
             path
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def read(logical)
             path = checked(logical)
-            return nil unless info = File.info?(path, follow_symlinks: false)
-            raise IO::Error.new(Default::Unsafe) unless info.file? && (info.permissions.value & 0o7000) == 0
+
+            unless info = File.info?(path, follow_symlinks: false)
+                return nil
+            end
+            unless info.file? && (info.permissions.value & 0o7000) == 0
+                raise IO::Error.new(Default::Unsafe)
+            end
             Lifecycle.safeRead(path)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def document(file : ConfigFile)
             @changes[file.path]? || Change.new(file, ISM::Core::Security.runAsSuperUser(propagate: true) { read(file.path) })
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def queue(change : Change, entry : Entry, value : String?, index : Int32)
             path = change.file.path
+
             if Ism.installedSoftwares.any? { |other| other.fullVersionName != @software.fullVersionName && other.installedFiles.any? { |record| record.path == path } }
                 raise ArgumentError.new(Messages::Shared % path)
             end
-            return if change.original.nil? && entry.kind == "flag" && value == "false" && !@changes.has_key?(path)
+            if change.original.nil? && entry.kind == "flag" && value == "false" && !@changes.has_key?(path)
+                return
+            end
             prior = @records.find { |r| r.path == path }
+
             if change.original.nil? && (!change.file.creatable || (value.nil? && !@changes.has_key?(path)))
                 raise ArgumentError.new(Messages::NoCreation % path)
             end
@@ -71,7 +92,9 @@ class ISM::Software::Configuration
             end
             if change.original && !prior && !change.adopted
                 ISM::Core::Notification.printQuestion(Messages::Adopt % path)
-                raise ArgumentError.new(Messages::Refused) unless Ism.getUserAgreement
+                unless Ism.getUserAgreement
+                    raise ArgumentError.new(Messages::Refused)
+                end
                 change.adopted = true
             end
             generated = prior.try(&.generatedConfiguration) || (!prior && !change.original)
@@ -85,10 +108,16 @@ class ISM::Software::Configuration
             end
             change.parser = parser
             @changes[path] = change
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def verify(change)
-            raise IO::Error.new(Default::Changed) unless read(change.file.path) == change.original
+            unless read(change.file.path) == change.original
+                raise IO::Error.new(Default::Changed)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def prepare(change, map, metadata)
@@ -99,10 +128,14 @@ class ISM::Software::Configuration
             previous = @records.find { |r| r.path == logical }
             @records.reject! { |r| r.path == logical }
             parent = @root
+
             logical.lchop('/').split('/')[0...-1].each do |part|
                 parent = File.join(parent, part)
+
                 if !Dir.exists?(parent)
-                    raise IO::Error.new(Default::Unsafe) if parent == File.join(@root, "etc")
+                    if parent == File.join(@root, "etc")
+                        raise IO::Error.new(Default::Unsafe)
+                    end
                     name = parent.lchop(@root.rstrip('/'))
                     checked(name)
                     Dir.mkdir(parent, 0o700)
@@ -111,12 +144,19 @@ class ISM::Software::Configuration
                     directory = Record.new(name)
                     directory.generatedConfiguration = true
                     directory.installationPass = ISM::CommandLine::Default::FinalInstallationPass
-                    @records << directory unless @records.any? { |r| r.path == name }
+                    unless @records.any? { |r| r.path == name }
+                        @records << directory
+                    end
                 end
                 info = File.info(parent, follow_symlinks: false)
-                raise IO::Error.new(Default::Unsafe) unless info.directory? && info.owner_id == "0" && (info.permissions.value & 0o022) == 0
+
+                unless info.directory? && info.owner_id == "0" && (info.permissions.value & 0o022) == 0
+                    raise IO::Error.new(Default::Unsafe)
+                end
             end
-            return if change.remove
+            if change.remove
+                return
+            end
             tmp = File.tempfile(".ism-config-", nil, dir: parent)
             change.temporary = tmp.path
             begin
@@ -129,28 +169,39 @@ class ISM::Software::Configuration
             if change.original
                 status = Ism.runSystemCommand(executable: "/usr/bin/cp", arguments: ["--attributes-only", "--preserve=all", "--", path, tmp.path],
                                               path: "/", input: IO::Memory.new, quiet: true)
-                raise IO::Error.new(Messages::Permissions) unless status.success?
+                unless status.success?
+                    raise IO::Error.new(Messages::Permissions)
+                end
             else
                 metadata.apply(tmp.path, map.descriptor(logical, tmp.path), label: false)
             end
             if change.file.entries.any?(&.secret?) && (File.info(tmp.path).permissions.value & 0o077) != 0
                 raise IO::Error.new(Messages::Private)
             end
-            raise IO::Error.new(Default::Changed) unless Lifecycle.safeRead(tmp.path) == change.parser.text
+            unless Lifecycle.safeRead(tmp.path) == change.parser.text
+                raise IO::Error.new(Default::Changed)
+            end
             record = Record.capture(logical, tmp.path).not_nil!
             record.installationPass = ISM::CommandLine::Default::FinalInstallationPass
             record.adoptedConfiguration = change.adopted || !!previous.try(&.adoptedConfiguration)
             record.generatedConfiguration = !record.adoptedConfiguration && (previous.try(&.generatedConfiguration) || !previous)
             if old = previous
                 record.installationPass = old.installationPass
-                record.distributedChecksum = old.distributedChecksum || (old.checksum unless record.generatedConfiguration || record.adoptedConfiguration)
+                record.distributedChecksum = old.distributedChecksum || (
+                    unless record.generatedConfiguration || record.adoptedConfiguration
+                        old.checksum
+                    end
+                )
             end
             @records << record
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def publish(change, map, metadata)
             verify(change)
             path = checked(change.file.path)
+
             if change.original
                 backup = File.join(File.dirname(path), ".ism-original-#{Random::Secure.hex(16)}")
                 File.link(path, backup)
@@ -167,12 +218,15 @@ class ISM::Software::Configuration
             if !change.original && !change.remove
                 metadata.applyLabel(path, map.descriptor(change.file.path, path).selinux.label)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def finish(success)
             @changes.values.reverse_each do |change|
                 if !success && change.published
                     path = checked(change.file.path)
+
                     if backup = change.backup
                         File.rename(backup, path)
                     elsif !change.remove
@@ -182,29 +236,46 @@ class ISM::Software::Configuration
                 change.backup.try { |backup| File.delete?(backup) }
                 change.temporary.try { |temp| File.delete?(temp) }
             end
-            @created.reverse_each { |dir| Dir.delete(dir) if Dir.empty?(dir) } unless success
+            unless success
+                @created.reverse_each { |dir| 
+                if Dir.empty?(dir)
+                    Dir.delete(dir)
+                end
+             }
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def commit
-            return if @changes.empty?
+            if @changes.empty?
+                return
+            end
             mapPath = File.join(File.dirname(@software.installedFilePath), Default::Map)
             map = ISM::Software::SecurityMap.fromData(Lifecycle.safeRead(mapPath), mapPath)
             metadata = ISM::Software::SecurityMetadata.new(Ism)
             success = false
+
             begin
                 ISM::Core::Security.runAsSuperUser(propagate: true) do
                     @changes.each_value { |change| prepare(change, map, metadata) }
                     @changes.each_value { |change| publish(change, map, metadata) }
                 end
-                raise IO::Error.new(Default::Changed) unless Digest::SHA512.new.file(@software.installedFilePath).hexfinal == @recordDigest
+                unless Digest::SHA512.new.file(@software.installedFilePath).hexfinal == @recordDigest
+                    raise IO::Error.new(Default::Changed)
+                end
                 Ism.saveConfigurationRecords(@software, @records)
                 success = true
             ensure
                 ISM::Core::Security.runAsSuperUser(propagate: true) { finish(success) }
             end
             @changes.each_value do |change|
-                ISM::Core::Notification.runningProcess(Messages::Created % change.file.path.colorize(ISM::Core::Colour::Default::Magenta)) unless change.original || change.remove
+                unless change.original || change.remove
+                    ISM::Core::Notification.runningProcess(Messages::Created % change.file.path.colorize(ISM::Core::Colour::Default::Magenta))
+                end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
     end
 end
@@ -213,5 +284,7 @@ class ISM::CommandLine
     # The command holds the exclusive installed-record lock throughout the edit.
     def saveConfigurationRecords(software, records)
         replaceInstalledFileList(software, records)
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 end

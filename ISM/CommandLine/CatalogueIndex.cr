@@ -21,14 +21,26 @@ module ISM
 
             private def read
                 info = File.info?(@path, follow_symlinks: false)
-                return unless info && info.file? && info.size <= Limit && info.owner_id == LibC.geteuid.to_s
-                return unless (info.permissions.value & 0o077) == 0
+
+                unless info && info.file? && info.size <= Limit && info.owner_id == LibC.geteuid.to_s
+                    return
+                end
+                unless (info.permissions.value & 0o077) == 0
+                    return
+                end
                 File.open(@path) do |file|
-                    return unless file.info.same_file?(info)
-                    return unless file.gets == Header
+                    unless file.info.same_file?(info)
+                        return
+                    end
+                    unless file.gets == Header
+                        return
+                    end
                     digest = file.gets
                     body = file.gets_to_end
-                    return unless Digest::SHA512.hexdigest(body) == digest
+
+                    unless Digest::SHA512.hexdigest(body) == digest
+                        return
+                    end
                     body.each_line { |line| @previous << line }
                 end
             rescue IO::Error
@@ -36,18 +48,30 @@ module ISM
             end
 
             private def identity(path : String)
-                return nil unless LibC.lstat(path, out stat) == 0 && (stat.st_mode & LibC::S_IFMT) == LibC::S_IFREG
+                unless LibC.lstat(path, out stat) == 0 && (stat.st_mode & LibC::S_IFMT) == LibC::S_IFREG
+                    return nil
+                end
                 "#{stat.st_dev}:#{stat.st_ino}:#{stat.st_size}:#{stat.st_ctim.tv_sec}:#{stat.st_ctim.tv_nsec}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def stamp(port : String, name : String, version : String)
                 directory = File.join(@directory, port, name, version)
                 recipe = identity(File.join(directory, ISM::Filename::Information))
-                return nil unless recipe
+
+                unless recipe
+                    return nil
+                end
                 installer = File.join(directory, ISM::Filename::Installer)
                 code = identity(installer)
-                return nil if !code && (File.exists?(installer) || File.symlink?(installer))
+
+                if !code && (File.exists?(installer) || File.symlink?(installer))
+                    return nil
+                end
                 "#{port}/#{name}/#{version}\t#{recipe}\t#{code}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def known?(stamp)
@@ -56,17 +80,28 @@ module ISM
                     return true
                 end
                 false
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def record(stamp)
-                @current << stamp if stamp
+                if stamp
+                    @current << stamp
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def publish
                 @data.publish(@current)
-                return if @current == @previous || File.symlink?(@path)
+                if @current == @previous || File.symlink?(@path)
+                    return
+                end
                 body = @current.join("\n")
-                return if body.bytesize + 160 > Limit
+
+                if body.bytesize + 160 > Limit
+                    return
+                end
                 File.tempfile(".catalogue-", ".tmp", dir: File.dirname(@path)) do |file|
                     file.chmod(0o600)
                     file.puts Header

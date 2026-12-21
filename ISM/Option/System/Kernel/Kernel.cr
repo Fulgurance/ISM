@@ -11,10 +11,10 @@ module ISM
                     ShortText = "-k"
                     LongText = "kernel"
                     Description = "Manage the selected kernel configuration."
-                    Usage = "#{CommandLine::Default::Name} system kernel [command]"
+                    Usage = "#{CommandLine::Default::Name} kernel [command]"
                     Examples = Array(String){
-                        "#{CommandLine::Default::Name} system kernel search CONFIG_USB",
-                        "#{CommandLine::Default::Name} system kernel enable CONFIG_BTRFS_FS"
+                        "#{CommandLine::Default::Name} kernel search CONFIG_USB",
+                        "#{CommandLine::Default::Name} kernel enable CONFIG_BTRFS_FS"
                     }
                     Options = Array(CommandLine::Option){
                         Kernel::Enable.new,
@@ -41,9 +41,11 @@ module ISM
                     end
 
                     def start
-                        if !Ism.changeKernelConfigurationOption(symbol: ARGV[3], enabled: @enabled)
+                        if !Ism.changeKernelConfigurationOption(symbol: ARGV[2], enabled: @enabled)
                             Ism.exitProgram(code: ISM::Core::ExitCode::KernelConfigurationFailure)
                         end
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end

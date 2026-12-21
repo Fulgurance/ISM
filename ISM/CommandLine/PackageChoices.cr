@@ -29,7 +29,9 @@ module ISM
 
             # Each visit uses the same choices so traversal order cannot select a winner.
             def apply(key : String, software : Software::Information, dependency : Software::Dependency)
-                @providers[key] ||= software unless dependency.passEnabled
+                unless dependency.passEnabled
+                    @providers[key] ||= software
+                end
                 if software.optionGroups.empty? || dependency.passEnabled
                     return
                 end
@@ -46,11 +48,15 @@ module ISM
                         option.active = !selected.nil? && selected.includes?(option.name)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def grouped(key : String, name : String) : Bool
                 definitions = @groups[key]?.try(&.optionGroups)
                 return !definitions.nil? && definitions.any? { |group| group.options.includes?(name) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Follow independent requests only. A tentative selection must never justify itself.
@@ -58,53 +64,83 @@ module ISM
                 pending = roots.map(&.hiddenName)
                 seen = Set(String).new
                 providers = Hash(String, Array(Software::Information)).new
+
                 until pending.empty?
                     key = pending.pop
-                    next if key == owner || !seen.add?(key)
+
+                    if key == owner || !seen.add?(key)
+                        next
+                    end
                     if provider = @providers[key]?
                         (providers[provider.fullName] ||= [] of Software::Information) << provider
                     end
                     if dependencies = @edges[key]?
                         dependencies.each do |dependency|
                             version = dependency.providerVersion
+
                             if version.empty?
                                 version = versions[{dependency.fullName, dependency.versionDescriptor, dependency.options.sort}]?
                             end
-                            pending << dependency.hiddenName(version) if version && !version.empty?
+                            if version && !version.empty?
+                                pending << dependency.hiddenName(version)
+                            end
                         end
                     end
                 end
 
                 selections = Hash(String, Hash(Request, String)).new
+
                 compatible = group.options.select do |name|
-                    next false if Ism.disabledForReuse(software, name)
+                    if Ism.disabledForReuse(software, name)
+                        next false
+                    end
                     pins = selections[name] = Hash(Request, String).new
                     option = software.options.find { |item| item.name == name }.not_nil!.clone
                     option.active = true
                     branch = option.dependencies(allowDeepSearch: true)
                     !branch.empty? && branch.all? do |dependency|
                         candidates = providers[dependency.fullName]?
-                        next false if !candidates || dependency.passEnabled
+
+                        if !candidates || dependency.passEnabled
+                            next false
+                        end
                         matches = Software::DependencyGraph.matches(AvailableSoftware.new(versions: candidates), dependency.versionDescriptor)
+
                         matches = matches.reject do |candidate|
                             Ism.blocked?(candidate) || !(dependency.options - candidate.toSoftwareDependency.options).empty?
                         end
-                        next false if matches.empty?
+                        if matches.empty?
+                            next false
+                        end
                         request = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
                         preferred = dependency.version
-                        next true if matches.any? { |candidate| candidate.version == preferred }
+
+                        if matches.any? { |candidate| candidate.version == preferred }
+                            next true
+                        end
                         # A build provider or a security decision already has its own binding.
-                        next false if Ism.securityVersions.has_key?(request) || !dependency.providerVersion.empty?
-                        next false if matches.any? { |candidate| !candidate.providedEnvironment.empty? }
+                        if Ism.securityVersions.has_key?(request) || !dependency.providerVersion.empty?
+                            next false
+                        end
+                        if matches.any? { |candidate| !candidate.providedEnvironment.empty? }
+                            next false
+                        end
                         release = matches.max_by { |candidate| SemanticVersion.parse(candidate.version) }
-                        next false if Ism.securityAssessment.try(&.exposed(software: release, installed: false))
+
+                        if Ism.securityAssessment.try(&.exposed(software: release, installed: false))
+                            next false
+                        end
                         pins[request] = release.version
                         true
                     end
                 end
-                return [] of String unless compatible.size == 1
+                unless compatible.size == 1
+                    return [] of String
+                end
                 @reused.merge!(selections[compatible.first])
                 compatible
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keep different groups independent and evaluate their limits after merging.
@@ -116,6 +152,7 @@ module ISM
 
                     software.optionGroups.each do |group|
                         members = group.selection(@requests[key], software)
+
                         if members.empty? && group.minimum == 1 && group.defaultOption.empty?
                             members = reuse(key, software, group, roots, versions)
                         end
@@ -127,6 +164,8 @@ module ISM
                 end
 
                 return result
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -170,6 +209,8 @@ module ISM
             end
 
             return conflict
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Starts a worker with its own result buffer and a fixed read-only range.
@@ -177,6 +218,7 @@ module ISM
         private def self.startProviderCheck(groups : Array(Tuple(String, Array(String))), start : Int32, stop : Int32,
                                             present : Set(String), planned : Set(String)) : Tuple(Thread, Array(String))
             result = Array(String).new
+
             thread = Thread.new do
                 if conflict = scanProviderGroups(groups, start, stop, present, planned)
                     result << conflict
@@ -184,6 +226,8 @@ module ISM
             end
 
             return {thread, result}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds the first conflicting group in a range without modifying the plan.
@@ -201,6 +245,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

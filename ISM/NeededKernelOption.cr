@@ -30,11 +30,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::NeededKernelOption",
-                                functionName: "loadConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def writeConfiguration(path : String)
@@ -47,11 +43,7 @@ module ISM
             Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
-                ISM::Error.show(className: "ISM::NeededKernelOption",
-                                functionName: "writeConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
     end

@@ -44,6 +44,8 @@ module ISM
                 @software = ""
                 @processed = processed
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def software(name : String)
@@ -51,6 +53,8 @@ module ISM
                 @software = name.gsub(/[[:cntrl:]]/, "")
                 @count += 1
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def startPort(port : ISM::Port)
@@ -58,27 +62,39 @@ module ISM
                 @active[port.displayName] = Time.instant
                 updatePhase
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def complete(port : ISM::Port, success : Bool)
             @lock.synchronize do
                 @active.delete(port.displayName)
-                updatePhase unless @active.empty?
+                unless @active.empty?
+                    updatePhase
+                end
                 success ? (@successful += 1) : (@failed += 1)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def updatePhase
             remote = @active.each_key.any?(&.starts_with?(ISM::Port::Default::RemotePrefix))
             @phase = remote ? Default::Remote : Default::Local
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         protected def calculationTitle : String
             ISM::Option::Port::Synchronize::Default::SynchronizationTitle
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         protected def animationText : String
             CommandLine::Default::SynchronizationWaitingText
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def duration(seconds : Int64) : String
@@ -89,12 +105,17 @@ module ISM
             end
 
             Default::Seconds % seconds
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         protected def renderedDetails(visible : Int32, width : Int32) : Array(String)
             @lock.synchronize do
                 rows = Array(String).new
-                rows << "" if visible > 1
+
+                if visible > 1
+                    rows << ""
+                end
                 add = ->(label : String, value : String, colour : Core::Colour::Value) {
                     rows << renderDetail(label, "", value, colour, width)
                 }
@@ -104,15 +125,18 @@ module ISM
                 add.call(Default::LocalLabel, @local.to_s, Core::Colour::Default::Purple)
                 add.call(Default::RemoteLabel, (@total - @local).to_s, Core::Colour::Default::Purple)
                 remaining = @total - @processed
+
                 if @phase == Default::Remote || @phase == Default::Local
                     remaining = @total - @successful - @failed
                     add.call(Default::SuccessLabel, @successful.to_s, Core::Colour::Default::Green)
                     add.call(Default::FailureLabel, @failed.to_s, Core::Colour::Default::Red)
                     add.call(Default::ActiveLabel, @active.size.to_s, Core::Colour::Default::Purple)
                     nameWidth = @active.keys.max_of? { |name| Core::Terminal.displayWidth(name) } || 0
+
                     @active.each do |name, started|
                         time = duration((now - started).total_seconds.to_i64)
                         available = width - time.size - 6
+
                         if available > 0
                             port = Core::Terminal.padded(name, Math.min(nameWidth, available))
                             rows << "    #{port.colorize(Core::Colour::Default::Purple)}  #{time.colorize(Core::Colour::Default::Amber)}"
@@ -131,6 +155,8 @@ module ISM
                 add.call(Default::RemainingLabel, remaining.to_s, Core::Colour::Default::Red)
                 rows.first(visible)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
     end
 
@@ -140,6 +166,7 @@ module ISM
             ports = @ports.uniq { |port| port.name }
             results = Channel(Tuple(Int32, Bool)).new
             successful = Array(Bool).new(ports.size, false)
+
             if ports.any? { |port| port.localDirectory }
                 ports.each_with_index do |port, index|
                     if port.localDirectory
@@ -191,11 +218,7 @@ module ISM
 
             rescue exception
                 progress.finish
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "synchronizePorts",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Starts one port sync and reports its outcome to the animation loop.
@@ -210,6 +233,8 @@ module ISM
                     results.send({index, synchronized})
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

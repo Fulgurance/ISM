@@ -34,30 +34,44 @@ module ISM
 
             def self.isInteractive : Bool
                 return Default::Interactive
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.isLinuxConsole : Bool
                 return Default::Console
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.supportsUnicode : Bool
                 return Default::Unicode
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.supportsTrueColour : Bool
                 return Default::TrueColour
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.supports256Colours : Bool
                 return Default::Indexed || Default::TrueColour
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.supportsAnimation : Bool
                 return Default::Animated
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.supportsTerminalTitle : Bool
                 return (supportsAnimation || forwardedProgress) && Default::TitleTerminals.any? { |name| Default::Name.starts_with?(name) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # A generated task writes to the parent's pipe. Forward download progress and titles only for a capable parent.
@@ -77,11 +91,14 @@ module ISM
             private def self.dimensions(descriptor : Int32) : Tuple(Int32, Int32)
                 size = LibC::TerminalWindowSize.new
                 result = LibC.terminal_ioctl(descriptor, LibC::ULong.new(Default::SizeRequest), pointerof(size))
+
                 if result == 0 && size.columns > 0 && size.rows > 0
                     return {size.columns.to_i, size.rows.to_i}
                 end
 
                 return {Default::Columns, Default::Rows}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Measure plain text before adding colour. Combining marks share their base cell.
@@ -91,6 +108,8 @@ module ISM
                 end
 
                 return text.each_grapheme.sum { |cluster| clusterWidth(text: cluster.to_s) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Use libc on this thread only. Joined emoji normally share one wide cell.
@@ -104,11 +123,14 @@ module ISM
                 end
 
                 previous = LibC.terminalUseLocale(Default::CharacterLocale)
+
                 begin
                     width = 0
+
                     text.each_char do |character|
                         cells = LibC.terminalCellWidth(character.ord)
                         width = Math.max(width, cells)
+
                         if character.ord == 0xfe0f || (0x1f1e6..0x1f1ff).includes?(character.ord)
                             width = 2
                         end
@@ -118,6 +140,8 @@ module ISM
                 ensure
                     LibC.terminalUseLocale(previous)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Fit complete graphemes into a row. For example, "A界" needs three columns.
@@ -131,6 +155,7 @@ module ISM
                 end
 
                 remaining = width
+
                 return String.build do |output|
                     text.each_grapheme do |cluster|
                         segment = cluster.to_s
@@ -142,12 +167,16 @@ module ISM
                         output << segment
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Pad with spaces after clipping so a wide filename cannot wrap the pane.
             def self.padded(text : String, width : Int32) : String
                 line = fit(text: text, width: width)
                 return "#{line}#{" " * Math.max(0, width - displayWidth(text: line))}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Use separate stream state for coloured logs and plain redirected output.
@@ -183,6 +212,8 @@ module ISM
 
                 def finish : String
                     return @styled ? Default::Reset : String.new
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def filter(text : String) : String
@@ -200,17 +231,23 @@ module ISM
                                 @afterReturn = byte == 13
                                 @state = Default::State::Text
                             elsif @state.text? && byte != 27
-                                output.write_byte(byte) unless control?(byte: byte)
+                                unless control?(byte: byte)
+                                    output.write_byte(byte)
+                                end
                                 @afterReturn = false
                             else
                                 advance(byte: byte, output: output)
                             end
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def control?(byte : UInt8) : Bool
                     return (byte < 32 && byte != 9 && byte != 10) || byte == 127
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # CSI ends with a final byte. OSC ends with a bell or a string terminator.
@@ -233,6 +270,7 @@ module ISM
                         if byte >= 64 && byte <= 126
                             if @validStyle && byte == 'm'.ord
                                 parameters = @parameters.to_s
+
                                 if Default::Style.matches?(parameters)
                                     output << Default::SequenceStart << parameters << 'm'
                                     @styled = !parameters.empty? && parameters != "0"
@@ -253,6 +291,8 @@ module ISM
                     when .terminator?
                         @state = Default::State::Text
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

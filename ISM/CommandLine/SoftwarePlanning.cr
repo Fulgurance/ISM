@@ -18,6 +18,8 @@ module ISM
 
         def getRequiredDependencies(softwares : Array(Software::Information), allowRebuild = false, allowDeepSearch = false, allowSkipUnavailable = false, checkPackageChoices = true) : Hash(String, Software::Information)
             resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, checkPackageChoices)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def resolveRequiredDependencies(softwares, allowRebuild, allowDeepSearch, allowSkipUnavailable, checkPackageChoices)
@@ -44,6 +46,7 @@ module ISM
                 optionPlan = PackageChoices::OptionPlan.new(choices)
                 plan, invalid, providerConflict = expandDependencies(softwares, allowRebuild, allowDeepSearch, checkPackageChoices, optionPlan, cache, resolvedVersions)
                 progress = @softwareCalculation
+
                 if progress
                     progress.checkConflicts(planned: plan.size)
                 end
@@ -51,9 +54,11 @@ module ISM
                 preserveInstalledOptions(plan, optionPlan)
                 selected = optionPlan.resolve(softwares, resolvedVersions)
                 review = @securityAssessment
+
                 if review
                     selected.each do |key, options|
                         software = plan[key]?
+
                         if software
                             review.saferDefaults(software: software, requested: optionPlan.requests[key], selected: options)
                         end
@@ -80,17 +85,17 @@ module ISM
 
                 validated = validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
                 # The task must see the same approved releases as the completed plan.
-                @securityVersions.merge!(reused) if @dependencyGraph && @planningSoftware && !allowSkipUnavailable && !validated.empty?
-                @orderedBranches = optionPlan.edges if @dependencyGraph && checkPackageChoices && !allowDeepSearch
+                if @dependencyGraph && @planningSoftware && !allowSkipUnavailable && !validated.empty?
+                    @securityVersions.merge!(reused)
+                end
+                if @dependencyGraph && checkPackageChoices && !allowDeepSearch
+                    @orderedBranches = optionPlan.edges
+                end
                 return validated
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getRequiredDependencies",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Rebuild the reachable graph from its roots so replaced defaults leave no stale dependencies.
@@ -126,6 +131,7 @@ module ISM
                     options = dependency.options
                     sorted = options.size < 2 ? options : options.sort
                     resolvedVersion = dependency.providerVersion
+
                     if resolvedVersion.empty?
                         versionKey = {dependency.fullName, dependency.versionDescriptor, sorted}
                         resolvedVersion = resolvedVersions[versionKey] ||= dependency.version
@@ -158,6 +164,7 @@ module ISM
                     end
 
                     dependencyInformation = dependency.information(resolvedVersion, deferGroups: true)
+
                     if root = rootsByKey[key]?
                         root.options.each do |option|
                             if !option.active && dependencyInformation.optionExist(option.name)
@@ -173,6 +180,7 @@ module ISM
                     if dependencyInformation.isValid
                         optionPlan.apply(key, dependencyInformation, dependency)
                         review = @securityAssessment
+
                         if @planningSoftware && !dependencyInformation.uniqueDependencies.empty?
                             selectAllowedProvider(software: dependencyInformation)
                         end
@@ -196,6 +204,7 @@ module ISM
 
                             node = dependencyHash[key]
                             dependencyOptions = dependency.options.uniq.reject { |name| optionPlan.grouped(key, name) }
+
                             if dependencyOptions.any? { |name| !node.option(name) }
                                 cache.stable.delete(key)
                                 dependencyOptions.each do |option|
@@ -231,29 +240,45 @@ module ISM
             end
 
             review = @securityAssessment
+
             if progress && review
                 progress.securityCheck(plan: dependencyHash.values, review: review)
             end
 
             return {dependencyHash, invalidDependencies, providerConflict}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def expandBranch(node, key, cache, deep, includeInstalled)
             @dependencyGraph.try(&.register(node))
             # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
-            return node.dependencies(deep, includeInstalled: includeInstalled) unless includeInstalled && @planningSoftware
+            unless includeInstalled && @planningSoftware
+                return node.dependencies(deep, includeInstalled: includeInstalled)
+            end
             signature = {bindingKey(node, key), node.providerFingerprint}
             cache.branches[signature] ||= node.dependencies(deep, includeInstalled: true).map(&.clone)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def bindingKey(node, key)
-            {key, node.options.compact_map { |option| option.name if option.active }, node.selectedDependencies.dup}
+            {key, node.options.compact_map { |option| 
+                if option.active
+                    option.name
+                end
+             }, node.selectedDependencies.dup}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def bindBuildProviders(software : Software::Information, cache : ExpansionCache) : String?
-            return nil unless @planningSoftware
+            unless @planningSoftware
+                return nil
+            end
             signature = bindingKey(software, software.hiddenName)
             direct = software.installedChoiceDependencies
+
             if binding = cache.bindings[signature]?
                 software.providerSelections.clear
                 software.providerSelections.merge!(binding[0])
@@ -278,6 +303,7 @@ module ISM
                     playCalculationAnimation
                     if @planningSoftware
                         original = getAvailableSoftware(invalidDependency.fullName).greatestVersion(invalidDependency.version)
+
                         if !original.version.empty? && blocked?(original)
                             return rejectPackageChoice(Default::PreferenceText::Blocked % original.fullVersionName, allowSkipUnavailable)
                         end
@@ -326,6 +352,8 @@ module ISM
 
             return dependencyHash
 
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A consumer outside the plan can still require one of the selected options.
@@ -356,6 +384,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks the proposed inventory using provider groups declared by package metadata.
@@ -375,6 +405,8 @@ module ISM
             end
 
             return PackageChoices.providerConflict(groups.uniq, present, planned)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reports a rejected install plan or returns an empty result to an update probe.
@@ -388,6 +420,8 @@ module ISM
             ISM::Core::Notification.calculationDone
             Core::Notification.packageChoiceConflict(conflict: conflict)
             exitProgram(code: ISM::Core::ExitCode::DependencyConflict)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def rejectCycle(members) : NoReturn
@@ -395,6 +429,8 @@ module ISM
             ISM::Core::Notification.calculationDone
             ISM::Core::Notification.inextricableDependencies([members])
             exitProgram(code: ISM::Core::ExitCode::CircularDependency)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep port, release and pass in the identity. Assign IDs in discovery
@@ -403,13 +439,18 @@ module ISM
             progress = @softwareCalculation
             ids = Hash(String, Int32).new
             links = Hash(String, Array(String)).new
+
             plan.each_with_index do |(key, software), i|
                 progress.try &.buildTree(software: software, remaining: plan.size - i - 1, planned: plan.size)
                 ids[key] ||= ids.size
                 dependencies = @orderedBranches.try(&.[key]?) || software.dependencies(includeInstalled: true)
+
                 links[key] = dependencies.compact_map do |dependency|
                     target = dependency.hiddenName
-                    target if plan.has_key?(target)
+
+                    if plan.has_key?(target)
+                        target
+                    end
                 end.uniq!
                 links[key].each { |target| ids[target] ||= ids.size }
                 progress.try &.treeBuilt
@@ -419,18 +460,26 @@ module ISM
             edges = ids.keys.map { |key| links[key].map { |target| ids[target] } }
             groups = PlanGraph.components(edges) { playCalculationAnimation }
             weights = PlanGraph.weights(edges, groups) { playCalculationAnimation }
+
             groups.each do |group|
-                next if group.size == 1 && !edges[group.first].includes?(group.first)
+                if group.size == 1 && !edges[group.first].includes?(group.first)
+                    next
+                end
                 members = group.map { |i| nodes[i] }
                 steps = CodependencyPlan.new(self, members).solve
-                rejectCycle(members) unless steps
+
+                unless steps
+                    rejectCycle(members)
+                end
 
                 # Original IDs always identify the complete release. Only the
                 # local sequence can consume an intermediate variant.
                 external = group.to_h { |id| {id, edges[id].reject { |dep| group.includes?(dep) }} }
                 previous = nil
+
                 steps.each do |step|
                     full = ids[step.hiddenName]
+
                     if nodes[full].same?(step)
                         id = full
                     else
@@ -440,29 +489,42 @@ module ISM
                         edges << [] of Int32
                     end
                     edges[id] = external[full].dup
-                    edges[id] << previous if previous
+
+                    if previous
+                        edges[id] << previous
+                    end
                     previous = id
                 end
 
                 # A component may itself refer to an intermediate provider.
                 # Its outside consumers must wait until the entire group is ready.
                 last = previous.not_nil!
+
                 edges.each_with_index do |dependencies, id|
-                    next if group.includes?(ids[nodes[id].hiddenName])
-                    dependencies << last if dependencies.any? { |dep| group.includes?(dep) } && !dependencies.includes?(last)
+                    if group.includes?(ids[nodes[id].hiddenName])
+                        next
+                    end
+                    if dependencies.any? { |dep| group.includes?(dep) } && !dependencies.includes?(last)
+                        dependencies << last
+                    end
                 end
             end
             ordered = PlanGraph.order(edges, weights) { playCalculationAnimation }
+
             unless ordered
                 cycle = PlanGraph.components(edges) { playCalculationAnimation }.find { |g| g.size > 1 || edges[g.first].includes?(g.first) }.not_nil!
                 rejectCycle(cycle.map { |v| nodes[v] })
             end
             ordered.map { |v| nodes[v] }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def getNeededSoftwares : Array(Software::Information)
             refreshSoftwareDatabase
             planInstallation
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def planInstallation : Array(Software::Information)
@@ -477,6 +539,7 @@ module ISM
 
             if softwareHash.values.any? { |software| !software.passEnabled && installedByName.has_key?(software.fullName) }
                 progress = @softwareCalculation
+
                 if progress
                     progress.checkLibraries(planned: softwareHash.size)
                 end
@@ -486,7 +549,10 @@ module ISM
 
                 loop do
                     rebuilds, _ = libraryRebuildPlan(plan: softwareHash.values, installedByName: installedByName, reverseLinks: reverseLinks)
-                    break if rebuilds.empty?
+
+                    if rebuilds.empty?
+                        break
+                    end
 
                     roots.concat(rebuilds)
                     softwareHash = getRequiredDependencies(roots, allowRebuild: true)
@@ -494,14 +560,18 @@ module ISM
             end
 
             progress = @softwareCalculation
+
             if progress
                 progress.request(port: "", software: "", pass: "", pending: 0, planned: softwareHash.size, phase: Core::BuildEnvironment::Default::Phase)
             end
             softwareHash.each_value do |software|
                 # Successful expansion has already bound these exact nodes.
-                resolveBuildEnvironment(software) if @planningSoftware && !@orderedBranches.try(&.has_key?(software.hiddenName))
+                if @planningSoftware && !@orderedBranches.try(&.has_key?(software.hiddenName))
+                    resolveBuildEnvironment(software)
+                end
             end
             order = orderDirect(softwareHash)
+
             if reverseLinks
                 _, edges = libraryRebuildPlan(plan: order, installedByName: installedByName, reverseLinks: reverseLinks)
                 return orderLinkedRebuilds(plan: order, libraryEdges: edges)
@@ -509,11 +579,7 @@ module ISM
             return order
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getNeededSoftwares",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
             ensure
                 @orderedBranches = nil
                 @dependencyGraph = nil
@@ -549,6 +615,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Follows ELF links from owners being updated to their installed consumers.
@@ -567,8 +635,10 @@ module ISM
                 index += 1
                 if previous = installedByName[incoming.fullName]?
                     incomingVersion = SemanticVersion.parse(incoming.version)
+
                     previous.each do |provider|
                         selected = @versionReplacements[incoming.fullVersionName]?
+
                         if selected && provider.fullVersionName != selected
                             next
                         end
@@ -582,7 +652,9 @@ module ISM
                                 if consumer.fullVersionName == incoming.fullVersionName || retiring.includes?(consumer.fullVersionName)
                                     next
                                 end
-                                next unless acceptsUpdatedLibrary?(consumer: consumer, previous: provider, incoming: incoming)
+                                unless acceptsUpdatedLibrary?(consumer: consumer, previous: provider, incoming: incoming)
+                                    next
+                                end
 
                                 edges << {incoming.fullVersionName, consumer.fullVersionName}
                                 if queued.add?(consumer.fullVersionName)
@@ -596,17 +668,23 @@ module ISM
             end
 
             return {rebuilds, edges}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Honour an existing version constraint without requiring a declaration to discover an ELF link.
         private def acceptsUpdatedLibrary?(consumer : ISM::Software::Information, previous : ISM::Software::Information,
                                            incoming : ISM::Software::Information) : Bool
             requirements = consumer.installedChoiceDependencies.select { |dependency| dependency.fullName == incoming.fullName }
-            return true if requirements.empty?
+
+            if requirements.empty?
+                return true
+            end
 
             identity = incoming.fullName.downcase
             previousInventory = {identity => [previous]}
             incomingInventory = {identity => [incoming]}
+
             applicable = requirements.select do |dependency|
                 !installedRemovalMatches(dependency: dependency, inventory: previousInventory).empty?
             end
@@ -618,12 +696,16 @@ module ISM
             return applicable.all? do |dependency|
                 !installedRemovalMatches(dependency: dependency, inventory: incomingInventory).empty?
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps declared dependencies in the ordering alongside links found in installed objects.
         private def orderLinkedRebuilds(plan : Array(ISM::Software::Information),
                                         libraryEdges : Set(Tuple(String, String))) : Array(ISM::Software::Information)
-            return plan if libraryEdges.empty? || plan.map(&.fullVersionName).uniq.size != plan.size
+            if libraryEdges.empty? || plan.map(&.fullVersionName).uniq.size != plan.size
+                return plan
+            end
 
             inventory = plan.group_by { |software| software.fullName.downcase }
             byIdentity = plan.to_h { |software| {software.fullVersionName, software} }
@@ -649,6 +731,7 @@ module ISM
             emitted = Set(String).new
             ordered = [] of ISM::Software::Information
             index = 0
+
             while index < ready.size
                 provider = ready[index]
                 index += 1
@@ -656,23 +739,30 @@ module ISM
                 ordered << byIdentity[provider]
                 after[provider].each do |consumer|
                     before[consumer].delete(provider)
-                    ready << consumer if before[consumer].empty?
+                    if before[consumer].empty?
+                        ready << consumer
+                    end
                 end
             end
 
             # The existing solver handles recipe codependencies. Keep its order for any ELF cycle.
             return ordered + plan.reject { |software| emitted.includes?(software.fullVersionName) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Resolves removal arguments against installed records, including retired recipes.
         # Example: Tool selects Tool 1.0 when it is the only installed version.
         def getExplicitUninstallPlan(requests : Array(String)) : Array(Software::Information)
             planExplicitRemoval(requests)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def planExplicitRemoval(requests : Array(String)) : Array(Software::Information)
             selected = requests.map do |request|
                 name = request.downcase
+
                 matches = @installedSoftwares.select do |software|
                     [software.name, software.fullName, software.versionName, software.fullVersionName].any? do |identifier|
                         identifier.downcase == name
@@ -694,6 +784,8 @@ module ISM
             selected = selected.uniq { |software| software.fullVersionName }
             validateExplicitRemoval(selected: selected)
             return selected
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Blocks removals that would break a currently satisfied installed dependency.
@@ -722,12 +814,16 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps the installed graph reachable from favourites and configured components.
         # Example: an installed 1.0 library remains protected even when the ports offer 2.0.
         def getUnneededSoftwares : Array(Software::Information)
             planCleanup
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def planCleanup : Array(Software::Information)
@@ -765,6 +861,7 @@ module ISM
                 end
 
                 missingChoices = software.getMissingSelectedDependencies
+
                 if !missingChoices.empty?
                     raise ArgumentError.new(Default::InstalledRemovalMissingChoice % {software.fullVersionName, missingChoices.first.join(" / ")})
                 end
@@ -781,24 +878,48 @@ module ISM
             end
 
             return @installedSoftwares.reject { |software| protectedVersions.includes?(software.fullVersionName) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Includes configured system components as roots even when they have no installed file record.
         private def configuredRemovalComponents : Array(Software::Information)
-            @installedSoftwares.select { |item| !@registry.labels(item).empty? }.group_by(&.fullName).values.map do |items|
+            retainedIds = @registry.applied.values.flatten.to_set
+
+            @registry.definitions.each do |key, fields|
+                unless key.starts_with?("Component:")
+                    next
+                end
+                if @registry.choices(key).empty? && !@registry.applied.has_key?(key)
+                    next
+                end
+                fields["DEPENDENCIES"]?.try &.each do |text|
+                    dep = Software::Information::Parser.parseDependencyDescriptor(text)
+
+                    unless dep.port.starts_with?(':')
+                        retainedIds << dep.fullName
+                    end
+                end
+            end
+            @installedSoftwares.select { |item| retainedIds.includes?(item.fullName) || !@registry.labels(item).empty? }.group_by(&.fullName).values.map do |items|
                 items.max_by { |item| SemanticVersion.parse(item.version) }
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Uses installed records first when a configured component also has an installation record.
         private def installedRemovalInventory(components : Array(Software::Information)) : Hash(String, Array(Software::Information))
             inventory = (@installedSoftwares + components).uniq { |software| software.fullVersionName }
             return inventory.group_by { |software| software.fullName.downcase }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks saved version constraints, options and bootstrap passes against installed records only.
         private def installedRemovalMatches(dependency : Software::Dependency, inventory : Hash(String, Array(Software::Information))) : Array(Software::Information)
             versions = inventory.fetch(dependency.fullName.downcase, [] of Software::Information)
+
             if !dependency.providerVersion.empty?
                 versions = versions.select { |software| software.version == dependency.providerVersion }
             end
@@ -812,6 +933,8 @@ module ISM
             end
 
             return versions.select { |software| installedRemovalOptionsMatch?(software: software, dependency: dependency) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A completed build can satisfy a bootstrap pass, while an incomplete pass cannot replace a completed build.
@@ -826,26 +949,42 @@ module ISM
             end
 
             return !software.passEnabled && dependency.options.all? { |name| software.option(name) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Plan replacements per coexistence slot, including simultaneous upgrades.
         def planVersionChanges(automatic : Bool)
             @versionReplacements.clear
             installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
+
             @requestedSoftwares.each do |incoming|
-                next if incoming.passEnabled
+                if incoming.passEnabled
+                    next
+                end
                 target = incoming.fullVersionName
+
                 if previous = @pendingReplacements[target]?
                     @versionReplacements[target] = previous
                     next
                 end
                 releases = installed[incoming.fullName]?
-                next unless releases
+
+                unless releases
+                    next
+                end
                 prior = releases.find { |old| old.slot == incoming.slot || old.slot.empty? || incoming.slot.empty? }
-                next unless prior && prior.version != incoming.version
-                next if automatic && SemanticVersion.parse(prior.version) > SemanticVersion.parse(incoming.version)
+
+                unless prior && prior.version != incoming.version
+                    next
+                end
+                if automatic && SemanticVersion.parse(prior.version) > SemanticVersion.parse(incoming.version)
+                    next
+                end
                 @versionReplacements[target] = prior.fullVersionName
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Validate the projected inventory before confirmation, including retained components.
@@ -853,6 +992,7 @@ module ISM
         def validateVersionChanges(plan : Array(Software::Information))
             plan.each do |entry|
                 previous = @pendingReplacements[entry.fullVersionName]?
+
                 if previous && !entry.passEnabled
                     @versionReplacements[entry.fullVersionName] = previous
                 end
@@ -862,13 +1002,16 @@ module ISM
             incoming = plan.reject(&.passEnabled).to_h { |entry| {entry.fullVersionName, entry} }.values
             retainedSlots = completedInstalledSoftwares.reject { |item| item.passEnabled || @versionReplacements.has_value?(item.fullVersionName) }
             (retainedSlots + incoming).uniq(&.fullVersionName).group_by(&.fullName).each do |name, releases|
-                next if releases.size < 2
+                if releases.size < 2
+                    next
+                end
                 if releases.any?(&.slot.empty?) || releases.map(&.slot).uniq.size < releases.size
                     raise ArgumentError.new("Incompatible parallel releases for #{name}: #{releases.map(&.version).join(", ")}")
                 end
             end
             incoming.each { |entry| @registry.checkPlan(entry) }
             installedNames = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.map { |entry| entry.fullVersionName }.to_set
+
             changes = incoming.select do |entry|
                 @versionReplacements.has_key?(entry.fullVersionName) || installedNames.includes?(entry.fullVersionName)
             end
@@ -879,6 +1022,7 @@ module ISM
 
             identities = incoming.map { |entry| entry.fullVersionName }.to_set
             removed = @versionReplacements.values.to_set
+
             @versionReplacements.each do |target, previous|
                 if !identities.includes?(target) || !installedNames.includes?(previous) || identities.includes?(previous)
                     raise ArgumentError.new(Default::InvalidReplacement % {previous, target})
@@ -904,10 +1048,14 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def getSoftwaresToUpdate : Array(Software::Information)
             planUpdates
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def planUpdates : Array(Software::Information)
@@ -922,12 +1070,14 @@ module ISM
             installedVersions.group_by { |entry| {entry.fullName, entry.slot} }.each do |key, releases|
                 name, slot = key
                 available = @catalogueIndex[name.downcase]?
+
                 if !available || available.fullName != name
                     next
                 end
 
                 eligible = permitted(available).versions.select { |candidate| candidate.slot == slot }
                 available = AvailableSoftware.new(available.port, available.name, eligible)
+
                 if available.versions.empty?
                     next
                 end
@@ -935,6 +1085,7 @@ module ISM
                 latest = releases.max_by { |entry| SemanticVersion.parse(entry.version) }
                 greatest = available.greatestVersion
                 review = @securityAssessment
+
                 if review
                     greatest = review.prefer(available: available, selected: greatest, minimum: SemanticVersion.parse(latest.version))
                 end
@@ -956,8 +1107,10 @@ module ISM
                     end
 
                     version = available.versions.find { |entry| entry.version == installed.version }
+
                     if version
                         records = PatchInformation.plan(software: version).map { |entry| entry.record }
+
                         if records != installed.appliedPatches || buildChanged?(installed: installed)
                             softwareToUpdate << version
                         end
@@ -986,11 +1139,7 @@ module ISM
             return softwareToUpdate.uniq { |entry| entry.fullVersionName }
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getSoftwaresToUpdate",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
     end

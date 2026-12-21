@@ -24,6 +24,8 @@ module ISM
                 object = new
                 object.loadData(document)
                 return object
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             getter fileUser : String

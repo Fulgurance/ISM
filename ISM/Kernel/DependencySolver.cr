@@ -41,6 +41,8 @@ module ISM
                     else
                         raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidTristateValueText % {value}))
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Returns the lowercase setting used in .config files.
@@ -56,6 +58,8 @@ module ISM
                     else
                         raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidTristateValueText % {value}))
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Returns the Kconfig strength used to compare settings.
@@ -71,6 +75,8 @@ module ISM
                     else
                         raise ArgumentError.new((ISM::KernelDependencySolver::Default::InvalidTristateValueText % {value}))
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Applies tristate negation.
@@ -84,6 +90,8 @@ module ISM
                     else
                         Module
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
             end
 
@@ -126,6 +134,8 @@ module ISM
                     @children[1].to_s(io)
                     io << ")"
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
 
@@ -172,6 +182,8 @@ module ISM
 
             # No operator remains: this is a symbol or constant.
             return KconfigCondition.new("VALUE", conditions)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Splits at the first matching precedence level and parses both operands.
@@ -186,6 +198,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds the first occurrence outside parentheses and quoted strings.
@@ -236,6 +250,8 @@ module ISM
             end
 
             nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks for the exact operator at the given character position.
@@ -253,18 +269,23 @@ module ISM
             else
                 true
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads .config text from the supplied path.
         # Example: readKernelConfiguration(configPath: ".config") loads the current file.
         def self.readKernelConfiguration(configPath : String) : String
             return File.read(configPath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads Boolean and tristate settings from .config text.
         # Example: "CONFIG_USB=m" becomes a setting named USB with value Module.
         def self.readKconfigTristates(configText : String) : Hash(String, Default::KconfigTristate)
             settings = Hash(String, Default::KconfigTristate).new
+
             configText.each_line do |line|
                 if match = Default::KconfigPatterns::EnabledSetting.match(line.strip)
                     settings[match[1]] = Default::KconfigTristate.fromConfig(value: match[2])
@@ -274,6 +295,8 @@ module ISM
             end
 
             settings
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         class KconfigCondition
@@ -315,6 +338,8 @@ module ISM
                 else
                     raise ArgumentError.new((ISM::KernelDependencySolver::Default::UnsupportedKconfigComparisonText % {self}))
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Resolves comparisons of known scalar values before searching tristate settings.
@@ -339,6 +364,8 @@ module ISM
 
                 specialized = children.map { |child| child.specializeScalarConditions(settings: settings, scalarNames: scalarNames) }
                 return KconfigCondition.new(operator: operator, value: value, children: specialized)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Retrieves a scalar symbol's candidate value or an inline scalar literal.
@@ -352,6 +379,8 @@ module ISM
                 end
 
                 return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Applies the comparison using numeric order for numbers and lexical order for strings.
@@ -378,6 +407,8 @@ module ISM
                 else
                     return order >= 0
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Compares the content of quoted literals without their .config escaping.
@@ -387,6 +418,8 @@ module ISM
                 end
 
                 return value
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Parses the two number spellings accepted by Kconfig.
@@ -396,6 +429,8 @@ module ISM
                 end
 
                 return value.to_i128?
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Bounds the possible tristate values while some symbols are still unassigned.
@@ -404,6 +439,7 @@ module ISM
                 case operator
                 when "VALUE"
                     known = tristateConstant || settings[value]?
+
                     if known
                         return {known, known}
                     end
@@ -437,6 +473,8 @@ module ISM
                 end
 
                 {Default::KconfigTristate::No, Default::KconfigTristate::Yes}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Converts a literal n, m, or y. Symbol names return nil.
@@ -445,6 +483,8 @@ module ISM
                 if {"n", "m", "y"}.includes?(value)
                     Default::KconfigTristate.fromConfig(value: value)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
 
@@ -465,10 +505,14 @@ module ISM
             # Example: KernelFeature.define("CAMERA", modular: true, dependsOn: "USB").
             def self.define(name : String, modular : Bool = false, dependsOn : String = "y") : self
                 new(name: name, modular: modular, dependency: KernelDependencySolver.parseKconfigConditions(conditions: dependsOn))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def copy_with(name _name = @name, modular _modular = @modular, dependency _dependency = @dependency, exactValue _exactValue = @exactValue)
                 return self.class.new(name: _name, modular: _modular, dependency: _dependency, exactValue: _exactValue)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -490,6 +534,8 @@ module ISM
                 else
                     children.flat_map { |condition| condition.referencedSymbols }.uniq
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
 
@@ -537,6 +583,8 @@ module ISM
             known = fixedSettings.reject { |name, state| deferredSettings.includes?(name) }
             return searchKernelAssignments(domains: domains, dependencies: dependencies, fixed: known,
                                            features: features, baseline: baseline, progress: progress, accept: accept)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Converts requests to target settings. A nil target means either m or y.
@@ -555,6 +603,8 @@ module ISM
             end
 
             targets
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks catalog names, requests, and dependency expressions before searching.
@@ -596,6 +646,8 @@ module ISM
                 feature.dependency.evaluate(settings: preferred)
                 {feature, refs}
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps baseline lines outside the catalog and writes solved settings once.
@@ -626,6 +678,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Drops baseline entries that the solver will write, including unset entries.
@@ -639,6 +693,8 @@ module ISM
             end
 
             true
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Tries remaining values after propagating constraints through the current domains.
@@ -680,6 +736,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Removes values that cannot satisfy constraints with the current single-value assignments.
@@ -742,6 +800,8 @@ module ISM
                     return settings
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Lists settings to try, with the preferred setting first when available.
@@ -770,6 +830,8 @@ module ISM
             allowed.sort_by do |state|
                 candidatePriority(state: state, preferred: preferred, buildPreference: buildPreference)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Orders candidates by the saved on/off setting and the preferred build mode.
@@ -797,6 +859,8 @@ module ISM
             end
 
             state.rank + 1
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Rejects assignments when even the best possible dependency value is too low.
@@ -804,6 +868,7 @@ module ISM
         private def self.dependenciesFit(dependencies : Array(Tuple(KernelFeature, Array(String))),
                                     settings : Hash(String, Default::KconfigTristate), complete : Bool) : Bool
             modules = settings["MODULES"]?
+
             dependencies.all? do |entry, refs|
                 assigned = settings[entry.name]?
 
@@ -828,6 +893,8 @@ module ISM
                     !limit.no?
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

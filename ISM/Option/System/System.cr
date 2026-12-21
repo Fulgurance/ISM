@@ -11,8 +11,8 @@ module ISM
                 Description = "Manage the system."
                 Usage = "#{CommandLine::Default::Name} system [command]"
                 Examples = Array(String){
-                    "#{CommandLine::Default::Name} system component show",
-                    "#{CommandLine::Default::Name} system kernel search CONFIG_USB"
+                    "#{CommandLine::Default::Name} component show",
+                    "#{CommandLine::Default::Name} kernel search CONFIG_USB"
                 }
                 Options = Array(CommandLine::Option){
                     Option::System::Component.new,

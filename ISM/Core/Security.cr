@@ -10,7 +10,6 @@ module ISM
                 FailedToSetPermissionsOnText = "Failed to set permissions %s on %s"
                 CouldNotChangeSystemAccessText = "Could not change system access"
                 ExecutionFailureTitle = "Execution failure"
-                FunctionExecutionFailure = "Failed to execute the function"
 
                 Id = 250
                 SetNoNewPrivileges = 38
@@ -31,6 +30,8 @@ module ISM
                 if LibC.restrictExec(Default::SetNoNewPrivileges, 1, 0, 0, 0).negative?
                     raise RuntimeError.from_errno("Cannot restrict installation children")
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Drops the task to the service account while retaining saved root credentials.
@@ -39,19 +40,25 @@ module ISM
                     raise RuntimeError.from_errno("Cannot clear supplementary groups")
                 end
                 gidResult = LibC.setresgid(realId: Default::Id, effectiveId: Default::Id, savedId: 0)
+
                 if gidResult.negative?
                     raise IO::Error.new(Default::CheckWhetherTheUidAndGidBitsAreText)
                 end
 
                 uidResult = LibC.setresuid(realId: Default::Id, effectiveId: Default::Id, savedId: 0)
+
                 if uidResult.negative?
                     raise IO::Error.new(Default::CheckWhetherTheUidAndGidBitsAreText)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.runAsSuperUser(validCondition = true, propagate = false, &)
                 # A nested or unelevated command keeps its caller's credentials.
-                return yield if !validCondition || LibC.geteuid == 0
+                if !validCondition || LibC.geteuid == 0
+                    return yield
+                end
 
                 uidResult = LibC.setresuid( realId: 0,
                                             effectiveId: 0,
@@ -74,44 +81,42 @@ module ISM
                 end
 
                 rescue exception
-                    raise exception if propagate
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "runAsSuperUser",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    if propagate
+                        raise exception
+                    end
+                    ISM::Error.report(exception)
             end
 
             def self.ranAsSuperUser : Bool
                 return (LibC.getuid == 0)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "ranAsSuperUser",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def self.member?(line : String, name : String, primary : String) : Bool
                 fields = line.chomp.split(':')
-                return false unless fields.size == 4 && fields[0] == CommandLine::Default::Name && fields[2] == Default::Id.to_s
+
+                unless fields.size == 4 && fields[0] == CommandLine::Default::Name && fields[2] == Default::Id.to_s
+                    return false
+                end
                 primary == fields[2] || fields[3].split(',').includes?(name)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.ranAsMemberOfIsmGroup : Bool
                 user = System::User.find_by(id: LibC.getuid.to_s)
+
                 File.each_line("/etc/group") do |line|
-                    return true if member?(line, user.username, LibC.getgid.to_s)
+                    if member?(line, user.username, LibC.getgid.to_s)
+                        return true
+                    end
                 end
                 return false
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "ranAsMemberOfIsmGroup",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def self.changeFileMode(path : String, mode : String)
@@ -121,7 +126,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "changeFileMode",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: (ISM::Core::Security::Default::FailedToSetPermissionsOnText % {mode, path}),
                                     exception: exception)
             end
@@ -137,7 +142,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::Core::Security",
                                     functionName: "changeFileOwner",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to change the owner of #{path} to #{user}:#{group}",
                                     exception: exception)
             end
@@ -153,11 +158,13 @@ module ISM
 
                 until pending.empty?
                     path = pending.pop
+
                     if !guard.allowsMetadata?(path: path)
                         next
                     end
 
                     info = File.info(path, follow_symlinks: false)
+
                     if info.directory?
                         Dir.each_child(path) do |child|
                             pending << File.join(path, child)
@@ -180,6 +187,8 @@ module ISM
                 end
 
                 return changed
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Accept only identified unsupported operations. Permission errors and unknown failures are fatal.
@@ -193,10 +202,13 @@ module ISM
                 end
 
                 detail = diagnostics.to_s.strip
+
                 if status.exit_code? == ExitCode::Chattr::ExecutionFailure && !detail.empty?
                     skipped = Set(String).new
+
                     detail.each_line do |line|
                         match = Default::UnsupportedAttribute.match(line)
+
                         if !match || !paths.includes?(match[1]) || !skipped.add?(match[1])
                             raise IO::Error.new(Default::ProtectionFailed % {paths.first, detail})
                         end
@@ -206,6 +218,8 @@ module ISM
                 end
 
                 raise IO::Error.new(Default::ProtectionFailed % {paths.first, "#{status} #{detail}"})
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Finish the other directories after a failure so that a relock still covers them.
@@ -217,12 +231,14 @@ module ISM
 
                 runAsSuperUser do
                     usr = File.join(root, "usr")
+
                     if File.symlink?(usr)
                         raise IO::Error.new(Default::UnsafeSystemDirectory % usr)
                     end
 
                     Default::ProtectedDirectories.each do |target|
                         directory = File.join(root, target)
+
                         begin
                             begin
                                 info = File.info(directory, follow_symlinks: false)
@@ -243,6 +259,7 @@ module ISM
                                                              locked: locked, guard: guard)
                             if count.zero?
                                 message = Default::ProtectionUnavailable % directory
+
                                 if explicitRequest
                                     failures << message
                                 else
@@ -280,11 +297,7 @@ module ISM
                 commandLine.systemAccessNeedsRestore = false
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "lockSystemAccess",
-                                    errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
-                                    error: ISM::Core::Security::Default::FunctionExecutionFailure,
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             # Unlocks the protected system directories under the configured root.
@@ -294,11 +307,7 @@ module ISM
                 setSystemAccess(commandLine: commandLine, locked: false)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "unlockSystemAccess",
-                                    errorTitle: ISM::Core::Security::Default::ExecutionFailureTitle,
-                                    error: ISM::Core::Security::Default::FunctionExecutionFailure,
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             # Relocks only if this process started temporarily unlocking the system.
@@ -308,6 +317,8 @@ module ISM
                     commandLine.systemAccessNeedsRestore = false
                     lockSystemAccess(commandLine: commandLine)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             class Keyring
@@ -350,6 +361,8 @@ module ISM
                     document = Core::Data.parse(content: File.read(path), source: path)
                     section = document.section(name: Default::PublicKeysSection)
                     return section ? document.decode(section, Array(ISM::Software::PublicKey)) : Array(ISM::Software::PublicKey).new
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Opens a port or local public key description and validates its required fields.
@@ -362,6 +375,8 @@ module ISM
                     end
 
                     return parsePublicKey(content: File.read(path), source: path)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Imports a key description from a local file or an HTTP or HTTPS URL.
@@ -373,6 +388,8 @@ module ISM
 
                     content = fetchPublicKeyDescription(uri: URI.parse(source))
                     return parsePublicKey(content: content, source: ISM::Core::Security::Keyring::Default::RemotePublicKeyDataSource)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Parses both local and remote key descriptions with the same checks.
@@ -392,6 +409,8 @@ module ISM
                     end
 
                     return entry
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Fetches bounded INF over HTTP or HTTPS and follows redirects.
@@ -437,6 +456,8 @@ module ISM
                         uri = destination
                         redirects += 1
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Accepts only HTTP and HTTPS import URLs with a host and no credentials.
@@ -445,6 +466,8 @@ module ISM
                     if uri.host.to_s.empty? || (uri.scheme != "http" && uri.scheme != "https") || uri.user || uri.password
                         raise ArgumentError.new(ISM::Core::Security::Keyring::Default::ExpectedAnHttpOrHttpsImportUrlWithoutText)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Stops reading remote metadata once it exceeds the allowed size.
@@ -458,12 +481,16 @@ module ISM
                     end
 
                     return content.to_s
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Returns the full URL used to identify a keyring entry on the command line.
                 # Example: delete uses the same URL displayed by list.
                 def self.publicKeyUrl(entry : ISM::Software::PublicKey) : String
                     return entry.url
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Saves newly accepted descriptions in one update.
@@ -491,6 +518,8 @@ module ISM
                     ensure
                         lock.close
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Removes one accepted record by its 1-based position in the current list.
@@ -511,6 +540,8 @@ module ISM
                     ensure
                         lock.close
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Returns the port's download URL only when its entire INF record is accepted.
@@ -525,12 +556,16 @@ module ISM
                     end
 
                     return url
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Locates the keyring inside the selected system's runtime data directory.
                 # Example: the host and a chroot read different keyrings.
                 private def directoryPath : String
                     return File.join(@rootPath, Path::KeyringDirectory)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Serializes updates through a separate file whose inode stays the same.
@@ -545,6 +580,8 @@ module ISM
                         lock.close
                         raise exception
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Publishes a complete INF file after writing the replacement beside it.
@@ -560,6 +597,8 @@ module ISM
                         temporary.close
                         File.delete?(temporary.path)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

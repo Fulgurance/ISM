@@ -77,6 +77,8 @@ module ISM
                         end
                     end
 
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

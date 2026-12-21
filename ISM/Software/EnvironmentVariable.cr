@@ -29,6 +29,8 @@ module ISM
                 if Default::InvalidValue.matches?(@value)
                     raise ArgumentError.new(Default::InvalidText)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

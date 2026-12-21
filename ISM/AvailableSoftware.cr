@@ -9,6 +9,8 @@ module ISM
 
         def deferVersions(&loader : -> Array(Software::Information))
             @loader = loader
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def versions : Array(Software::Information)
@@ -17,6 +19,8 @@ module ISM
                 @loader = nil
             end
             @versions
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def initialize(@port = String.new, @name = String.new, @versions = Array(Software::Information).new)
@@ -28,72 +32,50 @@ module ISM
         private def parsedVersion(version : String) : SemanticVersion
             versions = @parsedVersions ||= Hash(String, SemanticVersion).new
             versions[version] ||= SemanticVersion.parse(version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def fullName : String
             return "@#{@port}:#{@name}"
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "fullName",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def includeComparators(request : String) : Bool
             return request.includes?("<") || request.includes?(">")
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "includeComparators",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def greaterComparator(request : String) : Bool
             return request[0] == '>' && request[1] != '='
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "greaterComparator",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def lessComparator(request : String) : Bool
             return request[0] == '<' && request[1] != '='
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "lessComparator",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def greaterOrEqualComparator(request : String) : Bool
             return request[0..1] == ">="
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "greaterOrEqualComparator",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def lessOrEqualComparator(request : String) : Bool
             return request[0..1] == "<="
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "lessOrEqualComparator",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def intervalComparator(request : String) : Bool
@@ -112,11 +94,7 @@ module ISM
             return (separator && comparators)
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "intervalComparator",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Keep the cache local to this catalogue snapshot, including filtered catalogues.
@@ -124,8 +102,13 @@ module ISM
 
         def getVersionsByCondition(condition : String) : Array(Software::Information)
             ranges = @ranges ||= Hash(String, Array(Software::Information)).new
-            ranges.clear if ranges.size >= 128 && !ranges.has_key?(condition)
+
+            if ranges.size >= 128 && !ranges.has_key?(condition)
+                ranges.clear
+            end
             (ranges[condition] ||= matchRange(condition)).dup
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def matchRange(condition : String) : Array(Software::Information)
@@ -191,11 +174,7 @@ module ISM
             return temp
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "matchRange",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def getVersionByCondition(condition : String, returnGreatest = true, prioritizeInstalledVersion = true) : Software::Information
@@ -225,11 +204,7 @@ module ISM
 
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "getVersionByCondition",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def greatestVersion(condition=String.new) : Software::Information
@@ -250,11 +225,7 @@ module ISM
             return Software::Information.new
 
             rescue exception
-                ISM::Error.show(className: "ISM::AvailableSoftware",
-                                functionName: "greatestVersion",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
     end

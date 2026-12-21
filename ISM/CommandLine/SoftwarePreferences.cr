@@ -12,15 +12,21 @@ module ISM
         private def preferences(software : Software::Information, version : String = "") : Software::Settings
             path = Software::Settings.path(root: @settings.rootPath, port: software.port, name: software.name, version: version)
             return @preferences[path] ||= Software::Settings.load(path: path)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A release cannot cancel a restriction on the entire software.
         def blocked?(software : Software::Information) : Bool
             return preferences(software).blocked || preferences(software, software.version).blocked
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def disabledForReuse(software : Software::Information, name : String) : Bool
             preferences(software, software.version).disabledOptions.includes?(name)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Leave the catalogue and installed records intact for searches and removal.
@@ -30,8 +36,13 @@ module ISM
             end
 
             versions = available.versions.reject { |software| blocked?(software) }
-            return available if versions.size == available.versions.size
+
+            if versions.size == available.versions.size
+                return available
+            end
             return AvailableSoftware.new(port: available.port, name: available.name, versions: versions)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def verifyAllowed(software : Software::Information)
@@ -40,12 +51,15 @@ module ISM
                 Core::Notification.error(message: Default::PreferenceText::Blocked % software.fullVersionName, error: nil)
                 exitProgram(code: Core::ExitCode::DependencyConflict)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Select a sole remaining provider only when a blacklist eliminated an alternative.
         private def selectAllowedProvider(software : Software::Information)
             software.getMissingSelectedDependencies.each do |group|
                 choices = software.dependencies(unsorted: true).select { |dependency| group.includes?(dependency.fullName) }
+
                 allowed = choices.reject do |dependency|
                     available = getAvailableSoftware(dependency.fullName)
                     permitted(available).greatestVersion(dependency.versionDescriptor).version.empty? &&
@@ -57,26 +71,38 @@ module ISM
                     (@blacklistSelections[software.fullVersionName] ||= Set(String).new) << allowed.first.fullName
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def localRequirements(software : Software::Information) : Array(String)
             general = preferences(software).additionalDependencies
             release = preferences(software, software.version).additionalDependencies
-            return general if release.empty?
+
+            if release.empty?
+                return general
+            end
             return general | release
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # An exclusion applies to mandatory recipe entries only, never to a pass or a provider choice.
         def excludedRequirements(software : Software::Information) : Array(String)
             general = preferences(software).excludedDependencies
             release = preferences(software, software.version).excludedDependencies
-            return general if general.empty? && release.empty?
+
+            if general.empty? && release.empty?
+                return general
+            end
 
             return (general | release).select do |name|
                 # Installed records omit the excluded edges and retain their names separately.
                 declared = software.builtExcludedDependencies.includes?(name) || software.recipeDependencies.any? { |entry| entry.fullName == name }
                 declared && !software.dependencyIsUnique(name)
             end.sort
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Version settings override only the names they explicitly define.
@@ -88,24 +114,33 @@ module ISM
                 end
             end
             return values
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Record a stable fingerprint without duplicating user values in the installed database.
         def buildDigest(software : Software::Information, fingerprint : String) : String
-            values = buildOverrides(software)
-            flags = @settings.buildOptions
-            values["CFLAGS"] ||= flags
-            values["CXXFLAGS"] ||= flags
+            values = effectiveEnvironment(software)
             return Digest::SHA512.hexdigest(values.to_a.sort.inspect + fingerprint)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def buildChanged?(installed : Software::Information) : Bool
-            return true if localRequirementsChanged?(installed)
+            if localRequirementsChanged?(installed)
+                return true
+            end
             current = getAvailableSoftware(installed.fullName).versions.find { |item| item.version == installed.version }
-            return true if current && (current.resources != installed.resources || current.providedEnvironment != installed.providedEnvironment)
+
+            if current && (current.resources != installed.resources || current.providedEnvironment != installed.providedEnvironment)
+                return true
+            end
             fingerprint = resolveBuildEnvironment(installed.clone).fingerprint
+
             if installed.buildEnvironmentDigest.empty?
-                return true unless fingerprint.empty?
+                unless fingerprint.empty?
+                    return true
+                end
                 return !buildOverrides(installed).empty?
             end
 
@@ -115,9 +150,15 @@ module ISM
         end
 
         def localRequirementsChanged?(installed : Software::Information) : Bool
-            return false if installed.passEnabled
-            return true if installed.builtAdditionalDependencies != localRequirements(installed).sort
+            if installed.passEnabled
+                return false
+            end
+            if installed.builtAdditionalDependencies != localRequirements(installed).sort
+                return true
+            end
             return installed.builtExcludedDependencies != excludedRequirements(installed)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def beginBuildEnvironment(software : Software::Information)
@@ -126,8 +167,10 @@ module ISM
                 software.builtExcludedDependencies = excludedRequirements(software)
             end
             @providedBuild = resolveBuildEnvironment(software, pinned: true)
-            @buildVariables = buildOverrides(software)
-            software.buildEnvironmentDigest = buildDigest(software, @providedBuild.fingerprint)
+            @buildVariables = effectiveEnvironment(software)
+            software.buildEnvironmentDigest = Digest::SHA512.hexdigest(@buildVariables.to_a.sort.inspect + @providedBuild.fingerprint)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Enumerate both scope levels so closed ports can still be unblocked.
@@ -138,6 +181,7 @@ module ISM
                 Dir.glob(File.join(root, pattern, Filename::SoftwareSettings)).each do |path|
                     settings = Software::Settings.load(path: path)
                     matches = excluded ? !settings.excludedDependencies.empty? : !settings.additionalDependencies.empty?
+
                     if blocked ? settings.blocked : matches
                         parts = path.lchop(root).strip('/').split('/')
                         version = parts.size == 4 ? parts[2] : ""
@@ -146,6 +190,8 @@ module ISM
                 end
             end
             return targets
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def showBlacklist
@@ -160,11 +206,14 @@ module ISM
             names.each do |name|
                 puts name.colorize(Core::Colour::Default::Red)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Match complete names only. Never broaden a misspelled version into a software-wide rule.
         def preferenceTarget(request : String, removing : Bool = false, additional : Bool = false, excluded : Bool = false)
             targets = Hash(String, Software::Information).new
+
             @softwares.each do |available|
                 available.versions.each do |software|
                     if {software.fullName.downcase, software.name.downcase}.includes?(request.downcase)
@@ -179,6 +228,7 @@ module ISM
                 preferenceTargets(blocked: !additional && !excluded, excluded: excluded).each do |software|
                     entry = software.version.empty? ? software.fullName : software.fullVersionName
                     short = software.version.empty? ? software.name : software.versionName
+
                     if (additional || excluded) && {software.name.downcase, software.fullName.downcase}.includes?(request.downcase)
                         targets[software.fullName] = Software::Information.new(port: software.port, name: software.name)
                     elsif entry.downcase == request.downcase || short.downcase == request.downcase
@@ -192,6 +242,8 @@ module ISM
             end
 
             return targets.values.first
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def savePreferences(software : Software::Information, settings : Software::Settings)
@@ -200,34 +252,42 @@ module ISM
             @preferences[path] = settings
             name = software.version.empty? ? software.fullName : software.fullVersionName
             Core::Notification.runningProcess(Default::PreferenceText::Saved % name.colorize(Core::Colour::Default::Green))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def localPreferences(software : Software::Information)
             return preferences(software, software.version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Show the origin of each effective value. An installer may pass its own flags later.
         def showBuildEnvironment(software : Software::Information)
-            software = getAvailableSoftware(software.fullName).greatestVersion if software.version.empty?
+            if software.version.empty?
+                software = getAvailableSoftware(software.fullName).greatestVersion
+            end
             name = software.fullVersionName
             puts Default::PreferenceText::Environment % name.colorize(Core::Colour::Default::Green)
-            values = buildOverrides(software)
-            flags = @settings.buildOptions
-            values["CFLAGS"] ||= flags
-            values["CXXFLAGS"] ||= flags
+            values = effectiveEnvironment(software)
             preview = software.clone
             requested = preview.toSoftwareDependency.options.to_set
+
             preview.optionGroups.each do |group|
                 group.selection(requested, preview).each { |option| preview.enableOption(option) }
             end
             providers = resolveBuildEnvironment(preview)
+
             providers.entries.each do |entry|
-                next if values.has_key?(entry.name)
+                if values.has_key?(entry.name)
+                    next
+                end
                 scope = entry.scope.empty? ? "" : " [#{entry.scope}]"
                 puts "    #{entry.name}=#{entry.path.inspect.colorize(Core::Colour::Default::Green)} (#{entry.operation}, #{entry.provider})#{scope}"
             end
             values.keys.sort.each do |key|
-                origin = Default::PreferenceText::Target
+                origin = @registry.environmentOwner(key) || Default::PreferenceText::Target
+
                 if preferences(software).environment.any? { |entry| entry.name == key }
                     origin = Default::PreferenceText::General
                 end
@@ -238,6 +298,8 @@ module ISM
 
                 puts "    #{key}=#{values[key].inspect.colorize(Core::Colour::Default::Green)} (#{origin})"
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

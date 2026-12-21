@@ -56,6 +56,7 @@ module ISM
 
                     hasDefault = lines[1]?.try(&.starts_with?(Default::Fallback))
                     start = hasDefault ? 2 : 1
+
                     if lines.size < start + 4 || lines[start + 2] != Default::Members
                         raise error
                     end
@@ -95,6 +96,8 @@ module ISM
                     end
 
                     return new(name, fallback, lower, upper, members)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def self.field(line : String, prefix : String, error : ArgumentError) : String
@@ -103,12 +106,17 @@ module ISM
                     end
 
                     return line.lchop(prefix).strip
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Preserve the same indentation when saving an installation or settings.
                 def lines : Array(String)
                     result = ["#{Default::Header}#{@name}"]
-                    result << "#{Default::Fallback} #{@defaultOption}" unless @defaultOption.empty?
+
+                    unless @defaultOption.empty?
+                        result << "#{Default::Fallback} #{@defaultOption}"
+                    end
                     result << "#{Default::Minimum}#{@minimum}"
                     result << "#{Default::Maximum}#{maximumText}"
                     result << Default::Members
@@ -118,19 +126,32 @@ module ISM
                     end
 
                     return result
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def maximumText : String
                     return @maximum.try { |limit| limit.to_s } || Default::Unlimited
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def selection(requested : Set(String), software : Information) : Array(String)
                     selected = @options.select { |member| requested.includes?(member) }
-                    return selected unless selected.empty?
-                    return [@defaultOption] unless @defaultOption.empty?
-                    return selected if @minimum == 0
+
+                    unless selected.empty?
+                        return selected
+                    end
+                    unless @defaultOption.empty?
+                        return [@defaultOption]
+                    end
+                    if @minimum == 0
+                        return selected
+                    end
 
                     automaticOptions(software).first(@minimum)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Rank only a single common dependency whose version constraint varies.
@@ -145,15 +166,20 @@ module ISM
                         branches.all? { |branch| branch.has_key?(key) } &&
                             branches.map { |branch| branch[key].map(&.versionDescriptor).sort }.uniq.size > 1
                     end
-                    return [] of String unless common.size == 1
+                    unless common.size == 1
+                        return [] of String
+                    end
 
                     shared = software.dependencies(unsorted: true).reject(&.passEnabled).group_by(&.fullName)
                     ranked = [] of Tuple(SemanticVersion, String)
+
                     branches.each_with_index do |branch, index|
                         version = nil
+
                         compatible = branch.all? do |key, requirements|
                             available = Ism.getAvailableSoftware(key)
                             candidates = available.versions.reject { |release| Ism.blocked?(release) }
+
                             if mandatory = shared[key]?
                                 requirements = requirements + mandatory
                             end
@@ -171,8 +197,12 @@ module ISM
                         end
                     end
                     ranked.sort_by!(&.first).reverse!
-                    return [] of String if ranked.size > @minimum && ranked[@minimum - 1][0] == ranked[@minimum][0]
+                    if ranked.size > @minimum && ranked[@minimum - 1][0] == ranked[@minimum][0]
+                        return [] of String
+                    end
                     ranked.map(&.last)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def conflict(software : String, selected : Array(String)) : String?
@@ -184,6 +214,8 @@ module ISM
                     end
 
                     return nil
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -231,6 +263,8 @@ module ISM
                     end
 
                     return new(path: path, checksum: checksum)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Streams the bytes of a regular file into SHA-512.
@@ -256,6 +290,8 @@ module ISM
                     ensure
                         input.close
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -284,27 +320,42 @@ module ISM
             def installedFiles=(files : Array(InstalledFile))
                 @installedFiles = files
                 @kernelFiles = nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Cache the two facts during parsing. A replaced file list is indexed on first use.
             def indexKernelFiles(&)
-                return @kernelFiles = {false, false} if @installedFiles.empty?
+                if @installedFiles.empty?
+                    return @kernelFiles = {false, false}
+                end
                 makefile = File.join(KernelHeaders.sourceDirectory(self), KernelHeaders::Default::Makefile)
                 candidate = owner = false
+
                 @installedFiles.each do |file|
-                    candidate = true if file.path == makefile
-                    owner = true if file.path == KernelHeaders::Default::VersionHeader
+                    if file.path == makefile
+                        candidate = true
+                    end
+                    if file.path == KernelHeaders::Default::VersionHeader
+                        owner = true
+                    end
                     yield file
                 end
                 @kernelFiles = {candidate, owner}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def kernelSourcesCandidate : Bool
                 (@kernelFiles || indexKernelFiles { })[0]
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def ownsKernelHeaders : Bool
                 (@kernelFiles || indexKernelFiles { })[1]
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             setter dependencies : Array(Software::Dependency)
@@ -335,10 +386,14 @@ module ISM
             # Example: changing a checksum does not change which package owns a path.
             def installedFilePaths : Array(String)
                 return @installedFiles.map { |file| file.path }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.loadConfiguration(path : String)
                 return Parser.fromInformationFile(path)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def writeConfiguration(path : String)
@@ -353,7 +408,7 @@ module ISM
                 rescue exception
                         ISM::Error.show(className: "ISM::Software::Information",
                                         functionName: "writeConfiguration",
-                                        errorTitle: "Execution failure",
+                                        errorTitle: ISM::Error::Default::ExecutionTitle,
                                         error: "Failed to write configuration file to #{path}",
                                         exception: exception)
             end
@@ -362,11 +417,7 @@ module ISM
                 return (@port != "" && @name != "" && @version != "") && File.exists?(filePath)
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "isValid",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             @[ISM::Core::Data::Ignore]
@@ -374,6 +425,7 @@ module ISM
 
             def type : String
                 cached = @installerType
+
                 if cached
                     return cached
                 end
@@ -390,10 +442,13 @@ module ISM
 
             def isKernelSources : Bool
                 type == Default::KernelSourcesSoftwareClassName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def isConfigured : Bool
                 path = settingsFilePath
+
                 if !File.exists?(path)
                     return false
                 end
@@ -402,11 +457,7 @@ module ISM
                 return !choices.enabledOptions.empty? || !choices.disabledOptions.empty? || !choices.selectedDependencies.empty?
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "isConfigured",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def getEnabledPass : String
@@ -419,11 +470,7 @@ module ISM
                 return String.new
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "getEnabledPass",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def getEnabledPassNumber : Int32
@@ -431,65 +478,91 @@ module ISM
                 return stringNumber == "" ? 0 : stringNumber.gsub("Pass","").to_i
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "getEnabledPassNumber",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             # Preliminary and final builds can require different verified patches.
             def patchSelectionKey : String
-                {hiddenName, @options.compact_map { |option| option.name if option.active }.sort}.inspect
+                {hiddenName, @options.compact_map { |option| 
+                    if option.active
+                        option.name
+                    end
+                 }.sort}.inspect
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def hiddenName : String
                 passName = getEnabledPass
                 return "@#{@port}:#{versionName}#{passName == "" ? "" : "-#{passName}"}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def fullName : String
                 return "@#{@port}:#{@name}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def versionName : String
                 return "#{@name}-#{@version}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def fullVersionName : String
                 return "#{fullName}-#{@version}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def colouredFullVersionName : String
                 return "#{"@#{@port}".colorize(ISM::Core::Colour::Default::Red)}:#{@name.colorize(ISM::Core::Colour::Default::Green)} /#{@version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def builtSoftwareDirectoryPath
                 return "#{ISM::Path::BuiltSoftwaresDirectory}#{@port}/#{@name}/#{@version}/"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def mainDirectoryPath : String
                 return "#{Ism.settings.rootPath}#{Path::SoftwaresDirectory}#{@port}/#{@name}/#{@version}/"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def filePath : String
                 return "#{mainDirectoryPath}#{Filename::Information}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def requireFilePath : String
                 return "#{mainDirectoryPath}#{Filename::Installer}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def settingsFilePath : String
                 return Settings.path(root: Ism.settings.rootPath, port: @port, name: @name, version: @version)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def installedDirectoryPath : String
                 return "#{Ism.settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def installedFilePath : String
                 return "#{Ism.settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/#{@version}/#{Filename::Information}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def optionExist(optionName : String) : Bool
@@ -502,11 +575,7 @@ module ISM
                 return false
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "optionExist",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def option(optionName : String) : Bool
@@ -519,11 +588,7 @@ module ISM
                 return false
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "option",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             # Check a manual change before saving settings. Switching an exclusive
@@ -537,6 +602,8 @@ module ISM
                 end
 
                 return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def enableOption(optionName : String)
@@ -569,11 +636,7 @@ module ISM
                 end
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "enableOption",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def disableOption(optionName : String)
@@ -584,11 +647,7 @@ module ISM
                 end
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "disableOption",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def passEnabled : Bool
@@ -601,33 +660,40 @@ module ISM
                 return false
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "passEnabled",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             # Local requirements are evaluated in the target root. Never export them as port metadata.
             def recipeDependencies : Array(Software::Dependency)
                 entries = Ism.registry.expand(effective(@dependencies, false))
+
                 if @resources.has_key?("COLLECTCOMPONENTS") && !@installedRecord
                     entries = entries + Ism.registry.collect
                 end
                 return entries
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             @localDependencies : Array(Software::Dependency)?
 
             private def baseDependencies : Array(Software::Dependency)
                 declared = recipeDependencies
-                return declared if @name.empty? || @port.empty? || passEnabled
+
+                if @name.empty? || @port.empty? || passEnabled
+                    return declared
+                end
                 local = @localDependencies ||= Ism.localRequirements(self).map { |entry| Settings.parseAdditionalDependency(entry) }
                 # A settings edit cannot change what was linked into an already installed build.
                 exclusions = @installedRecord ? @builtExcludedDependencies : Ism.excludedRequirements(self)
                 base = exclusions.empty? ? declared : declared.reject { |entry| exclusions.includes?(entry.fullName) }
-                return base if local.empty?
+
+                if local.empty?
+                    return base
+                end
                 return (base + local).uniq { |entry| {entry.fullName, entry.versionDescriptor, entry.options} }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def dependencies(allowDeepSearch = false, unsorted = false, includeInstalled = false) : Array(Software::Dependency)
@@ -680,11 +746,7 @@ module ISM
                 end
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "dependencies",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             # Reads saved dependencies for an installed build without scheduling new passes.
@@ -703,6 +765,8 @@ module ISM
                 end
 
                 return result.reject { |dependency| dependencyIsUnique(dependency.fullName) && !uniqueDependencyIsEnabled(dependency.fullName) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def kernelDependencies : Array(String)
@@ -719,56 +783,74 @@ module ISM
                 return effective(@kernelDependencies, true) + dependenciesArray
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "kernelDependencies",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def archiveName : String
                 return "#{archiveBaseName}#{archiveExtensionName}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def archiveSha512Name : String
                 return "#{archiveName}#{archiveSha512ExtensionName}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def archiveSignatureName : String
                 return "#{archiveName}#{archiveSignatureExtensionName}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def archiveBaseName : String
                 return versionName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def archiveExtensionName : String
                 return Default::ArchiveExtensionName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def archiveSha512ExtensionName : String
                 return Default::ArchiveSha512ExtensionName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def archiveSignatureExtensionName : String
                 return Default::ArchiveSignatureExtensionName
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def sourcesLink : String
                 return "#{Ism.mirrorsSettings.sourcesLink}#{archiveName}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def sourcesSha512Link : String
                 return "#{Ism.mirrorsSettings.sourcesLink}#{archiveSha512Name}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def sourcesSignatureLink : String
                 return "#{Ism.mirrorsSettings.sourcesLink}#{archiveSignatureName}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def sourcesPublicKeyLink : String
                 keyring = ISM::Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
                 return keyring.acceptedPublicKeyUrl(path: publicKeyFilePath)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def toSoftwareDependency : Software::Dependency
@@ -787,28 +869,22 @@ module ISM
                 return softwareDependency
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "toSoftwareDependency",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def == (other : Software::Information) : Bool
                 return @name == other.name &&
                     @version == other.version &&
                     @options == other.options
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def dependencyIsUnique(dependency : String) : Bool
                 return @uniqueDependencies.map {|entry| entry.includes?(dependency)}.includes?(true)
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "dependencyIsUnique",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def getMissingSelectedDependencies : Array(Array(String))
@@ -832,11 +908,7 @@ module ISM
                 return result
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "getMissingSelectedDependencies",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def selectUniqueDependency(dependency : String) : Bool
@@ -866,66 +938,42 @@ module ISM
                 return selected
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "selectUniqueDependency",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def uniqueDependencyIsEnabled(dependency : String) : Bool
                 return @selectedDependencies.any? { |item| item.downcase == dependency.downcase}
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "uniqueDependencyIsEnabled",
-                                        errorTitle: "Execution failure",
-                                        error: "Failed to execute the function",
-                                        exception: exception)
+                        ISM::Error.report(exception)
             end
 
             def securityMapFilePath : String
                 return "#{mainDirectoryPath}#{Filename::SecurityMap}"
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Information",
-                                    functionName: "securityMapFilePath",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def securityMap : Software::SecurityMap
                 return Software::SecurityMap.loadConfiguration(securityMapFilePath)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Information",
-                                    functionName: "securityMap",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def publicKeyFilePath : String
                 return "#{mainDirectoryPath}#{Filename::PublicKey}"
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Information",
-                                    functionName: "publicKeyFilePath",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def publicKey : Software::PublicKey
                 return Software::PublicKey.loadConfiguration(publicKeyFilePath)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Information",
-                                    functionName: "publicKey",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
         end

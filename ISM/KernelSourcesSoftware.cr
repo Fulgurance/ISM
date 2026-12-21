@@ -6,10 +6,8 @@ module ISM
             super
 
             prepareKernelSourcesInstallation
-        end
-
-        def install
-            super(stripFiles: false)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

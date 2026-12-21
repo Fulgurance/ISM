@@ -42,6 +42,8 @@ module ISM
 
             review = Core::Security::Assessment.new(settings: @settings)
             @securityAssessment = review
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Include installed dependencies omitted from the build list, including their own requirements.
@@ -52,6 +54,7 @@ module ISM
             end.group_by { |entry| entry.fullName.downcase }
             planned = plan.group_by { |entry| entry.fullName.downcase }
             parents = Hash(String, String).new
+
             plan.each do |consumer|
                 consumer.installedChoiceDependencies.each do |dependency|
                     installedRemovalMatches(dependency: dependency, inventory: planned).each do |provider|
@@ -69,12 +72,14 @@ module ISM
                 index += 1
                 software.installedChoiceDependencies.each do |dependency|
                     candidates = installedRemovalMatches(dependency: dependency, inventory: planned)
+
                     if !candidates.empty?
                         next
                     end
 
                     matching = installedRemovalMatches(dependency: dependency, inventory: installed)
                     allowed = matching.reject { |entry| blocked?(entry) }
+
                     if allowed.empty? && !matching.empty?
                         verifyAllowed(software: matching.first)
                     end
@@ -88,6 +93,8 @@ module ISM
             end
 
             return subjects
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Enforce the final merged options once, before compiling or executing any installer.
@@ -98,6 +105,7 @@ module ISM
 
             subjects = securitySubjects(plan: plan)
             review = @securityAssessment
+
             if !review
                 return
             end
@@ -105,8 +113,10 @@ module ISM
             review.expected.clear
             displayed = Set(Tuple(String, String, String, String)).new
             warned = false
+
             subjects.each do |software, installed, parent|
                 listed = false
+
                 review.relevant(software: software).each do |entry|
                     if !entry.reaches(threshold: review.threshold) ||
                        review.corrected(software: software, advisory: entry, installed: installed, remember: true)
@@ -114,7 +124,9 @@ module ISM
                     end
 
                     # Check every pass before suppressing repeated warnings for the same release.
-                    next unless displayed.add?({software.port, software.name, software.version, entry.id})
+                    unless displayed.add?({software.port, software.name, software.version, entry.id})
+                        next
+                    end
 
                     unless warned
                         showSecurityWarning(review)
@@ -138,6 +150,8 @@ module ISM
             end
 
             confirmSecurityRisk(review: review, refusal: SecurityText::Refused)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A source archive has no installer patches applied. Check the original release.
@@ -149,6 +163,7 @@ module ISM
             end
 
             findings = additionFindings(software: software, review: review)
+
             if findings.empty?
                 return
             end
@@ -162,18 +177,23 @@ module ISM
             end
 
             confirmSecurityRisk(review: review, refusal: SecurityText::AdditionRefused % software.fullVersionName)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def additionFindings(software : Software::Information, review : Core::Security::Assessment)
             return review.relevant(software: software).select do |entry|
                 entry.reaches(threshold: review.threshold)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep exact requests and planned dependency versions. For unrelated sources,
         # prefer the newest permitted release without an applicable advisory.
         def additionSource(request : String, owner : Software::Information) : Software::Information
             name = request.downcase
+
             matches = @softwares.select do |available|
                 available.fullName.downcase == name || available.name.downcase == name ||
                     available.versions.any? { |entry| entry.fullVersionName.downcase == name || entry.versionName.downcase == name }
@@ -188,17 +208,21 @@ module ISM
             end
 
             review = nil
+
             if @settings.targetSecuritySettings.securityPolicy != Core::Security::Assessment::Default::Disabled
                 review = Core::Security::Assessment.new(settings: @settings)
             end
 
             entry = selectAddition(available: matches.first, name: name, owner: owner, review: review)
+
             if !entry.isValid
                 raise ArgumentError.new(SecurityText::Unknown % request)
             end
 
             approveAddition(software: entry, review: review)
             return entry
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def selectAddition(available : AvailableSoftware, name : String, owner : Software::Information,
@@ -212,6 +236,7 @@ module ISM
             end
 
             requirements = additionRequirements(owner: owner, name: available.fullName)
+
             if !requirements.empty?
                 releases = requirements.map do |dependency|
                     key = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
@@ -219,6 +244,7 @@ module ISM
 
                     if version.empty?
                         candidate = available.greatestVersion(condition: dependency.versionDescriptor)
+
                         if candidate.isValid
                             verifyAllowed(software: candidate)
                         end
@@ -235,6 +261,7 @@ module ISM
 
             versions = available.versions.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
             permitted = versions.reject { |entry| blocked?(software: entry) }
+
             if review
                 permitted.each do |entry|
                     if additionFindings(software: entry, review: review).empty?
@@ -244,12 +271,15 @@ module ISM
             end
 
             return permitted.first? || versions.first
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Include active option requirements as well as the base declarations.
         # GCC uses the base library versions even in a pass that builds them internally.
         private def additionRequirements(owner : Software::Information, name : String)
             requirements = owner.dependencies(unsorted: true).dup
+
             owner.options.each do |option|
                 if option.active
                     requirements.concat(option.dependencies(includeInstalled: true))
@@ -257,6 +287,8 @@ module ISM
             end
 
             return requirements.select { |entry| entry.fullName == name }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def severityColour(level : String) : Core::Colour::Value
@@ -267,6 +299,8 @@ module ISM
             when "critical" then Core::Colour::Default::SoftRed
             else Core::Colour::Default::DarkGray
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def showSecurityWarning(review : Core::Security::Assessment)
@@ -280,6 +314,8 @@ module ISM
             puts
             puts Core::Notification.errorHeading(SecurityText::Warning)
             puts SecurityText::Rules % {review.policy.colorize(policyColour), review.threshold.colorize(severityColour(review.threshold))}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Interactive approvals require a terminal. A background task must fail closed.
@@ -300,6 +336,8 @@ module ISM
 
                 puts SecurityText::Accepted
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def showAdvisory(entry : Core::Security::Vulnerability, status : String)
@@ -333,6 +371,8 @@ module ISM
             if !entry.referenceUrl.empty?
                 puts SecurityText::Source % entry.referenceUrl.colorize(Core::Colour::Default::Lavender)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Audit uses recorded patches, even when the currently available recipe has changed.
@@ -352,6 +392,7 @@ module ISM
                 end
 
                 before = exposed
+
                 review.relevant(software: software).each do |entry|
                     if review.corrected(software: software, advisory: entry, installed: true)
                         corrected += 1
@@ -376,6 +417,8 @@ module ISM
                     puts SecurityText::SeverityCount % {level.capitalize, totals[level]}
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Show every matching installed release plus the versions still in the port.
@@ -383,6 +426,7 @@ module ISM
             review = Core::Security::Assessment.new(settings: @settings)
             installed = completedInstalledSoftwares
             all = installed + @softwares.flat_map { |available| available.versions }
+
             matches = all.select do |software|
                 [software.name, software.versionName, software.fullName, software.fullVersionName].any? do |name|
                     name.downcase == request.downcase
@@ -397,13 +441,16 @@ module ISM
                 puts
                 Core::Notification::CatalogueDisplay.title(software)
                 entries = review.relevant(software: software)
+
                 if entries.empty?
                     puts review.catalogue(software: software).empty? ? SecurityText::Missing : SecurityText::Empty
                 end
 
                 recorded = installed.any? { |item| item.fullVersionName == software.fullVersionName }
+
                 entries.each do |entry|
                     status = SecurityText::Vulnerable
+
                     if review.corrected(software: software, advisory: entry, installed: recorded)
                         status = recorded ? SecurityText::Patched : SecurityText::Planned
                     end
@@ -418,6 +465,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

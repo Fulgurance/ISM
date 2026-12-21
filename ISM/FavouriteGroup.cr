@@ -35,19 +35,22 @@ module ISM
         end
 
         def self.filePath(name = Default::Name) : String
-            raise ArgumentError.new(Default::InvalidName) unless Default::ValidName.matches?(name)
+            unless Default::ValidName.matches?(name)
+                raise ArgumentError.new(Default::InvalidName)
+            end
+            if name == Default::Name
+                return File.join(Ism.settings.rootPath, Path::RequestedFile)
+            end
             return "#{Ism.settings.rootPath}#{Path::FavouriteGroupsDirectory}#{name}.inf"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def writeConfiguration(path = self.class.filePath(name))
             Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
-                ISM::Error.show(className: "ISM::FavouriteGroup",
-                                functionName: "writeConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
     end

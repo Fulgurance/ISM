@@ -50,6 +50,8 @@ module ISM
                             Ism.exitProgram(code: ISM::Core::ExitCode::PortNotOpen)
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

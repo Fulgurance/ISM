@@ -30,6 +30,8 @@ module ISM
                     def start
                         Ism.settings.setChrootAutoBuildKernel(true)
                         ISM::Core::Notification.runningProcess(Default::SetText)
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end

@@ -24,6 +24,8 @@ module ISM
 
             def self.filePath : String
                 return "#{Ism.settings.rootPath}#{Default::SystemInformationFilePath}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.generateConfiguration(path = filePath)
@@ -38,7 +40,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "generateConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: (ISM::CommandLine::SystemInformation::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
                                     exception: exception)
             end
@@ -57,7 +59,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "loadConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to load configuration file from #{path}",
                                     exception: exception)
             end
@@ -68,7 +70,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
                                     functionName: "writeConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: (ISM::CommandLine::SystemInformation::Default::FailedToWriteTheConfigurationFileToText % {path}),
                                     exception: exception)
             end
@@ -77,22 +79,14 @@ module ISM
                 writeConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
-                                    functionName: "setCrossToolchainFullyBuilt",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def setHandleChroot(@handleChroot)
                 writeConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
-                                    functionName: "setHandleChroot",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
         end

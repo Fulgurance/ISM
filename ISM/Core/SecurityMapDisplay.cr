@@ -7,6 +7,8 @@ module ISM
             # Show catalogue rules only. This command never reads permissions from the live system.
             def self.securityMap(software : ISM::Software::Information, map : ISM::Software::SecurityMap)
                 SecurityMapDisplay.new(map: map).show(software: software)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             module CatalogueDisplay
@@ -25,10 +27,14 @@ module ISM
                     end
 
                     return value
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def columns : Int32
                     return Notification.outputTerminalSize.first
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Colour each part of the title on the same background as installation separators.
@@ -45,8 +51,10 @@ module ISM
 
                     background = Colour::Default::TitleBackground
                     width = columns - 2
+
                     if !Terminal.supports256Colours || Terminal.displayWidth(text: label) > width
                         ink = Terminal.supports256Colours ? Colour::Default::White : :black
+
                         Display.wrap(label, Math.max(2, width)).each do |line|
                             puts " #{Terminal.padded(text: line, width: Math.max(2, width)).colorize(ink).back(background)}"
                         end
@@ -62,6 +70,8 @@ module ISM
                     print " /".colorize(Colour::Default::White).back(background)
                     print version.colorize(Colour::Default::SoftwareVersion).back(background)
                     puts ("/#{" " * padding}").colorize(Colour::Default::White).back(background)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -107,12 +117,16 @@ module ISM
                     section(type: Default::FileType, heading: Default::FileHeading)
                     section(type: nil, heading: Default::UntypedHeading)
                     puts
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def heading(text : String)
                     puts
                     puts "  #{text.colorize(Colour::Default::Green)}"
                     puts
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Switch to one line per type when the default ownership table does not fit.
@@ -132,6 +146,8 @@ module ISM
                                wide, ownerWidth, groupWidth)
                     puts
                     attributes(configuration: configuration, indent: Default::Indent)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def defaultRow(type : String, user : String, group : String, mode : String,
@@ -144,12 +160,16 @@ module ISM
                     else
                         puts "#{Default::Indent}#{type.capitalize} #{permissions(user: user, group: group, mode: mode)}"
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Only group targets with identical ownership, mode, capabilities, ACLs and label.
                 private def rule(entry : ISM::Software::SecurityDescriptor)
                     return {entry.user, entry.group, entry.mode, entry.capabilities, entry.acl.permissions,
                             entry.acl.defaultChildPermissions, entry.selinux.label}
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Exact paths take precedence. Keep wildcard runs in their original order.
@@ -182,6 +202,8 @@ module ISM
                     groups.each do |group|
                         showGroup(entries: group)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Separate nonadjacent wildcard rules so that their priority stays visible.
@@ -197,6 +219,8 @@ module ISM
                     end
 
                     return patternGroups
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def showGroup(entries : Array(ISM::Software::SecurityDescriptor))
@@ -209,12 +233,16 @@ module ISM
                     end
 
                     targets(paths: paths, directory: first.type == Default::DirectoryType)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def permissions(user : String, group : String, mode : String) : String
                     owner = printable(user).colorize(Colour::Default::Purple)
                     identity = printable(group).colorize(Colour::Default::Blue)
                     return "#{colouredMode(mode: mode)}  #{owner}:#{identity}"
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # In 1777, highlight the sticky bit separately from the access bits.
@@ -224,6 +252,8 @@ module ISM
                     end
 
                     return mode.colorize(Colour::Default::Amber).to_s
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Print all defaults once. Include differences even when a rule clears a default.
@@ -252,6 +282,8 @@ module ISM
                         separator = columns >= 72 ? "      " : "\n#{indent}"
                         puts "#{indent}#{fields.join(separator)}"
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def field(label : String, value : String?) : String
@@ -260,6 +292,8 @@ module ISM
                     end
 
                     return "#{label}: #{printable(value).colorize(Colour::Default::Purple)}"
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Measure before colouring so escape sequences do not affect alignment.
@@ -274,6 +308,8 @@ module ISM
                         text = row.map_with_index { |path, index| index == row.size - 1 ? path : Terminal.padded(text: path, width: width) }.join
                         puts "#{Default::TargetsIndent}#{text.gsub(Default::Pattern) { |suffix| suffix.colorize(Colour::Default::SoftRed).to_s }}"
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

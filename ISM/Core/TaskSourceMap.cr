@@ -81,6 +81,8 @@ module ISM
                 label = Notification.installationSoftwareLabel(port: software.port, name: software.name,
                                                                version: software.version, passNumber: software.getEnabledPassNumber)
                 @installers << Installer.new(firstLine, software.requireFilePath, label, lines, declaration, index.to_s.size)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Translate a generated position only when it falls inside an installer.
@@ -106,6 +108,8 @@ module ISM
                 end
 
                 return Location.new(Default::Installer, installer.path, offset + 1, column, function, installer)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Resolve relative compiler and runtime paths from the task working directory.
@@ -133,6 +137,8 @@ module ISM
                 end
 
                 return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Use the first ISM frame and identify the installer that called it separately.
@@ -161,6 +167,8 @@ module ISM
                 end
 
                 return describe(origin: origin, title: title, reason: reason, installer: installer)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Pair each diagnostic with its own position. Ignore intermediate instantiation frames.
@@ -200,6 +208,8 @@ module ISM
                 end
 
                 return reports
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keep the unmodified Crystal diagnostics, including notes and warnings.
@@ -246,6 +256,8 @@ module ISM
                     text << '\n' << Default::Reason.colorize(Colour::Default::White)
                     text << Notification.colourVersionComparisons(reason, Colour::Default::ErrorDetails) << "\n\n"
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Show the snapshot even if a port was updated during compilation.
@@ -272,6 +284,8 @@ module ISM
                 if lines && position.line <= lines.size
                     showExcerpt(text: text, position: position, lines: lines)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def readLines(path : String) : Array(String)?
@@ -299,6 +313,8 @@ module ISM
                         text << Default::Indent << source.colorize(Colour::Default::DarkGray) << '\n'
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
     end

@@ -30,6 +30,8 @@ module ISM
                     def start
                         Ism.settings.setAutoBuildKernel(false)
                         ISM::Core::Notification.runningProcess(Default::SetText)
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end

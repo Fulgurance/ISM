@@ -32,11 +32,15 @@ module ISM
 
             def start
                 showHelp
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Match the spelling used in the menu, including short forms such as -se.
             def matches(argument : String) : Bool
                 return argument == @shortText || argument == @longText
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Print the same layout for a missing value and an explicit help request.
@@ -48,6 +52,8 @@ module ISM
                 showExamples
                 showAvailableOptions
                 puts
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def showUsage
@@ -55,18 +61,22 @@ module ISM
                 puts "  #{Default::Usage}".colorize(Core::Colour::Default::Green)
                 print "      "
                 offset = 0
+
                 @usage.scan(Default::Placeholder) do |match|
                     print @usage[offset...match.begin(0)].colorize(Core::Colour::Default::White)
                     print match[0][1...-1].colorize(Core::Colour::Default::Purple)
                     offset = match.end(0)
                 end
                 puts @usage[offset..].colorize(Core::Colour::Default::White)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def showExamples
                 puts
                 puts "  #{@examples.size == 1 ? Default::Example : Default::Examples}".colorize(Core::Colour::Default::Green)
                 prefix = @usage.split('[').first.rstrip
+
                 @examples.each do |example|
                     print "      "
                     if example.starts_with?(prefix)
@@ -78,6 +88,8 @@ module ISM
                     end
                     puts
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Calculate the column widths from the visible command names only.
@@ -98,6 +110,8 @@ module ISM
                     prefix = "#{Default::Indent}#{shortName}#{Default::Padding}#{longName}#{Default::Padding}"
                     showDescription(text: option.description, prefix: prefix, columns: columns)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Align wrapped descriptions under the first word. Stack them on narrow terminals.
@@ -129,6 +143,8 @@ module ISM
                 end
 
                 puts line.colorize(Core::Colour::Default::White)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

@@ -11,17 +11,27 @@ module ISM
                 getter safe = true
 
                 def visit(node : Crystal::InstanceVar)
-                    @safe = false unless Default::State.includes?(node.name)
+                    unless Default::State.includes?(node.name)
+                        @safe = false
+                    end
                     false
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def visit(node : Crystal::Call)
-                    @safe = false if Default::Unsafe.includes?(node.name)
+                    if Default::Unsafe.includes?(node.name)
+                        @safe = false
+                    end
                     true
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def visit(node : Crystal::ASTNode)
                     true
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
             end
 
@@ -29,30 +39,49 @@ module ISM
             def self.calculate(lines : Array(String)) : Hash(String, String)
                 result = Hash(String, String).new
                 root = Crystal::Parser.parse(lines.join('\n'))
-                return result unless root.is_a?(Crystal::ClassDef)
-                return result unless root.superclass.to_s == "ISM::Software"
+
+                unless root.is_a?(Crystal::ClassDef)
+                    return result
+                end
+                unless root.superclass.to_s == "ISM::Software"
+                    return result
+                end
                 body = root.body
                 methods = body.is_a?(Crystal::Expressions) ? body.expressions : [body]
                 shared = lines.dup
                 check = StateCheck.new
+
                 methods.each do |node|
-                    return Hash(String, String).new unless node.is_a?(Crystal::Def)
+                    unless node.is_a?(Crystal::Def)
+                        return Hash(String, String).new
+                    end
                     name = node.name
-                    return Hash(String, String).new if result.has_key?(name) || node.receiver || name == "check" || name == "initialize"
+
+                    if result.has_key?(name) || node.receiver || name == "check" || name == "initialize"
+                        return Hash(String, String).new
+                    end
                     first = node.location.not_nil!.line_number - 1
                     last = node.end_location.not_nil!.line_number - 1
                     source = lines[first..last].join('\n')
                     result[name] = Digest::SHA512.hexdigest(source)
+
                     if Default::Late.includes?(name)
-                        return Hash(String, String).new unless lines[first].strip == "def #{name}" && lines[last].strip == "end"
+                        unless lines[first].strip == "def #{name}" && lines[last].strip == "end"
+                            return Hash(String, String).new
+                        end
                         (first..last).each { |index| shared[index] = "" }
                     else
                         node.accept(check)
                     end
                 end
-                return Hash(String, String).new unless result.has_key?("build")
+                unless result.has_key?("build")
+                    return Hash(String, String).new
+                end
                 early = shared.reject(&.empty?).join('\n')
-                return Hash(String, String).new unless check.safe
+
+                unless check.safe
+                    return Hash(String, String).new
+                end
                 result["shared"] = Digest::SHA512.hexdigest(early)
                 result
             rescue

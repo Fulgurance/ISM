@@ -14,6 +14,8 @@ module ISM
                 buildKernel
                 installKernel
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

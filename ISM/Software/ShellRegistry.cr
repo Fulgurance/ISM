@@ -15,18 +15,25 @@ module ISM
         private def trusted(path, directory = false)
             @guard.checkDestination(path)
             info = File.info(path, follow_symlinks: false)
+
             unless (directory ? info.directory? : info.file?) && info.owner_id == "0" && (info.permissions.value & 0o022).zero?
                 raise IO::Error.new("Unsafe shell configuration path #{path}")
             end
             info
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def read(relative)
             path = File.join(@root, relative)
             trusted(File.dirname(path), true)
-            return "" unless File.info?(path, follow_symlinks: false)
+            unless File.info?(path, follow_symlinks: false)
+                return ""
+            end
             trusted(path)
             File.read(path)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def write(text)
@@ -34,6 +41,7 @@ module ISM
             @guard.checkDestination(path)
             previous = File.info?(path, follow_symlinks: false)
             temporary = File.tempfile("shells", nil, dir: File.dirname(path))
+
             begin
                 temporary.print(text)
                 temporary.flush
@@ -49,6 +57,8 @@ module ISM
                 temporary.close
                 File.delete?(temporary.path)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def resolve(path : String)
@@ -56,27 +66,44 @@ module ISM
             pending = path.split('/', remove_empty: true)
             parts = Array(String).new
             links = 0
+
             until pending.empty?
                 part = pending.shift
-                next if part == "."
+
+                if part == "."
+                    next
+                end
                 if part == ".."
-                    raise IO::Error.new("Shell escapes target") if parts.empty?
+                    if parts.empty?
+                        raise IO::Error.new("Shell escapes target")
+                    end
                     parts.pop
                     next
                 end
                 current = File.join([@root] + parts + [part])
                 @guard.checkDestination(current)
                 info = File.info?(current, follow_symlinks: false)
-                return nil unless info
+
+                unless info
+                    return nil
+                end
                 if info.symlink?
                     links += 1
-                    raise IO::Error.new("Unsafe shell link #{current}") unless links <= 40 && info.owner_id == "0"
+                    unless links <= 40 && info.owner_id == "0"
+                        raise IO::Error.new("Unsafe shell link #{current}")
+                    end
                     target = File.readlink(current)
-                    parts.clear if target.starts_with?('/')
+
+                    if target.starts_with?('/')
+                        parts.clear
+                    end
                     pending = target.split('/', remove_empty: true) + pending
                 elsif pending.empty?
                     mode = trusted(current).permissions.value
-                    raise IO::Error.new("Invalid executable #{path}") unless (mode & 0o6111) == 0o111
+
+                    unless (mode & 0o6111) == 0o111
+                        raise IO::Error.new("Invalid executable #{path}")
+                    end
                     return "/#{(parts + [part]).join('/')}"
                 else
                     trusted(current, true)
@@ -84,25 +111,35 @@ module ISM
                 end
             end
             raise IO::Error.new("Invalid shell #{path}")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def verify(provider, path)
             logical = resolve(path)
             # An intermediate pass can legitimately provide only some declared programs.
-            return nil if !logical && provider.passEnabled
-            raise IO::Error.new("Missing program #{path}") unless logical
+            if !logical && provider.passEnabled
+                return nil
+            end
+            unless logical
+                raise IO::Error.new("Missing program #{path}")
+            end
             record = provider.installedFiles.find { |entry| entry.path == logical }
             actual = Software::Information::InstalledFile.capture(logical, File.join(@root, logical))
+
             unless record && record.checksum && record.checksum == actual.try(&.checksum)
                 raise IO::Error.new("Cannot confirm ownership of #{path} by #{provider.fullVersionName}")
             end
             logical
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Verify the whole batch before changing the shared file.
         def register(providers)
             denied = Set(String).new
             candidates = Hash(String, String).new
+
             providers.each do |provider|
                 provider.loginDenialPrograms.each do |path|
                     if program = verify(provider, path)
@@ -115,38 +152,57 @@ module ISM
                     end
                 end
             end
-            return if candidates.empty? && denied.empty?
+            if candidates.empty? && denied.empty?
+                return
+            end
 
             text = read(Default::Registry)
             existing = text.lines.map(&.strip).select(&.starts_with?('/')).to_set
+
             if candidates.values.any? { |program| denied.includes?(program) } ||
                (!denied.empty? && existing.any? { |path| denied.includes?(resolve(path)) })
                 raise IO::Error.new("A login denial program cannot be registered as a login shell")
             end
             additions = candidates.keys.reject { |path| existing.includes?(path) }
-            return if additions.empty?
+
+            if additions.empty?
+                return
+            end
             updated = String.build do |output|
                 output << text
-                output << '\n' unless text.empty? || text.ends_with?('\n')
+                unless text.empty? || text.ends_with?('\n')
+                    output << '\n'
+                end
                 additions.each { |path| output.puts("#{Default::Marker}#{path}", path) }
             end
             write(updated)
             additions.each { |path| Core::Notification.runningProcess("Register login shell #{path}") }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def validate(software)
             shells = read(Default::Registry).lines.map(&.strip).select(&.starts_with?('/'))
             providers = Ism.completedInstalledSoftwares
+
             software.accounts.each do |entry|
                 path = entry.shell
-                next unless path
+
+                unless path
+                    next
+                end
                 resolved = resolve(path)
-                next if resolved && shells.includes?(path)
+
+                if resolved && shells.includes?(path)
+                    next
+                end
                 if resolved && providers.any? { |item| item.loginDenialPrograms.any? { |program| resolve(program) == resolved && verify(item, program) == resolved } }
                     next
                 end
                 raise IO::Error.new("Unregistered login shell #{path} for #{entry.name}")
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def unregister(provider, remaining, preview = false)
@@ -154,39 +210,65 @@ module ISM
             text = read(Default::Registry)
             updated = text
             (provider.shells + provider.loginDenialPrograms).each do |path|
-                next if remaining.any? do |item|
+                if remaining.any? do |item|
                     !item.passEnabled && (provider.shells.includes?(path) ? item.shells.includes?(path) : item.loginDenialPrograms.includes?(path))
                 end
+                    next
+                end
                 resolved = resolve(path)
+
                 if active.any? { |used| used == path || (resolved && resolve(used) == resolved) }
                     raise IO::Error.new("Cannot remove #{path} while it is assigned to a user")
                 end
-                next unless provider.shells.includes?(path)
+                unless provider.shells.includes?(path)
+                    next
+                end
                 pair = "#{Default::Marker}#{path}\n#{path}\n"
                 updated = ("\n" + updated).sub("\n#{pair}", "\n").lchop('\n')
             end
-            write(updated) if !preview && updated != text
+            if !preview && updated != text
+                write(updated)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.validateAccounts(software)
-            return unless software.accounts.any?(&.shell)
+            unless software.accounts.any?(&.shell)
+                return
+            end
             Core::Security.runAsSuperUser(propagate: true) { new.validate(software) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.registerInstalledPasses(completed)
-            raise IO::Error.new("Shell initialization requires an offline target") if File.realpath(Ism.settings.rootPath) == "/"
+            if File.realpath(Ism.settings.rootPath) == "/"
+                raise IO::Error.new("Shell initialization requires an offline target")
+            end
             providers = completed.select { |item| item.passEnabled && (!item.shells.empty? || !item.loginDenialPrograms.empty?) }
-            return if providers.empty?
+
+            if providers.empty?
+                return
+            end
             Core::Security.runAsSuperUser(propagate: true) { new.register(providers) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.publish(software)
             Core::Security.runAsSuperUser(propagate: true) { new.register([software]) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.remove(software, remaining, preview = false)
-            return if software.shells.empty? && software.loginDenialPrograms.empty?
+            if software.shells.empty? && software.loginDenialPrograms.empty?
+                return
+            end
             Core::Security.runAsSuperUser(propagate: true) { new.unregister(software, remaining, preview) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
     end
 end

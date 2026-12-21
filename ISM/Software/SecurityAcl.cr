@@ -11,6 +11,8 @@ module ISM
                 object = new
                 object.loadData(document)
                 return object
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             getter permissions : Array(String)
@@ -21,8 +23,14 @@ module ISM
             end
 
             def writeData(io : IO, depth : Int32 = 0)
-                Core::Data.writeField(io, "PERMISSIONS", @permissions, depth) unless @permissions.empty?
-                Core::Data.writeField(io, "DEFAULT_CHILD_PERMISSIONS", @defaultChildPermissions, depth) unless @defaultChildPermissions.empty?
+                unless @permissions.empty?
+                    Core::Data.writeField(io, "PERMISSIONS", @permissions, depth)
+                end
+                unless @defaultChildPermissions.empty?
+                    Core::Data.writeField(io, "DEFAULT_CHILD_PERMISSIONS", @defaultChildPermissions, depth)
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

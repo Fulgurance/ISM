@@ -3,11 +3,17 @@ module ISM
     class CommandLine
 
         private def loadFavouriteSelection
-            loadInstalledSoftwareDatabase if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+            if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+                loadInstalledSoftwareDatabase
+            end
             loadPendingSoftwareInstallations
-            loadPortsDatabase if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+            if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+                loadPortsDatabase
+            end
             loadFavouriteGroupsDatabase
             recoverFavourites
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def favouriteTarget(request : String, add : Bool) : Software::Information?
@@ -27,22 +33,32 @@ module ISM
                 raise ArgumentError.new(Default::InstalledRemovalAmbiguous % {request.inspect, names})
             end
             return matches.first
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def favouriteLabel(software : Software::Information) : String
             port = ISM::Port.colouredDisplayName(name: software.port)
             return "#{port}:#{software.name.colorize(Core::Colour::Default::Green)} /#{software.version.colorize(Core::Colour::Default::SoftwareVersion)}/"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def changeFavourite(request : String, groupName : String?, add : Bool)
             software = favouriteTarget(request, add)
             identity = software ? software.fullVersionName : request
-            groupName ||= FavouriteGroup::Default::Name if add
-            FavouriteGroup.filePath(groupName) if groupName
+
+            if add
+                groupName ||= FavouriteGroup::Default::Name
+            end
+            if groupName
+                FavouriteGroup.filePath(groupName)
+            end
             group = @favouriteGroups.find { |entry| entry.name == groupName }
 
             if add
                 group ||= FavouriteGroup.new(name: groupName.not_nil!)
+
                 if group.softwares.includes?(identity)
                     message = FavouriteGroup::Default::AlreadyAdded
                 else
@@ -61,6 +77,8 @@ module ISM
             label = groupName || FavouriteGroup::Default::AllGroups
             target = software ? favouriteLabel(software) : identity.inspect
             Core::Notification.runningProcess(message: message % {target, label.colorize(Core::Colour::Default::Purple)})
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def showFavouriteGroup(groupName : String?)
@@ -68,19 +86,27 @@ module ISM
                 showFavourites(groupName: groupName)
                 return
             end
-            puts FavouriteGroup::Default::Empty if @favouriteGroups.empty?
+            if @favouriteGroups.empty?
+                puts FavouriteGroup::Default::Empty
+            end
             @favouriteGroups.sort_by(&.name).each_with_index do |group, index|
                 puts "    [#{(index + 1).colorize(Core::Colour::Default::Green)}] #{group.name.colorize(Core::Colour::Default::Purple)}"
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def showFavourites(groupName : String?)
-            FavouriteGroup.filePath(groupName) if groupName
+            if groupName
+                FavouriteGroup.filePath(groupName)
+            end
             groups = @favouriteGroups.select { |group| groupName.nil? || group.name == groupName }
+
             if groups.empty?
                 raise ArgumentError.new(FavouriteGroup::Default::MissingGroup % groupName)
             end
             installed = completedInstalledSoftwares.to_h { |entry| {entry.fullVersionName, entry} }
+
             if groupName.nil?
                 groups.reject! { |group| group.softwares.empty? }
                 if groups.empty?
@@ -92,14 +118,20 @@ module ISM
                 puts
                 Core::Notification.installationBand(text: group.name, terminal: Core::Terminal.supportsAnimation)
                 puts
-                puts FavouriteGroup::Default::Empty if group.softwares.empty?
+                if group.softwares.empty?
+                    puts FavouriteGroup::Default::Empty
+                end
                 group.softwares.uniq.sort.each_with_index do |identity, index|
-                    Core::Notification.separator if index > 0
+                    if index > 0
+                        Core::Notification.separator
+                    end
                     software = installed[identity]?
                     label = software ? favouriteLabel(software) : FavouriteGroup::Default::Unavailable % identity.inspect
                     puts "    [#{(index + 1).colorize(Core::Colour::Default::Green)}] #{label}"
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

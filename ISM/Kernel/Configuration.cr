@@ -60,6 +60,8 @@ module ISM
             # Returns true when it is worth trying another valid starting configuration.
             def canRetry? : Bool
                 return @kind.unmet_requirements? || @kind.solver_limitation?
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -69,10 +71,13 @@ module ISM
                                     packages : Array(Software::Information), recorded : Array(NeededKernelOption),
                                     relatedName : String? = nil) : ResolutionFailure
             details = [requirementReference(name: name, packages: packages, recorded: recorded)]
+
             if relatedName && relatedName != name
                 details << requirementReference(name: relatedName, packages: packages, recorded: recorded)
             end
             return ResolutionFailure.new(kind: kind, message: message, details: details)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Combines package requirements with exact values recorded by ISM.
@@ -110,6 +115,8 @@ module ISM
             end
 
             return {targets, exact}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads an enabled or exact requirement, keeping quoted strings intact.
@@ -122,6 +129,8 @@ module ISM
             parts = requirement.split('=', 2)
             value = parts[1]?.try { |setting| setting.strip }
             return {symbolName(symbol: parts[0]), value}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Combines exact recipe and saved values without allowing one source to override another.
@@ -135,6 +144,8 @@ module ISM
             end
 
             exact[name] = value
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Resolves only explicit Kconfig migrations and merges requirements for the replacement.
@@ -205,6 +216,8 @@ module ISM
             end
 
             return {resolvedTargets, resolvedExact}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks the declared type before a candidate reaches the solver.
@@ -224,6 +237,8 @@ module ISM
             else
                 return false
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds the replacement of an obsolete name, favouring an explicit Kconfig migration.
@@ -231,6 +246,7 @@ module ISM
         def self.replacementFor(catalog : KernelOptionCatalog, name : String, replacements : Hash(String, String), used : Hash(String, String)? = nil) : String?
             if catalog.transitional?(name: name)
                 explicit = catalog.transitionalReplacement(name: name)
+
                 if explicit
                     return explicit
                 end
@@ -239,12 +255,17 @@ module ISM
             end
 
             saved = replacements[name]?
+
             if saved && catalog.editableSymbol?(name: saved)
-                used[name] = saved if used
+                if used
+                    used[name] = saved
+                end
                 return saved
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reports a missing or ambiguous name and keeps it available for manual replacement.
@@ -261,11 +282,15 @@ module ISM
 
             message = Default::MissingKernelSymbol % {name, architecture, origins}
             return ResolutionFailure.new(kind: Default::FailureKind::MissingSymbol, message: message, unresolvedSymbol: name)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Formats a symbol reference with the software versions and saved option that request it.
         def self.requirementReference(name : String, packages : Array(Software::Information), recorded : Array(NeededKernelOption)) : String
             return "#{(Default::KernelSymbolReference % {name})}#{requirementOrigins(name: name, packages: packages, recorded: recorded)}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Identifies the source of a missing requirement using the original symbol name.
@@ -301,6 +326,8 @@ module ISM
             end
 
             return (ISM::KernelConfiguration::Default::KernelRequirementOriginSuffix % {origins.uniq.join(", ")})
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks the symbol syntax used in both software metadata and .config files.
@@ -313,6 +340,8 @@ module ISM
             end
 
             return name
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Converts recorded settings to the corresponding .config value.
@@ -334,6 +363,8 @@ module ISM
             end
 
             raise ArgumentError.new((ISM::KernelConfiguration::Default::InvalidKernelSettingForText % {option.state, option.name}))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Quotes string input for Kconfig, preserving spaces, quotes and backslashes.
@@ -345,6 +376,8 @@ module ISM
 
             escaped = value.gsub("\\") { "\\\\" }.gsub("\"") { "\\\"" }
             return "\"#{escaped}\""
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Accepts only a signed decimal integer and drops insignificant leading zeros.
@@ -354,18 +387,23 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Accepts hex digits with an optional 0x prefix and formats them for Kconfig.
         def self.kernelHexadecimal(value : String) : String?
             if Default::Patterns::HexadecimalValue.matches?(value)
                 number = value.downcase.lchop("0x").to_u64?(base: 16)
+
                 if number
                     return "0x#{number.to_s(base: 16)}"
                 end
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Exact numeric requirements compare by value because Kconfig may normalize the spelling.
@@ -382,6 +420,8 @@ module ISM
 
             expectedNumber = kernelInteger(value: expected)
             return !!expectedNumber && expectedNumber == kernelInteger(value: observed)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Replaces settings by name while preserving unrelated .config lines.
@@ -404,6 +444,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads explicit values from a .config, including disabled options.
@@ -413,10 +455,12 @@ module ISM
 
             config.each_line do |line|
                 match = Default::Patterns::ConfigValue.match(line)
+
                 if match
                     values[match[1]] = match[2]
                 else
                     disabled = KernelDependencySolver::Default::KconfigPatterns::DisabledSetting.match(line)
+
                     if disabled
                         values[disabled[1]] = "n"
                     end
@@ -424,12 +468,16 @@ module ISM
             end
 
             return values
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Lists requirements the kernel dropped or changed during normalization.
         # Example: an exact m requirement fails if Kconfig changes it to y.
         def self.unmetRequirements(config : String, targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String)) : Array(String)
             return unmetSettings(config: config, targets: targets, exact: exact).values
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps the symbol alongside its diagnostic so the explorer can locate its declaration.
@@ -452,6 +500,8 @@ module ISM
             end
 
             return result
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

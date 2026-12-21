@@ -30,17 +30,40 @@ module ISM
             def self.parse(lines : Array(String), software : Information)
                 error = ArgumentError.new(Default::Invalid % software.fullVersionName)
                 seen = Set(String).new
-                lines.each_slice(3) do |fields|
-                    raise error unless fields.size == 3
+                normalized = Array(String).new
+                scoped = false
+
+                lines.each do |line|
+                    if line.starts_with?("    scope:")
+                        if scoped || normalized.empty? || normalized.size % 3 != 0 || line != "    scope: dependency"
+                            raise error
+                        end
+                        scoped = true
+                    else
+                        scoped = false
+                        normalized << line
+                    end
+                end
+                normalized.each_slice(3) do |fields|
+                    unless fields.size == 3
+                        raise error
+                    end
                     Default::Fields.each_with_index do |prefix, index|
-                        raise error unless fields[index].starts_with?(prefix)
+                        unless fields[index].starts_with?(prefix)
+                            raise error
+                        end
                         fields[index] = fields[index].lchop(prefix)
                     end
                     variable = new(fields[0], fields[1], fields[2])
-                    raise error unless seen.add?(variable.name)
+
+                    unless seen.add?(variable.name)
+                        raise error
+                    end
                     variable.expand(software)
                     software.providedEnvironment << variable
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def expand(software : Information) : String
@@ -56,6 +79,8 @@ module ISM
                     raise ArgumentError.new(Default::Invalid % software.fullVersionName)
                 end
                 return path
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

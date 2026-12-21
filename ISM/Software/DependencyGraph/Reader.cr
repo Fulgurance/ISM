@@ -10,13 +10,23 @@ module ISM
                 def self.load(path : String, budget = Default::Limit) : Index
                     result = Index.new
                     info = File.info?(path, follow_symlinks: false)
-                    return result unless info && info.file? && info.size <= {budget, Default::Limit}.min
+
+                    unless info && info.file? && info.size <= {budget, Default::Limit}.min
+                        return result
+                    end
                     File.open(path) do |file|
-                        return result unless file.info.same_file?(info)
-                        return result unless file.read_string(Default::Header.bytesize) == Default::Header
+                        unless file.info.same_file?(info)
+                            return result
+                        end
+                        unless file.read_string(Default::Header.bytesize) == Default::Header
+                            return result
+                        end
                         file.each_line do |line|
                             fields = line.split('\t', limit: 3)
-                            next unless fields.size == 3
+
+                            unless fields.size == 3
+                                next
+                            end
                             result[{fields[0], fields[1]}] = line
                         end
                     end
@@ -26,12 +36,22 @@ module ISM
                 end
 
                 def self.branch(line : String?)
-                    return nil unless line
+                    unless line
+                        return nil
+                    end
                     fields = line.split('\t', limit: 5)
-                    return nil unless fields.size == 5
+
+                    unless fields.size == 5
+                        return nil
+                    end
                     digest = fields.pop
-                    return nil unless Digest::SHA512.hexdigest(fields.join("\t")) == digest
+
+                    unless Digest::SHA512.hexdigest(fields.join("\t")) == digest
+                        return nil
+                    end
                     {fields[2], fields[3]}
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
             end
 
@@ -46,10 +66,15 @@ module ISM
                 end
 
                 def register(owner : Information)
-                    return unless @remaining > 0 && @loaded.add?(owner.fullVersionName)
+                    unless @remaining > 0 && @loaded.add?(owner.fullVersionName)
+                        return
+                    end
                     path = File.join(owner.mainDirectoryPath, Default::Filename)
                     size = File.info?(path, follow_symlinks: false).try(&.size)
-                    return unless size && size <= @remaining && size <= Default::Limit
+
+                    unless size && size <= @remaining && size <= Default::Limit
+                        return
+                    end
                     @remaining -= size
                     @rows.merge!(Reader.load(path, size))
                 rescue IO::Error
@@ -62,15 +87,25 @@ module ISM
                         remaining = matches.to_h { |entry| {entry.version, entry} }
                         result = [] of Information
                         order = row[1].split(',')
+
                         order.each do |version|
                             entry = remaining.delete(version)
-                            break unless entry
-                            break if !result.empty? && SemanticVersion.parse(result.last.version) <= SemanticVersion.parse(version)
+
+                            unless entry
+                                break
+                            end
+                            if !result.empty? && SemanticVersion.parse(result.last.version) <= SemanticVersion.parse(version)
+                                break
+                            end
                             result << entry
                         end
-                        return result if result.size == matches.size && order.size == matches.size
+                        if result.size == matches.size && order.size == matches.size
+                            return result
+                        end
                     end
                     matches.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def select(dependency : Dependency, available : AvailableSoftware) : Information
@@ -81,9 +116,14 @@ module ISM
                         DependencyGraph.matches(available, requirement), Reader.branch(@rows[{name, requirement}]?), inventory)
                     if requirement != ">=0.0.0" && (requirement.includes?('>') || requirement.includes?('<'))
                         installed = choices.find { |entry| Ism.softwareIsInstalled(entry) }
-                        return installed if installed
+
+                        if installed
+                            return installed
+                        end
                     end
                     choices.first? || Information.new
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

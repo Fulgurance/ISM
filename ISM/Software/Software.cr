@@ -125,6 +125,8 @@ module ISM
 
             def copy_with(name _name = @name, extension _extension = @extension)
                 return self.class.new(name: _name, extension: _extension)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -154,61 +156,87 @@ module ISM
         #Special function to improve performance (Internal use only)
         def changeFileModeNoChroot(path : String, mode : String)
             Core::Security.changeFileMode(path,mode)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
         def changeFileOwnerNoChroot(path : String, user : String, group : String)
             Core::Security.changeFileOwner(path,user,group)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def securityId : String
             return Core::Security::Default::Id.to_s
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def recordCrossToolchainAsFullyBuilt
             Ism.systemInformation.setCrossToolchainFullyBuilt(true)
             @finishBootstrapSecurityMaps = true
             @removeCrossToolchain = File.realpath(Ism.settings.rootPath) != "/"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def recordHandleChroot
             Ism.systemInformation.setHandleChroot(true)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
         def workDirectoryPathNoChroot : String
             return "#{Ism.settings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
         def mainWorkDirectoryPathNoChroot : String
             return "#{workDirectoryPathNoChroot}/#{@mainSourceDirectoryName}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
         def buildDirectoryPathNoChroot(entry = Default::MainBuildDirectoryEntry) : String
             return "#{mainWorkDirectoryPathNoChroot}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
         def builtSoftwareDirectoryPathNoChroot : String
             return "#{Ism.settings.rootPath}#{@information.builtSoftwareDirectoryPath}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def workDirectoryPath : String
             return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}" : "#{Ism.settings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def mainWorkDirectoryPath : String
             return "#{workDirectoryPath}/#{@mainSourceDirectoryName}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def buildDirectoryPath(entry = Default::MainBuildDirectoryEntry) : String
             return "#{mainWorkDirectoryPath}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def builtSoftwareDirectoryPath : String
             return Ism.targetSystemInformation.handleChroot ? "/#{@information.builtSoftwareDirectoryPath}" : "#{Ism.settings.rootPath}#{@information.builtSoftwareDirectoryPath}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def directoryContent(path : String, matchHidden = false) : Array(String)
@@ -219,11 +247,7 @@ module ISM
             return fileList.map { |file| (Ism.targetSystemInformation.handleChroot ? file[(Ism.settings.rootPath.size-1)..-1] : file)}
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "directoryContent",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def prepareKernelSourcesInstallation
@@ -239,11 +263,7 @@ module ISM
                              newPath: File.join(staged, KernelHeaders.sourceDirectory(@information)))
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareKernelSourcesInstallation",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         # Loads the recorded requirements before the kernel is configured.
@@ -252,11 +272,13 @@ module ISM
             ISM::Core::Notification.setupChrootPermissions
 
             root = File.realpath(Ism.settings.rootPath)
+
             if root == "/"
                 raise ArgumentError.new(Default::ChrootOwnershipRequiresOfflineRoot)
             end
 
             mountGuard = Software::SecurityMetadata::MountGuard.new(root)
+
             unless mountGuard.allowsMetadata?(path: root)
                 raise IO::Error.new(Software::SecurityMetadata::MountGuard::Default::ProtectedDestination % root)
             end
@@ -287,10 +309,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "setupChrootPermissions",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Copy the resolver configuration after the virtual filesystems are ready.
@@ -305,6 +329,8 @@ module ISM
             if !process.success?
                 raise IO::Error.new(Default::NetworkSetupFailure % process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep successful mounts available to later tasks. Roll back only mounts created here.
@@ -329,11 +355,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareChrootFileSystem",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         # Restores installed security metadata after the bootstrap ownership sweep.
@@ -346,9 +368,13 @@ module ISM
                                             currentPaths: @bootstrapInstalledPaths,
                                             deferUnavailableAccounts: deferUnavailableAccounts)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def setup
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def download
@@ -365,11 +391,7 @@ module ISM
             downloadSourcesPublicKey
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "download",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         # Download a signed port archive beside the main sources. For example,
@@ -377,6 +399,7 @@ module ISM
         def downloadAddition(*, software : String)
             source = Ism.additionSource(request: software, owner: @information)
             name = source.archiveBaseName
+
             if !Default::AdditionName.matches?(name) || name == "." || name == ".." ||
                @additions.any? { |entry| entry.archiveBaseName == name }
                 raise ArgumentError.new(Default::InvalidAddition % name)
@@ -392,6 +415,8 @@ module ISM
             @additionsVerified = false
             @additionRequests << software
             @additions << source
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def downloadSources
@@ -400,11 +425,7 @@ module ISM
                             Default::ArchiveExtensionName)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadSources",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def downloadSourcesSha512
@@ -413,11 +434,7 @@ module ISM
                             Default::ArchiveSha512ExtensionName)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadSourcesSha512",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def downloadSourcesSignature
@@ -426,11 +443,7 @@ module ISM
                             Default::ArchiveSignatureExtensionName)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadSourcesSignature",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def downloadSourcesPublicKey
@@ -441,7 +454,7 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "downloadSourcesPublicKey",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: exception.message || ISM::Software::Default::CouldNotLoadTheAcceptedSourcePublicKeyText,
                                 exception: exception)
         end
@@ -493,6 +506,8 @@ module ISM
 
             validateDownloadUri(uri: source)
             return source
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Restricts requests and redirects to the protocols handled by HTTP::Client.
@@ -503,6 +518,8 @@ module ISM
             if !host || host.empty? || !{"http", "https"}.includes?(uri.scheme)
                 raise ArgumentError.new(ISM::Software::Default::ExpectedAnHttpOrHttpsDownloadUrlText)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Retries temporary failures, starting each attempt with an empty staging file.
@@ -527,6 +544,8 @@ module ISM
                     attempt += 1
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Follows a limited chain of redirects and detects loops.
@@ -557,6 +576,8 @@ module ISM
                 uri = redirected
                 redirectCount += 1
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Opens one request with connection and inactivity limits.
@@ -605,6 +626,8 @@ module ISM
                 data.as(Int32*).value = LibCrypto.x509_store_ctx_get_error(store)
                 result
             }, verificationCode.as(Void*))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Accepts complete responses, handles redirects and classifies HTTP failures.
@@ -639,6 +662,8 @@ module ISM
             end
 
             raise ArgumentError.new(message)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Streams the body and verifies its advertised length when available.
@@ -667,6 +692,8 @@ module ISM
             if length && total != length
                 raise RetryableDownloadError.new((ISM::Software::Default::IncompleteResponseFromReceivedOfBytesText % {downloadLocation(uri: uri), total, length}))
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Writes a chunk without treating a filesystem failure as a network retry.
@@ -686,6 +713,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Redraws the progress line using the terminal size at the time of the update.
@@ -693,6 +722,7 @@ module ISM
         private def showDownloadProgress(displayName : DownloadDisplayName, uri : URI, total : UInt64,
                                          length : UInt64? = nil, speed : Int64? = nil, complete = false)
             redraw = Core::Terminal.supportsAnimation || Core::Terminal.forwardedProgress
+
             if !redraw && !complete
                 return
             end
@@ -712,12 +742,16 @@ module ISM
             end
 
             STDOUT.flush
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Measures the controlling terminal even when the task's stdout is captured.
         # Example: a task in a 60-column terminal still gets 60 through /dev/tty.
         private def downloadTerminalColumns : Int32
             return Core::Terminal.terminalSize.first
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Prioritizes progress and size, then fits the name and address before adding colour.
@@ -778,6 +812,8 @@ module ISM
             end
 
             return text.to_s
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps the original extension colour when space allows the extension to fit.
@@ -791,6 +827,8 @@ module ISM
             end
 
             return truncateDownloadLabel(text: "#{name}#{extension}", width: width)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Replaces characters that could move the cursor inside the progress line.
@@ -805,6 +843,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reserve one column for the truncation marker, keeping whole characters.
@@ -818,6 +858,8 @@ module ISM
             end
 
             return "#{Core::Terminal.fit(text: text, width: width - 1)}#{Core::Terminal::Default::Ellipsis}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps in-progress transfers below 100% until the destination has been replaced.
@@ -833,12 +875,16 @@ module ISM
             end
 
             return ISM::Software::Default::SizeUnknownText
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Shows the remote host and path without URL credentials or query parameters.
         # Example: a signed mirror URL is reported as mirror.example/archive.tar.xz.
         private def downloadLocation(uri : URI) : String
             return "#{uri.host}#{uri.path}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def getFileContent(filePath : String) : String
@@ -847,11 +893,7 @@ module ISM
             return content
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "getFileContent",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def check
@@ -860,11 +902,7 @@ module ISM
             checkSourcesAuthenticity
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "check",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def checkSourcesIntegrity
@@ -879,11 +917,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkSourcesIntegrity",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def checkSourcesAuthenticity
@@ -903,11 +937,7 @@ module ISM
             @additionsVerified = true
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkSourcesAuthenticity",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def checkSourcesSha512
@@ -917,11 +947,7 @@ module ISM
                             sha512:     getFileContent("#{workDirectoryPathNoChroot}/#{Default::SourcesSha512ArchiveName}").strip)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkSourcesSha512",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def checkSourcesSignature
@@ -933,11 +959,7 @@ module ISM
                                 publicSignature:    "#{workDirectoryPathNoChroot}/#{Default::SourcesPublicKeyFileName}")
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkSourcesSignature",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def checkIntegrity(archive : String, sha512 : String)
@@ -953,17 +975,14 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkIntegrity",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def checkAuthenticity(archive : String, archiveSignature : String, publicSignature : String, archiveSha512 : String = "#{archive}.sha512")
             # Verify and compare the same checksum bytes even if the downloaded file is replaced.
             checksum = File.open(archiveSha512) do |file|
                 content = file.read_string(129)
+
                 if !content.matches?(/\A[0-9a-f]{128}\n\z/) || !file.read_byte.nil?
                     raise ArgumentError.new((ISM::Software::Default::InvalidSha512ChecksumFileText % {archiveSha512}))
                 end
@@ -971,6 +990,7 @@ module ISM
             end
 
             temporaryFile = File.tempfile("ism-checksum-", ".sha512")
+
             begin
                 temporaryFile.print(checksum)
                 temporaryFile.close
@@ -998,6 +1018,8 @@ module ISM
 
             ISM::Core::Notification.checkIntegrityFile(File.basename(archive))
             checkIntegrity(archive: archive, sha512: checksum.chomp)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def extract
@@ -1014,11 +1036,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "extract",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def extractSources
@@ -1026,11 +1044,7 @@ module ISM
             moveFileNoChroot("#{workDirectoryPathNoChroot}/#{@information.versionName}","#{workDirectoryPathNoChroot}/#{Default::SourcesDirectoryName}")
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "extractSources",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         # Unpack each archive separately. Only its versioned directory can enter
@@ -1057,6 +1071,8 @@ module ISM
                     FileUtils.rm_rf(temporary)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def extractArchive(archivePath : String, destinationPath = workDirectoryPathNoChroot)
@@ -1066,10 +1082,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "extractArchive",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
         
         # Validate every pair before modifying the source, then record only successful applications.
@@ -1087,6 +1105,8 @@ module ISM
                     Core::InstallationOutput.signalTaskNotification(event: "#{Core::InstallationOutput::Default::LocalPatchEvent}#{title}")
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Feed verified bytes directly to patch. No filename is interpreted by a shell.
@@ -1101,6 +1121,8 @@ module ISM
             if !process.success?
                 raise IO::Error.new(PatchInformation::Default::Failed % entry.information.id)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def prepare
@@ -1114,11 +1136,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepare",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         #Special function to improve performance (Internal use only)
@@ -1126,11 +1144,7 @@ module ISM
             FileUtils.cp(path, targetPath)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "copyFileNoChroot",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         #Special function to improve performance (Internal use only)
@@ -1138,11 +1152,7 @@ module ISM
             FileUtils.cp_r(path, targetPath)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "copyDirectoryNoChroot",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         #Special function to improve performance (Internal use only)
@@ -1150,11 +1160,7 @@ module ISM
             FileUtils.rm(path)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "deleteFileNoChroot",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         #Special function to improve performance (Internal use only)
@@ -1162,11 +1168,7 @@ module ISM
             FileUtils.mv(path, newPath)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "moveFileNoChroot",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         #Special function to improve performance (Internal use only)
@@ -1174,11 +1176,7 @@ module ISM
             FileUtils.mkdir_p(path)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "makeDirectoryNoChroot",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         #Special function to improve performance (Internal use only)
@@ -1186,11 +1184,7 @@ module ISM
             FileUtils.rm_r(path)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "deleteDirectoryNoChroot",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileUpdateContent(path : String, data : String)
@@ -1201,11 +1195,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileUpdateContent",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileReplaceText(path : String, text : String, newText : String)
@@ -1216,11 +1206,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileReplaceText",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileReplaceLineContaining(path : String, text : String, newLine : String)
@@ -1231,11 +1217,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileReplaceLineContaining",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileReplaceTextAtLineNumber(path : String, text : String, newText : String,lineNumber : UInt64)
@@ -1246,11 +1228,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileReplaceTextAtLineNumber",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileDeleteLine(path : String, lineNumber : UInt64)
@@ -1261,11 +1239,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileDeleteLine",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileWriteData(path : String, data : String)
@@ -1278,26 +1252,19 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileWriteData",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileAppendData(path : String, data : String)
             requestedCommands = "printf '%s\\n' #{Process.quote(data)} >> #{Process.quote(path)}"
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
+
             if !process.success?
                 raise IO::Error.new("Failed to append data to #{path}: #{process}")
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileAppendData",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def fileAppendDataFromFile(path : String, fromPath : String)
@@ -1308,11 +1275,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "fileAppendDataFromFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def replaceTextAllFilesRecursivelyNamed(path : String, filename : String, text : String, newText : String)
@@ -1323,11 +1286,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "replaceTextAllFilesRecursivelyNamed",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def deleteAllFilesRecursivelyFinishing(path : String, extensions = Array(String).new)
@@ -1344,11 +1303,7 @@ module ISM
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "deleteAllFilesRecursivelyFinishing",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def makeLink(target : String, path : String, type : Symbol)
@@ -1381,10 +1336,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makeLink",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def generateEmptyFile(path : String)
@@ -1395,10 +1352,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "generateEmptyFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def copyFile(path : String, targetPath : String)
@@ -1409,10 +1368,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "copyFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def copyDirectory(path : String, targetPath : String)
@@ -1423,10 +1384,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "copyDirectory",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def moveFile(path : String, newPath : String)
@@ -1437,10 +1400,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "moveFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def makeDirectory(path : String)
@@ -1451,10 +1416,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makeDirectory",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def deleteDirectory(path : String)
@@ -1465,10 +1432,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "deleteDirectory",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def deleteFile(path : String)
@@ -1479,10 +1448,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "deleteFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runChmodCommand(arguments = String.new)
@@ -1495,10 +1466,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runChmodCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runChownCommand(arguments = String.new)
@@ -1511,14 +1484,18 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runChownCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
             Ism.runFile(file: file, arguments: arguments, path: path, environment: environment, environmentFilePath: environmentFilePath, installerOutput: true)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runTarCommand(arguments = String.new, path = String.new)
@@ -1529,14 +1506,18 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runTarCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def use(*, variable : String) : String
             return Ism.getResolvedBuildVariable(variable: variable)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runPythonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, version = String.new)
@@ -1549,10 +1530,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPythonCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             Ism.buildSeries = String.new
         end
@@ -1567,10 +1550,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPipCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             Ism.buildSeries = String.new
         end
@@ -1583,33 +1568,17 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCrystalCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runCmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, makeOptions = String.new, buildOptions = String.new)
 
-            if Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath != "/"
-
-                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
-                    environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
-                end
-
-                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
-                    environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
-                end
-            else
-
-                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
-                    environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
-                end
-
-                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
-                    environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
-                end
-            end
+            environment = Ism.commandEnvironment(environment, buildOptions)
 
             executable = Ism.getResolvedBuildVariable(variable: "CMAKE", explicit: environment)
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
@@ -1619,10 +1588,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCmakeCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runQmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
@@ -1634,10 +1605,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runQmakeCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runMesonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
@@ -1648,35 +1621,18 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMesonCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runNinjaCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, makeOptions = String.new, buildOptions = String.new)
 
-            if Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath != "/"
-                prefix =    "#{makeOptions == "" ? Ism.settings.chrootMakeOptions : makeOptions}"
-
-                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
-                    environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
-                end
-
-                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
-                    environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
-                end
-            else
-                prefix =    "#{makeOptions == "" ? Ism.settings.makeOptions : makeOptions} "
-
-                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
-                    environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
-                end
-
-                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
-                    environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
-                end
-            end
+            environment = Ism.commandEnvironment(environment, buildOptions)
+            prefix = makeOptions.empty? ? Ism.effectiveMakeOptions : makeOptions
 
             requestedCommands = "ninja #{prefix} #{arguments}"
 
@@ -1685,10 +1641,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runNinjaCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runPwconvCommand(arguments = String.new)
@@ -1701,10 +1659,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPwconvCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGrpconvCommand(arguments = String.new)
@@ -1717,10 +1677,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGrpconvCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runUdevadmCommand(arguments : String)
@@ -1733,10 +1695,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUdevadmCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runDbusUuidgenCommand(arguments = String.new)
@@ -1749,10 +1713,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runDbusUuidgenCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runMakeinfoCommand(arguments : String, path = String.new)
@@ -1763,10 +1729,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMakeinfoCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runInstallInfoCommand(arguments : String)
@@ -1779,10 +1747,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runInstallInfoCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runAutoconfCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
@@ -1793,10 +1763,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runAutoconfCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runAutoreconfCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new)
@@ -1807,10 +1779,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runAutoreconfCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runLocaledefCommand(arguments : String)
@@ -1823,10 +1797,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runLocaledefCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGunzipCommand(arguments : String, path = String.new)
@@ -1837,10 +1813,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGunzipCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Run the staged program with a private trust configuration supplied by the port.
@@ -1851,16 +1829,18 @@ module ISM
             probe = Process.quote(environment + ["trust", "list", "--filter=ca-anchors"])
             output = IO::Memory.new
             status = Ism.runSystemCommand(command: probe, output: output)
+
             if !status.success? || !output.empty?
                 raise IO::Error.new(Default::MakeCaIsolationFailure)
             end
 
             command = Process.quote(environment + [executable] + arguments)
             process = Ism.runSystemCommand(command: command, installerOutput: true)
+
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runMakeCaCommand",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: Default::MakeCaFailure,
                                 failedProcess: process)
             end
@@ -1868,10 +1848,13 @@ module ISM
             # Some extraction failures leave an empty bundle even with a zero exit status.
             requiredFiles.each do |relative|
                 path = File.join(builtSoftwareDirectoryPathNoChroot, Ism.settings.rootPath, relative)
+
                 if !File.file?(path) || File.size(path) == 0
                     raise IO::Error.new(Default::MissingCertificateOutput % relative)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runInstallCatalogCommand(arguments : String)
@@ -1884,10 +1867,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runInstallCatalogCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runXmlCatalogCommand(arguments : String)
@@ -1900,10 +1885,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runXmlCatalogCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGtkQueryImmodules2Command(arguments = String.new)
@@ -1916,10 +1903,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGtkQueryImmodules2Command",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGtkQueryImmodules3Command(arguments = String.new)
@@ -1932,10 +1921,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGtkQueryImmodules3Command",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGlibCompileSchemasCommand(arguments = String.new)
@@ -1948,10 +1939,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGlibCompileSchemasCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGdkPixbufQueryLoadersCommand(arguments = String.new)
@@ -1962,10 +1955,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGdkPixbufQueryLoadersCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runUpdateMimeDatabaseCommand(arguments = String.new)
@@ -1976,10 +1971,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUpdateMimeDatabaseCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runCargoCommand(arguments : String, path = String.new, environment = Hash(String, String).new)
@@ -1991,10 +1988,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCargoCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runXargoCommand(arguments : String, path = String.new)
@@ -2005,10 +2004,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runXargoCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGccCommand(arguments = String.new, path = String.new)
@@ -2019,10 +2020,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGccCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runRcUpdateCommand(arguments = String.new)
@@ -2035,10 +2038,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runRcUpdateCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runAlsactlCommand(arguments = String.new)
@@ -2051,10 +2056,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runAlsactlCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runGtkUpdateIconCacheCommand(arguments = String.new)
@@ -2067,10 +2074,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runGtkUpdateIconCacheCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runUpdateDesktopDatabaseCommand(arguments = String.new)
@@ -2083,10 +2092,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runUpdateDesktopDatabaseCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runZicCommand(arguments : String, path = String.new)
@@ -2100,10 +2111,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runZicCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def prepareOpenrcServiceInstallation(path : String, name : String)
@@ -2114,15 +2127,13 @@ module ISM
             runChmodCommand("+x #{builtSoftwareDirectoryPath}#{Ism.settings.rootPath}#{servicesPath}#{name}")
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "prepareOpenrcServiceInstallation",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def configure
             ISM::Core::Notification.configure(@information)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def configureSource(arguments = String.new, path = String.new, configureDirectory = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, relatedToMainBuild = true)
@@ -2135,14 +2146,18 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "configureSource",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
         
         def build
             ISM::Core::Notification.build(@information)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def makePerlSource(path = String.new)
@@ -2154,10 +2169,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makePerlSource",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runCpanCommand(arguments = String.new)
@@ -2170,10 +2187,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runCpanCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runDircolorsCommand(arguments = String.new)
@@ -2186,10 +2205,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runDircolorsCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runDepmodCommand(arguments = String.new)
@@ -2202,10 +2223,12 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runDepmodCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runSshKeygenCommand(arguments = String.new)
@@ -2216,35 +2239,18 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runSshKeygenCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def makeSource(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, makeOptions = String.new, buildOptions = String.new)
 
-            if Ism.targetSystemInformation.handleChroot && Ism.settings.rootPath != "/"
-                prefix = "#{makeOptions == "" ? Ism.settings.chrootMakeOptions : makeOptions}"
-
-                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
-                    environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
-                end
-
-                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
-                    environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.chrootBuildOptions : buildOptions}"
-                end
-            else
-                prefix =    "#{makeOptions == "" ? Ism.settings.makeOptions : makeOptions} "
-
-                if !environment.has_key?("CFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CFLAGS"))
-                    environment["CFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
-                end
-
-                if !environment.has_key?("CXXFLAGS") && (!buildOptions.empty? || !Ism.buildVariables.has_key?("CXXFLAGS"))
-                    environment["CXXFLAGS"] = "#{buildOptions == "" ? Ism.settings.buildOptions : buildOptions}"
-                end
-            end
+            environment = Ism.commandEnvironment(environment, buildOptions)
+            prefix = makeOptions.empty? ? Ism.effectiveMakeOptions : makeOptions
 
             requestedCommands = "make #{prefix} #{arguments}"
 
@@ -2253,14 +2259,18 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "makeSource",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
+                                error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def prepareInstallation
             ISM::Core::Notification.prepareInstallation(@information)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def recordInstallationInformation : Tuple(UInt128, UInt128, UInt128, UInt128)
@@ -2298,21 +2308,21 @@ module ISM
             return directoryNumber, symlinkNumber, fileNumber, totalSize
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "recordInstallationInformation",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def updateSystemCache
             ISM::Core::Notification.updateSystemCache
 
             Ism.refreshLibraryCache
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def deploy
             ISM::Core::Notification.deploy
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Publish a staged regular file without overwriting an inode used by running processes.
@@ -2332,6 +2342,8 @@ module ISM
             end
 
             File.delete(source)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Return false only when the staged file must cross a filesystem boundary.
@@ -2374,14 +2386,20 @@ module ISM
                     raise exception
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def installStagedSymlink(source : String, destination : String, privileged : Bool)
-            File.chown(source, 0, 0, follow_symlinks: false) if privileged
+            if privileged
+                File.chown(source, 0, 0, follow_symlinks: false)
+            end
             File.rename(source, destination)
 
             rescue exception : File::Error
-            raise exception unless exception.os_error == Errno::EXDEV
+            unless exception.os_error == Errno::EXDEV
+                raise exception
+            end
 
             temporaryDirectory = File.tempname(".ism-link-", nil, dir: File.dirname(destination))
             Dir.mkdir(temporaryDirectory, 0o700)
@@ -2396,22 +2414,6 @@ module ISM
         end
 
         #Special function to improve performance (Internal use only)
-        def stripFileListNoChroot(fileList : Array(String))
-            requestedCommands = Array(String).new
-
-            fileList.each do |file|
-                quotedPath = "'#{file.gsub("'", "'\\''")}'"
-                requestedCommands.push("strip --strip-unneeded -- #{quotedPath} > /dev/null 2>&1")
-            end
-
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            asRoot: true,
-                                            viaChroot: false)
-
-            #No exit process because if the file can't be strip, we can just keep going
-            rescue
-        end
-
         @defaultSymlinks = Hash(String, Tuple(String, String?)).new
         @replaceableInstalledSymlinks = Set(String).new
 
@@ -2422,18 +2424,24 @@ module ISM
             end
 
             series = versionSeries.try(&.to_s)
+
             if series && !series.matches?(ISM::Software::Default::DefaultSymlinkVersionSeriesPattern)
                 raise ArgumentError.new(ISM::Software::Default::InvalidDefaultSymlinkSeriesText % {series.inspect})
             end
 
             @defaultSymlinks[path] = {target, series}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def stageDefaultSymlinks(stagedRoot : String)
-            return if @defaultSymlinks.empty?
+            if @defaultSymlinks.empty?
+                return
+            end
 
             current = SemanticVersion.parse(@information.version)
             replacedName = Ism.replacedVersion(software: @information).try { |entry| entry.fullVersionName }
+
             installedVersions = Ism.completedInstalledSoftwares.select do |software|
                 software.fullName == @information.fullName && software.fullVersionName != replacedName
             end.map { |software| SemanticVersion.parse(software.version) }
@@ -2461,10 +2469,12 @@ module ISM
 
                     parent = File.dirname(linkPath)
                     existingParent = parent
+
                     until Dir.exists?(existingParent)
                         existingParent = File.dirname(existingParent)
                     end
                     resolvedParent = File.realpath(existingParent)
+
                     if resolvedParent != stagedRoot && !resolvedParent.starts_with?(stagedRootPrefix)
                         raise IO::Error.new(ISM::Software::Default::DefaultSymlinkParentOutsideStagingText % {path})
                     end
@@ -2474,6 +2484,8 @@ module ISM
                     @replaceableInstalledSymlinks.add(path)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Allows the installer to take ownership of a staged symlink from an older release.
@@ -2483,6 +2495,8 @@ module ISM
             end
 
             @replaceableInstalledSymlinks.add(path)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks permissions to replace named symlinks before moving any staged entry.
@@ -2502,19 +2516,23 @@ module ISM
 
                 currentVersion = SemanticVersion.parse(@information.version)
                 replacedName = Ism.replacedVersion(software: @information).try { |entry| entry.fullVersionName }
+
                 allowed = owners.all? do |owner|
                     owner.fullName == @information.fullName &&
                         (SemanticVersion.parse(owner.version) <= currentVersion || owner.fullVersionName == replacedName)
                 end
 
                 existing = File.info?(destination, follow_symlinks: false)
+
                 if !allowed || (existing && (!existing.symlink? || owners.empty?))
                     raise IO::Error.new(ISM::Software::Default::CannotReplaceInstalledSymlinkText % {path})
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
-        def install(preserveLibtoolArchives = false, stripFiles = true)
+        def install(preserveLibtoolArchives = false)
             ISM::Core::Notification.install(@information)
 
             handleChroot = Ism.targetSystemInformation.handleChroot
@@ -2530,14 +2548,19 @@ module ISM
             stagedRoot = File.expand_path("#{builtSoftwareDirectoryPathNoChroot}/#{Ism.settings.rootPath}").rstrip('/')
             stageDefaultSymlinks(stagedRoot: stagedRoot)
             # Publish the header set together with its ownership transfer.
-            headers = Ism.prepareHeaderTransfer(@information, stagedRoot) if self.is_a?(KernelSourcesSoftware)
+            if self.is_a?(KernelSourcesSoftware)
+                headers = Ism.prepareHeaderTransfer(@information, stagedRoot)
+            end
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
+
             if headers
                 prefix = File.join(stagedRoot, KernelHeaders::Default::IncludeDirectory)
                 fileList.reject! { |entry| entry == prefix || entry.starts_with?("#{prefix}/") }
             end
+            Ism.registry.guardFiles(targetRoot, stagedRoot, fileList, @information.fullVersionName)
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
+
             unless @information.passEnabled
                 Core::Security.runAsSuperUser(validCondition: condition) do
                     Configuration::Lifecycle.inspectUpgrade(@information, replaced, stagedRoot, previousFiles)
@@ -2566,9 +2589,11 @@ module ISM
                 end
             end
 
-            if stripFiles
+            stripping = Stripping.new(@information.resources["STRIPPING"]?)
+
+            if stripping.enabled
                 ISM::Core::Notification.stripFiles
-                stripFileListNoChroot(fileList.select { |entry| File.info(entry, follow_symlinks: false).file? })
+                stripping.run(stagedRoot, fileList, Ism.settings.systemTargetArchitecture)
             end
 
             preservedConfigurations = Hash(String, String?).new
@@ -2598,7 +2623,9 @@ module ISM
                                                     preserveLibtoolArchives: preserveLibtoolArchives)
 
                 fileList.each do |entry|
-                    next unless installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+                    unless installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
+                        next
+                    end
                     finalDestination, recordedFilePath = stagedInstallationPath(entry, stagedRoot, targetRoot)
 
                     if preserveConfiguration(path: recordedFilePath, destination: finalDestination, previous: previousFiles[recordedFilePath]?)
@@ -2620,8 +2647,11 @@ module ISM
                         installedPaths[recordedFilePath] = finalDestination
                     end
 
-                    finalDestination = securityMetadata.checkedPath(finalDestination) if securityMetadata
+                    if securityMetadata
+                        finalDestination = securityMetadata.checkedPath(finalDestination)
+                    end
                     staged = File.info(entry, follow_symlinks: false)
+
                     if targetRoot == "/" && !staged.directory?
                         rememberPreviousLibrary(path: finalDestination, recorded: recordedFilePath)
                     end
@@ -2633,6 +2663,7 @@ module ISM
 
                     descriptor = securityMap.try(&.descriptor(path: recordedFilePath, realPath: entry))
                     createDirectory = staged.directory? && !Dir.exists?(finalDestination)
+
                     if securityMapNoticePending && securityMetadata && descriptor && (staged.file? || createDirectory)
                         ISM::Core::Notification.applySecurityMap
                         securityMapNoticePending = false
@@ -2663,6 +2694,7 @@ module ISM
                     # An exact rule can also describe a path created by the deploy hook.
                     securityMap.descriptors.each do |descriptor|
                         target = securityMap.exactTarget(descriptor)
+
                         if target && !sharedPaths.includes?(target) && !otherVersionsFiles.includes?(target)
                             securityEntries[{target, descriptor.type}] ||= descriptor
                         end
@@ -2679,6 +2711,7 @@ module ISM
             deploy
 
             finishBootstrap = targetRoot != "/" && @finishBootstrapSecurityMaps
+
             if finishBootstrap
                 applyBootstrapSecurityMaps(deferUnavailableAccounts: false)
             end
@@ -2686,9 +2719,11 @@ module ISM
             installedFiles = Core::Security.runAsSuperUser(validCondition: condition) do
                 if securityMetadata && !finishBootstrap
                     securityMetadata = Software::SecurityMetadata.new(Ism)
+
                     securityEntries.each do |(target, type), descriptor|
                         path = File.join(targetRoot, target.lchop('/'))
                         info = File.info?(path, follow_symlinks: false)
+
                         if info && ((info.file? && type != "directory") || (info.directory? && type != "file"))
                             if securityMapNoticePending
                                 ISM::Core::Notification.applySecurityMap
@@ -2728,7 +2763,9 @@ module ISM
                 Ism.publishKernelHeaders(headers)
                 @information.installedFiles = Ism.installedSoftwares.find! { |item| item.fullVersionName == @information.fullVersionName }.installedFiles
             end
-            Ism.refreshKernelSelection(replaced, @information) if replaced && self.is_a?(KernelSourcesSoftware)
+            if replaced && self.is_a?(KernelSourcesSoftware)
+                Ism.refreshKernelSelection(replaced, @information)
+            end
 
             if manager = Ism.installationManager
                 manager.request(Core::TaskChannel::Operation::ClosePublication)
@@ -2737,11 +2774,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "install",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         # Protect every retained owner of a replacement path, including a third software.
@@ -2775,6 +2808,8 @@ module ISM
             end
 
             return paths
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep edited configuration files when their contents differ from the recorded checksum.
@@ -2785,23 +2820,32 @@ module ISM
             end
 
             current = Software::Information::InstalledFile.capture(path: path, installedPath: destination)
+
             if !current || !current.checksum
                 return false
             end
 
-            return true if previous.generatedConfiguration || previous.adoptedConfiguration
+            if previous.generatedConfiguration || previous.adoptedConfiguration
+                return true
+            end
             return current.checksum != (previous.distributedChecksum || previous.checksum)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Maps a staged entry to its destination and recorded path below the target root.
         private def stagedInstallationPath(entry : String, stagedRoot : String, targetRoot : String) : Tuple(String, String)
             recorded = entry.lchop(stagedRoot)
             return {File.join(targetRoot, recorded.lchop('/')), recorded}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Retains the existing libtool archive policy for preflight and installation.
         private def installableStagedEntry?(entry : String, preserveLibtoolArchives : Bool) : Bool
             return File.directory?(entry) || !entry.ends_with?(".la") || preserveLibtoolArchives
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Allows unchanged shared files and directories without rewriting another version's files.
@@ -2819,6 +2863,7 @@ module ISM
                 end
 
                 destination, recorded = stagedInstallationPath(entry, stagedRoot, targetRoot)
+
                 if !ownedPaths.includes?(recorded) || @replaceableInstalledSymlinks.includes?(recorded)
                     next
                 end
@@ -2846,6 +2891,8 @@ module ISM
             end
 
             return shared
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Track old library files and runtime links only after collision checks have succeeded.
@@ -2860,6 +2907,8 @@ module ISM
             end
 
             Ism.libraryRestarts.remember(path: path)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Only the selected replacement and the current version can yield a runtime path.
@@ -2874,6 +2923,8 @@ module ISM
             Ism.loadLibraryDirectories(root: targetRoot)
             Ism.libraryProviders.stage(root: targetRoot, stagedRoot: stagedRoot, files: fileList,
                                        previous: previousFiles, retained: retained)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Inspect the selected release and the incoming files after stripping.
@@ -2889,6 +2940,7 @@ module ISM
                 end
 
                 path = Core::LibraryDependencies.resolveTargetFile(root: targetRoot, path: file.path, followFinalLink: false)
+
                 if path && guard.allowsMetadata?(path: path)
                     installed << path
                 end
@@ -2900,6 +2952,7 @@ module ISM
 
             restarts = targetRoot == "/" ? Ism.libraryRestarts : nil
             missing = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming, restarts: restarts)
+
             if missing.empty?
                 return
             end
@@ -2916,6 +2969,7 @@ module ISM
         # Example: keep both libdemo.so.1 and libdemo.so.1.2 until the last client migrates.
         private def recordRetiringLibraries(targetRoot : String, stagedRoot : String, previousFiles, incoming, missing)
             staged = incoming.map { |entry| entry.lchop(stagedRoot) }.to_set
+
             previousFiles.each_value do |file|
                 if file.installationPass != CommandLine::Default::FinalInstallationPass || file.path.starts_with?("/etc/")
                     next
@@ -2923,11 +2977,13 @@ module ISM
 
                 target = Core::LibraryDependencies.resolveTargetFile(root: targetRoot, path: file.path)
                 identity = missing[target]?
+
                 if !identity || !target
                     next
                 end
 
                 name = identity.first
+
                 if staged.includes?(file.path)
                     # A development link such as libdemo.so may point to the new ABI.
                     # Never publish a different ABI over the old library or its runtime name.
@@ -2938,6 +2994,8 @@ module ISM
                     Ism.retiringLibraries[file.path] = name
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Loads paths from an earlier installation of this same version.
@@ -2945,6 +3003,7 @@ module ISM
         # A pending retry may already have a partial incoming record.
         private def previousInstalledFiles(replaced : Software::Information?)
             records = Hash(String, Software::Information::InstalledFile).new
+
             if replaced
                 replaced.installedFiles.each do |file|
                     records[file.path] = file
@@ -2953,12 +3012,15 @@ module ISM
 
             if File.exists?(@information.installedFilePath)
                 previous = Software::Information.loadConfiguration(path: @information.installedFilePath)
+
                 previous.installedFiles.each do |file|
                     records[file.path] = file
                 end
             end
 
             return records
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Captures the final installed files after stripping and post-installation changes.
@@ -2973,26 +3035,38 @@ module ISM
             end
 
             return records
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelSourcesArchitecturePath : String
             return "#{kernelSourcesPath}arch/"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelKconfigFilePath : String
             return "#{kernelSourcesPath}Kconfig"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelArchitectureKconfigFilePath : String
             return "#{kernelSourcesArchitecturePath}Kconfig"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelConfigFilePath : String
             return "#{kernelSourcesPath}.config"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelOptionsDatabasePath : String
             return "#{Ism.settings.rootPath}#{ISM::Path::KernelOptionsDirectory}#{mainKernelName}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Refreshes the option database using the same source reader as the solver.
@@ -3007,6 +3081,7 @@ module ISM
 
             # Let the signal handler run even during a long sequence of local writes.
             writtenOptions = 0
+
             catalog.definitions.each_key do |name|
                 if writtenOptions == Default::KernelOptionYieldInterval
                     Fiber.yield
@@ -3021,15 +3096,13 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "updateKernelOptionsDatabase",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def recordNeededKernelOptions
             ISM::Core::Notification.recordNeededKernelOptions
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
         
         # The final SystemBase deploy requests removal. Pass1 and Pass2 leave the tools available.
@@ -3039,6 +3112,8 @@ module ISM
                 Ism.removeCrossToolchain
                 @removeCrossToolchain = false
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def clean
@@ -3046,6 +3121,8 @@ module ISM
             cleanCrossToolchain
 
             cleanWorkDirectoryPath
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def cleanWorkDirectoryPath
@@ -3058,20 +3135,20 @@ module ISM
             makeDirectoryNoChroot(workDirectoryPathNoChroot)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "cleanWorkDirectoryPath",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def showInformations
             puts
             ISM::Core::Notification.informationsTitle(@information.name,@information.version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def option(optionName : String) : Bool
             return @information.option(optionName)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def dependency(fullName : String) : Software::Information
@@ -3084,52 +3161,65 @@ module ISM
             return Software::Information.new
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "dependency",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def isGreatestVersion : Bool
             return Ism.softwareIsGreatestVersion(@information)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def majorVersion : Int32
             return SemanticVersion.parse(@information.version).major
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def minorVersion : Int32
             return SemanticVersion.parse(@information.version).minor
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def patchVersion : Int32
             return SemanticVersion.parse(@information.version).patch
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyVersion(fullName : String) : SemanticVersion
             return SemanticVersion.parse(dependency(fullName).version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyMajorVersion(fullName : String) : Int32
             return SemanticVersion.parse(dependency(fullName).version).major
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyMinorVersion(fullName : String) : Int32
             return SemanticVersion.parse(dependency(fullName).version).minor
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyPatchVersion(fullName : String) : Int32
             return SemanticVersion.parse(dependency(fullName).version).patch
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def softwareVersion(fullName : String) : SemanticVersion
             # Keep provider moves aligned with an explicitly pinned addition.
             additions = @additions.select { |entry| entry.fullName == fullName }
+
             if additions.size == 1
                 return SemanticVersion.parse(additions.first.version)
             end
@@ -3141,11 +3231,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "softwareVersion",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def softwareMajorVersion(fullName : String) : Int32
@@ -3156,11 +3242,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "softwareMajorVersion",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def softwareMinorVersion(fullName : String) : Int32
@@ -3171,11 +3253,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "softwareMinorVersion",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def softwarePatchVersion(fullName : String) : Int32
@@ -3186,39 +3264,50 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "softwarePatchVersion",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def softwareIsInstalled(softwareName : String) : Bool
             return Ism.softwareAnyVersionInstalled(softwareName)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def architecture(architecture : String) : Bool
             return Ism.settings.systemTargetArchitecture == architecture
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelSelected : Bool
             return kernelIsSelected
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def showInfo(message : String)
             ISM::Core::Notification.information(message)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def showInfoCode(message : String)
             ISM::Core::Notification.informationCode(message)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def component(name : String) : String
             key = "Component:#{name}"
             Ism.registry.validate(key)
             selected = Ism.registry.choices(key)
-            raise ArgumentError.new("Expected one provider for #{name}") unless selected.size == 1
+
+            unless selected.size == 1
+                raise ArgumentError.new("Expected one provider for #{name}")
+            end
             selected.first.split(':').last
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

@@ -75,6 +75,8 @@ module ISM
                     View.row(widths, {"Variant", settings.systemVariant(false), settings.chrootSystemVariant}, {Paint::White, Paint::Green, Paint::Green})
                     View.row(widths, {"Variant ID", settings.systemVariantId(false), settings.chrootSystemVariantId}, {Paint::White, Paint::Green, Paint::Green})
                     puts
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

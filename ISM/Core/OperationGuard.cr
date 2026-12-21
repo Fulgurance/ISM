@@ -26,6 +26,8 @@ module ISM
             def self.acquire(directory : String = Default::Directory) : File?
                 return acquireLock(directory: directory, filename: Default::LockFilename,
                                    shared: false, blocking: false, inherit: true)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Readers share a resource lock. Writers may pass it to a generated task.
@@ -34,6 +36,8 @@ module ISM
                 filename = "#{resource.to_s.downcase}.lock"
                 return acquireLock(directory: directory, filename: filename, shared: shared,
                                    blocking: blocking, inherit: inherit)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.acquireLock(directory : String, filename : String, shared : Bool,
@@ -68,11 +72,14 @@ module ISM
                     lock.close
                     raise exception
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Publishes a INF configuration in one rename so readers see a complete file.
             def self.publishConfiguration(path : String, configuration)
                 temporary = File.tempfile(nil, nil, dir: File.dirname(path))
+
                 begin
                     configuration.writeData(temporary)
                     temporary.close
@@ -88,6 +95,8 @@ module ISM
                     temporary.close
                     File.delete?(temporary.path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Creates a private directory once, including when two processes start together.
@@ -100,6 +109,8 @@ module ISM
 
                 information = File.info(path, follow_symlinks: false)
                 validatePath(path: path, information: information, directory: true)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Refuses symlinks, other owners, and permissions that expose the lock.
@@ -110,6 +121,8 @@ module ISM
                 if !correctType || !privatePermissions || information.owner_id != LibC.geteuid.to_s
                     raise IO::Error.new(Default::UnsafePathText % {path})
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

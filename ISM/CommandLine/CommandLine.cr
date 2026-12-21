@@ -44,14 +44,13 @@ module ISM
             InstalledRemovalRequired = "%s still requires %s. Removing the selected software would leave it unmet."
             InstalledRemovalMissingDependency = "%s requires %s, but the installed records do not contain a matching version and options."
             InstalledRemovalMissingChoice = "%s has no saved dependency choice for %s."
-            InstalledRemovalMissingFavourite = "The installed record for favourite %s is missing."
+            InstalledRemovalMissingFavourite = "The installed record for request %s is missing."
             InstalledRemovalConfiguredComponent = "%s is a configured system component and cannot be removed."
-            InstalledRemovalNoRoots = "No installed favourites or configured system components are available to calculate cleanup."
+            InstalledRemovalNoRoots = "No explicit requests or configured system components are available to calculate cleanup."
 
 
             FailedToLoadSettingsFilesFromText = "Failed to load settings files from %s"
             ExecutionFailureTitle = "Execution failure"
-            FunctionExecutionFailure = "Failed to execute the function"
             InvalidBuildWorkspaceText = "Invalid build workspace path %s."
             InvalidInstalledPathText = "Invalid installed path: %s"
             InstalledPathIsOutsideTheTargetRootText = "Installed path is outside the target root: %s"
@@ -230,7 +229,7 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "createSystemDirectory",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to create system directory #{path}",
                                 exception: exception)
         end
@@ -246,7 +245,7 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSettingsFiles",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: (ISM::CommandLine::Default::FailedToLoadSettingsFilesFromText % {settingsPath}),
                                 exception: exception)
         end
@@ -261,7 +260,7 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSystemInformationFile",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to load system information file from #{systemInformationPath}",
                                 exception: exception)
         end
@@ -275,7 +274,7 @@ module ISM
                         "#{@settings.rootPath}#{Path::PortsDirectory}",
                         "#{@settings.rootPath}#{Path::KeyringDirectory}",
                         "#{@settings.rootPath}#{Path::MirrorsDirectory}",
-                        "#{@settings.rootPath}#{Path::FavouriteGroupsDirectory}",
+                        "#{@settings.rootPath}#{Path::PlanDirectory}",
                         "#{@settings.rootPath}#{Path::InstallationCheckpointsDirectory}",
                         "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}"]
 
@@ -284,6 +283,8 @@ module ISM
                     createSystemDirectory(path)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def loadNeededKernelOptions
@@ -302,7 +303,7 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadNeededKernelOptions",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to load needed kernel option files from #{path}",
                                 exception: exception)
         end
@@ -326,7 +327,9 @@ module ISM
                 availableKernel = ISM::AvailableKernel.new(kernelDirectory)
 
                 kernelOptionFiles.each do |kernelOptionFile|
-                    next unless kernelOptionFile.ends_with?(".inf")
+                    unless kernelOptionFile.ends_with?(".inf")
+                        next
+                    end
                     availableKernel.options << ISM::KernelOption.loadConfiguration("#{path}/#{kernelDirectory}/#{kernelOptionFile}")
                 end
 
@@ -337,7 +340,7 @@ module ISM
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadKernelOptionDatabase",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to load kernel option database from #{path}",
                                 exception: exception)
         end
@@ -347,6 +350,7 @@ module ISM
             software = data.fetch(path, stamp) { Software::Information.loadConfiguration(path) }
 
             path = software.settingsFilePath
+
             if File.exists?(path)
                 choices = Software::Settings.load(path: path)
                 choices.apply(software: software)
@@ -367,11 +371,19 @@ module ISM
         def invalidateSoftwareSettings
             @preferences.clear
             @blacklistSelections.clear
-            @catalogueChanged = true unless @softwares.empty?
+            unless @softwares.empty?
+                @catalogueChanged = true
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def refreshSoftwareDatabase
-            loadSoftwareDatabase if @catalogueChanged
+            if @catalogueChanged
+                loadSoftwareDatabase
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def indexSoftware(available : AvailableSoftware)
@@ -384,9 +396,14 @@ module ISM
                 key = full.downcase
                 @catalogueIndex[release.fullName.downcase] ||= available
                 owner = @catalogueIndex[key] ||= available
-                @releaseIndex[key] ||= {available, index} if owner.same?(available)
+
+                if owner.same?(available)
+                    @releaseIndex[key] ||= {available, index}
+                end
                 (@shortNames[release.versionName.downcase] ||= [] of String) << full
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         @dependencyGraph : Software::DependencyGraph::Plan?
@@ -403,10 +420,15 @@ module ISM
                 full = "#{fullName}-#{version}"
                 key = full.downcase
                 owner = @catalogueIndex[key] ||= available
-                @releaseIndex[key] ||= {available, index} if owner.same?(available)
+
+                if owner.same?(available)
+                    @releaseIndex[key] ||= {available, index}
+                end
                 (@shortNames["#{name}-#{version}".downcase] ||= [] of String) << full
             end
             available.deferVersions { versions.map_with_index { |version, i| loadSoftware(port, name, version, data, stamps[i]) } }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def loadSoftwareDatabase
@@ -424,13 +446,17 @@ module ISM
             portDirectories = Dir.children(path)
 
             @registry = Component::Registry.new
+
             portDirectories.each do |portDirectory|
                 if portDirectory.starts_with?(ISM::Port::Default::OpeningDirectoryPrefix)
                     next
                 end
 
                 root = File.join(path, portDirectory)
-                next unless @registry.scan(root, portDirectory)
+
+                unless @registry.scan(root, portDirectory)
+                    next
+                end
                 portSoftwareDirectories = Dir.children(root).select { |entry| !entry.starts_with?(".") && Dir.exists?(File.join(root, entry)) }
 
                 portSoftwareDirectories.each do |softwareDirectory|
@@ -443,6 +469,7 @@ module ISM
                     end
 
                     stamps = versionDirectories.map { |version| index.stamp(portDirectory, softwareDirectory, version) }
+
                     if stamps.all? { |stamp| index.known?(stamp) }
                         deferSoftware(portDirectory, softwareDirectory, versionDirectories, index.data, stamps)
                         next
@@ -451,7 +478,9 @@ module ISM
                     versionDirectories.each_with_index do |version, position|
                         loaded = loadSoftware(portDirectory, softwareDirectory, version, index.data, stamps[position])
                         softwaresInformations << loaded
-                        @registry.add(loaded) unless loaded.resources.empty?
+                        unless loaded.resources.empty?
+                            @registry.add(loaded)
+                        end
                         if loaded.resources.empty? && loaded.port == portDirectory && loaded.name == softwareDirectory && loaded.version == version
                             index.record(stamps[position])
                         end
@@ -465,12 +494,14 @@ module ISM
 
             end
 
-            index.publish unless @readOnly
+            unless @readOnly
+                index.publish
+            end
 
             rescue exception
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "loadSoftwareDatabase",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to load software database from #{path}",
                                 exception: exception)
         end
@@ -486,11 +517,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadPortsDatabase",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def loadMirrorsDatabase
@@ -508,11 +535,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadMirrorsDatabase",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
@@ -525,11 +548,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadInstalledSoftware",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def loadInstalledSoftwareDatabase
@@ -539,6 +558,7 @@ module ISM
 
             portDirectories.each do |portDirectory|
                 root = File.join(path, portDirectory)
+
                 unless Component.descriptor(root, portDirectory, "Port")["TYPE"] == ["Software"]
                     raise IO::Error.new("Invalid installed port #{portDirectory}")
                 end
@@ -550,7 +570,10 @@ module ISM
                     versionDirectories.each do |versionDirectory|
 
                         item = loadInstalledSoftware(portDirectory, softwareDirectory, versionDirectory)
-                        raise IO::Error.new("Invalid record for #{portDirectory}/#{softwareDirectory}/#{versionDirectory}") if item.name.empty?
+
+                        if item.name.empty?
+                            raise IO::Error.new("Invalid record for #{portDirectory}/#{softwareDirectory}/#{versionDirectory}")
+                        end
                         @installedSoftwares << item
 
                     end
@@ -560,11 +583,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadInstalledSoftwareDatabase",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Loads markers left by interrupted installs before dependency calculation.
@@ -582,22 +601,28 @@ module ISM
 
                         # A retry must finish the same replacement even if its new record already exists.
                         previous = lines[1]?
+
                         if previous && @installedSoftwares.any? { |entry| entry.fullVersionName == previous }
                             @pendingReplacements[identity] = previous
                         end
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def notePendingInstallation(software : Software::Information)
             @pendingSoftwareInstallations << software.fullVersionName
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Publishes the marker before writing installed files or metadata.
         # A retry still treats the software as incomplete if the process stops after writing its record.
         def beginSoftwareInstallation(software : Software::Information)
             identity = software.fullVersionName
+
             if @pendingSoftwareInstallations.includes?(identity)
                 return
             end
@@ -609,6 +634,7 @@ module ISM
             begin
                 temporary.print(identity)
                 previous = @versionReplacements[identity]?
+
                 if previous && !software.passEnabled
                     temporary.print("\n", previous)
                 end
@@ -621,6 +647,8 @@ module ISM
                 temporary.close
                 File.delete?(temporary.path)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def finishSoftwareInstallation(software : Software::Information)
@@ -630,19 +658,26 @@ module ISM
             end
 
             previous = replacedVersion(software: software)
+
             if previous
                 finishVersionReplacement(software: software, previous: previous)
             end
 
             installationManager.not_nil!.request(Core::TaskChannel::Operation::Complete)
             forgetPendingInstallation(software)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def forgetPendingInstallation(software : Software::Information)
             identity = software.fullVersionName
             @pendingSoftwareInstallations.delete(identity)
             @pendingReplacements.delete(identity)
-            @versionReplacements.delete(identity) unless software.passEnabled
+            unless software.passEnabled
+                @versionReplacements.delete(identity)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Retire only the selected release after the new installer and its cleanup have succeeded.
@@ -653,6 +688,7 @@ module ISM
             end
 
             unlock = targetSystemInformation.handleChroot
+
             begin
                 if unlock
                     Core::Security.unlockSystemAccess(commandLine: self)
@@ -666,6 +702,7 @@ module ISM
                     File.delete?(Software::Configuration::Lifecycle.descriptor(previous))
                     File.delete?(File.join(File.dirname(previous.installedFilePath), Software::Configuration::Default::Map))
                     directory = File.dirname(previous.installedFilePath)
+
                     if Dir.empty?(directory)
                         Dir.delete(directory)
                     end
@@ -677,6 +714,8 @@ module ISM
                     Core::Security.lockSystemAccess(commandLine: self)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Waits only while an installed-state query is using the database.
@@ -695,47 +734,41 @@ module ISM
             ensure
                 lock.close
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def pendingSoftwareInstallationsDirectory : String
             return File.join(@settings.rootPath, Path::PendingInstallationsDirectory)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def pendingSoftwareInstallationPath(identity : String) : String
             return File.join(pendingSoftwareInstallationsDirectory, Digest::SHA256.hexdigest(identity))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def selectedKernel(identityOnly : Bool = false) : Software::Information
             return KernelSettings.selected(identityOnly: identityOnly)
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "selectedKernel",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def kernelIsSelected
             return selectedKernel(identityOnly: true).isValid
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "kernelIsSelected",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def reportMissingDependency(missingDependency : Software::Information, relatedSoftware : Software::Information)
             @unavailableDependencySignals.push([relatedSoftware, missingDependency])
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "reportMissingDependency",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Saves installed file ownership and checksums with the package record.
@@ -747,7 +780,9 @@ module ISM
                 softwareInformation.installedFiles = retainEarlierPassFiles(software: softwareInformation, installedFiles: installedFiles)
                 @registry.record(softwareInformation)
                 softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
-                Software::Configuration::Lifecycle.pin(softwareInformation) unless softwareInformation.passEnabled
+                unless softwareInformation.passEnabled
+                    Software::Configuration::Lifecycle.pin(softwareInformation)
+                end
                 removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
                 # Keep the saved selection independent of later changes to the installer.
@@ -759,11 +794,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "addInstalledSoftware",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Each pass shares the version record. Keep earlier paths and prefer freshly captured checksums.
@@ -776,27 +807,39 @@ module ISM
 
             previous = Software::Information.loadConfiguration(path: software.installedFilePath)
             currentPaths = installedFiles.map { |file| file.path }.to_set
+
             retained = previous.installedFiles.reject do |file|
                 currentPaths.includes?(file.path)
             end
             return installedFiles + retained
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Removes the old claims after the new owner records the installed symlinks.
         private def removeTransferredSymlinkOwners(software : Software::Information, paths : Set(String))
-            return if paths.empty?
+            if paths.empty?
+                return
+            end
 
             recordedPaths = software.installedFilePaths.to_set
+
             @installedSoftwares.each do |previous|
-                next unless previous.fullName == software.fullName && previous.fullVersionName != software.fullVersionName
+                unless previous.fullName == software.fullName && previous.fullVersionName != software.fullVersionName
+                    next
+                end
 
                 remaining = previous.installedFiles.reject do |file|
                     paths.includes?(file.path) && recordedPaths.includes?(file.path)
                 end
-                next if remaining.size == previous.installedFiles.size
+                if remaining.size == previous.installedFiles.size
+                    next
+                end
 
                 replaceInstalledFileList(software: previous, remaining: remaining)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Publishes a complete replacement record after removing old ownership claims.
@@ -805,6 +848,7 @@ module ISM
             recordPath = software.installedFilePath
             temporaryPath = File.tempname(ISM::CommandLine::Default::InstalledRecordTemporaryPrefix, nil, dir: File.dirname(recordPath))
             oldFiles = software.installedFiles
+
             begin
                 software.installedFiles = remaining
                 software.toInformationFile(temporaryPath)
@@ -816,17 +860,21 @@ module ISM
             ensure
                 File.delete?(temporaryPath)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Cleans only recorded entries in the offline target after SystemBase finishes.
         # Example: an unrecorded /tools/local file keeps its parent directory in place.
         def removeCrossToolchain
             root = File.realpath(@settings.rootPath)
+
             if root == "/"
                 return
             end
 
             tools = File.expand_path(@settings.toolsPath).rstrip('/')
+
             if tools != File.join(root, Path::ToolsDirectory.rstrip('/'))
                 return
             end
@@ -838,11 +886,14 @@ module ISM
 
                 @installedSoftwares.each do |software|
                     remaining = software.installedFiles.reject { |file| removed.includes?(file.path) }
+
                     if remaining.size != software.installedFiles.size
                         replaceInstalledFileList(software: software, remaining: remaining)
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Visit children first and keep records for protected or nonempty directories.
@@ -893,6 +944,8 @@ module ISM
             end
 
             return removed
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Refuse symlinked ancestors so /tools/bin cannot redirect cleanup into /usr/bin.
@@ -907,12 +960,15 @@ module ISM
 
             parents.reverse_each do |directory|
                 entry = File.info?(directory, follow_symlinks: false)
+
                 if entry && !entry.directory?
                     return false
                 end
             end
 
             return true
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Uninstalls recorded paths that no retained package owns.
@@ -956,11 +1012,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "uninstallSoftwares",
-                                errorTitle: ISM::CommandLine::Default::ExecutionFailureTitle,
-                                error: ISM::CommandLine::Default::FunctionExecutionFailure,
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Removes obsolete entries and carries protected records into the incoming installation.
@@ -969,6 +1021,7 @@ module ISM
                                          installedFiles : Array(Software::Information::InstalledFile), privileged : Bool) : Bool
             # Tag fresh captures before merging. Earlier checksums keep their original pass.
             installationPass = software.getEnabledPass
+
             if installationPass.empty?
                 installationPass = Default::FinalInstallationPass
             end
@@ -982,12 +1035,15 @@ module ISM
             end
 
             recordPath = software.installedFilePath
+
             if !File.exists?(recordPath)
                 return false
             end
 
             previous = Software::Information.loadConfiguration(path: recordPath)
             return retireObsoleteFiles(previous: previous, installedFiles: installedFiles, privileged: privileged)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep inherited entries, configuration and shared libraries until their removal is safe.
@@ -1001,6 +1057,7 @@ module ISM
             end
             obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
                 name = @retiringLibraries[file.path]?
+
                 if name
                     file.retiredSoname = name
                 end
@@ -1019,8 +1076,10 @@ module ISM
             end
 
             root = File.realpath(@settings.rootPath)
+
             ISM::Core::Security.runAsSuperUser(validCondition: privileged) do
                 mountGuard = ISM::Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
+
                 protectedFiles, removableFiles = obsoleteFiles.partition do |file|
                     obsoletePathIsProtected(root: root, recordedPath: file.path, mountGuard: mountGuard)
                 end
@@ -1033,6 +1092,7 @@ module ISM
                 end
 
                 directories = Set(String).new
+
                 paths.each do |path|
                     if entry = File.info?(path, follow_symlinks: false)
                         if entry.directory?
@@ -1047,6 +1107,8 @@ module ISM
                 installedFiles.concat(protectedFiles)
                 return !paths.empty?
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Read extra search directories from the target only when a cache already exists.
@@ -1057,29 +1119,36 @@ module ISM
             end
 
             loader = @libraryProviders.loader(root: root, required: false)
+
             if loader && Core::LibraryDependencies.resolveTargetFile(root: root, path: Core::LibraryProviders::Default::CacheLocation)
                 output = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
                 @libraryProviders.readDirectories(cache: output)
             end
             @libraryDirectoriesLoaded = true
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep the selected runtime links intact and check the resulting cache before continuing.
         # Example: a downgrade must still select the lower release after ldconfig runs.
         def refreshLibraryCache
             root = File.realpath(@settings.rootPath)
+
             if root != "/" && !targetSystemInformation.handleChroot
                 return
             end
 
             @libraryProviders.verify(root: root)
             loader = @libraryProviders.loader(root: root)
+
             if !loader
                 return
             end
 
             runLoaderCommand(command: loader + Core::LibraryProviders::Default::RefreshArguments)
             verifyLibraryCache
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Check again after deployment before clearing the pending installation marker.
@@ -1087,6 +1156,7 @@ module ISM
         private def verifyLibraryCache
             root = File.realpath(@settings.rootPath)
             loader = @libraryProviders.loader(root: root)
+
             if !loader
                 @libraryProviders.verify(root: root)
                 return
@@ -1094,6 +1164,8 @@ module ISM
 
             cache = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
             @libraryProviders.verify(root: root, cache: cache)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Capture diagnostics without opening the installation pane.
@@ -1109,12 +1181,15 @@ module ISM
             end
 
             return output.to_s
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Check the installed system before retirement and recheck after removal.
         # Example: a missing provider keeps the previous libraries available for repair.
         def verifyInstalledLibraries : Core::LibraryDependencies::RuntimeReport
             root = File.realpath(@settings.rootPath)
+
             if root != "/" && !targetSystemInformation.handleChroot
                 return Core::LibraryDependencies::RuntimeReport.new
             end
@@ -1123,11 +1198,14 @@ module ISM
             Core::Notification.runningProcess(Core::Notification::Default::CheckingLibraries)
             installed = @installedSoftwares.uniq { |software| software.fullVersionName }
             report = inspectInstalledLibraries(root: root, installed: installed)
+
             if report.problems.empty? && removeRetiredLibraries
                 return inspectInstalledLibraries(root: root, installed: installed)
             end
 
             return report
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Limit inspection diagnostics to the read-only scan. Cleanup errors still propagate.
@@ -1148,6 +1226,7 @@ module ISM
             end
 
             installed = @installedSoftwares.uniq { |software| software.fullVersionName }
+
             owners = installed.select do |software|
                 software.installedFiles.any? { |file| file.retiredSoname }
             end
@@ -1159,11 +1238,13 @@ module ISM
             root = File.realpath(@settings.rootPath)
             guard = Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
             removable = removableLibraryPaths(root: root, guard: guard, installed: installed)
+
             if removable.empty?
                 return false
             end
 
             unlock = targetSystemInformation.handleChroot
+
             begin
                 if unlock
                     Core::Security.unlockSystemAccess(commandLine: self)
@@ -1185,6 +1266,8 @@ module ISM
             end
 
             return true
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Examine the final installed inventory, including software outside the installation plan.
@@ -1198,6 +1281,7 @@ module ISM
             installed.each do |software|
                 software.installedFiles.each do |file|
                     path = resolveUninstallPath(root: root, recordedPath: file.path)
+
                     if !path || !guard.allowsMetadata?(path: path)
                         if file.checksum
                             return Set(String).new
@@ -1212,6 +1296,7 @@ module ISM
                     files[path] = file
 
                     info = File.info?(path, follow_symlinks: false)
+
                     if !info && file.checksum
                         return Set(String).new
                     end
@@ -1220,6 +1305,7 @@ module ISM
                         objects << path
                     elsif info && info.symlink? && !file.retiredSoname
                         target = Core::LibraryDependencies.resolveTargetFile(root: root, path: file.path)
+
                         if target
                             linked << target
                         end
@@ -1239,8 +1325,10 @@ module ISM
                                        files, shared, linked, objects)
             needed = Set(String).new
             providers = Hash(String, String).new
+
             Core::LibraryDependencies.inspectObjects(paths: objects) do |path, architecture, entry|
                 name = entry.soname
+
                 if name
                     providers[path] = name
                 end
@@ -1252,6 +1340,7 @@ module ISM
 
             groups = files.select { |path, file| file.retiredSoname }.group_by { |path, file| file.retiredSoname }
             removable = Set(String).new
+
             groups.each do |name, entries|
                 if !name || needed.includes?(name)
                     next
@@ -1273,6 +1362,8 @@ module ISM
             end
 
             return removable
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A loader-created link may have no ownership record. Do not leave it dangling.
@@ -1284,6 +1375,8 @@ module ISM
 
             link = File.join(File.dirname(target), name)
             return !files.has_key?(link) && File.symlink?(link)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Only retire unchanged final-pass files under the original target root.
@@ -1301,6 +1394,8 @@ module ISM
             guard.checkDestination(path: path)
             current = Software::Information::InstalledFile.capture(path: file.path, installedPath: path)
             return !current.nil? && current.checksum == file.checksum
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Recheck paths before unlinking and publish the remaining ownership record atomically.
@@ -1308,12 +1403,14 @@ module ISM
         private def removeLibraryFiles(owner : Software::Information, removable : Set(String), root : String,
                                        guard : Software::SecurityMetadata::MountGuard, privileged : Bool)
             paths = Hash(String, Software::Information::InstalledFile).new
+
             owner.installedFiles.each do |file|
                 if !file.retiredSoname
                     next
                 end
 
                 path = resolveUninstallPath(root: root, recordedPath: file.path)
+
                 if path && removable.includes?(path)
                     paths[path] = file
                 end
@@ -1342,6 +1439,8 @@ module ISM
             removed = paths.values.to_set
             remaining = owner.installedFiles.reject { |file| removed.includes?(file) }
             replaceInstalledFileList(software: owner, remaining: remaining)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks both the recorded location and its resolved parent without following the final link.
@@ -1360,6 +1459,8 @@ module ISM
 
             resolvedPath = resolveUninstallPath(root: root, recordedPath: recordedPath)
             return !resolvedPath.nil? && !mountGuard.allowsMetadata?(path: resolvedPath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Assigns a shared path to the last removed owner and excludes retained owners.
@@ -1396,8 +1497,10 @@ module ISM
 
             guard = Software::SecurityMetadata::MountGuard.new(root)
             protectedPaths = Set(String).new
+
             packages.each_with_index do |software, index|
                 preserved = Array(String).new
+
                 software.installedFiles.each do |file|
                     if Software::Configuration::Lifecycle.retain?(file, root, guard)
                         protectedPaths << absoluteUninstallPath(root, file.path)
@@ -1418,10 +1521,14 @@ module ISM
             end
 
             lastOwners.each do |path, index|
-                plan[index] << path unless protectedPaths.includes?(path)
+                unless protectedPaths.includes?(path)
+                    plan[index] << path
+                end
             end
 
             return plan
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Validates a recorded path and expands it under the target root.
@@ -1432,6 +1539,8 @@ module ISM
             end
 
             return File.expand_path(recordedPath.lchop('/'), root)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Resolves parent directories within the target root without following the final entry.
@@ -1459,9 +1568,13 @@ module ISM
         private def retireResources(software, remaining)
             ShellRegistry.remove(software, remaining)
             software.accounts.reverse_each do |account|
-                next if remaining.any? { |item| item.accounts.any? { |other| other.key == account.key } }
+                if remaining.any? { |item| item.accounts.any? { |other| other.key == account.key } }
+                    next
+                end
                 account.remove(software)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Removes one package's files before deleting its installation record.
@@ -1493,6 +1606,7 @@ module ISM
                     if Dir.empty?(software.installedDirectoryPath)
                         Dir.delete(software.installedDirectoryPath)
                         root = File.dirname(software.installedDirectoryPath.chomp('/'))
+
                         if Dir.children(root) == [Filename::Information]
                             File.delete(File.join(root, Filename::Information))
                             Dir.delete(root)
@@ -1503,6 +1617,8 @@ module ISM
                 removeMembership(software.fullVersionName, nil)
             end
             ISM::Core::Notification.softwareUninstallationCompleted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Removes empty directories deepest first, preserving any untracked content.
@@ -1515,6 +1631,8 @@ module ISM
                     Dir.delete(path)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def softwareAnyVersionInstalled(fullName : String) : Bool
@@ -1530,22 +1648,14 @@ module ISM
             return false
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "softwareAnyVersionInstalled",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def softwareIsRequestedSoftware(software : Software::Information) : Bool
             return @requestedSoftwares.any? { |entry| entry.fullVersionName == software.fullVersionName}
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "softwareIsRequestedSoftware",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # True only when this version and its active options match the installed selection.
@@ -1556,6 +1666,7 @@ module ISM
             end
 
             installed = loadInstalledSoftware(software.port, software.name, software.version)
+
             if !installed.isValid
                 return false
             end
@@ -1563,6 +1674,8 @@ module ISM
             installedOptions = installed.options.select { |option| option.active }.map { |option| option.name }.sort
             requestedOptions = software.options.select { |option| option.active }.map { |option| option.name }.sort
             return installedOptions == requestedOptions && !buildChanged?(installed: installed)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def softwareIsInstalled(software : Software::Information) : Bool
@@ -1580,10 +1693,12 @@ module ISM
                 return false
             end
             alreadyInstalled = installedOne.isValid
+
             if @planningSoftware && alreadyInstalled && !software.passEnabled && localRequirementsChanged?(installedOne)
                 return false
             end
             review = @securityAssessment
+
             if review && alreadyInstalled && review.needsRepair(installed: installedOne, incoming: software)
                 return false
             end
@@ -1640,11 +1755,7 @@ module ISM
             return false
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "softwareIsInstalled",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Return only the version explicitly selected for replacement. Passes keep their shared record.
@@ -1655,23 +1766,28 @@ module ISM
             end
 
             identity = @versionReplacements[software.fullVersionName]?
+
             if !identity
                 return nil
             end
 
             previous = @installedSoftwares.find { |entry| entry.fullVersionName == identity }
+
             if !previous || previous.passEnabled || previous.fullName != software.fullName || previous.version == software.version ||
                 @pendingSoftwareInstallations.includes?(identity)
                 raise ArgumentError.new(Default::InvalidReplacement % {identity, software.fullVersionName})
             end
 
             return previous
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Compare versions only after a replacement has been selected.
         # Example: an older dependency can coexist with the newest release.
         def installationType(software : Software::Information) : Default::InstallationType
             previous = replacedVersion(software: software)
+
             if previous
                 if SemanticVersion.parse(software.version) < SemanticVersion.parse(previous.version)
                     return Default::InstallationType::Downgrade
@@ -1692,6 +1808,8 @@ module ISM
             end
 
             return Default::InstallationType::AdditionalVersion
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Calculates one status per installation list entry in display order.
@@ -1715,6 +1833,8 @@ module ISM
             end
 
             return statuses
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def getSoftwareStatus(software : Software::Information) : Symbol
@@ -1740,11 +1860,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getSoftwareStatus",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def getAvailableSoftware(userEntry : String) : ISM::AvailableSoftware
@@ -1752,23 +1868,23 @@ module ISM
             @catalogueIndex[userEntry.downcase]? || ISM::AvailableSoftware.new
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getAvailableSoftware",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def getSoftwareInformation(userEntry : String, allowSearchByNameOnly = false) : Software::Information
             refreshSoftwareDatabase
             key = userEntry.downcase
+
             if allowSearchByNameOnly && !key.starts_with?('@')
                 matches = @shortNames[key]?
+
                 if matches && matches.size > 1
                     ISM::Core::Notification.ambiguousSearch(matches)
                     exitProgram(code: ISM::Core::ExitCode::AmbiguousSoftwareName)
                 end
-                return Software::Information.new unless matches && (match = matches.first?)
+                unless matches && (match = matches.first?)
+                    return Software::Information.new
+                end
                 key = match.downcase
             end
 
@@ -1782,17 +1898,18 @@ module ISM
             Software::Information.new
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getSoftwareInformation",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def softwareIsGreatestVersion(information : Software::Information)
             latest = getAvailableSoftware(information.fullName).greatestVersion
-            return false if latest.version.empty? || information.fullName != latest.fullName
+
+            if latest.version.empty? || information.fullName != latest.fullName
+                return false
+            end
             SemanticVersion.parse(information.version) >= SemanticVersion.parse(latest.version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Starts a progress line with the heading used by this command.
@@ -1809,6 +1926,8 @@ module ISM
             end
 
             playCalculationAnimation(text: text)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Restarts the sweep so the next call can draw immediately.
@@ -1816,6 +1935,8 @@ module ISM
         def resetCalculationAnimation
             @calculationStartingTime = nil
             @frameIndex = 0
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Refreshes the progress line at most once every 40 milliseconds.
@@ -1845,11 +1966,7 @@ module ISM
             @frameIndex += 1
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "playCalculationAnimation",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Clears the active frame and restores any heading that fits beside the result.
@@ -1866,11 +1983,7 @@ module ISM
             resetCalculationAnimation
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "cleanCalculationAnimation",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Restores the cursor and removes detailed dependency progress before printing other output.
@@ -1885,6 +1998,8 @@ module ISM
                     print Core::SoftwareCalculationOutput::Default::Title
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def getRequestedSoftwares(list : Array(String), allowSearchByNameOnly = false) : Array(Software::Information)
@@ -1895,11 +2010,14 @@ module ISM
 
                 if software.isValid
                     review = @securityAssessment
+
                     if @planningSoftware
                         if entry.downcase == software.name.downcase || entry.downcase == software.fullName.downcase
                             available = permitted(getAvailableSoftware(software.fullName))
+
                             if !available.versions.empty?
                                 software = available.greatestVersion.clone
+
                                 if review
                                     software = review.prefer(available: available, selected: software)
                                 end
@@ -1916,11 +2034,7 @@ module ISM
             return softwaresList
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getRequestedSoftwares",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def setTerminalTitle(title : String)
@@ -1934,22 +2048,14 @@ module ISM
             STDOUT << "\e]0; #{title}\e\\"
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "setTerminalTitle",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def resetTerminalTitle
             setTerminalTitle(@initialTerminalTitle)
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "resetTerminalTitle",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Converts catchable termination signals into normal exit hooks.
@@ -1965,6 +2071,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Leaves durable installation records in place and cleans resources owned by this process.
@@ -1984,11 +2092,14 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Stops the generated task and closes the parent log with its interrupted status.
         private def stopInterruptedInstallation
             signal = @shutdownSignal
+
             if @supervisingInstallation
                 Core::InstallationChildren.stop
             end
@@ -2013,6 +2124,8 @@ module ISM
                 Core::Notification.clearCalculationProgress(title: "")
                 @calculationFrameVisible = false
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Returns the prompt to its own line and restores the title after a caught signal.
@@ -2024,6 +2137,8 @@ module ISM
                 resetTerminalTitle
                 STDOUT.flush
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Removes only unpublished kernel configuration workspaces created by this process.
@@ -2031,11 +2146,15 @@ module ISM
             @temporaryKernelConfigs.each do |path|
                 FileUtils.rm_rf(File.dirname(path))
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def exitProgram(code : Int32)
             resetTerminalTitle
             exit code
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
 
@@ -2056,33 +2175,21 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "getUserAgreement",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def updateInstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String, passNumber = 0, action = Default::InstallingText)
             setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{action} @#{port}:#{name}#{passNumber == 0 ? "" : " (Pass#{passNumber})"} /#{version}/")
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "updateInstallationTerminalTitle",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def updateUninstallationTerminalTitle(index : Int32, limit : Int32, port : String, name : String, version : String)
             setTerminalTitle("#{Default::Name.capitalize} [#{(index+1)} / #{limit}]: #{Default::UninstallingText} @#{port}:#{name} /#{version}/")
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "updateUninstallationTerminalTitle",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Removes the old software staging directory and recreates it as the service account.
@@ -2095,12 +2202,14 @@ module ISM
             end
 
             parts = workspace.lchop("#{prefix}/").split('/')
+
             if parts.size != 2 || path.split('/').includes?("..")
                 raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
             end
 
             targetRoot = File.realpath(@settings.rootPath)
             directory = targetRoot
+
             Core::Security.runAsSuperUser do
                 Path::BuiltSoftwaresDirectory.rstrip('/').split('/').each do |component|
                     directory = File.join(directory, component)
@@ -2111,6 +2220,7 @@ module ISM
                 ensureBuildWorkspaceDirectory(path: directory, serviceOwned: true)
                 workspace = File.join(directory, parts.last)
                 information = File.info?(workspace, follow_symlinks: false)
+
                 if information
                     if !information.directory?
                         raise IO::Error.new(Default::InvalidBuildWorkspaceText % {workspace.inspect})
@@ -2123,16 +2233,13 @@ module ISM
             Dir.mkdir(workspace)
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "cleanBuildingDirectory",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Corrects ownership only on the build root and its per-port directory.
         private def ensureBuildWorkspaceDirectory(path : String, serviceOwned : Bool)
             information = File.info?(path, follow_symlinks: false)
+
             if !information
                 Dir.mkdir(path)
                 information = File.info(path, follow_symlinks: false)
@@ -2144,6 +2251,7 @@ module ISM
 
             if serviceOwned
                 id = Core::Security::Default::Id
+
                 if information.owner_id != id.to_s || information.group_id != id.to_s
                     File.chown(path, id, id, follow_symlinks: false)
                 end
@@ -2151,6 +2259,8 @@ module ISM
                     File.chmod(path, information.permissions.to_i | 0o700)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # The currently installing and interrupted software are excluded from bootstrap replay.
@@ -2158,6 +2268,8 @@ module ISM
             return @installedSoftwares.reject do |software|
                 @pendingSoftwareInstallations.includes?(software.fullVersionName)
             end.uniq { |software| software.fullVersionName }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def recordInstallationDetails(directoryNumber : UInt128, symlinkNumber : UInt128, fileNumber : UInt128, totalSize : UInt128)
@@ -2167,11 +2279,7 @@ module ISM
             @totalInstalledSize += totalSize
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "recordInstallationDetails",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Import the descriptor and payload together. Never replace an existing local pair.
@@ -2197,6 +2305,8 @@ module ISM
                 File.delete?(descriptor)
                 raise exception
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A hard link publishes the completed temporary file only if its name is free.
@@ -2211,11 +2321,14 @@ module ISM
                 temporary.close
                 File.delete?(temporary.path)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Delete only the selected version’s local pair and reject dangling prerequisites.
         def deletePatch(patchName : String, software : Software::Information)
             name = PatchInformation.patchPath(path: patchName)
+
             if File.basename(name) != name
                 raise ArgumentError.new(PatchInformation::Default::InvalidName % name.inspect)
             end
@@ -2243,22 +2356,32 @@ module ISM
             end
 
             File.delete(temporary)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def hostSystemInformationFilePath : String
             return "/#{CommandLine::SystemInformation::Default::SystemInformationFilePath}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def hostSystemInformation : CommandLine::SystemInformation
             return CommandLine::SystemInformation.loadConfiguration(hostSystemInformationFilePath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def targetSystemInformationFilePath : String
             return "#{@settings.rootPath}#{CommandLine::SystemInformation::Default::SystemInformationFilePath}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def targetSystemInformation : CommandLine::SystemInformation
             return CommandLine::SystemInformation.loadConfiguration(targetSystemInformationFilePath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def runTasks(   tasks : String,
@@ -2274,11 +2397,19 @@ module ISM
             command = Default::CommandFile::Shell
             flags = Default::CommandFile::CloseOnExec | Default::CommandFile::AllowSealing
             descriptor = LibC.createCommandFile("ism-command", flags)
-            raise RuntimeError.from_errno("Cannot create command file") if descriptor.negative?
+
+            if descriptor.negative?
+                raise RuntimeError.from_errno("Cannot create command file")
+            end
             script = IO::FileDescriptor.new(descriptor)
+
             begin
-                raise IO::Error.new("Unsafe command descriptor") if descriptor < 3
-                raise ArgumentError.new("Invalid command text") if tasks.includes?('\0')
+                if descriptor < 3
+                    raise IO::Error.new("Unsafe command descriptor")
+                end
+                if tasks.includes?('\0')
+                    raise ArgumentError.new("Invalid command text")
+                end
                 script.print(tasks)
                 script.write_byte(0_u8)
                 script.flush
@@ -2290,6 +2421,7 @@ module ISM
                 reader = %q(IFS= read -r -d '' ism_script <&) + descriptor.to_s +
                          " && exec #{descriptor}<&- && " + %q(eval "$ism_script")
                 arguments = ["-c", reader]
+
                 if viaChroot
                     user = asRoot ? "0" : Core::Security::Default::Id.to_s
                     arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @settings.rootPath, command] + arguments
@@ -2317,7 +2449,7 @@ module ISM
 
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "runTasks",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to execute the following process:\n#{raisedError}",
                                 exception: exception)
         end
@@ -2336,6 +2468,7 @@ module ISM
 
             if installerOutput
                 event = Core::InstallationOutput::Default::InstallerCommandEndEvent
+
                 if !status.success?
                     event = Core::InstallationOutput::Default::InstallerCommandFailureEvent
                 end
@@ -2344,6 +2477,8 @@ module ISM
             end
 
             return status
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Run a host tool with literal arguments and verified standard input, as the current user.
@@ -2354,6 +2489,8 @@ module ISM
 
             return Process.run(command: executable, args: arguments, chdir: path, input: input,
                                output: capture || destination, error: destination, shell: false)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def runSystemCommand(   command : String | Array(String),
@@ -2373,6 +2510,7 @@ module ISM
             requestedCommands = String.new
 
             chrootAvailable = targetSystemInformation.handleChroot
+
             environmentCommand = String.build do |output|
                 if environmentFilePath != ""
                     output << "source \"" << environmentFilePath << "\" && "
@@ -2383,7 +2521,7 @@ module ISM
                     prefix = chrootAvailable ? "/" : @settings.rootPath
                     output << @providedBuild.exports(@buildSeries, @buildVariables, environment, prefix)
                     @buildVariables.each do |name, value|
-                        if !environment.has_key?(name)
+                        if !environment.has_key?(name) || Core::Environment::Default::Flags.includes?(name)
                             output << "export " << name << "=" << Process.quote(value) << " && "
                         end
                     end
@@ -2415,6 +2553,7 @@ module ISM
                 requestedCommands = "cd #{path} && #{environmentCommand} #{command}"
             else
                 commands = command.map { |entry| "cd #{path} && #{environmentCommand} #{entry}" }
+
                 if !asRoot && viaChroot && !@providedBuild.entries.empty?
                     commands.map! { |entry| "( #{entry} )" }
                 end
@@ -2467,11 +2606,7 @@ module ISM
             return process
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "runSystemCommand",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, installerOutput : Bool = false)
@@ -2486,11 +2621,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "runFile",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def cleanKernelSources
@@ -2507,11 +2638,7 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "cleanKernelSources",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Rebuilds after an install batch when its requirements are absent from the installed kernel.
@@ -2524,6 +2651,7 @@ module ISM
             puts
             Core::Notification.runningProcess(Core::Notification::Default::CheckingKernel)
             image = File.join(@settings.rootPath, "boot", "vmlinuz-#{publishedRelease}")
+
             if !kernelInstallationPresent?(image: image)
                 return
             end
@@ -2541,6 +2669,7 @@ module ISM
 
             if installed && imageAvailable
                 unmet = KernelConfiguration.unmetRequirements(config: installed, targets: targets, exact: exact)
+
                 if unmet.empty?
                     return
                 end
@@ -2556,6 +2685,7 @@ module ISM
 
             architecture = kernelConfigurationArchitecture
             catalog = KernelOptionCatalog.new(root: kernelSourcesPath, architecture: architecture)
+
             if installed && imageAvailable
                 if installedKernelRequirementsMet?(catalog: catalog, targets: targets, exact: exact,
                                                    architecture: architecture, configuration: installed)
@@ -2564,6 +2694,7 @@ module ISM
             end
 
             baseline = kernelRebuildBaseline(installed: installed, imageAvailable: imageAvailable)
+
             if baseline.nil?
                 Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryDeferred)
                 return
@@ -2608,6 +2739,8 @@ module ISM
             systemMap = File.join(@settings.rootPath, "boot", "System.map-#{publishedRelease}")
             modules = File.join(@settings.rootPath, "lib", "modules", publishedRelease)
             return File.file?(image) || File.file?(installedKernelConfigPath) || File.file?(systemMap) || Dir.exists?(modules)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reject malformed assignments, duplicate symbols and comment-only files.
@@ -2626,6 +2759,7 @@ module ISM
                 end
 
                 setting = Default::KernelSettingLine.match(line)
+
                 if setting
                     assigned = true
                 elsif line.starts_with?("# CONFIG_")
@@ -2636,6 +2770,7 @@ module ISM
                     setting = Default::KernelDisabledLine.match(line)
                 elsif line.starts_with?("#")
                     header = Default::KernelReleaseLine.match(line)
+
                     if installed && header && header[1] != publishedRelease
                         return false
                     end
@@ -2648,6 +2783,8 @@ module ISM
             end
 
             return assigned
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Read once so verification and the solver see exactly the same bytes.
@@ -2657,6 +2794,7 @@ module ISM
             end
 
             configuration = KernelDependencySolver.readKernelConfiguration(configPath: path)
+
             if usableKernelConfiguration?(configuration: configuration, installed: installed)
                 return configuration
             end
@@ -2675,6 +2813,7 @@ module ISM
                                        input: IO::Memory.new, quiet: true, capture: output)
             if process.success?
                 configuration = output.to_s
+
                 if usableKernelConfiguration?(configuration: configuration, installed: true)
                     return configuration
                 end
@@ -2700,6 +2839,7 @@ module ISM
         # Only installed or matching running configurations can avoid a rebuild.
         private def recoverKernelConfiguration(image : String, imageAvailable : Bool) : String?
             saved = kernelConfigurationFromFile(path: installedKernelConfigPath, installed: true)
+
             if saved
                 return saved
             end
@@ -2710,6 +2850,7 @@ module ISM
 
             if imageAvailable && File.file?(extractor)
                 embedded = extractKernelConfiguration(executable: "/bin/sh", arguments: [extractor, image])
+
                 if embedded
                     Core::Notification.runningSubProcess(message: Default::KernelRecoveredImage % image)
                     return embedded
@@ -2718,6 +2859,7 @@ module ISM
 
             if runningKernelMatches?
                 running = extractKernelConfiguration(executable: "/usr/bin/gzip", arguments: ["-dc", "/proc/config.gz"])
+
                 if running
                     Core::Notification.runningSubProcess(message: Default::KernelRecoveredRunning)
                     return running
@@ -2725,6 +2867,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Nil means declined. Only an explicitly approved default starts with an empty candidate.
@@ -2740,6 +2884,7 @@ module ISM
             end
 
             source = kernelConfigurationFromFile(path: kernelConfigPath, installed: false)
+
             if source
                 Core::Notification.kernelResolutionMessage(message: Default::KernelRecoverySource % kernelConfigPath)
                 if kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelSourceEvent,
@@ -2757,12 +2902,16 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Locates the saved configuration of the kernel that ISM last installed.
         # Example: version 6.18 uses boot/config-linux-6.18 inside the target root.
         private def installedKernelConfigPath : String
             return File.join(@settings.rootPath, "boot", "config-#{publishedRelease}")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Generates a kernel .config and installs it only after Kconfig accepts the requirements.
@@ -2799,7 +2948,7 @@ module ISM
                 Core::Notification.kernelResolutionStatus(solved: false)
                 ISM::Error.show(className: "ISM::CommandLine",
                                 functionName: "generateKernelConfiguration",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: ISM::CommandLine::Default::KernelConfigurationOperationFailedText,
                                 exception: exception, kernelSymbols: true)
         end
@@ -2843,6 +2992,7 @@ module ISM
         # Example: enabling a Boolean always requests y, while disabling always requests n.
         private def kernelOptionChangeValue(catalog : KernelOptionCatalog, name : String, enabled : Bool) : String
             valueKind = catalog.editableValueKind(name: name)
+
             if valueKind
                 if !enabled
                     raise ArgumentError.new(Default::KernelOptionChangeCannotDisableValueText % {name})
@@ -2866,11 +3016,14 @@ module ISM
                 Core::Display.field("Current", {"y" => "Built in", "n" => "Disabled", "m" => "Module"}[current]? || current, colour)
             end
             value = Core::Notification.kernelOptionEnableMode
+
             if !value
                 raise ArgumentError.new(Default::KernelOptionChangeCancelledText)
             end
 
             return value
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Re-prompts on invalid numeric input. Kconfig checks the allowed range later.
@@ -2890,6 +3043,7 @@ module ISM
 
             loop do
                 answer = Core::Notification.readKernelOptionValue(prompt: prompt)
+
                 if !answer
                     raise ArgumentError.new(Default::KernelOptionChangeValueCancelledText % {name})
                 end
@@ -2911,6 +3065,8 @@ module ISM
 
                 Core::Notification.kernelResolutionMessage(message: guidance % {name})
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks that the selected kernel exposes the requested option.
@@ -2931,37 +3087,48 @@ module ISM
             end
 
             return catalog
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Loads the selected architecture's Kconfig declarations without reading or writing .config.
         def selectedKernelOptionCatalog : KernelOptionCatalog
             path = File.join(kernelSourcesPath, "Kconfig")
+
             if !File.file?(path)
                 raise IO::Error.new(Default::KernelConfigurationSourcesMissingText % {path})
             end
 
             return KernelOptionCatalog.new(root: kernelSourcesPath, architecture: kernelConfigurationArchitecture)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads the values of the selected source or installed configuration without creating one.
         def savedKernelOptionValues : Hash(String, String)?
             path = kernelOptionChangeBaselinePath
+
             if !File.file?(path) || File.size(path) == 0
                 return nil
             end
 
             return KernelConfiguration.configValues(config: KernelDependencySolver.readKernelConfiguration(configPath: path))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Uses the source configuration first, then the configuration of the installed kernel.
         # When neither exists the temporary configuration is seeded by defconfig.
         private def kernelOptionChangeBaselinePath : String
             path = kernelConfigPath
+
             if File.file?(path) && File.size(path) > 0
                 return path
             end
 
             return installedKernelConfigPath
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks the normalized candidate, including changes Kconfig made to dependent symbols.
@@ -2986,6 +3153,7 @@ module ISM
 
             values = KernelConfiguration.configValues(config: configuration)
             actual = values[name]? || "n"
+
             if value == "m" && actual != "m" && catalog.definitions.has_key?("MODULES") && values["MODULES"]? != "y"
                 raise ArgumentError.new(Default::KernelOptionChangeModulesDisabledText % {name})
             end
@@ -2996,6 +3164,8 @@ module ISM
                 raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements,
                     message: message, details: details)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Includes the original requirement so the diagnostic can identify its software after migration.
@@ -3013,6 +3183,8 @@ module ISM
             end
 
             return details
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads the selected build mode from the target's ISM settings.
@@ -3023,17 +3195,22 @@ module ISM
             end
 
             return ISM::KernelDependencySolver::Default::KconfigTristate::Yes
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Creates a private Kconfig copy and returns its path for the caller to use and remove.
         # Example: a failed olddefconfig leaves the active .config untouched.
         private def createTemporaryKernelConfig(baselinePath : String = kernelConfigPath) : String
             configuration = String.new
+
             if File.file?(baselinePath)
                 configuration = KernelDependencySolver.readKernelConfiguration(configPath: baselinePath)
             end
 
             return stageKernelConfiguration(configuration: configuration)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Stage a baseline from memory, including configurations extracted from an image.
@@ -3050,6 +3227,8 @@ module ISM
                 FileUtils.rm_rf(directory)
                 raise exception
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Removes the private working directory created for this temporary configuration.
@@ -3057,12 +3236,16 @@ module ISM
         private def removeTemporaryKernelConfig(configPath : String)
             FileUtils.rm_rf(File.dirname(configPath))
             @temporaryKernelConfigs.delete(configPath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Locates ISM's writable scratch directory for the target system.
         # Example: a chroot under /mnt/target uses /mnt/target/tmp/ism.
         private def kernelConfigTemporaryDirectory : String
             return File.join(@settings.rootPath, Path::TemporaryDirectory)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Replaces the scratch configuration with a fresh file owned by ISM.
@@ -3079,6 +3262,8 @@ module ISM
             ensure
                 File.delete?(stagingPath)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Publishes a validated configuration with a same-directory rename.
@@ -3097,6 +3282,8 @@ module ISM
             if failure
                 raise IO::Error.new(Default::KernelConfigurationPublishFailedText % {kernelConfigPath, failure.message})
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps the existing .config if writing or replacing the staging file fails.
@@ -3112,6 +3299,8 @@ module ISM
                 stagingFile.close
                 File.delete?(stagingFile.path)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Includes installed packages and the actual options of packages in this transaction.
@@ -3126,6 +3315,8 @@ module ISM
             end
 
             return packages.values
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Collects requirements and offers to explain conflicts before searching for a config.
@@ -3142,7 +3333,9 @@ module ISM
             used = Hash(String, String).new
             resolvedTargets, resolvedExact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
                 architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: loadKernelReplacements, used: used)
-            return false unless KernelConfiguration.unmetRequirements(config: configuration, targets: resolvedTargets, exact: resolvedExact).empty?
+            unless KernelConfiguration.unmetRequirements(config: configuration, targets: resolvedTargets, exact: resolvedExact).empty?
+                return false
+            end
             Core::Notification.usedKernelReplacements(used)
             return true
         rescue failure : KernelConfiguration::ResolutionFailure
@@ -3175,6 +3368,8 @@ module ISM
 
                 raise failure
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Shows the reason before offering more detail outside the installation output pane.
@@ -3187,12 +3382,16 @@ module ISM
 
             showKernelResolutionDetails(failure: failure)
             return true
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Highlights the reason label and any symbols in the underlying diagnostic.
         private def showKernelResolutionReason(failure : KernelConfiguration::ResolutionFailure)
             reason = Default::KernelResolutionReasonText % {failure.message}
             Core::Notification.kernelResolutionMessage(message: Core::Notification.colourReasonLabels(text: reason))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Gives the user context without printing the configuration or its values.
@@ -3211,17 +3410,22 @@ module ISM
             failure.details.each do |detail|
                 Core::Notification.kernelResolutionMessage(message: detail)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Sends questions to the parent terminal when running in a generated task.
         private def kernelResolutionAgreement(event : String, question : String) : Bool
             token = Core::InstallationOutput.taskToken
+
             if token
                 Core::InstallationOutput.signal(token: token, event: event)
                 return STDIN.gets(chomp: true) == Core::InstallationOutput::Default::KernelAcceptedReply
             end
 
             return Core::Notification.kernelResolutionAgreement(question: question)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keeps edits and replacements in memory until Kconfig verifies them and the user approves.
@@ -3231,6 +3435,7 @@ module ISM
                                             used : Hash(String, String), failure : KernelConfiguration::ResolutionFailure) : Tuple(String, Hash(String, String))?
             symbols = catalog.editableSymbols.map { |name| KernelConfiguration::Default::KernelSymbolReference % {name} }.sort
             token = Core::InstallationOutput.taskToken
+
             if token
                 Core::InstallationOutput.sendKernelSymbols(token: token, symbols: symbols)
             end
@@ -3241,6 +3446,7 @@ module ISM
             loop do
                 previousEdits = edits.dup
                 changed = editKernelRequest(failure: failure, symbols: symbols, edits: edits, replacements: pending)
+
                 if !changed
                     return nil
                 end
@@ -3260,6 +3466,7 @@ module ISM
 
                     if nextFailure.kind.conflict?
                         oldSymbol = failure.unresolvedSymbol
+
                         if oldSymbol
                             pending.delete(oldSymbol)
                         end
@@ -3269,14 +3476,18 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Collects either an obsolete symbol's replacement or a Boolean settings change.
         private def editKernelRequest(failure : KernelConfiguration::ResolutionFailure, symbols : Array(String),
                                       edits : Hash(String, String), replacements : Hash(String, String)) : Bool
             oldSymbol = failure.unresolvedSymbol
+
             if oldSymbol
                 replacement = chooseKernelReplacement(oldSymbol: oldSymbol, symbols: symbols, candidates: failure.replacementCandidates)
+
                 if !replacement
                     return false
                 end
@@ -3286,11 +3497,13 @@ module ISM
 
             loop do
                 answer = readKernelEditInput(symbols: symbols, replacement: false)
+
                 if !answer
                     return false
                 end
 
                 action, _, label = answer.partition(" ")
+
                 if symbols.includes?(label) && {"e", "d"}.includes?(action)
                     edits[label.lchop("CONFIG_")] = action == "e" ? "y" : "n"
                     return true
@@ -3298,6 +3511,8 @@ module ISM
 
                 Core::Notification.kernelResolutionMessage(message: Default::KernelSymbolNotEditableText)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Asks for an explicit replacement. The flagged recipe symbol itself cannot be reused.
@@ -3309,6 +3524,7 @@ module ISM
 
             Core::Notification.kernelResolutionMessage(message: Default::KernelReplacementForText % {oldSymbol})
             eligible = candidates.select { |candidate| symbols.includes?(candidate) }
+
             if !eligible.empty?
                 label = chooseNumberedKernelReplacement(symbols: eligible)
                 return label.try { |selected| selected.lchop("CONFIG_") }
@@ -3316,6 +3532,7 @@ module ISM
 
             loop do
                 answer = readKernelEditInput(symbols: symbols, replacement: true)
+
                 if !answer || answer.empty?
                     return nil
                 end
@@ -3326,6 +3543,8 @@ module ISM
 
                 Core::Notification.kernelResolutionMessage(message: Default::KernelSymbolNotEditableText)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Validates a one-based index and returns the corresponding symbol.
@@ -3334,37 +3553,46 @@ module ISM
 
             loop do
                 answer = readKernelReplacementNumber
+
                 if !answer || answer.strip.empty? || answer == Core::InstallationOutput::Default::KernelNoInputReply
                     return nil
                 end
 
                 index = answer.strip.to_i?
+
                 if index && 1 <= index <= symbols.size
                     return symbols[index - 1]
                 end
 
                 Core::Notification.kernelResolutionMessage(message: Default::KernelInvalidReplacementNumberText)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Uses the same numbered prompt for direct runs and generated installation tasks.
         private def readKernelReplacementNumber : String?
             token = Core::InstallationOutput.taskToken
+
             if token
                 Core::InstallationOutput.signal(token: token, event: Core::InstallationOutput::Default::KernelReplacementNumberEvent)
                 return STDIN.gets(chomp: true)
             end
 
             return Core::Notification.readKernelReplacementNumber
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Uses the CLI's symbol editor directly or asks the parent to run it.
         private def readKernelEditInput(symbols : Array(String), replacement : Bool) : String?
             token = Core::InstallationOutput.taskToken
+
             if token
                 event = replacement ? Core::InstallationOutput::Default::KernelReplacementEvent : Core::InstallationOutput::Default::KernelEditEvent
                 Core::InstallationOutput.signal(token: token, event: event)
                 answer = STDIN.gets(chomp: true)
+
                 if answer == Core::InstallationOutput::Default::KernelNoInputReply
                     return nil
                 end
@@ -3376,16 +3604,21 @@ module ISM
             end
 
             return Core::Notification.readKernelEdit(symbols: symbols)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads approved replacements for the current kernel version and architecture.
         private def loadKernelReplacements : Hash(String, String)
             path = kernelReplacementSettingsPath
             settings = KernelReplacementSettings.load(path: path).replacements
+
             if settings.empty?
                 return Hash(String, String).new
             end
             return settings[kernelReplacementScope]? || Hash(String, String).new
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Publishes approved replacements as one atomic update, preserving other kernel versions.
@@ -3407,17 +3640,22 @@ module ISM
         # Returns the target system's replacement database, independent of the active .config.
         private def kernelReplacementSettingsPath : String
             return File.join(@settings.rootPath, Path::SettingsDirectory, Default::KernelReplacementSettingsFilename)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Distinguishes kernels with different versions or Kconfig architectures.
         private def kernelReplacementScope : String
             return "#{selectedKernel(identityOnly: true).fullVersionName}:#{kernelConfigurationArchitecture}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Applies the user's changes without overriding an existing software or recorded requirement.
         private def applyKernelEdits(targets : Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?), exact : Hash(String, String), edits : Hash(String, String))
             edits.each do |name, value|
                 required = exact[name]?
+
                 if (required && !KernelConfiguration.sameConfigValue?(expected: required, observed: value)) || (targets.has_key?(name) && targets[name].nil? && value == "n")
                     message = Default::KernelEditConflictsText % {name}
                     raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::Conflict, message: message)
@@ -3426,6 +3664,8 @@ module ISM
                 exact[name] = value
                 targets[name] = ISM::KernelDependencySolver::Default::KconfigTristate.fromConfig(value: value)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Seeds an empty temporary configuration with the kernel's defaults.
@@ -3435,6 +3675,8 @@ module ISM
             end
 
             return KernelDependencySolver.readKernelConfiguration(configPath: configPath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Tries the requested values, then computes missing direct dependencies if needed.
@@ -3449,6 +3691,8 @@ module ISM
             return calculateKernelConfiguration(configPath: configPath, targets: targets, exact: exact,
                                                 preference: preference, catalog: catalog, replacements: replacements,
                                                 edits: edits, used: used, calculation: calculation)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             if calculation
                 calculation.finish
@@ -3507,6 +3751,8 @@ module ISM
                 missing: missing,
                 calculation: calculation
             )
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Repairs prerequisites of unmet options, growing the search only if validation exposes another requirement.
@@ -3523,12 +3769,14 @@ module ISM
             focus = missing.keys.to_set
             checked = Set(String).new
             verified = nil
+
             progress = ->(name : String, state : ISM::KernelDependencySolver::Default::KconfigTristate) do
                 calculation.update(symbol: name, value: state.toConfig)
             end
 
             loop do
                 scope = focus.size
+
                 verify = ->(candidate : String) do
                     if checked.add?(kernelCandidateIdentity(configuration: candidate))
                         normalized = checkKernelCandidate(configPath: configPath, configuration: candidate, calculation: calculation)
@@ -3563,12 +3811,15 @@ module ISM
             message = Default::SelectedKconfigCouldNotSatisfyText % {missing.values.join("; ")}
             raise KernelConfiguration::ResolutionFailure.new(kind: KernelConfiguration::Default::FailureKind::UnmetRequirements,
                                                             message: message, details: details)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Identifies the effective settings independently of their position in the config.
         # Example: moving CONFIG_FB=y to the end does not create a new candidate.
         private def kernelCandidateIdentity(configuration : String) : String
             settings = KernelConfiguration.configValues(config: configuration)
+
             identity = String.build do |output|
                 settings.keys.sort.each do |name|
                     output << name << '=' << settings[name] << '\n'
@@ -3576,6 +3827,8 @@ module ISM
             end
 
             return Digest::SHA256.hexdigest(identity)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Builds a solver catalog for the unmet options and their reachable prerequisites.
@@ -3610,6 +3863,7 @@ module ISM
             symbols.each do |name|
                 details << KernelConfiguration.requirementReference(name: name, packages: packages, recorded: @neededKernelOptions)
                 conditions = catalog.promptConditions(name: name)
+
                 if exact[name]? == "m" && !catalog.modular?(name: name)
                     details << (Default::KernelKconfigCannotModuleText % {name})
                 elsif conditions
@@ -3620,6 +3874,8 @@ module ISM
             end
 
             return details
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Selects requirements that have a writable feature in the solver catalog.
@@ -3641,6 +3897,8 @@ module ISM
             end
 
             return selected
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Counts each candidate only after Linux has checked it successfully.
@@ -3650,6 +3908,8 @@ module ISM
             result = normalizeKernelConfiguration(configPath: configPath, configuration: configuration)
             calculation.candidateChecked
             return result
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Asks the kernel's own tool to enforce dependencies, defaults and choices.
@@ -3658,12 +3918,16 @@ module ISM
             writeKernelConfiguration(configPath: configPath, configuration: configuration)
             runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:normalize])
             return KernelDependencySolver.readKernelConfiguration(configPath: configPath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads the architecture using Settings' host/target selection.
         # Example: a build under a separate root uses that root's target architecture.
         def kernelConfigurationArchitecture : String
             return @settings.systemTargetArchitecture
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Captures Kconfig output and includes diagnostics if the command fails.
@@ -3692,6 +3956,8 @@ module ISM
 
                 raise IO::Error.new(message)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Builds the make prefix shared by config, clean and build operations.
@@ -3705,6 +3971,8 @@ module ISM
 
             makeArchitecture = KernelOptionCatalog.makeArchitecture(architecture: architecture)
             return "make #{@settings.makeOptions} ARCH=#{makeArchitecture}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Translates a host-side target path into the pathname seen inside the chroot.
@@ -3726,23 +3994,33 @@ module ISM
             end
 
             return path
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Quotes a file path for ISM's shell command runner.
         # Example: a directory containing spaces stays a single argument.
         private def quoteKernelCommandPath(path : String) : String
             return "'#{path.gsub("'") { "'\\''" }}'"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def runKernelSteps(stage : String, steps : Array(Tuple(String, String)), publishing : Bool = false)
             directory = File.join(@settings.rootPath, Path::LogsDirectory)
-            createSystemDirectory(directory) unless Dir.exists?(directory)
+
+            unless Dir.exists?(directory)
+                createSystemDirectory(directory)
+            end
             log = File.tempfile("kernel-#{mainKernelVersion}-#{stage}-", ".log", dir: directory)
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
             output = IO::MultiWriter.new(STDOUT, log)
             errors = IO::MultiWriter.new(STDERR, log)
             restore = publishing && !systemAccessNeedsRestore && targetSystemInformation.handleChroot
-            Core::Security.unlockSystemAccess(self) if restore
+
+            if restore
+                Core::Security.unlockSystemAccess(self)
+            end
             steps.each do |phase, command|
                 Core::Notification.runningProcess(phase)
                 log.puts "\n#{phase} in #{kernelSourcesPath}\n#{command}"
@@ -3751,14 +4029,20 @@ module ISM
                 log.puts "\nProcess status: #{status}"
                 log.flush
                 unless status.success?
-                    Core::Security.restoreSystemAccess(self) if restore
+                    if restore
+                        Core::Security.restoreSystemAccess(self)
+                    end
                     Core::Notification.error(message: "#{phase} failed (process status #{status}).", error: nil,
                                              title: "Kernel #{mainKernelVersion} error", logPath: log.path)
                     exitProgram(code: Core::ExitCode::ExternalCommandFailure)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
-            Core::Security.restoreSystemAccess(self) if restore
+            if restore
+                Core::Security.restoreSystemAccess(self)
+            end
             log.try &.close
         end
 
@@ -3767,11 +4051,7 @@ module ISM
             runKernelSteps("build", [{"Preparing kernel modules", "#{makeCommand} modules_prepare"},
                                      {"Compiling the kernel", makeCommand}])
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "buildKernel",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def installKernel
@@ -3781,12 +4061,18 @@ module ISM
             source = selectedKernel
             Component::Kernel.verify(source, release, image)
             imagePath = File.join(kernelSourcesPath, image)
-            raise IO::Error.new("Missing kernel image #{image}") unless File.file?(imagePath) && File.size(imagePath) > 0 && File.realpath(imagePath).starts_with?(File.realpath(kernelSourcesPath).chomp('/') + "/")
+
+            unless File.file?(imagePath) && File.size(imagePath) > 0 && File.realpath(imagePath).starts_with?(File.realpath(kernelSourcesPath).chomp('/') + "/")
+                raise IO::Error.new("Missing kernel image #{image}")
+            end
             owner = releaseOwner(release)
             target = File.join(bootDirectory, "vmlinuz-#{release}")
             modules = File.join(@settings.rootPath, "lib/modules", release)
+
             if File.exists?(owner)
-                raise IO::Error.new("Kernel release already owned: #{release}") unless File.read(owner).strip == source.fullVersionName
+                unless File.read(owner).strip == source.fullVersionName
+                    raise IO::Error.new("Kernel release already owned: #{release}")
+                end
             elsif [target, modules, File.join(bootDirectory,"System.map-#{release}"), File.join(bootDirectory,"config-#{release}")].any? { |path| File.info?(path, follow_symlinks: false) }
                 raise IO::Error.new("Unmanaged kernel release #{release}. Choose another local version.")
             end
@@ -3812,27 +4098,32 @@ module ISM
             @registry.reboot(source, release)
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "installKernel",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         private def kernelOutput(target : String)
             capture = IO::Memory.new
             path = quoteKernelCommandPath(kernelPathForCommand(kernelSourcesPath))
             status = runSystemCommand(command: "#{kernelMakeCommand} -s --no-print-directory #{target}", asRoot: true, path: path, output: capture)
-            raise IO::Error.new("Kernel query failed for #{target}") unless status.success?
+
+            unless status.success?
+                raise IO::Error.new("Kernel query failed for #{target}")
+            end
             capture.to_s.strip
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def releaseRecord
             File.join(@settings.rootPath, Path::SettingsDirectory, "kernel-release-#{Digest::SHA256.hexdigest(selectedKernel(identityOnly: true).fullVersionName)}")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def releaseOwner(release)
             File.join(@settings.rootPath, Path::SettingsDirectory, "kernel-owner-#{Digest::SHA256.hexdigest(release)}")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def saveKernelValue(path, value)
@@ -3841,30 +4132,48 @@ module ISM
                 tmp.close
                 File.rename(tmp.path, path)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def publishedRelease
             path = releaseRecord
-            return mainKernelVersion unless File.file?(path)
+
+            unless File.file?(path)
+                return mainKernelVersion
+            end
             value = File.read(path).strip
-            raise IO::Error.new("Invalid kernel release record") unless Component::Kernel::Release.matches?(value)
+
+            unless Component::Kernel::Release.matches?(value)
+                raise IO::Error.new("Invalid kernel release record")
+            end
             value
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def mainKernelName : String
             return selectedKernel(identityOnly: true).versionName.downcase
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def mainKernelVersion : String
             return selectedKernel(identityOnly: true).version
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelSourcesPath : String
             return "#{File.join(@settings.rootPath, KernelHeaders::Default::SourcesDirectory, mainKernelName)}/"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def kernelConfigPath : String
             return File.join(kernelSourcesPath, ".config")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

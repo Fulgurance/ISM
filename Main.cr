@@ -1,6 +1,6 @@
 require "./RequiredLibraries"
 
-Ism = ISM::CommandLine.new
+Ism = ISM::Error.startup { ISM::CommandLine.new }
 
 begin
     if ISM::Core::Security.ranAsSuperUser
@@ -17,6 +17,7 @@ begin
 
             callerUid = LibC.getuid
             callerGid = LibC.getgid
+
             if LibC.setuid(id: 0).negative?
                 raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
             end
@@ -38,6 +39,7 @@ begin
 
             if !readResources
                 operation = ISM::Core::OperationGuard.acquire
+
                 if !operation
                     ISM::Core::Notification.operationBusy
                     exit ISM::Core::ExitCode::OperationBusy
@@ -48,6 +50,7 @@ begin
             end
 
             resources = readResources || Ism.writeOperationResources(option: option, arguments: ARGV)
+
             resources.each do |resource|
                 resourceLock = ISM::Core::OperationGuard.acquireResource(resource: resource,
                                                                          shared: !readResources.nil?,
@@ -80,11 +83,11 @@ begin
         end
     end
 rescue error
-    ISM::Error.show(className: "None",
-                    functionName: "None",
-                    errorTitle: "Unexpected ISM error",
-                    error: "The program stopped due to an unknown error",
-                    information: "This error occur when #{ISM::CommandLine::Default::Name.upcase} is unable to catch the error",
+    ISM::Error.show(className: ISM::CommandLine.name,
+                    functionName: ISM::Error::Default::Main,
+                    errorTitle: ISM::Error::Default::Unexpected,
+                    error: ISM::Error::Default::Unknown,
+                    information: ISM::Error::Default::Handler % {__FILE__, __LINE__},
                     exception: error,
                     errorCode: ISM::Core::ExitCode::ExecutionFailure)
 end

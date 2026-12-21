@@ -46,6 +46,8 @@ module ISM
                     end
 
                     showMap(request: ARGV[1])
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def showMap(request : String)
@@ -96,6 +98,8 @@ module ISM
                     end
 
                     return matches.first?
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

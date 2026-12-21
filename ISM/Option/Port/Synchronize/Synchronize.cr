@@ -46,11 +46,13 @@ module ISM
                     ports = Ism.ports.uniq { |port| port.name }
                     puts
                     progress = Core::PortProgress.new(ports.size, ports.count(&.local?))
+
                     begin
                         previousCheckouts = checkedOutPorts(ports, progress, Core::PortProgress::Default::Checking)
                         synchronizedPorts = Ism.synchronizePorts(progress)
                         currentCheckouts = checkedOutPorts(ports, progress, Core::PortProgress::Default::Results)
                         softwareCount = 0
+
                         ports.each_with_index do |port, index|
                             progress.scan(Core::PortProgress::Default::Catalogue, port.displayName, index)
                             if currentCheckouts.has_key?(port.name)
@@ -68,6 +70,8 @@ module ISM
                         currentCheckouts: currentCheckouts,
                         synchronizedPorts: synchronizedPorts
                     )
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Records the registered ports with usable Git checkouts.
@@ -83,6 +87,8 @@ module ISM
                     end
 
                     return checkouts
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Prints counts from checkout snapshots and this run's Git results.
@@ -116,10 +122,14 @@ module ISM
                         Ism.exitProgram(code: ISM::Core::ExitCode::SynchronizationFailure)
                     end
 
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def showCount(label : String, count : Int32, colour : Core::Colour::Value)
                     puts "#{label.colorize(Core::Colour::Default::White)} #{count.colorize(colour)}"
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Prints the final status before any per-port diagnostic.
@@ -141,6 +151,8 @@ module ISM
                             showPortFailure(port: port)
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Shows the stored error next to its port and, for local ports, the full path.
@@ -156,6 +168,8 @@ module ISM
                     end
 
                     puts Core::Notification.colourReasonLabels(text: colourGitAccessAdvice(text: message))
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Colours Git's access advice across both lines when it wraps the sentence.
@@ -164,6 +178,8 @@ module ISM
                     return text.gsub(Default::GitAccessAdvicePattern) do |advice|
                         advice.colorize(ISM::Core::Colour::Default::Amber).to_s
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

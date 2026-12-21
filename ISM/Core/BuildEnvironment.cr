@@ -58,6 +58,7 @@ module ISM
             def add(consumer : Software::Information, provider : Software::Information, scope : String)
                 provider.providedEnvironment.each do |variable|
                     path = variable.expand(provider)
+
                     if variable.operation == Software::ProvidedEnvironmentVariable::Default::Set
                         previous = @entries.find do |entry|
                             entry.name == variable.name && entry.path != path &&
@@ -69,19 +70,29 @@ module ISM
                     end
                     @entries << Entry.new(scope, provider.fullVersionName, variable.name, variable.operation, path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def fingerprint : String
-                return String.new if @entries.empty?
+                if @entries.empty?
+                    return String.new
+                end
                 fields = @entries.map { |entry| {entry.scope, entry.provider, entry.name, entry.operation, entry.path} }
                 return Digest::SHA512.hexdigest(fields.inspect)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def verify(provider : Software::Information, root : String, chroot : Bool = false)
                 @entries.each do |entry|
-                    next unless entry.provider == provider.fullVersionName
+                    unless entry.provider == provider.fullVersionName
+                        next
+                    end
                     BuildPath.new(entry, provider, root, chroot).verify
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Resolve one entry in the same filesystem namespace as its build command.
@@ -104,9 +115,14 @@ module ISM
 
                     until pending.empty?
                         part = pending.shift
-                        next if part == "."
+
+                        if part == "."
+                            next
+                        end
                         if part == ".."
-                            reject(Default::OutsideRoot) if resolved.empty?
+                            if resolved.empty?
+                                reject(Default::OutsideRoot)
+                            end
                             resolved.pop
                             next
                         end
@@ -114,16 +130,21 @@ module ISM
                         @current = File.join([File::SEPARATOR_STRING] + resolved + [part])
                         file = File.join(base, @current)
                         info = File.info(file, follow_symlinks: false)
+
                         if info.symlink?
                             target = File.readlink(file)
                             @link = Default::LinkDetails % {@current.inspect, target.inspect}
                             checkOwner(info)
                             checkLink(target, pending.empty?)
                             if target.starts_with?('/')
-                                reject(Default::AbsoluteLink) unless @chroot || base == File::SEPARATOR_STRING
+                                unless @chroot || base == File::SEPARATOR_STRING
+                                    reject(Default::AbsoluteLink)
+                                end
                                 resolved.clear
                             end
-                            pending << "." if target.ends_with?("/") && pending.empty?
+                            if target.ends_with?("/") && pending.empty?
+                                pending << "."
+                            end
                             pending = target.split('/', remove_empty: true) + pending
                         elsif pending.empty?
                             checkPermissions(info)
@@ -136,7 +157,10 @@ module ISM
                     end
 
                     @current = File.join([File::SEPARATOR_STRING] + resolved)
-                    reject(Default::RootDirectory) if resolved.empty?
+
+                    if resolved.empty?
+                        reject(Default::RootDirectory)
+                    end
                     file = File.join(base, @current)
                     info = File.info(file, follow_symlinks: false)
                     checkDirectory(file, info)
@@ -147,66 +171,112 @@ module ISM
 
                 private def reject(reason : String) : NoReturn
                     raise Conflict.new(Default::VerificationFailure % {@entry.provider, @entry.name, @entry.path, @current.inspect, @link, reason})
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def checkOwner(info : File::Info)
                     unless info.owner_id == "0" || info.owner_id == @owner
                         reject(Default::InvalidOwner % {info.owner_id, @owner})
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def checkPermissions(info : File::Info)
                     checkOwner(info)
                     mode = info.permissions.value
-                    reject(Default::Writable % mode) unless (mode & 0o022).zero?
+
+                    unless (mode & 0o022).zero?
+                        reject(Default::Writable % mode)
+                    end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def checkDirectory(file : String, info : File::Info)
-                    reject(Default::NotDirectory) unless info.directory?
+                    unless info.directory?
+                        reject(Default::NotDirectory)
+                    end
                     checkPermissions(info)
-                    reject(Default::NoTraversal % info.permissions.value) unless File::Info.executable?(file)
+                    unless File::Info.executable?(file)
+                        reject(Default::NoTraversal % info.permissions.value)
+                    end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def checkLink(target : String, final : Bool)
                     @linkCount += 1
-                    reject(Default::TooManyLinks % Default::LinkLimit) if @linkCount > Default::LinkLimit
-                    return unless final
+                    if @linkCount > Default::LinkLimit
+                        reject(Default::TooManyLinks % Default::LinkLimit)
+                    end
+                    unless final
+                        return
+                    end
                     record = @provider.installedFiles.find { |item| item.path == @current }
+
                     unless @finalLink
                         record ||= @provider.installedFiles.find { |item| item.path == @entry.path }
                     end
                     @finalLink = true
                     checksum = record.try(&.checksum)
+
                     if checksum && checksum.starts_with?(Default::LinkChecksum)
-                        reject(Default::ChangedLink) unless checksum == "#{Default::LinkChecksum}#{Digest::SHA512.hexdigest(target)}"
+                        unless checksum == "#{Default::LinkChecksum}#{Digest::SHA512.hexdigest(target)}"
+                            reject(Default::ChangedLink)
+                        end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def verifyDestination(file : String, info : File::Info)
                     if Software::ProvidedEnvironmentVariable::Default::Executables.includes?(@entry.name)
-                        reject(Default::NotExecutable) unless info.file?
-                        reject(Default::NoExecution % info.permissions.value) unless File::Info.executable?(file)
+                        unless info.file?
+                            reject(Default::NotExecutable)
+                        end
+                        unless File::Info.executable?(file)
+                            reject(Default::NoExecution % info.permissions.value)
+                        end
                         verifyChecksum(file)
                     else
-                        reject(Default::NotDirectory) unless info.directory?
-                        reject(Default::NoTraversal % info.permissions.value) unless File::Info.executable?(file)
+                        unless info.directory?
+                            reject(Default::NotDirectory)
+                        end
+                        unless File::Info.executable?(file)
+                            reject(Default::NoTraversal % info.permissions.value)
+                        end
                         declared = "#{@entry.path}/"
                         resolved = "#{@current}/"
+
                         unless @provider.installedFiles.any? { |item| item.path.starts_with?(resolved) || (!@finalLink && item.path.starts_with?(declared)) }
                             reject(Default::MissingContents)
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def verifyChecksum(file : String)
                     record = @provider.installedFiles.find { |item| item.path == @entry.path }
+
                     if @finalLink || !record
                         record = @provider.installedFiles.find { |item| item.path == @current }
                     end
-                    reject(Default::MissingRecord) unless record
-                    reject(Default::MissingChecksum) unless record.checksum
+                    unless record
+                        reject(Default::MissingRecord)
+                    end
+                    unless record.checksum
+                        reject(Default::MissingChecksum)
+                    end
                     captured = Software::Information::InstalledFile.capture(path: @entry.path, installedPath: file)
-                    reject(Default::ChangedFile) unless captured && captured.checksum == record.checksum
+
+                    unless captured && captured.checksum == record.checksum
+                        reject(Default::ChangedFile)
+                    end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -214,19 +284,26 @@ module ISM
             # Emit only validated identifiers. Existing search paths expand in the child shell.
             def exports(scope : String, overrides : Hash(String, String), explicit : Hash(String, String), prefix : String) : String
                 selected = @entries.select { |entry| entry.scope.empty? || entry.scope == scope }
+
                 return String.build do |output|
                     selected.group_by(&.name).each do |name, group|
-                        next if overrides.has_key?(name) || explicit.has_key?(name)
+                        if overrides.has_key?(name) || explicit.has_key?(name)
+                            next
+                        end
                         output << "export " << name << "="
                         paths = group.uniq(&.path)
+
                         if paths.first.operation == Software::ProvidedEnvironmentVariable::Default::Set
                             output << Process.quote(File.join(prefix, paths.first.path))
                         else
                             before, after = paths.partition { |entry| entry.operation == Software::ProvidedEnvironmentVariable::Default::Prepend }
+
                             if !before.empty?
                                 output << Process.quote(before.map { |entry| File.join(prefix, entry.path) }.join(':'))
                                 output << "\"${" << name << ":+:$" << name << "}\""
-                                output << ":" unless after.empty?
+                                unless after.empty?
+                                    output << ":"
+                                end
                             else
                                 output << "\"${" << name << ":+$" << name << ":}\""
                             end
@@ -237,6 +314,8 @@ module ISM
                         output << " && "
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -255,6 +334,7 @@ module ISM
             candidates.reject! { |item| !options.all? { |option| item.optionExist(option) } }
             requirements.each do |dependency|
                 condition = dependency.versionDescriptor
+
                 if condition.includes?('>') || condition.includes?('<')
                     candidates = AvailableSoftware.new(versions: candidates).getVersionsByCondition(condition)
                 elsif !condition.empty?
@@ -268,63 +348,91 @@ module ISM
                 end
             end
             key = "#{available.fullName}/#{scope}"
+
             if pinned
                 candidates.select! { |item| consumer.providerSelections[key]? == item.version }
             end
             selected = candidates.max_by? { |item| SemanticVersion.parse(item.version) }
+
             if !selected
                 conditions = requirements.map(&.versionDescriptor).concat(options).join(", ")
                 raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Missing % {consumer.fullVersionName, available.fullName, conditions})
             end
             review = @securityAssessment
+
             if review && !pinned
                 selected = review.prefer(available: AvailableSoftware.new(versions: candidates), selected: selected, options: options)
             end
             consumer.providerSelections[key] = selected.version
             return selected
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A multi-interpreter installer runs each Python option independently.
         private def providerGroups(consumer : Software::Information, dependencies : Array(Software::Dependency))
             groups = Hash(String, Array(Software::Dependency)).new
+
             if dependencies.first.fullName == PythonDependency::Default::PackageFullName
                 prefix = PythonDependency::Default::OptionPrefix
+
                 consumer.options.each do |option|
-                    next unless option.active && option.name.starts_with?(prefix)
+                    unless option.active && option.name.starts_with?(prefix)
+                        next
+                    end
                     members = option.dependencies(allowDeepSearch: true).select do |item|
                         dependencies.any? { |dependency| dependency.same?(item) }
                     end
-                    groups[option.name.lchop(prefix)] = members unless members.empty?
+                    unless members.empty?
+                        groups[option.name.lchop(prefix)] = members
+                    end
                 end
             end
             names = groups.keys.map { |scope| "#{PythonDependency::Default::OptionPrefix}#{scope}" }
+
             independent = consumer.optionGroups.any? do |group|
                 names.all? { |name| group.options.includes?(name) } && (group.maximum || group.options.size) >= names.size
             end
-            return {"" => dependencies} if groups.size < 2 || !independent
+            if groups.size < 2 || !independent
+                return {"" => dependencies}
+            end
             return groups
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def resolveBuildEnvironment(consumer : Software::Information, pinned : Bool = false)
             result = Core::BuildEnvironment.new
-            consumer.providerSelections.clear unless pinned
+
+            unless pinned
+                consumer.providerSelections.clear
+            end
             direct = consumer.installedChoiceDependencies
             direct.each { |item| item.providerVersion = String.new }
             direct.reject! { |item| item.passEnabled || item.fullName == consumer.fullName }
             direct.group_by(&.fullName).each do |name, dependencies|
                 available = getAvailableSoftware(name)
-                next unless available.versions.any? { |item| !item.providedEnvironment.empty? }
+
+                unless available.versions.any? { |item| !item.providedEnvironment.empty? }
+                    next
+                end
                 groups = providerGroups(consumer, dependencies)
+
                 shared = dependencies.reject do |item|
                     groups.any? { |_, members| members.any? { |member| member.same?(item) } }
                 end
                 groups.each do |scope, members|
                     provider = selectBuildProvider(consumer, available, members + shared, scope, pinned)
                     members.each { |item| item.providerVersion = provider.version }
-                    shared.each { |item| item.providerVersion = provider.version if item.providerVersion.empty? }
+                    shared.each { |item| 
+                        if item.providerVersion.empty?
+                            item.providerVersion = provider.version
+                        end
+                     }
                     result.add(consumer, provider, scope)
                     if pinned
                         installed = completedInstalledSoftwares.find { |item| item.fullVersionName == provider.fullVersionName }
+
                         if !installed || installed.passEnabled || installed.providedEnvironment != provider.providedEnvironment ||
                            !(members + shared).all? { |dependency| dependency.options.all? { |option| installed.option(option) } }
                             raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Unavailable % provider.fullVersionName)
@@ -338,21 +446,26 @@ module ISM
             end
             consumer.providerFingerprint = result.fingerprint
             return result
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Use only values supplied to this build. The host environment may select a different provider.
         def getResolvedBuildVariable(variable : String, explicit = Hash(String, String).new) : String
             value = explicit[variable]? || @buildVariables[variable]?
             override = !value.nil?
+
             unless value
                 entries = @providedBuild.entries.select { |entry| entry.name == variable }
                 matching = entries.select { |entry| entry.scope.empty? || entry.scope == @buildSeries }
+
                 if !entries.empty? && matching.empty?
                     raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Ambiguous % variable)
                 end
                 prefix = targetSystemInformation.handleChroot ? "/" : @settings.rootPath
                 before, after = matching.partition { |entry| entry.operation != Software::ProvidedEnvironmentVariable::Default::Append }
                 paths = (before + after).map { |entry| File.join(prefix, entry.path) }.uniq
+
                 if paths.size > 1 && !Software::ProvidedEnvironmentVariable::Default::SearchPaths.includes?(variable)
                     raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Ambiguous % variable)
                 end
@@ -364,17 +477,22 @@ module ISM
             # Provider executables already passed target-aware symlink and checksum verification.
             if override && Software::ProvidedEnvironmentVariable::Default::Executables.includes?(variable)
                 path = targetSystemInformation.handleChroot ? File.join(@settings.rootPath, value) : value
+
                 unless value.starts_with?('/') && File.file?(path) && File::Info.executable?(path)
                     raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::InvalidExecutable % variable)
                 end
             end
             return value
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def endBuildEnvironment
             @providedBuild = Core::BuildEnvironment.new
             @buildSeries = String.new
             @buildVariables.clear
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

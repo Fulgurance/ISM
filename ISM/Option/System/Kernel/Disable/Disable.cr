@@ -13,8 +13,8 @@ module ISM
                         ShortText = "-d"
                         LongText = "disable"
                         Description = "Disable a Boolean or tristate kernel option if software requirements allow it."
-                        Usage = "#{CommandLine::Default::Name} system kernel disable [kerneloption]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} system kernel disable CONFIG_BTRFS_FS"}
+                        Usage = "#{CommandLine::Default::Name} kernel disable [kerneloption]"
+                        Examples = Array(String){"#{CommandLine::Default::Name} kernel disable CONFIG_BTRFS_FS"}
 
                     end
 

@@ -24,8 +24,13 @@ module ISM::Core
 
         def self.connect
             descriptor = ENV.delete(Descriptor).not_nil!.to_i
-            raise IO::Error.new("Invalid task control descriptor") if descriptor < 3
+
+            if descriptor < 3
+                raise IO::Error.new("Invalid task control descriptor")
+            end
             new(UNIXSocket.new(fd: descriptor))
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def request(operation : Operation)
@@ -33,32 +38,46 @@ module ISM::Core
             unless @socket.read_byte == Accepted
                 raise IO::Error.new("Installation manager rejected #{operation}")
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def close
             @socket.close
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def expect(operation : Operation, index : Int32, allowShells = false, &)
             value = @socket.read_byte
-            raise IO::EOFError.new if value.nil?
+
+            if value.nil?
+                raise IO::EOFError.new
+            end
             # One optional request inside publication, followed by the mandatory close.
             if allowShells && value == Operation::RegisterInstalledShells.value
                 yield Operation::RegisterInstalledShells, index
                 @socket.write_byte(Accepted)
                 value = @socket.read_byte
-                raise IO::EOFError.new if value.nil?
+
+                if value.nil?
+                    raise IO::EOFError.new
+                end
             end
             unless value == operation.value
                 raise IO::Error.new("Unexpected installation request for item #{index + 1}")
             end
             yield operation, index
             @socket.write_byte(Accepted)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def serve(count : Int32, kernelItems = Set(Int32).new, declarativeItems = Set(Int32).new,
                   offlinePasses = Set(Int32).new, &)
-            raise ArgumentError.new("Empty installation plan") unless count > 0
+            unless count > 0
+                raise ArgumentError.new("Empty installation plan")
+            end
             count.times do |index|
                 if declarativeItems.includes?(index)
                     {Operation::BeginInstallation, Operation::RegisterSoftware, Operation::Complete}.each do |expected|
@@ -76,6 +95,8 @@ module ISM::Core
                 end
             end
             expect(Operation::CheckKernel, count - 1) { |operation, position| yield operation, position }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             close
         end

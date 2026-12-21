@@ -32,9 +32,11 @@ module ISM
                 def start
                     request = ARGV[2]
                     directory = Dir.exists?(request) && (request.includes?('/') || File.file?(File.join(request, Filename::Information)))
+
                     if directory
                         source = File.expand_path(File.join(request, Filename::Information))
                         portPath = File.dirname(File.dirname(File.dirname(source)))
+
                         unless ISM::Component.descriptor(portPath, File.basename(portPath), "Port")["TYPE"] == ["Software"]
                             raise ArgumentError.new(Default::Missing)
                         end
@@ -42,6 +44,7 @@ module ISM
                             raise ArgumentError.new(Default::Missing)
                         end
                         root = ISM::Software::Information.loadConfiguration(path: source)
+
                         if root.port.empty? || root.name.empty? || root.version.empty?
                             raise ArgumentError.new(Default::Missing)
                         end
@@ -52,6 +55,7 @@ module ISM
                     end
 
                     output = File.expand_path(ARGV[3]? || (directory ? request : Dir.current))
+
                     if ARGV[3]?.try { |path| path.empty? || (path.ends_with?('/') && !Dir.exists?(output)) }
                         raise ArgumentError.new(ISM::Software::DependencyGraph::Default::InvalidDestination)
                     end

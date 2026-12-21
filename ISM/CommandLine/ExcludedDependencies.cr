@@ -22,12 +22,16 @@ module ISM
             return getAvailableSoftware(software.fullName).versions.select do |item|
                 software.version.empty? || software.version == item.version
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def mandatoryNames(versions : Array(Software::Information)) : Array(String)
             return versions.flat_map do |item|
                 item.recipeDependencies.map(&.fullName).reject { |name| item.dependencyIsUnique(name) }
             end.uniq
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Resolve against the consumer's declarations, including a provider missing from the catalogue.
@@ -38,6 +42,7 @@ module ISM
             entries = settings.excludedDependencies
             versions = exclusionVersions(software)
             candidates = exclude ? mandatoryNames(versions) : entries
+
             matches = candidates.select do |entry|
                 {entry.downcase, entry.partition(':').last.downcase}.includes?(dependency.downcase)
             end
@@ -50,6 +55,7 @@ module ISM
             end
 
             entry = matches.first
+
             if exclude
                 if entries.includes?(entry)
                     puts Default::DependencyExclusion::AlreadyExcluded % entry
@@ -67,11 +73,14 @@ module ISM
             if !exclude && versions.any? { |version| excludedRequirements(version).includes?(entry) }
                 puts (Default::DependencyExclusion::StillExcluded % entry).colorize(Core::Colour::Default::Amber)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def showExcludedDependencies(request : String)
             software = preferenceTarget(request: request, removing: true, excluded: true)
             name = software.version.empty? ? software.fullName : software.fullVersionName
+
             scopes = preferenceTargets(blocked: false, excluded: true).select do |item|
                 item.fullName == software.fullName && (software.version.empty? || item.version.empty? || item.version == software.version)
             end
@@ -84,11 +93,14 @@ module ISM
                 title = scope.version.empty? ? Default::DependencyExclusion::General : scope.version
                 puts "    #{title.colorize(Core::Colour::Default::SoftwareVersion)}"
                 available = mandatoryNames(exclusionVersions(scope.version.empty? ? software : scope))
+
                 localPreferences(scope).excludedDependencies.sort.each do |entry|
                     suffix = available.includes?(entry) ? "" : Default::DependencyExclusion::Inactive
                     puts "        #{entry.colorize(Core::Colour::Default::Green)}#{suffix}"
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

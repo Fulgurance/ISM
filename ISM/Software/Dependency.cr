@@ -20,6 +20,8 @@ module ISM
 
             def type : String
                 return information.type
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def getEnabledPass : String
@@ -32,11 +34,7 @@ module ISM
                 return String.new
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Dependency",
-                                    functionName: "getEnabledPass",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def passEnabled : Bool
@@ -49,46 +47,60 @@ module ISM
                 return false
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Dependency",
-                                    functionName: "passEnabled",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
 
 
             def fullName : String
                 return "@#{@port}:#{@name}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def fullVersionName : String
                 return "#{fullName}-#{version}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def versionDescriptor : String
                 return @version
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def version=(@version)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def versionName
                 return "#{@name}-#{version}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def version
-                return @providerVersion unless @providerVersion.empty?
+                unless @providerVersion.empty?
+                    return @providerVersion
+                end
                 return Ism.securityVersion(dependency: self)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def requiredVersion : String
                 return @version
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             #Unique identifier for dependency calculation
             def hiddenName : String
                 return hiddenName(version)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Builds the package key using a version the resolver already selected.
@@ -101,10 +113,14 @@ module ISM
                 end
 
                 return "#{fullName}-#{resolvedVersion}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def information : Software::Information
                 return information(version)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Loads metadata for a previously resolved version and applies the requested options.
@@ -133,11 +149,7 @@ module ISM
                 return dependencyInformation
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Dependency",
-                                    functionName: "information",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             # Returns the installed file records for this dependency's version and pass.
@@ -154,33 +166,39 @@ module ISM
                 return Array(Software::Information::InstalledFile).new
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Dependency",
-                                    functionName: "installedFiles",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def dependencies(allowDeepSearch = false) : Array(Software::Dependency)
                 return information.dependencies(allowDeepSearch)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def builtSoftwareDirectoryPath : String
                 return information.builtSoftwareDirectoryPath
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def requireFilePath : String
                 return information.requireFilePath
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def filePath : String
                 return information.filePath
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def == (other : Software::Dependency) : Bool
                 return hiddenName == other.hiddenName &&
                 version == other.version &&
                 @options == other.options
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

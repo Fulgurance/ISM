@@ -53,6 +53,7 @@ module ISM
 
             if !versionSeries.empty?
                 option = software.options.find { |entry| entry.active && entry.name == "#{ISM::PythonDependency::Default::OptionPrefix}#{versionSeries}" }
+
                 if option
                     requirements = software.dependencies(unsorted: true).select { |entry| entry.fullName == fullName }
                     requirements.concat(option.dependencies(allowDeepSearch: true).select { |entry| entry.fullName == fullName })
@@ -60,6 +61,7 @@ module ISM
             end
 
             candidates = Ism.completedInstalledSoftwares.select { |entry| entry.fullName == fullName }
+
             if requirements.empty?
                 candidates.reject!(&.passEnabled)
             end
@@ -69,6 +71,7 @@ module ISM
                     candidates.select! { |entry| entry.version == requirement.providerVersion }
                 end
                 condition = requirement.versionDescriptor
+
                 if condition.includes?('<') || condition.includes?('>')
                     candidates = ISM::AvailableSoftware.new(versions: candidates).getVersionsByCondition(condition)
                 elsif !condition.empty?
@@ -84,7 +87,10 @@ module ISM
             end
 
             scope = software.providerSelections["#{fullName}/#{versionSeries}"]? || software.providerSelections["#{fullName}/"]?
-            candidates.select! { |entry| entry.version == scope } if scope
+
+            if scope
+                candidates.select! { |entry| entry.version == scope }
+            end
             if !versionSeries.empty?
                 candidates.select! do |entry|
                     release = SemanticVersion.parse(entry.version)
@@ -95,10 +101,14 @@ module ISM
 
             return candidates.max_by? { |entry| SemanticVersion.parse(entry.version) } ||
                    raise IO::Error.new(ISM::PythonDependency::Default::MissingInstallationText % {software.fullVersionName})
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def commandPath(path : String) : String
             return @offline ? File.join(@root, path) : path
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def linkTargets?(path : String, target : String) : Bool

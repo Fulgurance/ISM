@@ -22,6 +22,8 @@ module ISM
 
             def self.filePath : String
                 return "#{Ism.settings.rootPath}#{Default::MirrorsSettingsFilePath}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.generateConfiguration(path = filePath)
@@ -36,7 +38,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "generateConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: (ISM::CommandLine::MirrorsSettings::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
                                     exception: exception)
             end
@@ -51,7 +53,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "loadConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to load configuration file from #{path}",
                                     exception: exception)
             end
@@ -62,7 +64,7 @@ module ISM
                 rescue exception
                     ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
                                     functionName: "writeConfiguration",
-                                    errorTitle: "Execution failure",
+                                    errorTitle: ISM::Error::Default::ExecutionTitle,
                                     error: "Failed to write configuration file to #{path}",
                                     exception: exception)
             end
@@ -71,15 +73,13 @@ module ISM
                 writeConfiguration
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
-                                    functionName: "setDefaultMirror",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def sourcesLink : String
                 return ISM::Mirror.sourcesLink(@defaultMirror)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

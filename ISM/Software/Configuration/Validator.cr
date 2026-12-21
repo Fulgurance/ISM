@@ -11,39 +11,69 @@ class ISM::Software::Configuration
             when "size", "duration"
                 match = /\A([0-9]+)([a-zA-Z]+)\z/.match(value) || Configuration.invalid
                 factors = entry.kind == "size" ? Default::Size : Default::Duration
-                Configuration.invalid unless entry.units.includes?(match[2])
+
+                unless entry.units.includes?(match[2])
+                    Configuration.invalid
+                end
                 match[1].to_i64 * factors[match[2]]
             when "decimal"
-                Configuration.invalid unless value.matches?(/\A[-+]?[0-9]+(?:\.[0-9]+)?\z/) && value.to_f64.finite?
+                unless value.matches?(/\A[-+]?[0-9]+(?:\.[0-9]+)?\z/) && value.to_f64.finite?
+                    Configuration.invalid
+                end
                 value.to_f64
             else
-                Configuration.invalid unless value.matches?(/\A-?[0-9]+\z/)
+                unless value.matches?(/\A-?[0-9]+\z/)
+                    Configuration.invalid
+                end
                 value.to_i64
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.constraints(entry)
             if {"duration", "size"}.includes?(entry.kind)
                 factors = entry.kind == "size" ? Default::Size : Default::Duration
-                Configuration.invalid if entry.units.empty? || !entry.units.all? { |unit| factors.has_key?(unit) }
+
+                if entry.units.empty? || !entry.units.all? { |unit| factors.has_key?(unit) }
+                    Configuration.invalid
+                end
             end
-            return unless entry.minimum || entry.maximum
-            Configuration.invalid unless Default::Numeric.includes?(entry.kind)
+            unless entry.minimum || entry.maximum
+                return
+            end
+            unless Default::Numeric.includes?(entry.kind)
+                Configuration.invalid
+            end
             low = entry.minimum.try { |v| number(entry, v) }
             high = entry.maximum.try { |v| number(entry, v) }
-            Configuration.invalid if low && high && low > high
+
+            if low && high && low > high
+                Configuration.invalid
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.valid?(entry : Entry, value : String) : Bool
-            return false if value.bytesize > 8192 || !value.valid_encoding? || Configuration::Default::Controls.matches?(value)
+            if value.bytesize > 8192 || !value.valid_encoding? || Configuration::Default::Controls.matches?(value)
+                return false
+            end
             case entry.kind
             when "boolean", "enumeration", "flag"
                 entry.values.includes?(value)
             when "integer", "decimal", "port", "duration", "size"
                 n = number(entry, value)
-                return false if entry.kind == "port" && !(1..65535).includes?(n)
-                return false if entry.minimum.try { |low| n < number(entry, low) }
-                return false if entry.maximum.try { |high| n > number(entry, high) }
+
+                if entry.kind == "port" && !(1..65535).includes?(n)
+                    return false
+                end
+                if entry.minimum.try { |low| n < number(entry, low) }
+                    return false
+                end
+                if entry.maximum.try { |high| n > number(entry, high) }
+                    return false
+                end
                 true
             when "relativepath"
                 value == "." || value.split('/').all? { |component| !component.empty? && component != "." && component != ".." }

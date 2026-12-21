@@ -55,6 +55,8 @@ module ISM
                     end
 
                     return matches.first
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Example: ism software showpatches @Archivers-Main:Unzip-6.0.0

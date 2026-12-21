@@ -17,9 +17,26 @@ module ISM
             def initialize(@component : String, @choice : String, @negative : Bool, @location : String)
             end
 
+            def checkPending(pending, previous, links, consumer)
+                key = "Component:#{@component.split(':').last}"
+
+                if choices = pending[key]?
+                    provider = Ism.registry.find(key, @choice)
+                    old = previous[key]? || [] of String
+
+                    if old.includes?(provider) != choices.includes?(provider)
+                        links[provider] = consumer
+                    end
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
             def satisfied? : Bool
                 active = Ism.registry.active?(@component, @choice)
                 active != @negative
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -31,21 +48,34 @@ module ISM
             # The graph indexes all alternatives. Installation records use only effective requirements.
             def declaredKernelDependencies
                 @kernelDependencies
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def declaredDependencies
                 @dependencies
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def effective(entries : Array(T), kernel : Bool, enabled = true) : Array(T) forall T
                 guards = @conditions
-                return entries unless guards
+
+                unless guards
+                    return entries
+                end
                 result = [] of T
+
                 entries.each_with_index do |entry, index|
                     chain = guards[{kernel, index}]?
-                    result << entry if !chain || (enabled && chain.all?(&.satisfied?))
+
+                    if !chain || (enabled && chain.all?(&.satisfied?))
+                        result << entry
+                    end
                 end
                 result
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
 
@@ -61,12 +91,15 @@ module ISM
                     raise ArgumentError.new("#{@stack.last.location} Empty component condition.")
                 end
                 @stack.clear
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def accept(line : String, path : String, number : Int32, base : Int32, kernel : Bool, index : Int32) : Bool
                 text = line.strip
                 indent = line.bytesize - line.lstrip.bytesize
                 depth = (indent - base) // 4
+
                 if indent < base || indent % 4 != 0 || depth > @stack.size || !line.starts_with?(" " * indent)
                     raise ArgumentError.new("#{path}:#{number} Use four spaces per dependency level.")
                 end
@@ -82,11 +115,14 @@ module ISM
                     return false
                 end
                 @pending = false
+
                 unless @stack.empty?
                     guards = @conditions ||= ConditionalRequirements::Conditions.new
                     guards[{kernel, index}] = @stack.dup
                 end
                 true
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
     end

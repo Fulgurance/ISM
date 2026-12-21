@@ -11,8 +11,8 @@ module ISM
                     ShortText = "-u"
                     LongText = "update"
                     Description = "Review available updates for installed software and confirm the installation plan."
-                    Usage = "#{CommandLine::Default::Name} software update"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software update"}
+                    Usage = "#{CommandLine::Default::Name} software update [name] ..."
+                    Examples = Array(String){"#{CommandLine::Default::Name} software update [name] ..."}
                     UpdateTitle = "Checking for available updates: "
 
                 end
@@ -22,14 +22,18 @@ module ISM
                             Default::LongText,
                             Default::Description,
                             usage: Default::Usage,
-                            examples: Default::Examples)
+                            examples: Default::Examples, minimumArguments: 1, multiple: true)
                 end
 
                 def start
                     Ism.beginSecurityPlanning
                     print Default::UpdateTitle
 
-                    Ism.requestedSoftwares = Ism.getSoftwaresToUpdate
+                    targets = Ism.installedTargets(ARGV[2..])
+
+                    Ism.requestedSoftwares = Ism.getSoftwaresToUpdate.select do |candidate|
+                        targets.any? { |item| item.fullName == candidate.fullName && item.slot == candidate.slot }
+                    end
 
                     #No update
                     if Ism.requestedSoftwares.empty?
@@ -43,6 +47,7 @@ module ISM
 
                     Ism.cleanCalculationAnimation
                     ISM::Core::Notification.calculationDone
+                    Ism.checkStructuralChanges(neededSoftwares)
                     Ism.validateVersionChanges(plan: neededSoftwares)
                     Ism.verifyTaskCleanup(neededSoftwares)
                     Ism.approveSecurityPlan(plan: neededSoftwares)

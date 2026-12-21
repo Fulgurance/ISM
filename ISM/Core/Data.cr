@@ -43,16 +43,22 @@ module ISM
                 module ClassMethods
                     def readData(path : String)
                         return fromData(File.read(path), path)
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                     def fromData(content : String, source : String)
                         return fromData(Data.parse(content: content, source: source))
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                     def fromData(document : Data)
                         object = new
                         object.loadData(document)
                         return object
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end
@@ -71,6 +77,8 @@ module ISM
                             end
                         {% end %}
                     {% end %}
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def writeData(io : IO, depth : Int32 = 0)
@@ -79,12 +87,16 @@ module ISM
                             Data.writeField(io, {{@type.annotation(Data::JoinedFields) ? field.name.stringify.upcase : field.name.underscore.upcase.stringify}}, @{{field.name}}, depth)
                         {% end %}
                     {% end %}
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def toData : String
                     return String.build do |io|
                         writeData(io)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -98,18 +110,24 @@ module ISM
             def self.parse(content : String, source : String) : Data
                 roots = Array(Line).new
                 parents = Array(Line).new
+
                 content.each_line.with_index(1) do |raw, number|
                     line = raw.rstrip('\n').rstrip('\r')
-                    next if line.strip.empty?
+
+                    if line.strip.empty?
+                        next
+                    end
 
                     text = line.lstrip(' ')
                     spaces = line.bytesize - text.bytesize
                     depth = spaces // Default::Indentation.size
+
                     if spaces % Default::Indentation.size != 0 || depth > parents.size || text.starts_with?('\t')
                         raise ParseError.new(Default::InvalidData % {source, number, "Invalid indentation"})
                     end
 
                     entry = Line.new(text: text, number: number)
+
                     if depth == 0
                         roots << entry
                     else
@@ -125,31 +143,44 @@ module ISM
                 end
 
                 return new(lines: roots, source: source)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def validateSections(*names : String)
                 @lines.each do |entry|
-                    invalid(entry, "Unknown section #{entry.text.inspect}") unless names.includes?(entry.text)
+                    unless names.includes?(entry.text)
+                        invalid(entry, "Unknown section #{entry.text.inspect}")
+                    end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def section(name : String) : Line?
                 found = nil
+
                 @lines.each do |entry|
                     if !Default::Section.matches?(entry.text)
                         invalid(entry, "Invalid section #{entry.text.inspect}")
                     end
 
                     if entry.text == name
-                        invalid(entry, "Repeated section #{name}") if found
+                        if found
+                            invalid(entry, "Repeated section #{name}")
+                        end
                         found = entry
                     end
                 end
                 return found
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : String.class) : String
                 return scalar(singleValue(entry))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : (String | Nil).class)
@@ -157,6 +188,8 @@ module ISM
                     return nil
                 end
                 return decode(entry, String)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : Bool.class) : Bool
@@ -167,10 +200,14 @@ module ISM
                     return false
                 end
                 invalid(entry, "Expected true or false")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : Int32.class) : Int32
                 return singleValue(entry).text.to_i32? || invalid(entry, "Expected an integer")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : Array(T).class) forall T
@@ -184,24 +221,36 @@ module ISM
                         T.fromData(Data.new(child.children, @source))
                     end
                 {% end %}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : Hash(String, T).class) forall T
                 result = Hash(String, T).new
+
                 entry.children.each do |child|
-                    invalid(child, "Expected ENTRY") if child.text != Default::Entry
+                    if child.text != Default::Entry
+                        invalid(child, "Expected ENTRY")
+                    end
                     document = Data.new(child.children, @source)
                     key = document.section(name: Default::Key) || invalid(child, "Missing KEY")
                     value = document.section(name: Default::Value) || invalid(child, "Missing VALUE")
                     name = decode(key, String)
-                    invalid(key, "Repeated key #{name.inspect}") if result.has_key?(name)
+
+                    if result.has_key?(name)
+                        invalid(key, "Repeated key #{name.inspect}")
+                    end
                     result[name] = decode(value, T)
                 end
                 return result
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def decode(entry : Line, type : T.class) forall T
                 return T.fromData(Data.new(entry.children, @source))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def singleValue(entry : Line) : Line
@@ -209,24 +258,37 @@ module ISM
                     invalid(entry, "Expected one value")
                 end
                 return entry.children.first
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Quoting only changes how the scalar is written, including exact whitespace.
             def scalar(entry : Line) : String
-                invalid(entry, "Unexpected nested value") unless entry.children.empty?
+                unless entry.children.empty?
+                    invalid(entry, "Unexpected nested value")
+                end
                 text = entry.text
-                return text.rstrip unless text.starts_with?('"')
 
-                invalid(entry, "Unterminated quoted value") unless text.ends_with?('"') && text.size > 1
+                unless text.starts_with?('"')
+                    return text.rstrip
+                end
+
+                unless text.ends_with?('"') && text.size > 1
+                    invalid(entry, "Unterminated quoted value")
+                end
                 return String.build do |output|
                     escaped = false
                     hexDigits = nil
+
                     text[1...-1].each_char do |character|
                         if digits = hexDigits
                             digits += character
                             if digits.size == 2
                                 code = digits.to_i?(16)
-                                invalid(entry, "Invalid hexadecimal escape") unless code && code <= 127
+
+                                unless code && code <= 127
+                                    invalid(entry, "Invalid hexadecimal escape")
+                                end
                                 output << code.chr
                                 hexDigits = nil
                             else
@@ -250,12 +312,18 @@ module ISM
                             output << character
                         end
                     end
-                    invalid(entry, "Incomplete escape") if escaped || hexDigits
+                    if escaped || hexDigits
+                        invalid(entry, "Incomplete escape")
+                    end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def invalid(entry : Line, message : String) : NoReturn
                 raise ParseError.new(Default::InvalidData % {@source, entry.number, message})
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.encodeScalar(value : String) : String
@@ -281,10 +349,14 @@ module ISM
                     end
                 end
                 return value
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.line(io : IO, text : String, depth : Int32)
                 io << Default::Indentation * depth << text << '\n'
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.writeField(io : IO, name : String, value, depth : Int32 = 0)
@@ -292,14 +364,20 @@ module ISM
                     line(io, name, depth)
                     writeValue(io, value, depth + 1)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.writeValue(io : IO, value : String, depth : Int32)
                 line(io, encodeScalar(value), depth)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.writeValue(io : IO, value : Bool | Int32, depth : Int32)
                 line(io, value.to_s, depth)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.writeValue(io : IO, values : Array(T), depth : Int32) forall T
@@ -312,19 +390,27 @@ module ISM
                         value.writeData(io, depth + 1)
                     end
                 {% end %}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.writeValue(io : IO, values : Hash(String, T), depth : Int32) forall T
                 values.each_with_index do |(key, value), index|
-                    io.puts if index > 0
+                    if index > 0
+                        io.puts
+                    end
                     line(io, Default::Entry, depth)
                     writeField(io, Default::Key, key, depth + 1)
                     writeField(io, Default::Value, value, depth + 1)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.writeValue(io : IO, value, depth : Int32)
                 value.writeData(io, depth)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

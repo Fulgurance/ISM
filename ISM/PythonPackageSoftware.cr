@@ -40,6 +40,8 @@ module ISM
                         deleteDirectory(filePath)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 Ism.buildSeries = String.new
             end
@@ -67,6 +69,8 @@ module ISM
                         installPythonPackage(source: mainWorkDirectoryPath, version: option.name.lchop(prefix))
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -74,12 +78,15 @@ module ISM
         def preparePythonPackage(version = String.new)
             requirement = ISM::PythonPackageSoftware::Default::PythonPackageRequirementFormat % {@information.name, @information.version}
             installPythonPackage(source: requirement, version: version)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def prepare
             super
 
             prefix = ISM::PythonPackageSoftware::Default::PythonOptionPrefix
+
             @information.options.each do |option|
                 optionName = option.name
 
@@ -87,6 +94,8 @@ module ISM
                     preparePythonPackage(version: optionName[prefix.size..-1])
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

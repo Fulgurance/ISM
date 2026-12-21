@@ -30,6 +30,8 @@ module ISM
                         ISM::Core::Security.setSystemAccess(commandLine: Ism, explicitRequest: true, locked: false)
                         ISM::Core::Notification.runningProcess(Default::SetText)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

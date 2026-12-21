@@ -44,12 +44,14 @@ module ISM
                     document = Data.parse(content: PatchInformation.readRegular(path: path), source: path)
                     document.validateSections("CATALOGUES")
                     entries = document.section("CATALOGUES")
+
                     if !entries || entries.children.empty?
                         raise ArgumentError.new(Default::TrustError % path)
                     end
 
                     entries.children.each do |line|
                         fields = line.text.split
+
                         if fields.size != 3 || !line.children.empty? || !PatchInformation::Default::DigestPattern.matches?(fields[2]) ||
                            @pins.has_key?(fields[0]) || Time.parse_utc(fields[1], "%F") + 1.day <= Time.utc
                             raise ArgumentError.new(Default::TrustError % path)
@@ -57,6 +59,8 @@ module ISM
 
                         @pins[fields[0]] = fields[2].downcase
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # A missing catalogue means no declarations. A malformed catalogue fails the operation.
@@ -64,8 +68,10 @@ module ISM
                     return @catalogues[software.fullName] ||= begin
                         path = File.join(@root, Path::SoftwaresDirectory, software.port, software.name, Vulnerability::Default::Filename)
                         pin = @pins[software.fullName]?
+
                         if File.info?(path, follow_symlinks: false)
                             content = PatchInformation.readRegular(path: path)
+
                             if pin && Digest::SHA512.hexdigest(content) != pin
                                 raise ArgumentError.new(Default::TrustError % software.fullName)
                             end
@@ -77,6 +83,8 @@ module ISM
                             Array(Vulnerability).new
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Advisory truth is fixed for one assessment. Patch verification and approval stay live.
@@ -84,21 +92,33 @@ module ISM
 
                 def relevant(software : Software::Information) : Array(Vulnerability)
                     entries = catalogue(software: software)
-                    return entries if entries.empty?
-                    key = {software.fullVersionName, software.options.compact_map { |option| option.name if option.active }}
+
+                    if entries.empty?
+                        return entries
+                    end
+                    key = {software.fullVersionName, software.options.compact_map { |option| 
+                        if option.active
+                            option.name
+                        end
+                     }}
                     @eligibility[key] ||= entries.select do |entry|
                         entry.affected(version: software.version) && entry.applies(software: software, architecture: @architecture)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Cache only identities and advisory IDs. Release the patch payloads after hashing.
                 private def verifiedPatches(software : Software::Information)
                     options = software.toSoftwareDependency.options.sort
+
                     return @verified[{software.fullVersionName, options}] ||= PatchInformation.plan(software: software).reject do |entry|
                         entry.local
                     end.map do |entry|
                         {entry.record, entry.information.cves}
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # A local patch cannot declare itself a trusted fix. All required port patches
@@ -121,6 +141,7 @@ module ISM
 
                     if remember && !installed
                         records = @expected[software.patchSelectionKey] ||= Array(PatchInformation::Applied).new
+
                         matches.each do |record, ids|
                             if !records.includes?(record)
                                 records << record
@@ -129,12 +150,16 @@ module ISM
                     end
 
                     return true
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def exposed(software : Software::Information, installed : Bool) : Bool
                     return relevant(software: software).any? do |entry|
                         entry.reaches(threshold: @threshold) && !corrected(software: software, advisory: entry, installed: installed)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # A verified backport can make a reinstall of the same release necessary.
@@ -148,6 +173,8 @@ module ISM
                             !corrected(software: installed, advisory: entry, installed: true) &&
                             corrected(software: incoming, advisory: entry, installed: false)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Only replace an automatic group default. Never change an explicit selection.
@@ -158,12 +185,18 @@ module ISM
                     end
 
                     software.optionGroups.each do |group|
-                        next if group.options.any? { |member| requested.includes?(member) }
+                        if group.options.any? { |member| requested.includes?(member) }
+                            next
+                        end
                         current = group.options.select { |member| selected.includes?(member) }
-                        next unless current.size == 1
+
+                        unless current.size == 1
+                            next
+                        end
                         fallback = current.first
 
                         trial = software.clone
+
                         trial.options.each do |option|
                             if group.options.includes?(option.name)
                                 option.active = option.name == fallback
@@ -181,6 +214,7 @@ module ISM
                         end
 
                         alternatives = group.defaultOption.empty? ? group.automaticOptions(software) : group.options
+
                         alternatives.each do |name|
                             if name == fallback
                                 next
@@ -196,6 +230,8 @@ module ISM
                             trial.disableOption(name)
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # An explicit provider always wins. Only infer a choice when an advisory
@@ -212,8 +248,10 @@ module ISM
 
                         safe = Array(String).new
                         rejected = false
+
                         choices.each do |dependency|
                             candidate = dependency.information
+
                             if !candidate.isValid
                                 next
                             end
@@ -229,6 +267,8 @@ module ISM
                             software.selectedDependencies << safe.first
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Preserve exact requests and the ordinary winner when no safer release qualifies.
@@ -244,6 +284,7 @@ module ISM
                     end
 
                     candidates = available.versions
+
                     if !requirement.empty? && requirement != ">=0.0.0"
                         candidates = available.getVersionsByCondition(condition: requirement)
                     end
@@ -260,6 +301,7 @@ module ISM
                         end
 
                         effective = candidate.clone
+
                         options.each do |name|
                             effective.enableOption(name)
                         end
@@ -270,6 +312,8 @@ module ISM
                     end
 
                     return selected
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # The generated task checks the actual bytes recorded by the installer after patching.
@@ -277,6 +321,8 @@ module ISM
                     if !required.all? { |record| software.appliedPatches.includes?(record) }
                         raise ArgumentError.new(Default::InvalidPatch % software.fullVersionName)
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -291,6 +337,7 @@ module ISM
         # The generated installer reuses the dependency selections approved in the parent process.
         def securityVersion(dependency : Software::Dependency) : String
             review = @securityAssessment
+
             if !@planningSoftware && !review && @securityVersions.empty?
                 return getAvailableSoftware(dependency.fullName).greatestVersion(condition: dependency.versionDescriptor).version
             end
@@ -298,6 +345,7 @@ module ISM
             key = {dependency.fullName, dependency.versionDescriptor, dependency.options.sort}
             pinned = @securityVersions[key]?
             available = permitted(getAvailableSoftware(dependency.fullName))
+
             if pinned && available.versions.any? { |entry| entry.version == pinned }
                 return pinned
             end
@@ -310,11 +358,14 @@ module ISM
             end
 
             preferred = review.prefer(available: available, selected: selected, requirement: dependency.versionDescriptor, options: dependency.options)
+
             if preferred.version != selected.version
                 @securityVersions[key] = preferred.version
             end
 
             return preferred.version
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

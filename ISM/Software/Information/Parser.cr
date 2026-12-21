@@ -22,7 +22,9 @@ module ISM
                         lines.each { |line| Parser.appendLineToFile(line: line, path: path) }
                         next
                     end
-                    next if ResourceSections.includes?(section)
+                    if ResourceSections.includes?(section)
+                        next
+                    end
                     case section
                     when Parser::SectionKeywords[:name]
                         Parser.appendLineToFile(line: section, path: path)
@@ -31,25 +33,33 @@ module ISM
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@version}", path: path)
                     when Parser::SectionKeywords[:architectures]
-                        next if @architectures.empty?
+                        if @architectures.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         @architectures.each do |architecture|
                             Parser.appendLineToFile(line: "    #{architecture}", path: path)
                         end
                     when Parser::SectionKeywords[:description]
-                        next if @description.empty?
+                        if @description.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@description}", path: path)
                     when Parser::SectionKeywords[:website]
-                        next if @website.empty?
+                        if @website.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
                         Parser.appendLineToFile(line: "    #{@website}", path: path)
                     when Parser::SectionKeywords[:providedEnvironment]
                         if !@providedEnvironment.empty?
                             Parser.appendLineToFile(line: section, path: path)
                             @providedEnvironment.each_with_index do |variable, index|
-                                Parser.appendLineToFile(line: "", path: path) if index > 0
+                                if index > 0
+                                    Parser.appendLineToFile(line: "", path: path)
+                                end
                                 Parser.appendLineToFile(line: "    name: #{variable.name}", path: path)
                                 Parser.appendLineToFile(line: "    value: #{variable.value}", path: path)
                                 Parser.appendLineToFile(line: "    operation: #{variable.operation}", path: path)
@@ -81,53 +91,75 @@ module ISM
                             end
                         end
                     when Parser::SectionKeywords[:installedFiles]
-                        next if @installedFiles.empty?
+                        if @installedFiles.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         @installedFiles.each_with_index do |file, index|
-                            Parser.appendLineToFile(line: "", path: path) if index > 0
+                            if index > 0
+                                Parser.appendLineToFile(line: "", path: path)
+                            end
                             Parser.appendLineToFile(line: "    path: #{Core::Data.encodeScalar(file.path)}", path: path)
                             checksum = file.checksum
+
                             if checksum
                                 Parser.appendLineToFile(line: "    checksum: #{Core::Data.encodeScalar(checksum)}", path: path)
                             end
 
-                            Parser.appendLineToFile(line: "    generatedConfiguration: true", path: path) if file.generatedConfiguration
-                            Parser.appendLineToFile(line: "    adoptedConfiguration: true", path: path) if file.adoptedConfiguration
+                            if file.generatedConfiguration
+                                Parser.appendLineToFile(line: "    generatedConfiguration: true", path: path)
+                            end
+                            if file.adoptedConfiguration
+                                Parser.appendLineToFile(line: "    adoptedConfiguration: true", path: path)
+                            end
                             distributedChecksum = file.distributedChecksum
+
                             if distributedChecksum
                                 Parser.appendLineToFile(line: "    distributedChecksum: #{Core::Data.encodeScalar(distributedChecksum)}", path: path)
                             end
 
                             retiredSoname = file.retiredSoname
+
                             if retiredSoname
                                 Parser.appendLineToFile(line: "    #{Parser::Default::RetiredSonameField}#{Core::Data.encodeScalar(retiredSoname)}", path: path)
                             end
 
                             installationPass = file.installationPass
+
                             if installationPass
                                 Parser.appendLineToFile(line: "    installationPass: #{Core::Data.encodeScalar(installationPass)}", path: path)
                             end
                         end
                     when Parser::SectionKeywords[:dependencies]
                         requirements = recipeDependencies
-                        next if requirements.all? { |dependency| @builtExcludedDependencies.includes?(dependency.fullName) }
+
+                        if requirements.all? { |dependency| @builtExcludedDependencies.includes?(dependency.fullName) }
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         requirements.each do |dependency|
-                            next if @builtExcludedDependencies.includes?(dependency.fullName)
+                            if @builtExcludedDependencies.includes?(dependency.fullName)
+                                next
+                            end
                             Parser.appendLineToFile(line: "    @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
                         end
                     when Parser::SectionKeywords[:kernelDependencies]
                         kernelRequirements = effective(@kernelDependencies, true)
-                        next if kernelRequirements.empty?
+
+                        if kernelRequirements.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         kernelRequirements.each do |kernelDependency|
                             Parser.appendLineToFile(line: "    #{kernelDependency}", path: path)
                         end
                     when Parser::SectionKeywords[:options]
-                        next if @options.empty?
+                        if @options.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         @options.each do |option|
@@ -137,13 +169,19 @@ module ISM
                             Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:active]}: #{option.active ? Parser::BoleanKeywords[:true] : Parser::BoleanKeywords[:false]}", path: path)
 
                             requirements = option.dependencies(includeInstalled: true)
-                            Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:dependencies]}:", path: path) unless requirements.empty?
+
+                            unless requirements.empty?
+                                Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:dependencies]}:", path: path)
+                            end
                             requirements.each do |dependency|
                                 Parser.appendLineToFile(line: "        @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}", path: path)
                             end
 
                             optionKernel = option.kernelDependencies
-                            Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:kernelDependencies]}:", path: path) unless optionKernel.empty?
+
+                            unless optionKernel.empty?
+                                Parser.appendLineToFile(line: "    #{Parser::OptionKeywords[:kernelDependencies]}:", path: path)
+                            end
                             optionKernel.each do |kernelDependency|
                                 Parser.appendLineToFile(line: "        #{kernelDependency}", path: path)
                             end
@@ -151,14 +189,18 @@ module ISM
                             Parser.appendLineToFile(line: "", path: path)
                         end
                     when Parser::SectionKeywords[:uniqueDependencies]
-                        next if @uniqueDependencies.empty?
+                        if @uniqueDependencies.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         @uniqueDependencies.each do |uniqueSet|
                             Parser.appendLineToFile(line: "    #{uniqueSet.join(",")}", path: path)
                         end
                     when Parser::SectionKeywords[:optionGroups]
-                        next if @optionGroups.empty?
+                        if @optionGroups.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         @optionGroups.each do |group|
@@ -169,12 +211,16 @@ module ISM
                             Parser.appendLineToFile(line: "", path: path)
                         end
                     when Parser::SectionKeywords[:selectedDependencies]
-                        next if @selectedDependencies.empty?
+                        if @selectedDependencies.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         Parser.appendLineToFile(line: "    #{@selectedDependencies.join(",")}", path: path)
                     when Parser::SectionKeywords[:allowCodependencies]
-                        next if @allowCodependencies.empty?
+                        if @allowCodependencies.empty?
+                            next
+                        end
                         Parser.appendLineToFile(line: section, path: path)
 
                         @allowCodependencies.each do |codependency|
@@ -184,6 +230,8 @@ module ISM
                         raise "Unknown section: #{section}.Aborted !"
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             module Parser
@@ -213,7 +261,7 @@ module ISM
                 end
 
                 SectionKeywords = { :components => "COMPONENTS", :provides => "PROVIDES",
-                                    :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
+                                    :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -297,8 +345,13 @@ module ISM
 
                     folder = File.dirname(path)
                     port = File.basename(File.dirname(File.dirname(folder)))
-                    raise ArgumentError.new("Obsolete PORT or invalid origin in #{path}") if file.includes?("PORT") || !PortFilter.matches?(port)
-                    raise ArgumentError.new("Reserved PORTCOMMIT in #{path}") if !installed && file.includes?("PORTCOMMIT")
+
+                    if file.includes?("PORT") || !PortFilter.matches?(port)
+                        raise ArgumentError.new("Obsolete PORT or invalid origin in #{path}")
+                    end
+                    if !installed && file.includes?("PORTCOMMIT")
+                        raise ArgumentError.new("Reserved PORTCOMMIT in #{path}")
+                    end
                     name = String.new
                     version = String.new
                     architectures = Array(String).new
@@ -355,11 +408,15 @@ module ISM
 
                             if Parser::SectionKeywords.values.includes?(line)
                                 if line == Parser::SectionKeywords[:providedEnvironment]
-                                    raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path) if providedSection
+                                    if providedSection
+                                        raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path)
+                                    end
                                     providedSection = true
                                 end
                                 if ResourceSections.includes?(line)
-                                    raise ArgumentError.new("Repeated #{line} in #{path}") if resources.has_key?(line)
+                                    if resources.has_key?(line)
+                                        raise ArgumentError.new("Repeated #{line} in #{path}")
+                                    end
                                     resources[line] = Array(String).new
                                 end
                                 currentSection = line
@@ -452,14 +509,18 @@ module ISM
                                 when Parser::SectionKeywords[:dependencies]
                                     # Saved dependencies are already resolved. Their indentation has no scope.
                                     unless installed
-                                        next unless baseBlock.accept(line, path, index + 1, 4, false, dependencies.size)
+                                        unless baseBlock.accept(line, path, index + 1, 4, false, dependencies.size)
+                                            next
+                                        end
                                     end
                                     unless (AbstractReference.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine))
                                         raise(Default::InvalidDependencyListMessage % {index + 1, path, line})
                                     end
                                     dependencies << parseDependencyDescriptor(strippedLine)
                                 when Parser::SectionKeywords[:kernelDependencies]
-                                    next unless baseBlock.accept(line, path, index + 1, 4, true, kernelDependencies.size)
+                                    unless baseBlock.accept(line, path, index + 1, 4, true, kernelDependencies.size)
+                                        next
+                                    end
                                     #It is the line declaration for kernelDependencies
                                     #We ensure the kernelDependencies pass the filter
                                     if Parser::KernelDependenciesFilter.matches?(strippedLine)
@@ -490,24 +551,32 @@ module ISM
 
                                         currentOption[Parser::OptionFieldKeywords[:active]] = strippedLine.gsub(/\A#{Parser::OptionFieldKeywords[:active]}:\s+/,"")
                                     elsif Parser::OptionDependenciesFilter.matches?(strippedLine)
-                                        raise ArgumentError.new("#{path}:#{index + 1} Repeated option dependencies.") unless currentOptionDependencies.empty?
+                                        unless currentOptionDependencies.empty?
+                                            raise ArgumentError.new("#{path}:#{index + 1} Repeated option dependencies.")
+                                        end
                                         underOptionDependenciesSubSection = true
                                         underOptionKernelDependenciesSubSection = false
 
                                     elsif Parser::OptionKernelDependenciesFilter.matches?(strippedLine)
-                                        raise ArgumentError.new("#{path}:#{index + 1} Repeated option kernel dependencies.") unless currentOptionKernelDependencies.empty?
+                                        unless currentOptionKernelDependencies.empty?
+                                            raise ArgumentError.new("#{path}:#{index + 1} Repeated option kernel dependencies.")
+                                        end
                                         underOptionDependenciesSubSection = false
                                         underOptionKernelDependenciesSubSection = true
 
                                     elsif underOptionDependenciesSubSection
-                                        next unless optionBlock.accept(line, path, index + 1, 8, false, currentOptionDependencies.size)
+                                        unless optionBlock.accept(line, path, index + 1, 8, false, currentOptionDependencies.size)
+                                            next
+                                        end
                                         if Parser::DependencyVersionFilter.matches?(strippedLine) || (AbstractReference.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine))
                                             currentOptionDependencies.push(parseDependencyDescriptor(strippedLine))
                                         else
                                             raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
                                         end
                                     elsif underOptionKernelDependenciesSubSection
-                                        next unless optionBlock.accept(line, path, index + 1, 8, true, currentOptionKernelDependencies.size)
+                                        unless optionBlock.accept(line, path, index + 1, 8, true, currentOptionKernelDependencies.size)
+                                            next
+                                        end
                                         if Parser::KernelDependenciesFilter.matches?(strippedLine)
                                             currentOptionKernelDependencies.push(strippedLine)
                                         else
@@ -591,7 +660,9 @@ module ISM
                     end
 
                     if providedSection
-                        raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path) if providedLines.empty?
+                        if providedLines.empty?
+                            raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path)
+                        end
                         ProvidedEnvironmentVariable.parse(providedLines, information)
                     end
                     information.builtExcludedDependencies = builtExcludedDependencies
@@ -605,6 +676,8 @@ module ISM
                     end
 
                     return information
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # An omitted active field starts disabled, even after an enabled option.
@@ -618,27 +691,35 @@ module ISM
                                       active: active,
                                       dependencies: dependencies.dup,
                                       kernelDependencies: kernelDependencies.dup)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Reads the path, checksum and installation pass.
                 private def self.parseInstalledFile(record : String, files : Array(InstalledFile), path : String, number : Int32)
                     document = Core::Data.new(Array(Core::Data::Line).new, path)
+
                     if record.starts_with?("path: ")
                         value = document.scalar(Core::Data::Line.new(record.lchop("path: "), number))
                         files << InstalledFile.new(path: value)
                     elsif record.starts_with?("checksum: ")
                         file = files.last?
+
                         if !file || file.checksum
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installed file checksum"})
                         end
                         file.checksum = document.scalar(Core::Data::Line.new(record.lchop("checksum: "), number))
                     elsif record == "generatedConfiguration: true" || record == "adoptedConfiguration: true"
                         file = files.last? || raise ArgumentError.new(Configuration::Default::Invalid)
-                        raise ArgumentError.new(Configuration::Default::Invalid) if file.generatedConfiguration || file.adoptedConfiguration
+
+                        if file.generatedConfiguration || file.adoptedConfiguration
+                            raise ArgumentError.new(Configuration::Default::Invalid)
+                        end
                         file.generatedConfiguration = record.starts_with?("generated")
                         file.adoptedConfiguration = !file.generatedConfiguration
                     elsif record.starts_with?("distributedChecksum: ")
                         file = files.last?
+
                         if !file || file.distributedChecksum
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, Default::UnexpectedDistributedChecksum})
                         end
@@ -646,6 +727,7 @@ module ISM
                         file.distributedChecksum = document.scalar(Core::Data::Line.new(record.lchop("distributedChecksum: "), number))
                     elsif record.starts_with?(Default::RetiredSonameField)
                         file = files.last?
+
                         if !file || file.retiredSoname
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, Default::UnexpectedRetiredSoname})
                         end
@@ -653,6 +735,7 @@ module ISM
                         file.retiredSoname = document.scalar(Core::Data::Line.new(record.lchop(Default::RetiredSonameField), number))
                     elsif record.starts_with?("installationPass: ")
                         file = files.last?
+
                         if !file || file.installationPass
                             raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installation pass"})
                         end
@@ -661,6 +744,8 @@ module ISM
                     else
                         raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Expected an installed file path"})
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 AbstractReference = /\A(Component|Implementation):([\w-]+)((?:[><=]+[0-9][\w.-]*)?)(?:\(([\w,-]+)\))?\z/
@@ -674,10 +759,14 @@ module ISM
                     version = descriptor.gsub("@#{port}:#{name}","").partition('(').first
 
                     return Dependency.new(port,name,version,options)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def self.appendLineToFile(line : String, path : String)
                     File.write(path,"#{line}\n", mode: "a")
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

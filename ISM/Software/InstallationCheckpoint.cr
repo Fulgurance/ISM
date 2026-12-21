@@ -9,6 +9,8 @@ module ISM
             @additionRequests = state.requests
             @additions = additions
             @information.appliedPatches = state.patches
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         @[Core::Data::JoinedFields]
@@ -63,22 +65,36 @@ module ISM
 
             def self.digest(path : String)
                 File.open(path) { |file| Digest::SHA512.new.update(file).hexfinal }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.directory(info : Information)
                 parts = [info.port, info.name, info.version, info.getEnabledPass.presence || Default::Final]
-                raise ArgumentError.new(Default::Invalid) unless parts.all? { |p| safe?(p) }
+
+                unless parts.all? { |p| safe?(p) }
+                    raise ArgumentError.new(Default::Invalid)
+                end
                 path = File.join(Ism.settings.rootPath, Path::InstallationCheckpointsDirectory)
+
                 parts.each do |part|
-                    raise IO::Error.new(Default::Invalid) if File.symlink?(path.rstrip('/'))
+                    if File.symlink?(path.rstrip('/'))
+                        raise IO::Error.new(Default::Invalid)
+                    end
                     path = File.join(path, part)
                 end
-                raise IO::Error.new(Default::Invalid) if File.symlink?(path)
+                if File.symlink?(path)
+                    raise IO::Error.new(Default::Invalid)
+                end
                 path
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.safe?(part : String)
                 Default::Safe.matches?(part) && part != "." && part != ".."
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.snapshot(target : Software, api : String)
@@ -105,37 +121,66 @@ module ISM
                 state.inputs[Default::Dependencies] = Digest::SHA512.hexdigest(selection.inspect)
                 state.patches = PatchInformation.plan(software: info).map(&.record)
                 state
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def incompatible(previous : InstallationCheckpoint) : String?
-                return Default::Invalid unless previous.completed == Default::Build && previous.current == Default::Prepare
-                return Default::Invalid unless previous.identity == identity && previous.pass == pass && previous.seconds >= 0
-                return Default::Invalid unless InstallationCheckpoint.safe?(previous.source) && previous.directories.values.all? { |v| InstallationCheckpoint.safe?(v) }
-                return Default::Changed if steps.empty?
-                (steps.keys | previous.steps.keys).each do |name|
-                    next if name == "shared" || Default::LateSteps.includes?(name)
-                    return Default::Method % name if previous.steps[name]? != steps[name]?
+                unless previous.completed == Default::Build && previous.current == Default::Prepare
+                    return Default::Invalid
                 end
-                return Default::Changed if previous.steps["shared"]? != steps["shared"]?
-                inputs.each { |reason, hash| return reason unless previous.inputs[reason]? == hash }
-                return Default::Patches unless previous.patches == patches
+                unless previous.identity == identity && previous.pass == pass && previous.seconds >= 0
+                    return Default::Invalid
+                end
+                unless InstallationCheckpoint.safe?(previous.source) && previous.directories.values.all? { |v| InstallationCheckpoint.safe?(v) }
+                    return Default::Invalid
+                end
+                if steps.empty?
+                    return Default::Changed
+                end
+                (steps.keys | previous.steps.keys).each do |name|
+                    if name == "shared" || Default::LateSteps.includes?(name)
+                        next
+                    end
+                    if previous.steps[name]? != steps[name]?
+                        return Default::Method % name
+                    end
+                end
+                if previous.steps["shared"]? != steps["shared"]?
+                    return Default::Changed
+                end
+                inputs.each { |reason, hash| 
+                    unless previous.inputs[reason]? == hash
+                        return reason
+                    end
+                 }
+                unless previous.patches == patches
+                    return Default::Patches
+                end
                 nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def seal
                 @integrity = ""
                 @integrity = Digest::SHA512.hexdigest(toData)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def valid?
                 recorded = @integrity
                 seal
                 recorded == @integrity
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def write(directory : String)
                 seal
                 temp = File.tempfile(".progress-", nil, dir: directory)
+
                 begin
                     temp.print(toData)
                     temp.flush
@@ -146,20 +191,30 @@ module ISM
                     temp.close
                     File.delete?(temp.path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Only remove our own cache files. Never follow a symlink or delete a complete workspace.
             def self.cleanObsolete
                 base = File.join(Ism.settings.rootPath, Path::InstallationCheckpointsDirectory).rstrip('/')
-                return unless Dir.exists?(base) && !File.symlink?(base)
+
+                unless Dir.exists?(base) && !File.symlink?(base)
+                    return
+                end
                 cleanLevel(base, Array(String).new)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.cleanLevel(path : String, parts : Array(String))
                 if parts.size < 4
                     Dir.each_child(path) do |part|
                         entry = File.join(path, part)
-                        next unless safe?(part) && File.info?(entry, follow_symlinks: false).try(&.directory?)
+
+                        unless safe?(part) && File.info?(entry, follow_symlinks: false).try(&.directory?)
+                            next
+                        end
                         cleanLevel(entry, parts + [part])
                     end
                     return
@@ -168,9 +223,13 @@ module ISM
                 record = File.join(path, Default::Record)
                 archive = File.join(path, Default::Archive)
                 recipe = File.join(Ism.settings.rootPath, Path::SoftwaresDirectory, parts[0], parts[1], parts[2], Filename::Information)
+
                 if File.file?(recipe) && File.file?(archive) && File.file?(record) && !File.symlink?(record)
                     saved = InstallationCheckpoint.readData(record) rescue nil
-                    return if saved && saved.completed == Default::Build && saved.valid?
+
+                    if saved && saved.completed == Default::Build && saved.valid?
+                        return
+                    end
                 end
                 File.delete?(record)
                 File.delete?(archive)
@@ -190,47 +249,75 @@ module ISM
 
                 private def record
                     File.join(@directory, Default::Record)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def archive
                     File.join(@directory, Default::Archive)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Invalidate before touching the target. A partial installation cannot be replayed.
                 def discard
-                    return unless Dir.exists?(@directory)
-                    raise IO::Error.new(Default::Invalid) unless @directory == InstallationCheckpoint.directory(@target.information)
+                    unless Dir.exists?(@directory)
+                        return
+                    end
+                    unless @directory == InstallationCheckpoint.directory(@target.information)
+                        raise IO::Error.new(Default::Invalid)
+                    end
                     File.delete?(record)
                     File.delete?(archive)
                     @enabled = false
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def resume(force : Bool) : Bool
                     if force
-                        Core::Notification.runningProcess(Default::Discard) if File.exists?(record)
+                        if File.exists?(record)
+                            Core::Notification.runningProcess(Default::Discard)
+                        end
                         discard
                         return false
                     end
                     unless File.exists?(record)
-                        discard if File.exists?(archive)
+                        if File.exists?(archive)
+                            discard
+                        end
                         return false
                     end
-                    return reject(Default::Invalid) unless File.file?(record) && !File.symlink?(record)
+                    unless File.file?(record) && !File.symlink?(record)
+                        return reject(Default::Invalid)
+                    end
                     previous = InstallationCheckpoint.readData(record)
-                    return reject(Default::Invalid) unless previous.valid?
+
+                    unless previous.valid?
+                        return reject(Default::Invalid)
+                    end
                     if reason = InstallationCheckpoint.snapshot(@target, @api).incompatible(previous)
                         return reject(reason)
                     end
                     additions = previous.requests.map { |request| Ism.additionSource(request: request, owner: @target.information) }
-                    return reject(Default::Sources) unless previous.inputs["additions"]? == additionDigest(additions)
-                    return reject(Default::Invalid) unless File.file?(archive) && !File.symlink?(archive)
+
+                    unless previous.inputs["additions"]? == additionDigest(additions)
+                        return reject(Default::Sources)
+                    end
+                    unless File.file?(archive) && !File.symlink?(archive)
+                        return reject(Default::Invalid)
+                    end
                     File.open(archive) do |input|
-                        return reject(Default::Invalid) unless Digest::SHA512.new.update(input).hexfinal == previous.archiveDigest
+                        unless Digest::SHA512.new.update(input).hexfinal == previous.archiveDigest
+                            return reject(Default::Invalid)
+                        end
                         input.rewind
                         @target.cleanWorkDirectoryPath
-                        return reject(Default::Invalid) unless Ism.runSystemCommand(executable: Default::Tar,
+                        unless Ism.runSystemCommand(executable: Default::Tar,
                             arguments: ["-xf", "-", "--no-same-owner"], path: @target.workDirectoryPathNoChroot,
                             input: input, quiet: true).success?
+                            return reject(Default::Invalid)
+                        end
                     end
                     @target.restoreBuildState(previous, additions)
                     @duration = previous.seconds.seconds
@@ -244,14 +331,20 @@ module ISM
                     discard
                     Core::Notification.checkpointWarning(Default::Unavailable, reason)
                     false
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 private def additionDigest(additions : Array(Information))
                     Digest::SHA512.hexdigest(additions.map { |a| {a.fullVersionName, InstallationCheckpoint.digest(a.filePath), InstallationCheckpoint.digest(a.publicKeyFilePath)} }.inspect)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def start
-                    return if @target.installerChecksums.empty?
+                    if @target.installerChecksums.empty?
+                        return
+                    end
                     Dir.mkdir_p(@directory, 0o700)
                     discard
                     @state = InstallationCheckpoint.snapshot(@target, @api)
@@ -262,7 +355,9 @@ module ISM
                 end
 
                 def advance(completed : String, current : String)
-                    return unless @enabled
+                    unless @enabled
+                        return
+                    end
                     state = @state.not_nil!
                     state.completed = completed
                     state.current = current
@@ -275,18 +370,30 @@ module ISM
                 private def spaceAvailable(work : String)
                     used = IO::Memory.new
                     free = IO::Memory.new
-                    return false unless Ism.runSystemCommand(executable: Default::Du, arguments: ["-sk", "--apparent-size", "."],
+
+                    unless Ism.runSystemCommand(executable: Default::Du, arguments: ["-sk", "--apparent-size", "."],
                         path: work, input: IO::Memory.new, capture: used, quiet: true).success?
-                    return false unless Ism.runSystemCommand(executable: Default::Df, arguments: ["-Pk", "."],
+                        return false
+                    end
+                    unless Ism.runSystemCommand(executable: Default::Df, arguments: ["-Pk", "."],
                         path: @directory, input: IO::Memory.new, capture: free, quiet: true).success?
+                        return false
+                    end
                     available = free.to_s.lines.last.split[-3].to_i64
                     available > used.to_s.split.first.to_i64 * 2 + Default::ReserveKiB
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def save(duration : Time::Span)
-                    return unless @enabled
+                    unless @enabled
+                        return
+                    end
                     state = @state.not_nil!
-                    return failed unless state.patches == @target.information.appliedPatches
+
+                    unless state.patches == @target.information.appliedPatches
+                        return failed
+                    end
                     state.directories = @target.buildDirectoryNames
                     state.separateBuild = @target.buildDirectory
                     state.source = @target.mainSourceDirectoryName
@@ -294,13 +401,18 @@ module ISM
                     state.requests = @target.additionRequests
                     state.inputs["additions"] = additionDigest(state.requests.map { |request| Ism.additionSource(request: request, owner: @target.information) })
                     work = @target.workDirectoryPathNoChroot
-                    return failed unless Dir.exists?(work) && !File.symlink?(work)
+
+                    unless Dir.exists?(work) && !File.symlink?(work)
+                        return failed
+                    end
                     unless spaceAvailable(work)
                         discard
                         return Core::Notification.checkpointWarning(Default::LowSpace)
                     end
-                    return failed unless Ism.runSystemCommand(executable: Default::Tar, arguments: ["-cf", archive, "--sparse", "."],
+                    unless Ism.runSystemCommand(executable: Default::Tar, arguments: ["-cf", archive, "--sparse", "."],
                         path: work, input: IO::Memory.new, quiet: true).success?
+                        return failed
+                    end
                     state.archiveDigest = InstallationCheckpoint.digest(archive)
                     advance(Default::Build, Default::Prepare)
                 rescue
@@ -311,6 +423,8 @@ module ISM
                     @enabled = false
                     discard
                     Core::Notification.checkpointWarning(Default::SaveFailed)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
             end
         end
@@ -322,12 +436,18 @@ module ISM
                 runningProcess(Software::InstallationCheckpoint::Default::Resume)
                 runningSubProcess(Software::InstallationCheckpoint::Default::Previous)
                 runningSubProcess(Software::InstallationCheckpoint::Default::Duration + installationDuration(duration).colorize(Colour::Default::Amber).to_s)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.checkpointWarning(message : String, reason : String? = nil)
                 marker = Default::ProcessNotificationCharacters.colorize(Colour::Default::Amber)
                 puts "#{marker} #{message}"
-                runningSubProcess(Software::InstallationCheckpoint::Default::Reason + reason.colorize(Colour::Default::Amber).to_s) if reason
+                if reason
+                    runningSubProcess(Software::InstallationCheckpoint::Default::Reason + reason.colorize(Colour::Default::Amber).to_s)
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
     end

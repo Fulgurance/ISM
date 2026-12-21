@@ -59,6 +59,8 @@ module ISM
 
             def copy_with(kind _kind = @kind, conditions _conditions = @conditions)
                 return self.class.new(kind: _kind, conditions: _conditions)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -75,6 +77,8 @@ module ISM
 
             def copy_with(file _file = @file, path _path = @path, scopes _scopes = @scopes, inheritedScopeCount _inheritedScopeCount = @inheritedScopeCount)
                 return self.class.new(file: _file, path: _path, scopes: _scopes, inheritedScopeCount: _inheritedScopeCount)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -112,21 +116,27 @@ module ISM
         # A prompt can have prerequisites that Kconfig checks when the user tries a change.
         def editableSymbols : Array(String)
             return @definitions.keys.select { |name| editableSymbol?(name: name) }.sort
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Excludes hidden, transitional and non-Boolean values from the enable/disable editor.
         def editableSymbol?(name : String) : Bool
             entries = @definitions[name]?
+
             if !entries || transitional?(name: name) || !entries.any? { |entry| !entry.prompts.empty? }
                 return false
             end
 
             return booleanOrTristate?(name: name)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads the declared Boolean or tristate type even for symbols without a prompt.
         def booleanOrTristate?(name : String) : Bool
             entries = @definitions[name]?
+
             if !entries
                 return false
             end
@@ -134,6 +144,8 @@ module ISM
             kinds = {Default::KconfigKeywords[:bool], Default::KconfigKeywords[:tristate],
                      Default::KconfigKeywords[:defBool], Default::KconfigKeywords[:defTristate]}
             return entries.any? { |entry| kinds.includes?(entry.kind) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds the type of a prompted value. Hidden and transitional symbols stay read-only.
@@ -146,6 +158,8 @@ module ISM
             end
 
             return valueKind(name: name)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads the declared scalar type even when the symbol has no writable prompt.
@@ -162,6 +176,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reports the declared scalar type for requirement validation.
@@ -173,6 +189,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reports whether Kconfig declares a symbol tristate.
@@ -183,16 +201,21 @@ module ISM
             end
 
             return false
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds a same-type replacement with one unconditional default from the old symbol.
         # Example: NEW uses "default OLD" and OLD is explicitly marked transitional.
         def transitionalReplacement(name : String) : String?
             candidates = transitionalCandidates(name: name)
+
             if candidates.size == 1
                 return candidates.first
             end
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Lists declarations that directly read the old value as their only default.
@@ -206,18 +229,22 @@ module ISM
             end
 
             old = entries.first
+
             @definitions.each do |candidateName, candidateEntries|
                 if candidateEntries.size != 1
                     next
                 end
 
                 candidate = candidateEntries.first
+
                 if !candidate.transitional && candidate.kind == old.kind && candidate.defaults == [name]
                     candidates << candidateName
                 end
             end
 
             return candidates.sort
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Identifies compatibility symbols omitted by olddefconfig when it writes the new configuration.
@@ -230,6 +257,8 @@ module ISM
             end
 
             return false
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Lists exact matches first, then prefixes and other case-insensitive matches.
@@ -237,8 +266,10 @@ module ISM
         def searchSymbols(query : String) : Array(String)
             wanted = query.upcase
             matches = @definitions.keys.select { |name| name.upcase.includes?(wanted) }
+
             return matches.sort_by do |name|
                 normalized = name.upcase
+
                 if normalized == wanted
                     {0, name}
                 elsif normalized.starts_with?(wanted)
@@ -247,6 +278,8 @@ module ISM
                     {2, name}
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Returns the first help description supplied by Kconfig.
@@ -256,30 +289,38 @@ module ISM
 
             if entries
                 entry = entries.find { |definition| !definition.help.empty? }
+
                 if entry
                     return entry.help.join("\n")
                 end
             end
 
             return ""
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Gives searches a readable label when the symbol has no help block.
         def searchDescription(name : String) : String
             help = description(name: name)
+
             if !help.empty?
                 return help
             end
 
             entries = @definitions[name]?
+
             if entries
                 label = entries.find { |definition| !definition.promptLabels.empty? }
+
                 if label
                     return label.promptLabels.first
                 end
             end
 
             return ""
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Builds a solver catalog for the reachable symbols with prompts.
@@ -323,6 +364,8 @@ module ISM
             end
 
             return {features, fixed}
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Combines visible declarations with OR and each declaration's constraints with AND.
@@ -346,6 +389,8 @@ module ISM
             end
 
             return alternatives.uniq.join(" || ")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Returns the ARCH value passed to make, which can differ from SRCARCH.
@@ -359,6 +404,8 @@ module ISM
             else
                 return sourceArchitecture(architecture: architecture)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Maps Linux architecture aliases to their Kconfig directory names.
@@ -390,6 +437,8 @@ module ISM
 
                 return architecture
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reads Kconfig files in include order and resumes each parent after its include.
@@ -411,6 +460,8 @@ module ISM
                     activePaths.delete(source.path)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             if sources
                 until sources.empty?
@@ -429,6 +480,8 @@ module ISM
             end
 
             return SourceFile.new(File.open(path), path, inherited.dup, inherited.size)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Parses from the current position until an include or the end of the file.
@@ -456,6 +509,7 @@ module ISM
                 if helpIndent
                     if helpIndent == -1 && indent > 0
                         helpIndent = indent
+
                         if current
                             current.help << stripped
                         end
@@ -536,6 +590,8 @@ module ISM
                     end
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Joins backslash-continued Kconfig statements before parsing.
@@ -571,6 +627,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Extracts type and prompt visibility from a symbol declaration.
@@ -599,6 +657,8 @@ module ISM
                 entry.promptLabels << match[1].gsub(/\\(["\\])/, "\\1")
                 entry.prompts << (match[2]? || "y")
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

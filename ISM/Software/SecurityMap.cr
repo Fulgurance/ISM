@@ -17,11 +17,15 @@ module ISM
 
             def self.fromData(content : String, source : String)
                 return fromData(Core::FieldInf.new(content, source).securityMap)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def writeData(io : IO, depth : Int32 = 0)
                 native = String.build { |buffer| super(buffer, 0) }
                 Core::FieldInf.new(native, self.class.name).writeSecurityMap(io)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def initialize( @defaultConfiguration = Software::SecurityDefaultConfiguration.new,
@@ -35,7 +39,7 @@ module ISM
                 rescue exception
                 ISM::Error.show(className: "ISM::Software::SecurityMap",
                                 functionName: "loadConfiguration",
-                                errorTitle: "Execution failure",
+                                errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: "Failed to read #{path}",
                                 exception: exception)
             end
@@ -46,13 +50,18 @@ module ISM
                 map.loadData(document)
                 map.indexDescriptors
                 return map
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Literal targets take precedence, followed by patterns in declaration order.
             def descriptor(path : String, realPath : String) : Software::SecurityDescriptor
                 type = File.info(realPath, follow_symlinks: false).directory? ? "directory" : "file"
                 selected = matchingDescriptor(path: path, type: type)
-                return selected[0] if selected
+
+                if selected
+                    return selected[0]
+                end
 
                 directory = type == "directory"
                 return Software::SecurityDescriptor.new( type: type,
@@ -62,12 +71,15 @@ module ISM
                                                         capabilities: (directory ? nil : @defaultConfiguration.capabilities),
                                                         acl: (directory ? @defaultConfiguration.acl : SecurityAcl.new(@defaultConfiguration.acl.permissions)),
                                                         selinux: @defaultConfiguration.selinux)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Ranks an exact rule above a pattern for paths shared by installed software.
             def matchingDescriptor(path : String, type : String) : Tuple(Software::SecurityDescriptor, Int32)?
                 path = path.squeeze("/")
                 entry = @targets[{type, path}]? || @targets[{nil, path}]?
+
                 if entry
                     return {entry, 2}
                 end
@@ -79,6 +91,8 @@ module ISM
                 end
 
                 return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def exactTarget(entry : Software::SecurityDescriptor) : String?
@@ -89,9 +103,14 @@ module ISM
                     return "/#{ISM::Path::ToolsDirectory.rstrip('/')}"
                 else
                     target = entry.target
-                    return nil if target && target.matches?(/[*?]/)
+
+                    if target && target.matches?(/[*?]/)
+                        return nil
+                    end
                     return target
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             protected def indexDescriptors
@@ -105,9 +124,11 @@ module ISM
                 end
 
                 selectors = Set(Tuple(String?, String)).new
+
                 @descriptors.each do |entry|
                     target = exactTarget(entry)
                     selector = target || entry.target
+
                     if !selector || (entry.type && !entry.type.in?("file", "directory"))
                         raise ArgumentError.new("Expected a security map target and a valid entry type")
                     end
@@ -132,16 +153,22 @@ module ISM
                     if target
                         @targets[{entry.type, target}] = entry
                     else
-                        raise ArgumentError.new("Patterns require an entry type") unless entry.type
+                        unless entry.type
+                            raise ArgumentError.new("Patterns require an entry type")
+                        end
                         @patterns << {compilePattern(selector), entry}
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def validateMode(mode : String)
                 unless /\A[0-7]{3,4}\z/.matches?(mode)
                     raise ArgumentError.new("Expected an octal security mode, got #{mode.inspect}")
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Match complete paths. A whole ** component can consume zero or more components.
@@ -168,6 +195,8 @@ module ISM
                     io << "\\z"
                 end
                 return Regex.new(expression)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

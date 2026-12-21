@@ -24,11 +24,7 @@ module ISM
                 return readData(path)
 
                 rescue exception
-                ISM::Error.show(className: "ISM::Software::PublicKey",
-                                functionName: "loadConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
             end
 
         end

@@ -15,6 +15,8 @@ module ISM
 
             def self.path : String
                 return File.join(Ism.settings.rootPath, Path::SettingsDirectory, Filename::SelectedKernel)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keep the exact kernel identity even while its installation is being recorded.
@@ -22,6 +24,8 @@ module ISM
                 settings = new(port: software.port, name: software.name, version: software.version)
                 Dir.mkdir_p(File.dirname(path))
                 Core::OperationGuard.publishConfiguration(path: path, configuration: settings)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.selected(identityOnly : Bool = false) : Software::Information
@@ -50,6 +54,8 @@ module ISM
                 end
 
                 return Software::Information.new
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

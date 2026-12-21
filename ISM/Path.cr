@@ -24,6 +24,9 @@ module ISM
         BuiltSoftwaresDirectory = "#{TemporaryDirectory}builtsoftwares/"
         MirrorsDirectory = "#{RuntimeDataDirectory}mirrors/"
         PatchesDirectory = "#{RuntimeDataDirectory}patches/"
+        PlanDirectory = "#{RuntimeDataDirectory}plan/"
+        RequestedFile = "#{PlanDirectory}Requested.inf"
+        AppliedFile = "#{PlanDirectory}Applied.inf"
         FavouriteGroupsDirectory = "#{RuntimeDataDirectory}favouritegroups/"
 
     end

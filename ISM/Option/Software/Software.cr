@@ -38,7 +38,7 @@ module ISM
                             Option::Software::InstallTemporary.new,
                             Option::Software::InstallWithoutCheckpoint.new,
                             Option::Software::Uninstall.new,
-                            Option::Software::Clean.new,
+                            Option::Software::Rebuild.new,
                             Option::Software::SelectDependency.new,
                             Option::Software::EnableOption.new,
                             Option::Software::DisableOption.new,

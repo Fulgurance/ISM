@@ -81,7 +81,9 @@ module ISM
                                     entries = greatestVersion.declarations(key).map do |name, fields|
                                         fields["version"]?.try { |version| "#{name} /#{version}/" } || name
                                     end
-                                    puts "#{label}: #{entries.join(", ").colorize(ISM::Core::Colour::Default::BrightMagenta)}" unless entries.empty?
+                                    unless entries.empty?
+                                        puts "#{label}: #{entries.join(", ").colorize(ISM::Core::Colour::Default::BrightMagenta)}"
+                                    end
                                 end
 
                                 #ARCHITECTURE
@@ -215,6 +217,7 @@ module ISM
                                 localPatchesText = String::Builder.new
 
                                 directory = PatchInformation.localDirectory(software: greatestVersion)
+
                                 PatchInformation.files(directory: directory).each do |patchName|
                                     localPatchesText << "#{"\n\t| ".colorize(ISM::Core::Colour::Default::Green)}#{patchName.colorize(ISM::Core::Colour::Default::SoftRed)}"
                                 end
@@ -233,6 +236,8 @@ module ISM
                         end
 
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

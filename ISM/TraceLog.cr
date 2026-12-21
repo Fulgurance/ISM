@@ -25,11 +25,7 @@ module ISM
             File.write("#{logDirectoryPath}#{Filename::TraceLog}", record, mode: "a")
 
             rescue exception
-                ISM::Error.show(className: "ISM::TraceLog",
-                                functionName: "record",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
     end

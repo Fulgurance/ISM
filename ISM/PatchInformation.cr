@@ -53,10 +53,13 @@ module ISM
         # Require an existing descriptor. For example, Gcc14.inf identifies Gcc14.patch.
         def self.loadConfiguration(path : String) : PatchInformation
             return parse(content: readRegular(path: path), path: path)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.parse(content : String, path : String) : PatchInformation
             document = Core::Data.parse(content: content, source: path)
+
             document.lines.each do |line|
                 if !Default::Fields.includes?(line.text) || line.children.any? { |child| !child.children.empty? }
                     raise ArgumentError.new(Default::Invalid % path)
@@ -66,6 +69,8 @@ module ISM
             information = fromData(document)
             information.validate(path: path)
             return information
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def validate(path : String)
@@ -74,11 +79,15 @@ module ISM
                @order < 0 || @stripLevel < 0 || !(@options & @excludedOptions).empty?
                 raise ArgumentError.new(Default::Invalid % path)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def writeConfiguration(path : String)
             validate(path: path)
             Core::OperationGuard.publishConfiguration(path: path, configuration: self)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Reject symlinks and special files before reading their contents.
@@ -91,6 +100,7 @@ module ISM
             end
 
             input = IO::FileDescriptor.new(descriptor)
+
             begin
                 if !input.info.file?
                     raise IO::Error.new(Default::InvalidPath % path)
@@ -100,6 +110,8 @@ module ISM
             ensure
                 input.close
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Every requested option must be active. An empty architecture list matches all targets.
@@ -107,6 +119,8 @@ module ISM
             return (@architectures.empty? || @architectures.includes?(architecture)) &&
                    @options.all? { |name| software.option(optionName: name) } &&
                    @excludedOptions.none? { |name| software.option(optionName: name) }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Persist the applied sequence in the installed software's own Information.inf.
@@ -132,6 +146,7 @@ module ISM
         def self.patchPath(path : String) : String
             base = File.basename(path)
             id = base
+
             if base.ends_with?(Default::DescriptorExtension)
                 id = base.chomp(Default::DescriptorExtension)
             elsif base.ends_with?(Default::PatchExtension)
@@ -147,6 +162,8 @@ module ISM
             end
 
             return File.join(File.dirname(path), "#{id}.patch")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         class Entry
@@ -172,6 +189,8 @@ module ISM
             def record : Applied
                 return Applied.new(id: @information.id, checksum: @information.checksum.downcase,
                                    local: @local, stripLevel: @information.stripLevel)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -193,6 +212,8 @@ module ISM
             end
 
             return directory
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Only matching pairs are eligible. Never pass a descriptor to the patch executable.
@@ -208,11 +229,14 @@ module ISM
             names = Dir.children(directory)
             patches = names.select { |name| name.ends_with?(Default::PatchExtension) }
             descriptors = names.select { |name| name.ends_with?(Default::DescriptorExtension) }
+
             if patches.map { |name| name.chomp(Default::PatchExtension) }.sort != descriptors.map { |name| name.chomp(Default::DescriptorExtension) }.sort
                 raise ArgumentError.new(Default::InvalidPair % directory)
             end
 
             return patches.sort
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Recipes without a source tree cannot consume a local patch.
@@ -220,6 +244,8 @@ module ISM
             if Default::NoSourceTypes.includes?(software.type)
                 raise ArgumentError.new(Default::Unsupported % software.fullVersionName)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Only installation and import receive Entry objects with verified payloads.
@@ -227,6 +253,8 @@ module ISM
             return patchFiles(software: software).map do |path, local|
                 Entry.new(path: path, local: local)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Read only the port and local directories for the selected release.
@@ -245,11 +273,14 @@ module ISM
             end
 
             return result
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # A prerequisite precedes its dependent even when it has a larger ORDER.
         def self.ordered(entries : Array(T)) : Array(T) forall T
             ids = Set(String).new
+
             entries.each do |entry|
                 if !ids.add?(entry.information.id)
                     raise ArgumentError.new(Default::Duplicate % entry.information.id)
@@ -283,17 +314,22 @@ module ISM
             end
 
             return result
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Check both the complete graph and the subset selected for this build.
         def self.plan(software : Software::Information) : Array(Entry)
             all = entries(software: software)
+
             if all.empty?
                 return all
             end
 
             ordered(entries: all)
             return selectEntries(all: all, software: software)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.selectEntries(all : Array(T), software : Software::Information) : Array(T) forall T
@@ -302,11 +338,14 @@ module ISM
             end
 
             architecture = Ism.settings.systemTargetArchitecture
+
             selected = all.select do |entry|
                 entry.information.selected(software: software, architecture: architecture)
             end
 
             return ordered(entries: selected)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

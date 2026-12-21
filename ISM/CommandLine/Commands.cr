@@ -2,13 +2,18 @@ module ISM
 
     class CommandLine
 
-        Default::Options = [ ISM::Option::Version.new,
-                             ISM::Option::Software.new,
-                             ISM::Option::System.new,
-                             ISM::Option::Port.new,
-                             ISM::Option::Security.new,
-                             ISM::Option::Settings.new,
-                             ISM::Option::Tools.new]
+        Default::Options = ISM::Error.startup do
+            [ ISM::Option::Version.new,
+              ISM::Option::Software.new,
+              ISM::Option::Plan.new,
+              ISM::Option::System::Component.new,
+              ISM::Option::System::Implementation.new,
+              ISM::Option::System::Kernel.new,
+              ISM::Option::Port.new,
+              ISM::Option::Security.new,
+              ISM::Option::Settings.new,
+              ISM::Option::Tools.new]
+        end
 
         def initialize
             initialize(options: Default::Options)
@@ -60,6 +65,7 @@ module ISM
                 if !option && index + 1 < arguments.size
                     action = arguments[index + 1]
                     option = options.find { |entry| entry.subjectFirst && entry.matches(argument: action) }
+
                     if option
                         subjectProvided = true
                         index += 1
@@ -74,6 +80,7 @@ module ISM
 
                 if option.options.empty?
                     count = arguments.size - index
+
                     if subjectProvided
                         count += 1
                     end
@@ -89,6 +96,8 @@ module ISM
                 parent = option
                 options = option.options
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Only a complete action can reach the execution and locking code.
@@ -115,6 +124,8 @@ module ISM
             end
 
             return option
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Show the available names at the level where the lookup failed.
@@ -128,17 +139,21 @@ module ISM
             end
 
             exit ISM::Core::ExitCode::InvalidArgument
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def showCommandList
             puts Default::Title
             ISM::Option::Help.new(options: @options).showHelp
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
-            when ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
+            when ISM::Option::Plan::Show, ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
@@ -158,6 +173,8 @@ module ISM
             end
 
             return nil
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # All writers share the host guard. These resources also exclude affected readers.
@@ -190,7 +207,7 @@ module ISM
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::System::Component::Activate, ISM::Option::System::Component::Deactivate, ISM::Option::System::Component::Select
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
-            when ISM::Option::Software::Install, ISM::Option::Software::Update,
+            when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Software::Clean,
                  ISM::Option::System::Kernel::Change
                 return [ISM::Core::OperationGuard::Default::Resource::Kernel]
@@ -204,6 +221,8 @@ module ISM
                 # Reserve all writable resources for an unclassified command.
                 return ISM::Core::OperationGuard::Default::Resource.values.reject { |entry| entry.installed? }
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Loads only the files used by a query. Missing databases have no entries yet.
@@ -215,7 +234,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
+            when ISM::Option::Plan::Show, ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
                 loadFavouriteSelection
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
                 loadConfigurationOwners
@@ -245,15 +264,21 @@ module ISM
             end
 
             executeOption(option: option)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Keep pending owners for collision checks. Only completed records can be selected.
         private def loadConfigurationOwners
-            loadInstalledSoftwareDatabase if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+            if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+                loadInstalledSoftwareDatabase
+            end
             loadPendingSoftwareInstallations
             if @installedSoftwares.any? { |software| software.name.empty? }
                 raise IO::Error.new(Software::Configuration::Default::UnknownOwner)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def loadReadOnlySoftwareDatabases
@@ -273,6 +298,8 @@ module ISM
             if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
                 loadPortsDatabase
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def start(option : Option)
@@ -290,6 +317,7 @@ module ISM
             when ISM::Option::Tools::CompileDependencies
                 @readOnly = true
                 @settings = Settings.loadConfiguration(createMissing: false)
+
                 if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
                     loadSoftwareDatabase
                 end
@@ -300,6 +328,7 @@ module ISM
                  ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
                 @settings = Settings.loadConfiguration
+
                 if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
                     loadSoftwareDatabase
                 end
@@ -326,11 +355,7 @@ module ISM
             executeOption(option: option)
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "start",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         # Execute the same action used to select resource locks.
@@ -347,6 +372,8 @@ module ISM
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
             end
             option.start
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         ensure
             resetTerminalTitle
         end

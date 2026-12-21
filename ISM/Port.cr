@@ -76,6 +76,8 @@ module ISM
         # Example: an absolute source path is displayed as a local port.
         def local? : Bool
             return @localDirectory || @url.starts_with?("/")
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Marks display labels without changing the software name used by the resolver.
@@ -86,6 +88,8 @@ module ISM
             end
 
             return "#{Default::RemotePrefix}#{@name}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Colours the local marker and name together wherever a port is displayed.
@@ -96,12 +100,16 @@ module ISM
             end
 
             return displayName.colorize(remoteColour).to_s
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Formats the absolute local source path for terminal notices and search.
         # Example: a path with spaces stays quoted and appears in light purple.
         def colouredLocalPath : String
             return @url.inspect.colorize(ISM::Core::Colour::Default::BrightMagenta).to_s
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Resolves the display prefix of a port without changing its registered name.
@@ -114,6 +122,8 @@ module ISM
             end
 
             return "#{Default::RemotePrefix}#{name}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Colours a registered port name and keeps the caller’s existing colour for remote ports.
@@ -126,20 +136,28 @@ module ISM
             end
 
             return ("#{Default::RemotePrefix}#{name}").colorize(remoteColour).to_s
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Colours each part of a local failure while keeping the full source path readable.
         # Example: an opening failure uses white text and a light-purple path.
         private def localFailureMessage(prefix : String, reason : String?, failureColour = ISM::Core::Colour::Default::Red) : String
             return "#{prefix.colorize(failureColour).to_s}#{colouredDisplayName}#{Default::LocalPortSourceText.colorize(failureColour).to_s}#{colouredLocalPath}#{Core::Notification.colourReasonLabels(text: "#{Default::LocalFailureReasonText}#{reason.to_s}", textColour: failureColour)}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.filePathPrefix : String
             return "#{Ism.settings.rootPath}#{Path::PortsDirectory}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.directoryPathPrefix : String
             return "#{Ism.settings.rootPath}#{Path::SoftwaresDirectory}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.exists(name : String) : Bool
@@ -154,11 +172,7 @@ module ISM
             return false
 
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "exists",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def self.delete(name : String)
@@ -179,64 +193,58 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "delete",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def self.filePath(name : String) : String
             return "#{filePathPrefix}#{name}.inf"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.directoryPath(name : String) : String
             return "#{directoryPathPrefix}#{name}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.loadConfiguration(path = filePath)
             return readData(path)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "loadConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def self.softwareNumber(name : String) : Int32
             return Dir.glob("#{self.directoryPath(name)}/*").count { |path| Dir.exists?(path) }
 
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "softwareNumber",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def filePath : String
             return "#{self.class.filePathPrefix}#{@name}.inf"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def directoryPath : String
             return "#{self.class.directoryPathPrefix}#{@name}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def softwareNumber
             return self.class.softwareNumber(@name)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def writeConfiguration
             Core::OperationGuard.publishConfiguration(path: filePath, configuration: self)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "writeConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def isAvailable : Bool
@@ -248,11 +256,7 @@ module ISM
             return result.success?
 
             rescue exception
-                ISM::Error.show(className: "ISM::Port",
-                                functionName: "isAvailable",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def setup
@@ -265,6 +269,8 @@ module ISM
             Process.run("git remote add origin #{@url}",
                         shell: true,
                         chdir: directoryPath)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Fetches a new port into a staging directory and asks about its unfamiliar keys.
@@ -318,6 +324,7 @@ module ISM
 
             rescue exception
                 reason = exception.message || exception.class.name
+
                 if local?
                     message = localFailureMessage(prefix: Default::LocalOpeningFailureText, reason: reason,
                                                   failureColour: ISM::Core::Colour::Default::White)
@@ -344,8 +351,13 @@ module ISM
             if Component.descriptor(checkoutPath, @name, "Port")["TYPE"].first != "Software"
                 Dir.children(source).reject(&.starts_with?(".")).each do |entry|
                     child = File.join(source, entry)
-                    next unless localDirectoryEntry?(child)
-                    raise ArgumentError.new("Unexpected software versions in #{child}") if Dir.children(child).any? { |name| localDirectoryEntry?(File.join(child, name)) }
+
+                    unless localDirectoryEntry?(child)
+                        next
+                    end
+                    if Dir.children(child).any? { |name| localDirectoryEntry?(File.join(child, name)) }
+                        raise ArgumentError.new("Unexpected software versions in #{child}")
+                    end
                     target = File.join(checkoutPath, entry)
                     Dir.mkdir(target)
                     copyDescriptor(child, target)
@@ -362,9 +374,12 @@ module ISM
                     next
                 end
 
-                raise ArgumentError.new("Unexpected unversioned entry in #{softwarePath}") if File.exists?(File.join(softwarePath, Filename::Information))
+                if File.exists?(File.join(softwarePath, Filename::Information))
+                    raise ArgumentError.new("Unexpected unversioned entry in #{softwarePath}")
+                end
                 advisory = Core::Security::Vulnerability::Default::Filename
                 catalogue = File.join(softwarePath, advisory)
+
                 if File.info?(catalogue, follow_symlinks: false)
                     destination = File.join(checkoutPath, softwareName)
                     Dir.mkdir_p(destination)
@@ -397,12 +412,16 @@ module ISM
             if count == 0
                 raise ArgumentError.new(Default::MissingLocalRecipes % {source})
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Identifies real directories without following links in the source tree.
         # Example: a README alongside software directories is skipped.
         private def localDirectoryEntry?(path : String) : Bool
             return File.info?(path, follow_symlinks: false).try { |info| info.directory? } || false
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Copies recipe directories and regular files without importing links or special files.
@@ -425,6 +444,8 @@ module ISM
                     raise ArgumentError.new(Default::InvalidLocalEntry % {sourcePath})
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks the staged recipe against the layout used by the installed software database.
@@ -432,26 +453,43 @@ module ISM
         private def copyDescriptor(source, destination)
             contents = PatchInformation.readRegular(path: File.join(source, Filename::Information))
             File.write(File.join(destination, Filename::Information), contents)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def validateTree(root)
             kind = Component.descriptor(root, @name, "Port")["TYPE"].first
+
             Dir.children(root).each do |entry|
-                next if entry.starts_with?(".") || entry == Filename::Information
+                if entry.starts_with?(".") || entry == Filename::Information
+                    next
+                end
                 path = File.join(root, entry)
-                next unless localDirectoryEntry?(path)
+
+                unless localDirectoryEntry?(path)
+                    next
+                end
                 if kind == "Software"
-                    raise ArgumentError.new("Unexpected unversioned entry in #{path}") if File.exists?(File.join(path, Filename::Information))
+                    if File.exists?(File.join(path, Filename::Information))
+                        raise ArgumentError.new("Unexpected unversioned entry in #{path}")
+                    end
                     Dir.children(path).each do |version|
                         folder = File.join(path, version)
-                        next unless localDirectoryEntry?(folder)
+
+                        unless localDirectoryEntry?(folder)
+                            next
+                        end
                         validateLocalRecipe(folder, entry, version)
                     end
                 else
-                    raise ArgumentError.new("Unexpected software versions in #{path}") if Dir.children(path).any? { |name| localDirectoryEntry?(File.join(path, name)) }
+                    if Dir.children(path).any? { |name| localDirectoryEntry?(File.join(path, name)) }
+                        raise ArgumentError.new("Unexpected software versions in #{path}")
+                    end
                     Component.descriptor(path, entry, kind)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def validateLocalRecipe(path : String, softwareName : String, version : String)
@@ -487,6 +525,8 @@ module ISM
             if branch.to_s.strip != "refs/heads/master"
                 raise IO::Error.new(ISM::Port::Default::MissingClonedMasterBranchMessage)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Distinguishes an already-open port from a conflicting registration or checkout.
@@ -522,12 +562,16 @@ module ISM
             end
 
             return Default::OpenResult::AlreadyOpen
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Stops port opening from replacing an existing registration or checkout.
         # Example: an already open port can be updated with port synchronize.
         private def openingDestinationExists? : Bool
             return !!File.info?(filePath, follow_symlinks: false) || !!File.info?(directoryPath, follow_symlinks: false)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         private def acceptKey(entry : ISM::Software::PublicKey) : Bool
@@ -535,6 +579,8 @@ module ISM
             answer = Ism.getUserAgreement
             puts
             answer
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Prompts once per distinct INF record and keeps approvals pending until all are accepted.
@@ -562,6 +608,8 @@ module ISM
             end
 
             return newEntries
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds public key INF files in the port's software/version directories.
@@ -601,6 +649,8 @@ module ISM
             end
 
             return paths
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Registers the checked-out port after approval and serializes competing opens.
@@ -633,6 +683,8 @@ module ISM
             ensure
                 lock.close
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks for a Git checkout with a commit, even if its working tree is empty.
@@ -650,20 +702,29 @@ module ISM
                                  chdir: directoryPath, output: Process::Redirect::Close,
                                  error: Process::Redirect::Close)
             return result.success?
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Counts package names that have at least one version's information file.
         # Example: two versions of curl and a README count as one package.
         def availableSoftwareCount : Int32
             availableSoftwareCount { |_| }
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def availableSoftwareCount(& : String ->) : Int32
             return Dir.children(directoryPath).count do |entry|
                 found = hasSoftwareVersion?(softwarePath: File.join(directoryPath, entry))
-                yield entry if found
+
+                if found
+                    yield entry
+                end
                 found
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Finds an ISM version entry without reading its metadata or installer.
@@ -673,10 +734,14 @@ module ISM
                 return false
             end
 
-            return true if File.file?(File.join(softwarePath, Filename::Information))
+            if File.file?(File.join(softwarePath, Filename::Information))
+                return true
+            end
             return Dir.children(softwarePath).any? do |version|
                 File.file?(File.join(softwarePath, version, Filename::Information))
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Fetches the registered port and updates its checkout only when the revision changes.
@@ -723,12 +788,15 @@ module ISM
                     FileUtils.rm_r(staging)
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Replaces the snapshot under the port lock and restores it if publication fails.
         # Example: staging an update cannot replace a different port registration.
         private def publishLocalRefresh(staging : String, checkout : String, keyring : Core::Security::Keyring, newEntries : Array(ISM::Software::PublicKey))
             lockPath = File.join(Ism.settings.rootPath, Path::KeyringDirectory, ".port-open.lock")
+
             File.open(lockPath, "a") do |lock|
                 lock.flock_exclusive
                 registered = self.class.readData(filePath)
@@ -739,6 +807,7 @@ module ISM
 
                 keyring.addEntries(newEntries: newEntries)
                 previous = File.join(staging, "previous")
+
                 if File.info?(directoryPath, follow_symlinks: false)
                     File.rename(directoryPath, previous)
                 end
@@ -757,6 +826,8 @@ module ISM
                     raise exception
                 end
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Fetches master and updates the registered checkout when the commit changes.
@@ -768,6 +839,7 @@ module ISM
                                   failure: Default::CouldNotFetchMasterText)
 
             nextRevision = synchronizationRevision(path: path, reference: "FETCH_HEAD", failure: Default::CouldNotResolveTheFetchedCommitText)
+
             if !nextRevision || previousRevision == nextRevision
                 validateTree(path)
                 return
@@ -777,14 +849,19 @@ module ISM
             stage = File.join(File.dirname(path), "#{Default::OpeningDirectoryPrefix}#{Random::Secure.hex(12)}")
             Dir.mkdir(stage, 0o700)
             candidate = File.join(stage, @name)
+
             begin
                 runSynchronizationGit(path: path, arguments: ["worktree", "add", "--detach", candidate, nextRevision])
                 validateTree(candidate)
             ensure
-                runSynchronizationGit(path: path, arguments: ["worktree", "remove", "--force", candidate]) if File.exists?(File.join(candidate, ".git"))
+                if File.exists?(File.join(candidate, ".git"))
+                    runSynchronizationGit(path: path, arguments: ["worktree", "remove", "--force", candidate])
+                end
                 FileUtils.rm_rf(stage)
             end
             updateSynchronizationCheckout(path: path, revision: nextRevision)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Initializes a new port directory and reuses a checkout already opened by ISM.
@@ -795,6 +872,8 @@ module ISM
             if !File.exists?(File.join(path, ".git"))
                 runSynchronizationGit(path: path, arguments: ["init"], failure: Default::CouldNotInitializeTheGitCheckoutText)
             end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Returns the commit resolved by a Git reference, or nil if it is missing.
@@ -808,6 +887,8 @@ module ISM
             end
 
             return output.to_s.strip
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Checks out the fetched commit and protects local edits and untracked files.
@@ -823,6 +904,8 @@ module ISM
 
             runSynchronizationGit(path: path, arguments: ["checkout", "--quiet", "--no-overwrite-ignore", "-B", "master", revision],
                                   failure: Default::CouldNotCheckOutTheFetchedCommitText)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Runs Git with separate arguments in the port directory.
@@ -837,6 +920,8 @@ module ISM
             end
 
             return result.success?
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         # Shows Git's reason without printing credentials, URL queries or control characters.
@@ -851,6 +936,8 @@ module ISM
             end
 
             return detail
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

@@ -57,6 +57,8 @@ module ISM
                     gitDirectory = File.exists?(File.join(path, ".git"))
                     bareRepository = File.file?(File.join(path, "HEAD")) && Dir.exists?(File.join(path, "objects"))
                     return ISM::Port.new(name: name, url: path, localDirectory: !gitDirectory && !bareRepository)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Prints local opening notices with a coloured name and full source path.
@@ -64,6 +66,8 @@ module ISM
                 private def localPortNotice(prefix : String, port : ISM::Port) : String
                     colour = ISM::Core::Colour::Default::White
                     return "#{prefix.colorize(colour).to_s}#{port.colouredDisplayName}#{ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s}#{port.colouredLocalPath}"
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 # Opens the requested port and identifies local sources in the notification.

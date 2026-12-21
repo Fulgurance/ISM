@@ -13,10 +13,10 @@ module ISM
                         ShortText = "-s"
                         LongText = "search"
                         Description = "Search kernel symbols and show their descriptions, supported states and current values."
-                        Usage = "#{CommandLine::Default::Name} system kernel search [kerneloption]"
+                        Usage = "#{CommandLine::Default::Name} kernel search [kerneloption]"
                         Examples = Array(String){
-                            "#{CommandLine::Default::Name} system kernel search CONFIG_USB",
-                            "#{CommandLine::Default::Name} system kernel search CONFIG_USB_XHCI_HCD"
+                            "#{CommandLine::Default::Name} kernel search CONFIG_USB",
+                            "#{CommandLine::Default::Name} kernel search CONFIG_USB_XHCI_HCD"
                         }
                         NoKernelText = "Select a kernel before searching its symbols."
                         NoMatchesText = "No kernel symbols match %s."
@@ -42,7 +42,7 @@ module ISM
 
                     # Searches by symbol name, accepting both USB and CONFIG_USB.
                     def start
-                        argument = ARGV[3]?
+                        argument = ARGV[2]?
 
                         if !argument
                             showHelp
@@ -50,7 +50,8 @@ module ISM
                         end
 
                         query = argument.strip.upcase.lchop("CONFIG_")
-                        if ARGV.size != 4 || query.empty?
+
+                        if ARGV.size != 3 || query.empty?
                             showHelp
                             Ism.exitProgram(code: ISM::Core::ExitCode::InvalidArgument)
                         end
@@ -88,6 +89,7 @@ module ISM
                                    end
                             View.row(widths, {"CONFIG_#{name}", value, type}, {Paint::Purple, colour, Paint::White})
                             description = catalog.searchDescription(name: name).presence || Default::NoDescriptionText
+
                             View.wrap(View.safe(description), Math.max(2, Core::Notification.outputTerminalSize.first - 5)).each do |line|
                                 puts "    #{line.colorize(Paint::DarkGray)}"
                             end
@@ -115,6 +117,8 @@ module ISM
                         else
                             return Default::StringValue
                         end
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                     # Separates the failed search message from its reason with a blank line.
@@ -127,6 +131,8 @@ module ISM
                         puts
                         puts "#{label} #{reason.colorize(red)}"
                         Ism.exitProgram(code: ISM::Core::ExitCode::KernelSearchFailure)
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end

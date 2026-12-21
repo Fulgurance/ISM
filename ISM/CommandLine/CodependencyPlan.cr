@@ -22,11 +22,19 @@ module ISM
             # remain in the global graph and always point to completed builds.
             private def missing?(request : Request, ready : Inventory) : Bool
                 key = request.hiddenName
-                return false unless @targets.has_key?(key)
+
+                unless @targets.has_key?(key)
+                    return false
+                end
                 provider = ready[key]?
-                return true unless provider
+
+                unless provider
+                    return true
+                end
                 # Explicit feature requests must wait for the final variant.
                 !request.options.empty? && !@targets[key].same?(provider)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def authorized? : Bool
@@ -37,39 +45,60 @@ module ISM
                             request.options.all? { |name| target.option(name) })
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Remove only active optional requirements that currently cannot be
             # met. A mandatory edge to the same target will still block this build.
             private def reduced(node : Info, ready : Inventory) : Info?
-                return nil if node.type == "VirtualSoftware"
+                if node.type == "VirtualSoftware"
+                    return nil
+                end
                 candidate = node.clone
                 removed = false
+
                 candidate.options.each do |option|
-                    next unless option.active && !option.isPass
+                    unless option.active && !option.isPass
+                        next
+                    end
                     if option.dependencies(includeInstalled: true).any? { |request| missing?(request, ready) }
                         option.active = false
                         removed = true
                     end
                 end
-                return nil unless removed
+                unless removed
+                    return nil
+                end
                 candidate.optionGroups.each do |group|
                     selected = group.options.select { |name| candidate.option(name) }
-                    return nil if group.conflict(candidate.fullVersionName, selected)
+
+                    if group.conflict(candidate.fullVersionName, selected)
+                        return nil
+                    end
                 end
-                return nil unless candidate.getMissingSelectedDependencies.empty?
+                unless candidate.getMissingSelectedDependencies.empty?
+                    return nil
+                end
                 @manager.resolveBuildEnvironment(candidate)
                 original = @requirements[node.hiddenName]
+
                 candidate.dependencies(includeInstalled: true).each do |request|
-                    return nil if missing?(request, ready)
-                    return nil unless original.any? do |edge|
+                    if missing?(request, ready)
+                        return nil
+                    end
+                    unless original.any? do |edge|
                         edge.hiddenName == request.hiddenName && edge.options == request.options &&
                             edge.versionDescriptor == request.versionDescriptor
                     end
+                        return nil
+                    end
                 end
                 if review = @manager.securityAssessment
-                    return nil if review.policy == Core::Security::Assessment::Default::Strict &&
+                    if review.policy == Core::Security::Assessment::Default::Strict &&
                         review.exposed(software: candidate, installed: false)
+                        return nil
+                    end
                 end
                 candidate
             rescue Core::BuildEnvironment::Conflict
@@ -78,12 +107,25 @@ module ISM
 
             private def reusable?(candidate : Info) : Bool
                 installed = @installed[candidate.hiddenName]?
-                return false unless installed && !installed.passEnabled && !@manager.blocked?(installed)
-                return false if @manager.versionReplacements.has_value?(installed.fullVersionName)
-                return false if @manager.buildChanged?(installed: installed)
-                return false unless installed.selectedDependencies == candidate.selectedDependencies
-                return false if @manager.securityAssessment.try(&.exposed(software: installed, installed: true))
+
+                unless installed && !installed.passEnabled && !@manager.blocked?(installed)
+                    return false
+                end
+                if @manager.versionReplacements.has_value?(installed.fullVersionName)
+                    return false
+                end
+                if @manager.buildChanged?(installed: installed)
+                    return false
+                end
+                unless installed.selectedDependencies == candidate.selectedDependencies
+                    return false
+                end
+                if @manager.securityAssessment.try(&.exposed(software: installed, installed: true))
+                    return false
+                end
                 @manager.softwareIsInstalled(candidate)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Completing a ready release can only add capabilities. Take all
@@ -91,54 +133,90 @@ module ISM
             private def finishReady(state : State)
                 loop do
                     changed = false
+
                     @members.each do |node|
                         key = node.hiddenName
-                        next if node.same?(state.ready[key]?)
-                        next if @requirements[key].any? { |request| missing?(request, state.ready) }
+
+                        if node.same?(state.ready[key]?)
+                            next
+                        end
+                        if @requirements[key].any? { |request| missing?(request, state.ready) }
+                            next
+                        end
                         state.ready[key] = node
                         state.steps << node
                         changed = true
                     end
-                    break unless changed
+                    unless changed
+                        break
+                    end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Minimize temporary builds first, then disabled options. Installed
             # variants cost zero. Never replace a variant with a weaker one.
             def solve : Array(Info)?
-                return nil unless authorized?
+                unless authorized?
+                    return nil
+                end
                 queue = [State.new(Inventory.new, [] of Info, {0, 0})]
                 seen = Set(Array(Array(String)?)).new
+
                 until queue.empty?
                     @manager.playCalculationAnimation
                     state = queue.delete_at(queue.each_index.min_by { |i| queue[i].score })
                     finishReady(state)
-                    return state.steps if @members.all? { |node| node.same?(state.ready[node.hiddenName]?) }
-                    signature = @members.map do |node|
-                        state.ready[node.hiddenName]?.try &.options.compact_map { |option| option.name if option.active }
+                    if @members.all? { |node| node.same?(state.ready[node.hiddenName]?) }
+                        return state.steps
                     end
-                    next unless seen.add?(signature)
+                    signature = @members.map do |node|
+                        state.ready[node.hiddenName]?.try &.options.compact_map { |option| 
+                            if option.active
+                                option.name
+                            end
+                         }
+                    end
+                    unless seen.add?(signature)
+                        next
+                    end
                     @members.each do |node|
                         key = node.hiddenName
                         current = state.ready[key]?
-                        next if node.same?(current)
+
+                        if node.same?(current)
+                            next
+                        end
                         variant = reduced(node, state.ready)
-                        next unless variant
+
+                        unless variant
+                            next
+                        end
                         if current
-                            next unless current.options.all? { |option| !option.active || variant.option(option.name) }
-                            next unless variant.options.any? { |option| option.active && !current.option(option.name) }
+                            unless current.options.all? { |option| !option.active || variant.option(option.name) }
+                                next
+                            end
+                            unless variant.options.any? { |option| option.active && !current.option(option.name) }
+                                next
+                            end
                         end
                         installed = !current && reusable?(variant)
                         ready = state.ready.dup
                         ready[key] = variant
                         steps = state.steps.dup
-                        steps << variant unless installed
+
+                        unless installed
+                            steps << variant
+                        end
                         disabled = node.options.count { |option| option.active && !variant.option(option.name) }
                         score = {state.score[0] + (installed ? 0 : 1), state.score[1] + disabled}
                         queue << State.new(ready, steps, score)
                     end
                 end
                 nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
     end

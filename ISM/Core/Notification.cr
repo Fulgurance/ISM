@@ -125,7 +125,7 @@ module ISM
                 ErrorRunSystemCommandUnknownError = "#{CommandLine::Default::Name.capitalize} encountered an error with the last executed command, but was not able to record it. The reason is unknown."
 
                 TemporaryLabel = " (Temporary)"
-                TemporaryNotice = "No new favourites will be added. Existing memberships are preserved. Cleanup may remove unneeded software."
+                TemporaryNotice = "Explicit requests remain unchanged. Plan cleanup may remove unneeded software."
                 AdditionalVersionText = "Additional Version"
                 DowngradeText = "Downgrade"
                 UpgradeText = "Upgrade"
@@ -189,14 +189,20 @@ module ISM
 
             def self.ranAsSuperUserError
                 error(Default::RanAsSuperUserText, nil, title: "Cannot start ISM")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.notRanAsMemberOfIsmGroupError
                 error(Default::NotRanAsMemberOfIsmGroupText, nil, title: "Access denied")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.unknownArgumentError(argument : String = ARGV.first?.to_s)
                 error("Unknown argument #{argument.inspect}.", nil, title: "Invalid command", action: "Run ism help to see the available commands.")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reports contention without touching logs, the terminal title or target state.
@@ -207,6 +213,8 @@ module ISM
                     reason = Default::OperationBusyResourceReason % {Default::OperationBusyResources[resource.to_s]}
                 end
                 error(reason, nil, title: Default::OperationBusyText, action: Default::OperationBusyAdvice)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Colours each Reason label while preserving the surrounding message colour.
@@ -225,6 +233,8 @@ module ISM
                 end
 
                 return text.gsub(Default::ReasonLabel, label)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints a process notification with a green marker, or red for a failure.
@@ -237,17 +247,24 @@ module ISM
                     marker = Default::ProcessNotificationCharacters.colorize(ISM::Core::Colour::Default::Green)
                     puts "#{marker} #{message}"
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.runningSubProcess(message : String)
                 printTaskNotification(message: "\t#{"|".colorize(ISM::Core::Colour::Default::Green)} #{message}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.colourVersionComparisons(text : String, colour : Colour::Value) : String
-                return text.colorize(colour).to_s unless Default::VersionComparison.matches?(text)
+                unless Default::VersionComparison.matches?(text)
+                    return text.colorize(colour).to_s
+                end
 
                 String.build do |output|
                     offset = 0
+
                     text.scan(Default::VersionComparison) do |match|
                         if match.byte_begin > offset
                             output << text.byte_slice(offset, match.byte_begin - offset).colorize(colour)
@@ -259,6 +276,8 @@ module ISM
                         output << text.byte_slice(offset, text.bytesize - offset).colorize(colour)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.error(message : String, error, title : String = "ISM error", logPath : String? = nil, action : String? = nil)
@@ -282,6 +301,8 @@ module ISM
                     STDOUT.flush
                     STDERR.puts report
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints a notification outside the installation pane while command output keeps its own view.
@@ -289,6 +310,8 @@ module ISM
             private def self.printTaskNotification(message : String)
                 InstallationOutput.signalTaskNotification(event: "notification")
                 puts message
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 InstallationOutput.signalTaskNotification(event: "end-notification")
             end
@@ -299,6 +322,8 @@ module ISM
                 white = Colorize.with.fore(ISM::Core::Colour::Default::White)
                 text = text.gsub(Default::ForegroundColourReset, "#{Default::ForegroundColourReset}#{white.ansi_escape}")
                 printTaskNotification(message: text.colorize(ISM::Core::Colour::Default::White).to_s)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Accepts explicit approval and defaults to no on EOF or redirected input.
@@ -309,10 +334,13 @@ module ISM
 
                 printQuestion(question: question)
                 answer = STDIN.gets
+
                 if answer
                     answer = answer.strip.downcase
                 end
                 return answer == "y" || answer == "yes"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reads a tristate build mode. Redirected runs and an empty reply use built-in.
@@ -331,6 +359,7 @@ module ISM
                           "1".colorize(Colour::Default::Amber), " / ", "2 ".colorize(Colour::Default::Amber)
                     STDOUT.flush
                     answer = STDIN.gets
+
                     if !answer
                         puts
                         return nil
@@ -345,6 +374,8 @@ module ISM
                         kernelResolutionMessage(message: Default::KernelOptionEnableChoiceHelpText)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reads a value without trimming any string content.
@@ -352,20 +383,27 @@ module ISM
                 STDOUT.print(prompt.colorize(ISM::Core::Colour::Default::Amber))
                 STDOUT.flush
                 answer = STDIN.gets(chomp: true)
+
                 if !answer
                     puts
                 end
 
                 return answer
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.usedKernelReplacements(used : Hash(String, String))
-                return if used.empty?
+                if used.empty?
+                    return
+                end
 
                 runningSubProcess(Default::UsingKernelReplacements)
                 used.each do |original, replacement|
                     runningSubProcess(colourKernelSymbols("CONFIG_#{original} -> CONFIG_#{replacement}"))
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Gives kernel symbols the same red as software versions.
@@ -373,6 +411,8 @@ module ISM
                 return text.gsub(Default::KernelSymbolPattern) do |symbol|
                     symbol.colorize(ISM::Core::Colour::Default::SoftwareVersion).to_s
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Leaves a blank line before the result outside the installation pane.
@@ -385,6 +425,8 @@ module ISM
                 end
 
                 printTaskNotification(message: "\n#{text}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reports the selected symbol and value using the standard setting notification.
@@ -395,6 +437,7 @@ module ISM
 
                 if value
                     setting = value.colorize(colour)
+
                     if saved
                         result = enabled ? Default::KernelOptionEnabledText : Default::KernelOptionDisabledText
                     else
@@ -407,6 +450,8 @@ module ISM
 
                 puts
                 runningProcess(message: message, failed: !saved)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Asks for a Boolean change and returns only the chosen action and symbol.
@@ -414,6 +459,7 @@ module ISM
                 loop do
                     printQuestion(question: Default::KernelEditQuestion, choices: Default::KernelEditChoices)
                     action = STDIN.gets
+
                     if !action
                         return nil
                     end
@@ -421,12 +467,14 @@ module ISM
                     case action.strip.downcase
                     when "e", "enable"
                         symbol = readKernelSymbol(prompt: Default::KernelEnablePrompt, symbols: symbols)
+
                         if symbol
                             return "e #{symbol}"
                         end
                         return nil
                     when "d", "disable"
                         symbol = readKernelSymbol(prompt: Default::KernelDisablePrompt, symbols: symbols)
+
                         if symbol
                             return "d #{symbol}"
                         end
@@ -435,6 +483,8 @@ module ISM
                         return nil
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Shows the candidates in the same order used by the number prompt.
@@ -443,6 +493,8 @@ module ISM
                     number = (index + 1).to_s.colorize(ISM::Core::Colour::Default::Green)
                     kernelResolutionMessage(message: Default::KernelReplacementNumberFormat % {number, symbol})
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reads a numbered choice on the terminal. An empty answer cancels.
@@ -450,6 +502,8 @@ module ISM
                 STDOUT.print(Default::KernelReplacementNumberPrompt.colorize(ISM::Core::Colour::Default::Amber))
                 STDOUT.flush
                 return STDIN.gets(chomp: true)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             @@kernelInputMode : LibC::Termios? = nil
@@ -463,6 +517,8 @@ module ISM
                     LibC.tcsetattr(STDIN.fd, LibC::TCSANOW, pointerof(savedMode))
                     @@kernelInputMode = nil
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reads a single symbol with Tab completion and restores normal input on exit.
@@ -485,6 +541,7 @@ module ISM
                     drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
                     loop do
                         key = input.read_byte
+
                         case key
                         when 9
                             entry, listMatches = completeKernelSymbol(entry: entry, symbols: symbols, listMatches: listMatches)
@@ -513,6 +570,8 @@ module ISM
                         drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 restoreKernelInputMode
             end
@@ -520,17 +579,21 @@ module ISM
             # Accepts the characters that can occur in a Kconfig symbol.
             private def self.kernelSymbolKey?(key : UInt8) : Bool
                 return (48..57).includes?(key) || (65..90).includes?(key) || (97..122).includes?(key) || key == 95
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Completes a unique name or common prefix, then lists matches on a second Tab.
             private def self.completeKernelSymbol(entry : String, symbols : Array(String), listMatches : Bool) : Tuple(String, Bool)
                 matches = symbols.select { |symbol| symbol.starts_with?(entry) }
+
                 if matches.empty?
                     STDOUT.print("\a")
                     return {entry, false}
                 end
 
                 prefix = commonKernelSymbolPrefix(first: matches.first, last: matches.last)
+
                 if prefix.bytesize > entry.bytesize || matches.size == 1
                     return {prefix, false}
                 end
@@ -546,15 +609,20 @@ module ISM
                 end
 
                 return {entry, true}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Sorted names place all differences between the first and last match.
             private def self.commonKernelSymbolPrefix(first : String, last : String) : String
                 length = 0
+
                 while length < first.bytesize && length < last.bytesize && first.byte_at(length) == last.byte_at(length)
                     length += 1
                 end
                 return first.byte_slice(0, length)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Marks complete editable names green and all other input red.
@@ -572,16 +640,24 @@ module ISM
                 visible = entry[Math.max(0, entry.size - available)..]
                 STDOUT.print("\r\e[2K#{label.colorize(Colour::Default::Amber)}#{visible.colorize(colour)}")
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.errorHeading(title : String, installation : Bool = false) : String
-                return (installation ? "  #{title}" : title) unless Colorize.enabled?
+                unless Colorize.enabled?
+                    return (installation ? "  #{title}" : title)
+                end
                 heading = " #{title} ".colorize(Colour::Default::White).back(Colour::Default::ErrorBackground).to_s
                 installation ? "  #{heading}" : heading
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.internalError(error : String, path : String)
                 taskBuildError(error: error, path: path)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.informationsTitle(name : String, version : String)
@@ -595,26 +671,38 @@ module ISM
                 puts separatorText
                 puts text
                 puts separatorText
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.information(message : String)
                 puts "[#{"Info".colorize(ISM::Core::Colour::Default::Green)}] #{message}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.informationCode(message : String)
                 puts "#{message.colorize(ISM::Core::Colour::Default::Magenta).back(ISM::Core::Colour::Default::MessageBackground)}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.download(softwareInformation : Software::Information)
                 runningProcess("#{Default::DownloadText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.downloadAddition(archive : String)
                 runningSubProcess(Default::DownloadAdditionText % archive.colorize(Colour::Default::Green))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.setupChrootPermissions
                 runningSubProcess(Default::SetupChrootPermissionsText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.applyBootstrapSecurityMaps(deferUnavailableAccounts : Bool)
@@ -623,87 +711,129 @@ module ISM
                 else
                     runningSubProcess(Default::FinishInstalledSecurityMapsText)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.mountChrootPath(path : String)
                 runningSubProcess(Default::MountTargetText % path.colorize(Colour::Default::Red))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.prepareChrootNetwork
                 runningSubProcess(Default::PrepareChrootNetworkText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.check(softwareInformation : Software::Information)
                 runningProcess("#{Default::CheckText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.checkIntegrity
                 runningSubProcess("#{Default::CheckIntegrityText.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.checkAuthenticity
                 runningSubProcess("#{Default::CheckAuthenticityText.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.checkIntegrityFile(file : String)
                 runningSubProcess("#{Default::CheckIntegrityFileText} #{file.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.checkAuthenticityFile(file : String)
                 runningSubProcess("#{Default::CheckAuthenticityFileText} #{file.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.extract(softwareInformation : Software::Information)
                 runningProcess("#{Default::ExtractText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.extractAdditions
                 runningProcess(Default::ExtractAdditionsText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.patch(softwareInformation : Software::Information)
                 runningProcess("#{Default::PatchText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.applyingPatch(entry : PatchInformation::Entry)
                 label = entry.local ? Default::LocalPatchText : Default::ApplyingPatchText
                 runningSubProcess("#{label}#{entry.information.id.colorize(Colour::Default::Yellow)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.prepare(softwareInformation : Software::Information)
                 runningProcess("#{Default::PrepareText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.configure(softwareInformation : Software::Information)
                 runningProcess("#{Default::ConfigureText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.build(softwareInformation : Software::Information)
                 runningProcess("#{Default::BuildText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.prepareInstallation(softwareInformation : Software::Information)
                 runningProcess("#{Default::PrepareInstallationText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.stripFiles
                 runningSubProcess(Default::StripFilesText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.applySecurityMap
                 runningSubProcess(Default::ApplySecurityMapText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.deploy
                 runningSubProcess(Default::DeployText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.updateSystemCache
                 runningSubProcess(Default::UpdateSystemCacheText)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.install(softwareInformation : Software::Information)
                 runningProcess("#{Default::InstallText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.updateKernelOptionsDatabase(softwareInformation : Software::Information)
@@ -711,24 +841,34 @@ module ISM
                 marker = Default::ProcessNotificationCharacters.colorize(green)
                 name = softwareInformation.name.colorize(green)
                 printTaskNotification(message: "#{marker} #{Default::UpdateKernelOptionsDatabaseText}#{name}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.recordNeededKernelOptions
                 kernelName = (Ism.selectedKernel.name == "" ? Default::FuturKernelText : Ism.selectedKernel.name )
 
                 runningProcess("#{Default::RecordNeededKernelOptionsText}#{kernelName.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.clean(softwareInformation : Software::Information)
                 runningProcess("#{Default::CleanText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.uninstall(softwareInformation : Software::Information)
                 runningProcess("#{Default::UninstallText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.downloadError(link : String, error = nil)
                 self.error("#{Default::ErrorDownloadText}#{link}", error, title: "Download failed")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.runSystemCommandError(arguments : String, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, error = nil)
@@ -758,35 +898,51 @@ module ISM
 
                 self.error(message, error, title: "System command failed")
                 InstallationOutput.signalTaskNotification(event: InstallationOutput::Default::ReportEnd)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.noMatchFound(wrongArguments : Array(String))
                 error(Default::NoMatchFound + wrongArguments.join(", "), nil, title: "Software unavailable", action: Default::NoMatchFoundAdvice)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.softwareNotInstalled(wrongArguments : Array(String))
                 error(Default::SoftwareNotInstalled + wrongArguments.join(", "), nil, title: "Removal cannot start", action: nil)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.noVersionAvailable(wrongArguments : Array(String))
                 error(Default::NoVersionAvailable + wrongArguments.join(", "), nil, title: "No compatible version", action: Default::NoVersionAvailableAdvice)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.noUpdatesAvailable
                 puts "#{Default::NoUpdate.colorize(ISM::Core::Colour::Default::Green)}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.noCleaningRequired
                 puts "#{Default::NoCleaningRequiredMessage.colorize(ISM::Core::Colour::Default::Green)}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.softwareStillRequired(wrongArguments : Array(String))
                 error(Default::SoftwareNeeded + wrongArguments.join(", "), nil, title: "Removal blocked", action: nil)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.skippedUpdates
                 puts "#{Default::SkippedUpdatesText.colorize(ISM::Core::Colour::Default::Yellow)}"
                 puts
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Formats the options for one dependency or installation plan entry.
@@ -806,14 +962,20 @@ module ISM
 
                     output << '}'
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.ambiguousSearch(matches : Array(String))
                 error(matches.join(", "), nil, title: "Ambiguous software name", action: "Specify the port and software name.")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.unconfiguredSystemComponent(component : Software::Information)
                 error("Select a provider for #{component.name}.", nil, title: "Component selection required")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.unavailableDependency(software : Software::Information, dependency : Software::Information, allowTitle = true)
@@ -837,6 +999,8 @@ module ISM
                 if allowTitle
                     puts "\n"
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.inextricableDependencies(treeArrays : Array(Array(Software::Information)))
@@ -870,6 +1034,8 @@ module ISM
                     end
 
                     puts "\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.missingSelectedDependencies(fullName : String, version : String, dependencySelection : Array(Array(String)))
@@ -885,6 +1051,8 @@ module ISM
                 end
 
                 puts "\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints software and options, with installation statuses when supplied.
@@ -892,6 +1060,8 @@ module ISM
             def self.temporaryInstallation
                 puts Default::TemporaryNotice.colorize(Colour::Default::Amber)
                 puts
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.softwareList(neededSoftwares : Array(Software::Information), installationStatuses : Array(Symbol)? = nil, temporary : Bool = false)
@@ -923,6 +1093,8 @@ module ISM
                 end
 
                 puts "\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Formats the installation status for a software list entry.
@@ -936,6 +1108,7 @@ module ISM
                 when :downgrade, :update
                     action = status == :downgrade ? Default::DowngradeText : Default::UpdateText
                     previous = Ism.replacedVersion(software: software)
+
                     if previous
                         return Default::ReplaceVersionText % {action.colorize(Colour::Default::Yellow), previous.version.colorize(Colour::Default::SoftwareVersion)}
                     end
@@ -952,6 +1125,8 @@ module ISM
                 else
                     ""
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Shares the CLI's green yes and red no across confirmation prompts.
@@ -959,6 +1134,8 @@ module ISM
                 yes = CommandLine::Default::YesReplyOption.colorize(ISM::Core::Colour::Default::Green)
                 no = CommandLine::Default::NoReplyOption.colorize(ISM::Core::Colour::Default::Red)
                 return "[#{yes}/#{no}]"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.printWarningQuestion(question : String)
@@ -966,6 +1143,8 @@ module ISM
                 STDOUT.puts
                 STDOUT.print("#{title} #{confirmationChoices} ")
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints a green question. Custom choices use green for the entire bracket contents.
@@ -983,6 +1162,8 @@ module ISM
                         end
                 STDOUT.print("#{label} #{replies} ")
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Each replacement choice names the exact release. The last choice keeps all versions.
@@ -992,6 +1173,7 @@ module ISM
 
                 versions.each_with_index do |previous, index|
                     action = Default::UpgradeText
+
                     if SemanticVersion.parse(incoming.version) < SemanticVersion.parse(previous.version)
                         action = Default::DowngradeText
                     end
@@ -1002,22 +1184,30 @@ module ISM
                 last = versions.size + 1
                 puts "[#{last.colorize(Colour::Default::Green)}] #{Default::ParallelInstallationText}"
                 printQuestion(question: Default::VersionChoiceQuestion, choices: (1..last).to_a.join("/"))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Identifies an existing installation before asking for an explicit reinstall.
             def self.reinstallQuestion(software : Software::Information)
                 question = Default::ReinstallQuestion % {software.fullVersionName}
                 printQuestion(question: question)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Use the singular noun for exactly one package.
             def self.softwareCountNoun(count : Int) : String
                 return count == 1 ? Default::SingularSoftwareText : Default::PluralSoftwareText
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Formats a confirmation summary while retaining its blank line before the prompt.
             private def self.softwareCountSummary(count : Int32, format : String) : String
                 return "#{(format % {count, softwareCountNoun(count: count)})}\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.installationQuestion(softwareNumber : Int32)
@@ -1025,6 +1215,8 @@ module ISM
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 printQuestion(question: Default::InstallQuestion, highlight: true)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.uninstallationQuestion(softwareNumber : Int32, includesUnneeded : Bool = true)
@@ -1034,6 +1226,8 @@ module ISM
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 printQuestion(question: Default::UninstallQuestion, highlight: true)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.updateQuestion(softwareNumber : Int32)
@@ -1042,10 +1236,14 @@ module ISM
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
                 printQuestion(question: Default::UpdateQuestion, highlight: true)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.accountAction(index : Int32, limit : Int32, action : String, name : String)
                 puts "#{installationCounter(index, limit)} #{action} #{name.colorize(Colour::Default::Green)}\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints the installation counter before the software details.
@@ -1054,6 +1252,8 @@ module ISM
                 counter = installationCounter(index: index, limit: limit)
                 label = installationSoftwareLabel(port: port, name: name, version: version, passNumber: passNumber)
                 puts "#{counter} #{CommandLine::Default::InstallingText} #{label}\n\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints the matching completion notification without arrow markers.
@@ -1062,12 +1262,16 @@ module ISM
                 counter = installationCounter(index: index, limit: limit)
                 label = installationSoftwareLabel(port: port, name: name, version: version, passNumber: passNumber)
                 puts "\n#{counter} #{label} #{Default::InstalledText}\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Uses the established amber and light-red colours for the two numbers.
             # Example: the first number in [1 / 3] stays amber throughout the installation.
             private def self.installationCounter(index : Int32, limit : Int32) : String
                 return "[#{(index + 1).to_s.colorize(ISM::Core::Colour::Default::Amber)} / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}]"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Formats the port, name, optional pass and version using the existing colours.
@@ -1080,15 +1284,21 @@ module ISM
                 end
 
                 return "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)}#{pass.colorize(ISM::Core::Colour::Default::Yellow)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.softwareUninstallationStarted(index : Int32, limit : Int32, port : String, name : String, version : String)
                 puts    "\n#{"<<".colorize(ISM::Core::Colour::Default::BrightMagenta)} [#{(index + 1).to_s.colorize(ISM::Core::Colour::Default::Amber)} / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}] #{CommandLine::Default::UninstallingText} #{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/\n\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.softwareUninstallationCompleted(index : Int32, limit : Int32, port : String, name : String, version : String)
                 puts
                 puts    "#{ISM::Port.colouredDisplayName(name: port)}:#{name.colorize(ISM::Core::Colour::Default::Green)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ #{Default::UninstalledText} [#{(index + 1).to_s.colorize(ISM::Core::Colour::Default::Amber)} / #{limit.to_s.colorize(ISM::Core::Colour::Default::BrightRed)}] #{">>".colorize(ISM::Core::Colour::Default::BrightMagenta)}\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             struct InstallationResult
@@ -1102,6 +1312,8 @@ module ISM
 
                 def copy_with(name _name = @name, version _version = @version, buildTime _buildTime = @buildTime)
                     return self.class.new(name: _name, version: _version, buildTime: _buildTime)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end
@@ -1122,6 +1334,7 @@ module ISM
                 end
 
                 width = Math.max(columns - gap * 2, 1)
+
                 if !Colorize.enabled? && text.empty?
                     puts "#{" " * gap}#{"-" * width}"
                     return
@@ -1129,6 +1342,8 @@ module ISM
 
                 label = fitCalculationText(text: text, width: width)
                 puts "#{" " * gap}#{Terminal.padded(text: label, width: width).colorize(ISM::Core::Colour::Default::White).back(ISM::Core::Colour::Default::InstallationBandBackground)}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Displays measured build times, installation times, totals and the log directory.
@@ -1172,15 +1387,19 @@ module ISM
                 runtimeLibraryReport(report: libraryReport)
                 libraryRestartReport(report: restartReport)
                 puts
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Show each process once with all of its outdated libraries. Never restart it here.
             # Example: one server may still map both the previous TLS and crypto libraries.
             def self.libraryRestartReport(report : LibraryRestarts::Report)
                 count = report.processes.size
+
                 if count > 0
                     puts
                     heading = Default::RestartOneProcess
+
                     if count > 1
                         heading = Default::RestartSeveralProcesses % count
                     end
@@ -1205,6 +1424,8 @@ module ISM
                     puts
                     puts Default::RestartScanIncomplete.colorize(Colour::Default::Amber)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keep review suggestions separate from missing dependencies.
@@ -1224,6 +1445,8 @@ module ISM
                         puts (Default::LibraryFinding % finding)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Formats elapsed time with hours, minutes and seconds.
@@ -1243,6 +1466,8 @@ module ISM
                 end
 
                 return (ISM::Core::Notification::Default::SecondsFormat % {remainder})
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints the key identity in the software search layout.
@@ -1255,6 +1480,8 @@ module ISM
                 puts (ISM::Core::Notification::Default::KeyAuthorLabel % {entry.author.inspect[1...-1].colorize(ISM::Core::Colour::Default::Green)})
                 puts (ISM::Core::Notification::Default::KeyEmailLabel % {entry.email.inspect[1...-1].colorize(ISM::Core::Colour::Default::Green)})
                 puts (ISM::Core::Notification::Default::KeyUrlLabel % {entry.url.inspect[1...-1].colorize(ISM::Core::Colour::Default::Green)})
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Displays a port key before asking the user to add it to the keyring.
@@ -1268,6 +1495,8 @@ module ISM
                 Display.field("Email", entry.email, Colour::Default::Lavender)
                 Display.field("Key URL", entry.url, Colour::Default::Purple)
                 Display.confirm("Trust this public key?")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Separates entries with the teal band and one blank line on each side.
@@ -1279,20 +1508,28 @@ module ISM
                     installationBand(text: "", terminal: terminal)
                     puts
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.calculationTitle
                 Ism.startCalculationAnimation(title: Default::CalculationTitle)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.calculationDone
                 print "#{Default::CalculationDoneText.colorize(ISM::Core::Colour::Default::Green)}\n"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Draws a compiler frame using the same renderer as dependency and port calculations.
             # Example: Crystal progress shortens when the output terminal narrows.
             def self.taskCompilationProgress(frame : Int32)
                 calculationProgress(title: Default::TaskCompilationText, text: CommandLine::Default::CompilationWaitingText, frame: frame)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Redraws the whole animation to fit the available terminal columns.
@@ -1318,6 +1555,8 @@ module ISM
                 cursorColumn = prefix.size + cursorIndex + 1
                 STDOUT.print("\e[?25l\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G\e[?25h")
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Returns the rendered text, the highlighted character index and whether the sweep is moving left.
@@ -1358,6 +1597,8 @@ module ISM
                 trail = calculationTrail(text: text, first: position + 1, last: trailEnd, head: position, frame: frame + 1)
                 remainder = calculationIdleText(text: text[0, position], cursorAtStart: false, colour: colour)
                 return {"#{remainder}#{text[position].colorize(colour)}#{trail}#{" " * (last - trailEnd)}", position, true}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Draws up to three letters behind the highlight, fading with distance.
@@ -1369,17 +1610,24 @@ module ISM
                         output << text[index].colorize(trailColour)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Colour the character beneath the native cursor without changing the terminal profile.
             private def self.calculationIdleText(text : String, cursorAtStart : Bool, colour : Colour::Value) : String
-                return text.colorize(colour).to_s if text.size <= 1
+                if text.size <= 1
+                    return text.colorize(colour).to_s
+                end
                 idle = Colour::Default::DarkGray
+
                 if cursorAtStart
                     return "#{text[0].colorize(colour)}#{text[1..].colorize(idle)}"
                 end
 
                 return "#{text[0...-1].colorize(idle)}#{text[-1].colorize(colour)}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Removes the current animation and leaves room for the caller's final status.
@@ -1393,6 +1641,8 @@ module ISM
                 prefix = calculationPrefix(title: title, width: width, minimumTextWidth: Default::CalculationDoneText.size)
                 STDOUT.print("\r\e[2K#{prefix}\e[?25h")
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Replaces the progress line with the compilation result.
@@ -1400,7 +1650,11 @@ module ISM
             def self.taskCompilationResult(success : Bool)
                 text = success ? Default::CalculationDoneText : Default::TaskCompilationFailedText
                 calculationResult(title: Default::TaskCompilationText, text: text, success: success)
-                STDOUT.puts if success
+                if success
+                    STDOUT.puts
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints the final calculation status using the current terminal width.
@@ -1427,6 +1681,8 @@ module ISM
                 end
 
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reads the current output terminal width without spawning a process.
@@ -1434,12 +1690,16 @@ module ISM
             private def self.calculationWidth : Int32
                 columns, _ = outputTerminalSize
                 return Math.max(columns - 1, 0)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Returns the output terminal's current dimensions for both live displays.
             # Example: the software build view uses fewer rows on a short terminal.
             def self.outputTerminalSize : Tuple(Int32, Int32)
                 return Terminal.terminalSize
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keeps a heading when it fits beside the waiting text or final status.
@@ -1450,6 +1710,8 @@ module ISM
                 end
 
                 return ""
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Fits the ASCII status text to the space available before adding colour.
@@ -1460,23 +1722,31 @@ module ISM
                 end
 
                 return Terminal.fit(text: text, width: width)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.taskBuildError(error : String, path : String)
                 reason = error.lines.find { |line| line.includes?("Error:") } || error.lines.find { |line| !line.strip.empty? }
                 self.error(reason.try { |line| line.strip.lchop("Error: ").strip[0, 280] } || "Cannot compile #{path}.", nil, title: "Task compilation failed")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints the reason why an install plan was rejected.
             # Example: the plan requests two mutually exclusive providers.
             def self.packageChoiceConflict(conflict : String)
                 error(conflict, nil, title: "Dependency conflict")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Prints compiler diagnostics from a successful task build.
             # Example: a warning stays visible even though installation continues.
             def self.compilerDiagnostics(diagnostics : String)
                 STDERR.print(diagnostics)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -1524,6 +1794,8 @@ module ISM
                 if display
                     display.interrupt
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Starts the progress line in the process that owns the terminal.
@@ -1574,6 +1846,7 @@ module ISM
             # Example: an empty symbol switches back to elapsed time while Linux checks a candidate.
             def update(symbol : String, value : String = "")
                 now = Time.instant
+
                 if !symbol.empty? && now - @lastSymbol < Default::SymbolInterval
                     return
                 end
@@ -1587,6 +1860,8 @@ module ISM
                 elsif @terminal
                     Fiber.yield
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Records a completed Linux check in the process that owns the display.
@@ -1596,12 +1871,16 @@ module ISM
                 else
                     @checkedCandidates += 1
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Accepts a trial setting from the generated task.
             # Example: FB=y displays CONFIG_FB=y as the current trial.
             def displayAttempt(attempt : String)
                 @symbol, @value = attempt.split('=', 2)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Draws the animation above a separate set of labelled details.
@@ -1646,6 +1925,8 @@ module ISM
                 @displayedDetails = details
                 @detailsRows = details.size
                 @detailDimensions = dimensions
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Format a frame before writing to the terminal so the planner never waits on terminal I/O.
@@ -1653,6 +1934,8 @@ module ISM
                 return detailLines.first(visible).map do |label, lead, value, colour|
                     renderDetail(label: label, lead: lead, value: value, colour: colour, width: width)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Fits a labelled detail to the terminal before applying foreground colours.
@@ -1660,21 +1943,29 @@ module ISM
                 leadWidth = Math.max(0, width - label.size)
                 valueWidth = Math.max(0, leadWidth - lead.size)
                 return "#{label[0, width].colorize(Colour::Default::White)}#{lead[0, leadWidth].colorize(Colour::Default::Amber)}#{Terminal.fit(text: value, width: valueWidth).colorize(colour)}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Provides the heading above the shared animated detail display.
             protected def calculationTitle : String
                 return Default::Title
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             protected def animationText : String
                 Default::AnimationText
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Formats elapsed wall time for each dependency display.
             protected def elapsedTime : String
                 seconds = (Time.instant - @started).total_seconds.to_i64
                 return Default::ElapsedFormat % {seconds // 3600, seconds // 60 % 60, seconds % 60}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Returns each label, optional lead-in and value so clipping happens before adding terminal escapes.
@@ -1702,6 +1993,8 @@ module ISM
                         {Default::PhaseLabel, "", phase, Colour::Default::Green},
                         {Default::AttemptLabel, attemptLead, attemptValue, attemptColour},
                         {Default::CandidateLabel, "", @checkedCandidates.to_s, Colour::Default::Purple}] of Tuple(String, String, String, ISM::Core::Colour::Value)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Returns the cursor to the animation row before drawing or clearing it.
@@ -1711,6 +2004,8 @@ module ISM
                 end
 
                 STDOUT.print("\r")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Clears all calculation rows so the next question starts at the heading.
@@ -1722,6 +2017,8 @@ module ISM
 
                 moveAboveDetails(rows: @detailsRows)
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Wake the renderer and wait for its last write before restoring the cursor.
@@ -1731,15 +2028,20 @@ module ISM
                     @stopped.receive?
                     @animationStarted = false
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Give an interactive prompt exclusive access to the terminal.
             def duringPrompt(&)
-                return yield unless @terminal && @independent && !@interrupted
+                unless @terminal && @independent && !@interrupted
+                    return yield
+                end
                 stopAnimation
                 clear
                 restoreCursor
                 answer = yield
+
                 unless @interrupted
                     @displayedDetails.clear
                     @stop = Channel(Nil).new
@@ -1749,6 +2051,8 @@ module ISM
                     @animationStarted = true
                 end
                 answer
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Restores the display immediately during process shutdown.
@@ -1767,6 +2071,8 @@ module ISM
                         restoreCursor
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Advance the sweep and clock while the resolver is busy or waiting for workers.
@@ -1783,6 +2089,8 @@ module ISM
                         draw
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 @stopped.close
             end
@@ -1802,12 +2110,16 @@ module ISM
                         restoreCursor
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Restores the real cursor after the kernel display stops owning the terminal.
             private def restoreCursor
                 STDOUT.print(Default::ShowCursor)
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -1862,6 +2174,8 @@ module ISM
                 @displayLock.synchronize do
                     super(visible: visible, width: width)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Publish each phase and its matching software together, including a new planning pass.
@@ -1869,6 +2183,7 @@ module ISM
                         phase : String = Default::Discovering)
                 @displayLock.synchronize do
                     @phase = phase
+
                     if phase == Default::Building || phase == Default::Ordering
                         @pendingLabel = Default::TreesLabel
                     else
@@ -1882,6 +2197,8 @@ module ISM
                 end
 
                 tick
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Count a software version once even when several parents request it.
@@ -1889,22 +2206,30 @@ module ISM
                 @displayLock.synchronize do
                     @checked.add(key)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keep discovery counters visible during conflict checks.
             def checkConflicts(planned : Int32)
                 request(port: "", software: "", pass: "", pending: 0, planned: planned, phase: Default::Checking)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Identify time spent reading installed ELF dependencies before planning rebuilds.
             def checkLibraries(planned : Int32)
                 request(port: "", software: "", pass: "", pending: 0, planned: planned, phase: Default::Libraries)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Track how many planned entries still need dependency trees.
             def buildTree(software : Software::Information, remaining : Int32, planned : Int32)
                 request(port: software.port, software: software.name, pass: software.getEnabledPass,
                         pending: remaining, planned: planned, phase: Default::Building)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Check advisories outside the display lock so file reads cannot pause the animation.
@@ -1920,6 +2245,7 @@ module ISM
 
                     review.relevant(software: software).each do |entry|
                         corrected = review.corrected(software: software, advisory: entry, installed: false)
+
                         @displayLock.synchronize do
                             @detected += 1
                             if corrected
@@ -1928,6 +2254,8 @@ module ISM
                         end
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Count completed plan entries after their trees have been checked.
@@ -1935,11 +2263,15 @@ module ISM
                 @displayLock.synchronize do
                     @treesBuilt += 1
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Clear the current software while ordering the final plan.
             def orderPlan(planned : Int32)
                 request(port: "", software: "", pass: "", pending: 0, planned: planned, phase: Default::Ordering)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Continue servicing the main fibre's signal handlers during CPU-heavy loops.
@@ -1952,14 +2284,20 @@ module ISM
                         Fiber.yield
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             protected def calculationTitle : String
                 return Default::Title
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             protected def animationText : String
                 CommandLine::Default::CalculationWaitingText
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Uses the same port, software and active-option colours as the installation list.
@@ -1985,6 +2323,7 @@ module ISM
                 end
 
                 remaining = width
+
                 return String.build do |output|
                     parts.each do |text, partColour|
                         clipped = Terminal.fit(text: text, width: remaining)
@@ -1992,6 +2331,8 @@ module ISM
                         remaining -= Terminal.displayWidth(text: clipped)
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reports discovered work without treating it as a known total.
@@ -2029,6 +2370,8 @@ module ISM
                 end
 
                 return lines
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
@@ -2133,6 +2476,8 @@ module ISM
                 end
 
                 signal(token: token, event: Default::TraceEnd)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Leave the complete original report in the live log when a location was found.
@@ -2147,6 +2492,7 @@ module ISM
                 summary = reason.lines.find { |line| !line.strip.empty? } || "The generated task stopped unexpectedly."
                 summary = summary.strip[0, 280]
                 message = report.try(&.call(frames, summary, fields.first == "true")).to_s
+
                 if message.empty?
                     title = Notification.errorHeading("Installation task failed", installation: true)
                     message = "\n#{title}\n\nReason: #{summary.colorize(Colour::Default::ErrorDetails)}\n"
@@ -2168,6 +2514,8 @@ module ISM
                 if token
                     signal(token: token, event: event)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Sends a task event through the captured output stream.
@@ -2175,6 +2523,8 @@ module ISM
             def self.signal(token : String, event : String)
                 STDOUT.print "#{Default::EventStart}ISM-#{token}:#{event}#{Default::EventEnd}"
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Sends completion names to the parent without writing them to the terminal or log.
@@ -2187,6 +2537,8 @@ module ISM
                 end
                 STDOUT.print(events)
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Routes task events, logs and terminal output in the order the task sends them.
@@ -2219,6 +2571,8 @@ module ISM
                 if event
                     writeOutput(text: "#{Default::EventStart}#{event}")
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Finds task events without delaying ordinary output until a newline.
@@ -2266,6 +2620,8 @@ module ISM
                         offset = opening + 1
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Filter the log independently so the pane receives the original stream.
@@ -2307,6 +2663,8 @@ module ISM
                     end
                     STDOUT.flush
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Writes received task output and flushes it for readers following the live log.
@@ -2318,6 +2676,8 @@ module ISM
                     log.write(@logOutput.filter(text: text).to_slice)
                     log.flush
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             property managerOperation : Bool = false
@@ -2330,7 +2690,11 @@ module ISM
                     message = Default::InterruptedInstallationSignalLog % {signal}
                 end
 
-                writeSoftwareLog(text: "\n#{message}\n") unless @managerOperation
+                unless @managerOperation
+                    writeSoftwareLog(text: "\n#{message}\n")
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 calculation = @kernelCalculation
 
@@ -2355,6 +2719,7 @@ module ISM
                         STDOUT.puts
                         if reminder = @failureReminder
                             message = reminder.call(@index, @localPatches)
+
                             unless message.empty?
                                 writeSoftwareLog(message)
                                 STDOUT.print(@terminal ? message : @plainOutput.filter(message))
@@ -2364,6 +2729,8 @@ module ISM
                         STDOUT.puts (Default::BuildLogPathPrefix % {path})
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 closeLog
                 STDOUT.flush
@@ -2457,6 +2824,8 @@ module ISM
                 end
 
                 return true
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Clears the separate calculation line before restoring the installation pane.
@@ -2468,6 +2837,8 @@ module ISM
                     @kernelCalculation = nil
                     @showingNotification = false
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Asks in the parent terminal and sends only a yes/no reply to the task.
@@ -2480,6 +2851,8 @@ module ISM
                 accepted = Notification.kernelResolutionAgreement(question: question, terminal: Terminal.isInteractive && STDIN.tty?)
                 replies.puts(accepted ? Default::KernelAcceptedReply : Default::KernelDeclinedReply)
                 replies.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 @showingNotification = false
             end
@@ -2502,6 +2875,8 @@ module ISM
 
                 replies.puts(answer || Default::KernelNoInputReply)
                 replies.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 @showingNotification = false
             end
@@ -2521,6 +2896,8 @@ module ISM
 
                 replies.puts(answer || Default::KernelNoInputReply)
                 replies.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             ensure
                 @showingNotification = false
             end
@@ -2546,6 +2923,8 @@ module ISM
                 if @index > 0
                     Notification.separator(terminal: @terminal)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Closes the current log before another software takes its place.
@@ -2561,6 +2940,8 @@ module ISM
                         @log = nil
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keeps the main stage notification above the shaded output pane.
@@ -2571,6 +2952,8 @@ module ISM
                 return plain.starts_with?("#{marker}#{Notification::Default::ConfigureText}") ||
                        plain.starts_with?("#{marker}#{Notification::Default::BuildText}") ||
                        plain.starts_with?("#{marker}#{Notification::Default::InstallText}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Retains only the latest lines for display and redraws at most ten times per second.
@@ -2582,6 +2965,8 @@ module ISM
 
                 @recentLines << line
                 @stageViewDirty = true
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Refreshes the view when output changes or the terminal has resized.
@@ -2608,6 +2993,8 @@ module ISM
                 end
 
                 @lastDraw = now
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Clears the pane temporarily so the next notification is printed permanently.
@@ -2620,6 +3007,8 @@ module ISM
                     clearStageView(height: height)
                     @stageViewDirty = true
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Draws the latest build lines with equal space on both sides of the pane.
@@ -2653,6 +3042,8 @@ module ISM
 
                 @rowsDrawn = rows.size
                 STDOUT.flush
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Removes exactly the rows occupied by the previous build view.
@@ -2667,18 +3058,23 @@ module ISM
                 end
 
                 @rowsDrawn = 0
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Makes compiler lines safe to redraw without moving the terminal cursor.
             # Example: tabs become spaces in the view while the original bytes stay in the log.
             private def formatStageLine(line : String, width : Int32) : String
                 printable = line.scrub
+
                 if !Terminal.supportsUnicode
                     printable = printable.tr("‘’“”", "''\"\"").gsub(Default::NonAsciiPattern, "?")
                 end
 
                 text = printable.gsub(Default::TerminalEscapePattern, "").gsub('\t', "    ").gsub(Default::ControlPattern, "?")
                 return Terminal.padded(text: text, width: width)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Closes the shaded pane from the bottom up and leaves the cursor at its first row.
@@ -2707,6 +3103,8 @@ module ISM
                     STDOUT.print("\r\e[1A\e[2K")
                     STDOUT.flush
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Draws the final lines, including any unfinished line, once outside the live redraw cycle.
@@ -2719,6 +3117,8 @@ module ISM
                 columns, height = Notification.outputTerminalSize
                 drawBuildView(columns: columns, height: height)
                 @rowsDrawn = 0
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Gives a helper its own pane only if a lifecycle step is not already displaying one.
@@ -2731,6 +3131,8 @@ module ISM
                 @showingStageOutput = true
                 @installerCommandOwnsPane = true
                 @firstStageLine = false
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Flushes fast command output before closing a helper-owned pane.
@@ -2741,6 +3143,8 @@ module ISM
                 end
 
                 finishStageOutput(animate: success, keepPane: !success)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Draws pending output before closing, including commands that finish within one pipe read.
@@ -2758,6 +3162,8 @@ module ISM
                     columns, height = Notification.outputTerminalSize
                     drawBuildView(columns: columns, height: height)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Retires a stage pane, leaving the final shaded lines visible on failure.
@@ -2784,6 +3190,8 @@ module ISM
                 @installerCommandOwnsPane = false
                 @stageViewDirty = false
                 @lastDraw = nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

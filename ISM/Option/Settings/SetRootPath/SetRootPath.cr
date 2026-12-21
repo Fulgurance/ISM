@@ -39,6 +39,8 @@ module ISM
                         Ism.settings.setRootPath(path)
                         ISM::Core::Notification.runningProcess("#{Default::SetText}#{path}")
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

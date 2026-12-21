@@ -87,11 +87,13 @@ module ISM
             # Example: a task that reports AccountConflict preserves that result in the parent.
             def self.taskFailure(status : Process::Status) : Int32
                 signal = status.exit_signal?
+
                 if signal
                     return SignalOffset + signal.value
                 end
 
                 code = status.exit_code
+
                 case code
                 when ExecutionFailure, ExecutedAsSuperUser, MissingIsmGroupMembership,
                      InvalidArgument, InvalidSetting, ChrootPathNotConfigured,
@@ -111,6 +113,8 @@ module ISM
                 else
                     return TaskExecutionFailure
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

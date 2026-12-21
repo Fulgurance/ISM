@@ -6,10 +6,14 @@ module ISM::Core::Display
         puts
         puts "  #{text.colorize(Paint::Green)}"
         puts
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     def self.safe(text : String) : String
         text.each_char.any?(&.control?) ? text.inspect[1...-1] : text
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     # Reserve the left margin, a spare terminal cell and two spaces between columns.
@@ -21,15 +25,21 @@ module ISM::Core::Display
             sizes[sizes.index(sizes.max).not_nil!] -= 1
         end
         sizes
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     def self.wrap(text : String, width : Int32)
-        return [text] if Terminal.displayWidth(text: text) <= width
+        if Terminal.displayWidth(text: text) <= width
+            return [text]
+        end
         lines = [""]
         used = 0
+
         text.each_grapheme do |cluster|
             part = cluster.to_s
             size = Terminal.displayWidth(text: part)
+
             if used + size > width
                 lines << ""
                 used = 0
@@ -38,31 +48,45 @@ module ISM::Core::Display
             used += size
         end
         lines
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     # Apply colour after measuring the visible text, including double-width characters.
     def self.row(widths, values, colours)
         cells = widths.map_with_index { |width, i| wrap(safe(values[i].to_s), width) }
+
         cells.max_of(&.size).times do |line|
             print "  "
             cells.each_with_index do |cell, i|
                 value = cell[line]? || ""
                 print value.colorize(colours[i])
-                break if i == cells.size - 1
+                if i == cells.size - 1
+                    break
+                end
                 print " " * (widths[i] + 2 - Terminal.displayWidth(text: value))
             end
             puts
         end
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     def self.field(label, value, colour)
         row(widths(15, 60), {"#{label}:", value.to_s}, {Paint::White, colour})
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     def self.kernelValue(catalog, name, values)
-        return {"unavailable", Paint::DarkGray} unless values
+        unless values
+            return {"unavailable", Paint::DarkGray}
+        end
         value = values[name]?
-        value = "n" if !value && !catalog.transitional?(name: name) && catalog.booleanOrTristate?(name: name)
+
+        if !value && !catalog.transitional?(name: name) && catalog.booleanOrTristate?(name: name)
+            value = "n"
+        end
         colour = case value
                  when "y" then Paint::Green
                  when "m" then Paint::Amber
@@ -70,6 +94,8 @@ module ISM::Core::Display
                  else Paint::Lavender
                  end
         {value || "not set", colour}
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 
     def self.confirm(question : String)
@@ -78,5 +104,7 @@ module ISM::Core::Display
               "  ", ISM::CommandLine::Default::YesReplyOption.colorize(Paint::Green),
               " / ".colorize(Paint::DarkGray), ISM::CommandLine::Default::NoReplyOption.colorize(Paint::Red), " "
         STDOUT.flush
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 end

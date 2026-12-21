@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-it"
                     LongText = "installtemporary"
-                    Description = "Install without adding favourites. Existing memberships are preserved. Unneeded software can be removed by clean."
+                    Description = "Install without retaining a new request. Plan cleanup may remove unused software."
                     Usage = "#{CommandLine::Default::Name} software installtemporary [softwarename] ..."
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} software installtemporary Python",
@@ -29,6 +29,8 @@ module ISM
 
                 def start
                     install(temporary: true)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

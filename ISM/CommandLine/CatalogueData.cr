@@ -18,15 +18,28 @@ module ISM
 
             private def read
                 info = File.info?(@path, follow_symlinks: false)
-                return unless info && info.file? && info.size <= Limit && info.owner_id == LibC.geteuid.to_s
-                return unless (info.permissions.value & 0o077) == 0
+
+                unless info && info.file? && info.size <= Limit && info.owner_id == LibC.geteuid.to_s
+                    return
+                end
+                unless (info.permissions.value & 0o077) == 0
+                    return
+                end
                 File.open(@path) do |file|
-                    return if info.size < Header.bytesize + 128
-                    return unless file.info.same_file?(info) && file.read_string(Header.bytesize) == Header
+                    if info.size < Header.bytesize + 128
+                        return
+                    end
+                    unless file.info.same_file?(info) && file.read_string(Header.bytesize) == Header
+                        return
+                    end
                     digest = file.read_string(128)
                     bytes = file.read_string(info.size - Header.bytesize - 128)
-                    return unless Digest::SHA512.hexdigest(bytes) == digest
+
+                    unless Digest::SHA512.hexdigest(bytes) == digest
+                        return
+                    end
                     input = IO::Memory.new(bytes)
+
                     until input.pos == input.size
                         stamp = text(input)
                         @records[stamp] = text(input)
@@ -38,16 +51,22 @@ module ISM
 
             private def write(io, value : Int32)
                 io.write_bytes(value, IO::ByteFormat::LittleEndian)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def write(io, value : String)
                 write(io, value.bytesize)
                 io << value
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def write(io, values : Array)
                 write(io, values.size)
                 values.each { |value| write(io, value) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def write(io, dependency : Software::Dependency)
@@ -55,6 +74,8 @@ module ISM
                 write(io, dependency.name)
                 write(io, dependency.versionDescriptor)
                 write(io, dependency.options)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def write(io, option : Software::Option)
@@ -63,6 +84,8 @@ module ISM
                 write(io, option.active ? 1 : 0)
                 write(io, option.declaredDependencies)
                 write(io, option.declaredKernelDependencies)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def write(io, group : Software::Information::OptionGroup)
@@ -71,35 +94,56 @@ module ISM
                 write(io, group.minimum)
                 write(io, group.maximum || -1)
                 write(io, group.options)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def number(io)
                 io.read_bytes(Int32, IO::ByteFormat::LittleEndian)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def text(io)
                 length = number(io)
-                raise IO::Error.new("Invalid catalogue field") unless 0 <= length <= MaxRecord && length <= io.size - io.pos
+
+                unless 0 <= length <= MaxRecord && length <= io.size - io.pos
+                    raise IO::Error.new("Invalid catalogue field")
+                end
                 io.read_string(length)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def array(io, &block : -> T) : Array(T) forall T
                 count = number(io)
-                raise IO::Error.new("Invalid catalogue count") unless 0 <= count <= (io.size - io.pos) // 4
+
+                unless 0 <= count <= (io.size - io.pos) // 4
+                    raise IO::Error.new("Invalid catalogue count")
+                end
                 Array(T).new(count) { yield }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def strings(io)
                 array(io) { text(io) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def dependencies(io)
                 array(io) { Software::Dependency.new(text(io), text(io), text(io), strings(io)) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def decode(record, digest)
                 io = IO::Memory.new(record)
-                return nil unless text(io) == digest
+
+                unless text(io) == digest
+                    return nil
+                end
                 software = Software::Information.new(text(io), text(io), text(io), strings(io), text(io), text(io))
                 software.dependencies = dependencies(io)
                 software.kernelDependencies = strings(io)
@@ -114,26 +158,43 @@ module ISM
                 software.selectedDependencies = strings(io)
                 software.allowCodependencies = strings(io)
                 software.indexKernelFiles { }
-                software if io.pos == io.size
+                if io.pos == io.size
+                    software
+                end
             rescue IO::Error | ArgumentError | OverflowError
                 nil
             end
 
             def known?(stamp)
                 @records.has_key?(stamp)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def fetch(path, stamp)
-                return yield unless stamp
+                unless stamp
+                    return yield
+                end
                 record = @records[stamp]?
-                return yield unless record || @writable
-                return yield if record && record.empty?
+
+                unless record || @writable
+                    return yield
+                end
+                if record && record.empty?
+                    return yield
+                end
                 digest = Digest::SHA512.hexdigest(File.read(path))
+
                 if record && (cached = decode(record, digest))
-                    return cached if stamp.starts_with?("#{cached.port}/#{cached.name}/#{cached.version}\t")
+                    if stamp.starts_with?("#{cached.port}/#{cached.name}/#{cached.version}\t")
+                        return cached
+                    end
                 end
                 software = yield
-                return software if !@writable
+
+                if !@writable
+                    return software
+                end
                 # A marker keeps special recipes lazy while requiring the live parser.
                 if software.conditions || software.options.any?(&.conditions) ||
                    !software.resources.empty? || !software.providedEnvironment.empty? ||
@@ -163,18 +224,27 @@ module ISM
                     @dirty = true
                 end
                 software
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def publish(current)
-                return if File.symlink?(@path)
+                if File.symlink?(@path)
+                    return
+                end
                 size = @records.size
                 @records.reject! { |key, _| !current.includes?(key) }
-                return unless @dirty || @records.size != size
+                unless @dirty || @records.size != size
+                    return
+                end
                 io = IO::Memory.new
+
                 @records.each do |key, record|
                     write(io, key)
                     write(io, record)
-                    return if io.size + Header.bytesize + 128 > Limit
+                    if io.size + Header.bytesize + 128 > Limit
+                        return
+                    end
                 end
                 File.tempfile(".catalogue-", ".tmp", dir: File.dirname(@path)) do |file|
                     file.chmod(0o600)

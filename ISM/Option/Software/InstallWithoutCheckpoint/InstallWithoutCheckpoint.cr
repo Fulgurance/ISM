@@ -29,6 +29,8 @@ module ISM
 
                 def start
                     install(temporary: false, withoutCheckpoint: true)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

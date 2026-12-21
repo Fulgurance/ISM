@@ -12,7 +12,10 @@ class ISM::Software::Configuration
             @description = Configuration.value(data, fields, "description", "")
             @format = Configuration.value(data, fields, "format", "")
             @creatable = Configuration.flag(data, fields, "creatable")
-            Configuration.invalid unless Configuration.safePath?(@path) && !@description.empty? && Default::Formats.includes?(@format)
+
+            unless Configuration.safePath?(@path) && !@description.empty? && Default::Formats.includes?(@format)
+                Configuration.invalid
+            end
             @grammar = Grammar.new(data, fields, @format)
         end
     end

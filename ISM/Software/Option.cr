@@ -16,6 +16,8 @@ module ISM
 
             def kernelDependencies : Array(String)
                 effective(@kernelDependencies, true, @active)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def initialize( @name = String.new,
@@ -27,28 +29,22 @@ module ISM
 
             def == (other : Software::Option) : Bool
                 return @name == other.name && @active == other.active
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.isPassName(optionName : String) : Bool
                 return optionName.starts_with?(/Pass[0-9]/)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Option",
-                                    functionName: "isPassName",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def isPass : Bool
                 return self.class.isPassName(@name)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Option",
-                                    functionName: "isPass",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
             def dependencies(allowDeepSearch = false, includeInstalled = false) : Array(Software::Dependency)
@@ -63,11 +59,7 @@ module ISM
                 return result
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Software::Option",
-                                    functionName: "dependencies",
-                                    errorTitle: "Execution failure",
-                                    error: "Failed to execute the function",
-                                    exception: exception)
+                    ISM::Error.report(exception)
             end
 
         end

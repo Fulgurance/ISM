@@ -17,6 +17,8 @@ module ISM
 
                 def start
                     ISM::Software::Configuration::Manager.execute(:set)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
             end
         end

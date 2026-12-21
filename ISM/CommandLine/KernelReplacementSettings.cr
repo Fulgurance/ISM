@@ -13,6 +13,8 @@ module ISM
                     return readData(path)
                 end
                 return new
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Update one kernel and architecture without losing choices from other scopes.
@@ -25,6 +27,8 @@ module ISM
                     current.merge!(changes)
                     Core::OperationGuard.publishConfiguration(path: path, configuration: settings)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

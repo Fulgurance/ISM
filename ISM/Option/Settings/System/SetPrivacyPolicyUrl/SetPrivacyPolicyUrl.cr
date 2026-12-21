@@ -31,6 +31,8 @@ module ISM
                     def start
                         Ism.settings.setSystemPrivacyPolicyUrl(ARGV.last)
                         ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
 
                 end

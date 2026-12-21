@@ -10,9 +10,9 @@ module ISM
 
                     ShortText = "-c"
                     LongText = "clean"
-                    Description = "Review and remove software no longer needed by favourites or their dependencies."
-                    Usage = "#{CommandLine::Default::Name} software clean"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software clean"}
+                    Description = "Review and remove software no longer needed by explicit requests or their dependencies."
+                    Usage = "#{CommandLine::Default::Name} plan clean"
+                    Examples = Array(String){"#{CommandLine::Default::Name} plan clean"}
 
                 end
 

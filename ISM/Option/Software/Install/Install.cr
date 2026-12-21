@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-i"
                     LongText = "install"
-                    Description = "Install packages with dependencies and mark requested packages as favourites."
+                    Description = "Install software and retain explicit requests in the plan."
                     Usage = "#{CommandLine::Default::Name} software install [softwarename] ..."
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} software install Python",
@@ -34,17 +34,23 @@ module ISM
 
                 def showHelp
                     super
-                    return unless longText == Default::LongText
+                    unless longText == Default::LongText
+                        return
+                    end
                     puts "  Related commands".colorize(Core::Colour::Default::Green)
                     columns = Core::Display.widths(24, 36)
                     colours = {Core::Colour::Default::White, Core::Colour::Default::DarkGray}
-                    Core::Display.row(columns, {"installtemporary", "Leave favourites unchanged"}, colours)
+                    Core::Display.row(columns, {"installtemporary", "Keep explicit requests unchanged"}, colours)
                     Core::Display.row(columns, {"installwithoutcheckpoint", "Start a clean build"}, colours)
                     puts
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 def start
                     install(temporary: false)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
                 protected def install(temporary : Bool, withoutCheckpoint : Bool = false)
@@ -92,7 +98,13 @@ module ISM
                             Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareVersionUnavailable)
                         end
 
-                        Ism.requestedSoftwares = confirmReinstallations(softwares: Ism.requestedSoftwares)
+                        rebuild = self.is_a?(ISM::Option::Software::Rebuild)
+
+                        if rebuild
+                            Ism.requestedSoftwares = Ism.installedTargets(userRequest).map { |s| Ism.getSoftwareInformation(s.fullVersionName) }
+                        else
+                            Ism.requestedSoftwares = confirmReinstallations(softwares: Ism.requestedSoftwares)
+                        end
                         if Ism.requestedSoftwares.empty?
                             return
                         end
@@ -103,6 +115,7 @@ module ISM
 
                         Ism.cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
+                        Ism.checkStructuralChanges(neededSoftwares)
                         Ism.validateVersionChanges(plan: neededSoftwares)
                         Ism.verifyTaskCleanup(neededSoftwares)
                         Ism.approveSecurityPlan(plan: neededSoftwares)
@@ -116,7 +129,7 @@ module ISM
                         userAgreement = Ism.getUserAgreement
 
                         if userAgreement
-                            Ism.startInstallationProcess(neededSoftwares, addFavourites: !temporary, withoutCheckpoint: withoutCheckpoint)
+                            Ism.startInstallationProcess(neededSoftwares, addFavourites: !temporary && !rebuild, withoutCheckpoint: withoutCheckpoint)
                         end
                     end
                 rescue exception : ArgumentError
@@ -134,6 +147,8 @@ module ISM
                             true
                         end
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

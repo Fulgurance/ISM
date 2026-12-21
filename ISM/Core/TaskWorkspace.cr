@@ -17,6 +17,8 @@ module ISM
 
             def self.cleanupUtility? : String?
                 Default::SetPrivileges.find { |path| File.file?(path) && File::Info.executable?(path) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             getter directory : String
@@ -26,33 +28,47 @@ module ISM
 
             protected def self.trustedDirectory(path : String)
                 info = File.info(path, follow_symlinks: false)
+
                 unless info.directory? && info.owner_id == "0" && (info.permissions.value & 0o022).zero?
                     raise IO::Error.new("Unsafe task directory #{path}")
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Called only with the exclusive operation lock, inherited by the task.
             def self.recover
                 base = Default::Base
-                return unless File.info?(base, follow_symlinks: false)
+
+                unless File.info?(base, follow_symlinks: false)
+                    return
+                end
                 verifyBase
                 Dir.each_child(base) do |name|
-                    next unless Default::Job.matches?(name)
+                    unless Default::Job.matches?(name)
+                        next
+                    end
                     new(File.join(base, name)).remove
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def self.verifyBase
                 path = Default::Base
+
                 until path == "/"
                     trustedDirectory(path)
                     path = File.dirname(path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.create
                 Security.runAsSuperUser(propagate: true) do
                     base = Default::Base
+
                     unless File.info?(base, follow_symlinks: false)
                         trustedDirectory(File.dirname(File.dirname(base)))
                         trustedDirectory(File.dirname(base))
@@ -63,6 +79,7 @@ module ISM
                     path = File.join(base, "task-#{Random::Secure.hex(16)}")
                     Dir.mkdir(path, 0o700)
                     workspace = new(path)
+
                     begin
                         File.chmod(path, 0o711)
                         Dir.mkdir(workspace.execution, 0o700)
@@ -74,42 +91,62 @@ module ISM
                         raise exception
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def build
                 File.join(@directory, Default::Build)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def compilerCache
                 File.join(build, Default::Cache)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def execution
                 File.join(@directory, Default::Execution)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def source
                 File.join(@directory, "#{Filename::Task}.cr")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def output
                 File.join(build, Filename::Task)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def binary
                 File.join(execution, Filename::Task)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def createFile(path : String, &)
                 flags = LibC::O_CREAT | LibC::O_EXCL | LibC::O_WRONLY | LibC::O_CLOEXEC | LibC::O_NOFOLLOW
                 fd = LibC.open(path, flags, 0o600)
-                raise RuntimeError.from_errno("Cannot create protected task file") if fd < 0
+
+                if fd < 0
+                    raise RuntimeError.from_errno("Cannot create protected task file")
+                end
                 file = IO::FileDescriptor.new(fd)
+
                 begin
                     yield file
                 ensure
                     file.close
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Only the service group needs read access, and only until compilation ends.
@@ -119,19 +156,29 @@ module ISM
                     File.chown(source, 0, Security::Default::Id)
                     File.chmod(source, 0o640)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def attributes(path : String, immutable : Bool)
                 diagnostics = IO::Memory.new
                 status = Process.run(Security::Default::AttributeCommand, [immutable ? "+i" : "-i", path],
                                      env: {"LC_ALL" => "C"}, clear_env: true, error: diagnostics)
-                return if status.success?
+                if status.success?
+                    return
+                end
                 message = diagnostics.to_s.strip
+
                 if status.exit_code? == ExitCode::Chattr::ExecutionFailure
                     match = Security::Default::UnsupportedAttribute.match(message)
-                    return if match && match[1] == path
+
+                    if match && match[1] == path
+                        return
+                    end
                 end
                 raise IO::Error.new("Cannot change task protection for #{path} (#{status}): #{message}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def verify(file : IO::FileDescriptor, owner : Int32)
@@ -144,15 +191,23 @@ module ISM
                 end
                 signature = Bytes.new(4)
                 file.read_fully(signature)
-                raise IO::Error.new("Expected an ELF task executable") unless signature == "\u007fELF".to_slice
+                unless signature == "\u007fELF".to_slice
+                    raise IO::Error.new("Expected an ELF task executable")
+                end
                 file.rewind
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Pin the compiler output before gaining privileges. Never make that inode privileged.
             def publish
                 fd = LibC.open(output, LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC)
-                raise RuntimeError.from_errno("Cannot open compiled installation task") if fd < 0
+
+                if fd < 0
+                    raise RuntimeError.from_errno("Cannot open compiled installation task")
+                end
                 input = IO::FileDescriptor.new(fd)
+
                 begin
                     verify(input, Security::Default::Id)
                     digest = Digest::SHA512.new.update(input).hexfinal
@@ -170,6 +225,8 @@ module ISM
                 ensure
                     input.close
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def launch(digest : String, stream : IO::FileDescriptor, control : UNIXSocket)
@@ -192,6 +249,8 @@ module ISM
                         end
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def environment
@@ -200,23 +259,33 @@ module ISM
                     ENV[key]?.try { |value| env[key] = value }
                 end
                 env
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def close
                 Security.runAsSuperUser(propagate: true) { remove }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def eraseProtected(path : String)
                 if info = File.info?(path, follow_symlinks: false)
-                    raise IO::Error.new("Unexpected task file #{path}") unless info.file? && info.owner_id == "0"
+                    unless info.file? && info.owner_id == "0"
+                        raise IO::Error.new("Unexpected task file #{path}")
+                    end
                     attributes(path, false)
                     File.delete(path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Never recurse as root into compiler-controlled directories or follow links.
             protected def remove
-                return unless File.info?(@directory, follow_symlinks: false)
+                unless File.info?(@directory, follow_symlinks: false)
+                    return
+                end
                 TaskWorkspace.trustedDirectory(@directory)
                 if File.info?(execution, follow_symlinks: false)
                     TaskWorkspace.trustedDirectory(execution)
@@ -225,23 +294,31 @@ module ISM
                 end
                 eraseProtected(source)
                 if info = File.info?(build, follow_symlinks: false)
-                    raise IO::Error.new("Invalid compiler directory") unless info.directory?
+                    unless info.directory?
+                        raise IO::Error.new("Invalid compiler directory")
+                    end
                     # A compiler can leave nested directories. Only the build account
                     # may traverse them, including during recovery after a crash.
                     if info.owner_id == Security::Default::Id.to_s
                         utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new("Cannot clean compiler directory without setpriv.")
                         id = Security::Default::Id
                         entries = Dir.children(build).map { |entry| File.join(build, entry) }
+
                         entries.each_slice(64) do |batch|
                             arguments = ["--clear-groups", "--reuid=#{id}", "--regid=#{id}", "--no-new-privs",
                                          Default::Remove, "-rf", "--one-file-system", "--"] + batch
                             status = Process.run(utility, arguments, env: Default::Environment, clear_env: true)
-                            raise IO::Error.new("Cannot clean compiler directory") unless status.success?
+
+                            unless status.success?
+                                raise IO::Error.new("Cannot clean compiler directory")
+                            end
                         end
                     end
                     Dir.delete(build)
                 end
                 Dir.delete(@directory)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
         end
     end

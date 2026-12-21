@@ -60,6 +60,8 @@ module ISM
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
                     end
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

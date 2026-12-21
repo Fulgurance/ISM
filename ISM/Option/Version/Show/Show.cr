@@ -31,7 +31,9 @@ module ISM
                     buffer = IO::Memory.new
                     result = Process.run("git", arguments, chdir: "/#{Path::LibraryDirectory}",
                                          output: buffer, error: Process::Redirect::Close)
-                    buffer.to_s.strip.presence if result.success?
+                    if result.success?
+                        buffer.to_s.strip.presence
+                    end
                 rescue File::Error
                     nil
                 end
@@ -42,9 +44,13 @@ module ISM
                     commit = revision(["rev-parse", "--short", "HEAD"])
                     tag = revision(["describe", "--tags", "--exact-match"])
                     View.field("Branch", branch || (commit ? "Detached" : "Unknown"), Paint::Green)
-                    View.field("Snapshot", tag, Paint::Amber) if tag
+                    if tag
+                        View.field("Snapshot", tag, Paint::Amber)
+                    end
                     View.field("Revision", commit || "Unknown", Paint::Purple)
                     puts
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
                 end
 
             end

@@ -24,17 +24,15 @@ module ISM
 
         def self.filePath(codeName = Default::CodeName) : String
             return "#{Ism.settings.rootPath}#{Path::MirrorsDirectory}#{codeName}.inf"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.generateConfiguration(path = filePath)
             Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Mirror",
-                                functionName: "generateConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def self.loadConfiguration(path = filePath)
@@ -45,11 +43,7 @@ module ISM
             return readData(path)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Mirror",
-                                functionName: "loadConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def self.sourcesLink(codeName : String) : String
@@ -60,30 +54,26 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::Mirror",
-                                functionName: "sourcesLink",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def writeConfiguration(path = self.class.filePath)
             Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Mirror",
-                                functionName: "writeConfiguration",
-                                errorTitle: "Execution failure",
-                                error: "Failed to execute the function",
-                                exception: exception)
+                ISM::Error.report(exception)
         end
 
         def defaultUrl : String
             return @urls[@mainUrl]
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def sourcesLink : String
             return "#{defaultUrl}#{Default::SourcesLinkDirectory}"
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
     end

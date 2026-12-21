@@ -17,6 +17,8 @@ module ISM
                 end
 
                 return basic
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             module Default
@@ -65,6 +67,7 @@ module ISM
             def self.animationColour(frame : Int32, distance : Int32 = 0) : Value
                 if !Terminal.supports256Colours
                     index = (frame // Default::ConsoleFramesPerColour) % Default::ConsoleHighlights.size
+
                     if distance == 0
                         return Default::ConsoleHighlights[index]
                     elsif distance == 1
@@ -77,6 +80,7 @@ module ISM
                 end
 
                 colour = calculationHighlight(frame: frame)
+
                 if distance > 0
                     colour = calculationTrail(highlight: colour, distance: distance)
                 end
@@ -89,6 +93,8 @@ module ISM
                 green = cubeLevel(channel: colour.green)
                 blue = cubeLevel(channel: colour.blue)
                 return Colorize::Color256.new((16 + 36 * red + 6 * green + blue).to_u8)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Map one channel to the six xterm cube levels, starting at 0 and 95.
@@ -98,6 +104,8 @@ module ISM
                 end
 
                 return Math.max(1, (channel.to_i - 35) // 40)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Cycles the calculation highlight through red, blue and green.
@@ -118,6 +126,8 @@ module ISM
 
                 minimum = Default::AnimationChannelMinimum
                 return Colorize::ColorRGB.new((minimum + red).to_u8, (minimum + green).to_u8, (minimum + blue).to_u8)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Blends the highlight toward the animation background as the trail gets farther away.
@@ -130,6 +140,8 @@ module ISM
                 green = (highlight.green.to_i * weight + background) // scale
                 blue = (highlight.blue.to_i * weight + background) // scale
                 return Colorize::ColorRGB.new(red.to_u8, green.to_u8, blue.to_u8)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end

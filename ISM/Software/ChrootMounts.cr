@@ -30,6 +30,7 @@ module ISM
 
             def initialize(root : String)
                 @root = File.realpath(root)
+
                 if @root == "/"
                     raise ArgumentError.new(Software::Default::ChrootOwnershipRequiresOfflineRoot)
                 end
@@ -44,11 +45,14 @@ module ISM
                 end
 
                 return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # On older kernels, mark only a newly created runtime tmpfs. Never mark a foreign mount.
             private def markRuntime(path : String)
                 token = Random::Secure.random_bytes(Default::TokenBytes)
+
                 result = Core::Security.runAsSuperUser do
                     LibC.createMountAttribute(path, Default::RuntimeAttribute, token.to_unsafe,
                                               token.size, Default::CreateOnly)
@@ -56,16 +60,21 @@ module ISM
                 if result != 0
                     raise IO::Error.new(Default::UnsafeTarget % path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.runtimeToken(path : String) : String?
                 token = Bytes.new(Default::TokenBytes)
                 length = LibC.readMountAttribute(path, Default::RuntimeAttribute, token.to_unsafe, token.size)
+
                 if length == token.size
                     return token.hexstring
                 end
 
                 return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Keep records on the host beside the operation locks, outside the installation tree.
@@ -73,23 +82,31 @@ module ISM
                 directory = Core::OperationGuard::Default::Directory
                 filename = Default::RecordName % Digest::SHA256.hexdigest(root)
                 return File.join(directory, filename)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             def self.privateRecord?(info : File::Info) : Bool
                 return info.owner_id == "0" && (info.permissions.to_i & 0o077).zero?
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Read a root-owned snapshot shared by successive generated installation tasks.
             def self.readRecords(root : String) : Hash(String, String)
                 records = Hash(String, String).new
                 path = recordPath(root: root)
+
                 Core::Security.runAsSuperUser do
                     directory = File.info?(File.dirname(path), follow_symlinks: false)
+
                     if directory && directory.directory? && privateRecord?(info: directory)
                         info = File.info?(path, follow_symlinks: false)
+
                         if info && info.file? && privateRecord?(info: info)
                             File.each_line(path) do |line|
                                 target, separator, value = line.strip.partition(": ")
+
                                 if !separator.empty? && Default::Targets.includes?(target)
                                     records[target] = value
                                 end
@@ -98,12 +115,15 @@ module ISM
                     end
                 end
                 return records
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Publish one complete snapshot so an interrupted write cannot authorise a partial record.
             private def saveRecords
                 path = ChrootMounts.recordPath(root: @root)
                 directory = File.dirname(path)
+
                 failure = Core::Security.runAsSuperUser do
                     begin
                         writeRecords(directory: directory, path: path)
@@ -116,14 +136,18 @@ module ISM
                 if failure
                     raise failure
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def writeRecords(directory : String, path : String)
                 info = File.info(directory, follow_symlinks: false)
+
                 if !info.directory? || !ChrootMounts.privateRecord?(info: info)
                     raise IO::Error.new(Default::UnsafeRecord % path)
                 end
                 temporary = File.tempfile(dir: directory)
+
                 begin
                     temporary.puts "MOUNTS"
                     @records.each do |target, identity|
@@ -135,18 +159,24 @@ module ISM
                     temporary.close
                     File.delete?(temporary.path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             private def snapshot : SecurityMetadata::MountGuard
                 return SecurityMetadata::MountGuard.new(root: @root, reportSkippedMounts: false)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reject existing foreign mounts before ownership setup, including mounts hidden by a bind.
             def checkTargets
                 @records = ChrootMounts.readRecords(root: @root)
                 guard = snapshot
+
                 Default::TopLevel.each do |target|
                     path = File.join(@root, target)
+
                     if File.symlink?(path) || (File.exists?(path) && !Dir.exists?(path))
                         raise IO::Error.new(Default::UnsafeTarget % path)
                     end
@@ -154,6 +184,7 @@ module ISM
                     guard.mounts.each do |entry|
                         if entry.point == path || entry.point.starts_with?("#{path}/")
                             relative = entry.point.lchop("#{@root}/")
+
                             if @records[relative]? != entry.identity || entry.readOnly ||
                                guard.mounts.count { |other| other.point == entry.point } != 1 ||
                                (relative == "run" && !guard.allowsMetadata?(path: path))
@@ -162,15 +193,20 @@ module ISM
                         end
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Supply literal arguments to the host tools, including roots containing spaces.
             private def execute(program : String, arguments : Array(String))
                 errors = IO::Memory.new
                 status = Ism.runSystemCommand(executable: program, arguments: arguments, error: errors)
+
                 if !status.success?
                     raise IO::Error.new(Default::MountFailure % {arguments.last, status, errors.to_s.strip})
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Never create a missing child inside the host's bound /dev.
@@ -182,6 +218,8 @@ module ISM
                 if !Dir.exists?(path) || File.realpath(path) != path
                     raise IO::Error.new(Default::UnsafeTarget % path)
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Reuse only mounts with the recorded identity. Never stack a second mount.
@@ -189,6 +227,7 @@ module ISM
                 path = File.join(@root, target)
                 checkDirectory(target: target, path: path)
                 previous = snapshot.mounts.select { |entry| entry.point == path }
+
                 if !previous.empty?
                     if previous.size != 1 || previous.first.identity != @records[target]? || previous.first.readOnly
                         raise IO::Error.new(Default::UnsafeTarget % path)
@@ -200,11 +239,13 @@ module ISM
                 execute(program: Default::Mount, arguments: arguments + [path])
                 guard = snapshot
                 entries = guard.mounts.select { |entry| entry.point == path }
+
                 if entries.size != 1
                     raise IO::Error.new(Default::UnsafeTarget % path)
                 end
 
                 entry = entries.first
+
                 if target == "run" && !ChrootMounts.uniqueId(path: path)
                     if entry.type != "tmpfs" || entry.source != arguments.last || entry.root != "/" ||
                        guard.mounts.count { |mount| mount.device == entry.device } != 1
@@ -226,27 +267,34 @@ module ISM
                 end
 
                 @records[target] = identity
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # LFS uses a separate shared memory tmpfs unless /dev/shm points into /run.
             private def prepareSharedMemory
                 path = File.join(@root, "dev/shm")
+
                 if !File.symlink?(path)
                     attach(target: "dev/shm", arguments: ["-t", "tmpfs", "-o", "nosuid,nodev", "tmpfs"])
                     return
                 end
 
                 destination = File.expand_path(File.readlink(path), "/dev")
+
                 if destination != "/run/shm"
                     raise IO::Error.new(Default::UnsafeTarget % path)
                 end
 
                 directory = File.join(@root, "run/shm")
+
                 if File.symlink?(directory) || !snapshot.allowsMetadata?(path: directory)
                     raise IO::Error.new(Default::UnsafeTarget % directory)
                 end
 
                 execute(program: Default::Install, arguments: ["-d", "-m", "1777", directory])
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # Isolate the dev bind before mounting its children to avoid propagation back to the host.
@@ -264,6 +312,8 @@ module ISM
 
                 prepareSharedMemory
                 saveRecords
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
             # On failure, unwind children first. Leave pre-existing or replaced mounts untouched.
@@ -271,6 +321,7 @@ module ISM
                 @created.reverse_each do |path, identity|
                     begin
                         entries = snapshot.mounts.select { |entry| entry.point == path }
+
                         if entries.size == 1 && entries.first.identity == identity
                             execute(program: Default::Unmount, arguments: [path])
                         end
@@ -278,6 +329,8 @@ module ISM
                         Core::Notification.runningSubProcess(Default::RollbackFailure % {path, exception.message})
                     end
                 end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
             end
 
         end
