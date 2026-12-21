@@ -1596,7 +1596,7 @@ module ISM
                     end
                 end
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
-                removeMembership(software.fullVersionName, nil)
+                removeMembership(software.fullVersionName)
             end
             ISM::Core::Notification.softwareUninstallationCompleted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
         rescue ismFailure

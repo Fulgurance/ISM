@@ -169,7 +169,7 @@ module ISM
 
   class CommandLine
     def installedTargets(names)
-      names.uniq.map { |name| favouriteTarget(name, true).not_nil! }
+      names.uniq.map { |name| favouriteTarget(name) }
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

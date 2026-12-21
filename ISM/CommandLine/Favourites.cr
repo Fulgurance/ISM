@@ -17,20 +17,6 @@ module ISM
                 end
             else
                 requested = FavouriteGroup.new
-                legacy = File.join(@settings.rootPath, Path::FavouriteGroupsDirectory)
-
-                if Dir.exists?(legacy)
-                    Dir.glob(File.join(legacy, "*.inf")).sort.each do |file|
-                        unless File.info(file, follow_symlinks: false).file?
-                            raise ArgumentError.new(FavouriteGroup::Default::InvalidFile % file.inspect)
-                        end
-                        requested.softwares |= FavouriteGroup.readData(file).softwares
-                    end
-
-                    unless @readOnly
-                        requested.writeConfiguration
-                    end
-                end
             end
 
             @favouriteGroups << requested
@@ -111,13 +97,10 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def removeMembership(identity : String, groupName : String?) : Bool
+        private def removeMembership(identity : String) : Bool
             changed = false
 
             @favouriteGroups.each do |group|
-                if groupName && group.name != groupName
-                    next
-                end
                 if group.softwares.delete(identity)
                     group.writeConfiguration
                     changed = true

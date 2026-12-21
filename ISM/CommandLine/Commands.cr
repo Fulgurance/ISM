@@ -108,11 +108,7 @@ module ISM
                 return nil
             end
 
-            optionalGroup = option.is_a?(ISM::Option::Settings::Favourites::ShowGroup) ||
-                            option.is_a?(ISM::Option::Settings::Favourites::Add) ||
-                            option.is_a?(ISM::Option::Settings::Favourites::Remove)
             if (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
-               (optionalGroup && count > option.minimumArguments + 1) ||
                (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
@@ -153,7 +149,7 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
-            when ISM::Option::Plan::Show, ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
+            when ISM::Option::Plan::Show
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
@@ -179,10 +175,6 @@ module ISM
 
         # All writers share the host guard. These resources also exclude affected readers.
         def writeOperationResources(option : CommandLine::Option?, arguments : Array(String)) : Array(ISM::Core::OperationGuard::Default::Resource)
-            if option.is_a?(ISM::Option::Settings::Favourites::Add) || option.is_a?(ISM::Option::Settings::Favourites::Remove)
-                return [Core::OperationGuard::Default::Resource::Installed]
-            end
-
             firstArgument = arguments.first?
 
             if firstArgument == ISM::Option::Settings::Default::ShortText || firstArgument == ISM::Option::Settings::Default::LongText
@@ -234,7 +226,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Plan::Show, ISM::Option::Settings::Favourites::Show, ISM::Option::Settings::Favourites::ShowGroup
+            when ISM::Option::Plan::Show
                 loadFavouriteSelection
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
                 loadConfigurationOwners
@@ -309,11 +301,6 @@ module ISM
                 loadConfigurationOwners
                 executeOption(option: option)
                 return
-            when ISM::Option::Settings::Favourites::Add, ISM::Option::Settings::Favourites::Remove
-                @settings = Settings.loadConfiguration
-                loadFavouriteSelection
-                executeOption(option: option)
-                return
             when ISM::Option::Tools::CompileDependencies
                 @readOnly = true
                 @settings = Settings.loadConfiguration(createMissing: false)
@@ -371,9 +358,7 @@ module ISM
             if option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
-               option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies) ||
-               option.is_a?(ISM::Option::Settings::Favourites::ShowGroup) || option.is_a?(ISM::Option::Settings::Favourites::Add) ||
-               option.is_a?(ISM::Option::Settings::Favourites::Remove)
+               option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies)
                 setTerminalTitle("#{Default::Name.capitalize} #{option.longText}")
             else
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")

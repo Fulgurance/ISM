@@ -10,7 +10,7 @@ module ISM
 
                     ShortText = "-iwc"
                     LongText = "installwithoutcheckpoint"
-                    Description = "Start requested builds from scratch. Dependencies can resume. Save new checkpoints and favourites as usual."
+                    Description = "Start requested builds from scratch. Dependencies can resume. Save new checkpoints and record explicit requests in the plan."
                     Usage = "#{CommandLine::Default::Name} software installwithoutcheckpoint [softwarename] ..."
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} software installwithoutcheckpoint Python",

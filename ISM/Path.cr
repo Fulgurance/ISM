@@ -27,7 +27,6 @@ module ISM
         PlanDirectory = "#{RuntimeDataDirectory}plan/"
         RequestedFile = "#{PlanDirectory}Requested.inf"
         AppliedFile = "#{PlanDirectory}Applied.inf"
-        FavouriteGroupsDirectory = "#{RuntimeDataDirectory}favouritegroups/"
 
     end
 
