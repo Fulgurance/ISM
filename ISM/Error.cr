@@ -4,12 +4,9 @@ module ISM
 
         module Default
 
-            Title = "Internal error"
             InstallerTitle = "Installer failure"
-            Help = "#{CommandLine::Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
             SystemCommandFailure = "The following system command failed to run: "
             CommandStatus = "%s returned status %s"
-            None = "(none)"
 
         end
 
@@ -30,11 +27,23 @@ module ISM
             end
             reason = exception.class.name if reason.empty?
             Ism.clearInterruptedProgress
-            STDERR.puts "\n#{Core::Notification.errorHeading("Software database error")}"
+            STDERR.puts "\n#{Core::Notification.errorHeading("Software database error", installation: true)}"
             STDERR.puts "Software: #{software.gsub(/[[:cntrl:]]/, " ").colorize(Core::Colour::Default::Red)}"
             STDERR.puts "File: #{path.gsub(/[[:cntrl:]]/, " ")}"
             STDERR.puts "Reason: #{reason.gsub(/[[:cntrl:]]/, " ")[0, 240]}\n"
             Ism.exitProgram(code: Core::ExitCode::ExecutionFailure)
+        end
+
+        # A pre-task failure has no package log. Keep its diagnostics in a private file.
+        def self.diagnosticLog(report : String) : String?
+            directory = File.join(Ism.settings.rootPath, Path::LogsDirectory)
+            return unless Dir.exists?(directory)
+            File.tempfile("ism-error-", ".log", dir: directory) do |file|
+                file.puts report
+                file.flush
+            end.path
+        rescue
+            nil
         end
 
         def self.show(  className : String,
@@ -49,57 +58,46 @@ module ISM
 
             if exception.is_a?(Software::ComponentCondition::Failure) && !Core::InstallationOutput.taskToken
                 Ism.clearInterruptedProgress
-                STDERR.puts Core::Notification.errorHeading("Component condition")
-                STDERR.puts exception.message.to_s.gsub(/[[:cntrl:]]/, " ")
+                Core::Notification.error(exception.message.to_s.gsub(/[[:cntrl:]]/, " "), nil, title: "Component condition")
                 Ism.exitProgram(code: exception.code)
             end
 
-            fullLog = "#{exception.message}\n#{exception.backtrace? ? exception.backtrace.join("\n") : ""}"
+            title = errorTitle
+            if className == "Software" || className.starts_with?("ISM::Software ")
+                title = Default::InstallerTitle if title == "Execution failure"
+            elsif title == "Execution failure"
+                title = "ISM operation failed"
+            end
 
+            reason = exception.message.presence || error
             if failedProcess
-                fullLog = "#{Default::CommandStatus % {functionName, failedProcess}}\n#{fullLog}"
+                reason = "#{error} (#{Default::CommandStatus % {functionName, failedProcess}})"
             end
-
-            title = className == "Software" ? Default::InstallerTitle : Default::Title
-
-            errorText = ("#{fullLog}".empty? ? "#{Default::None.colorize(ISM::Core::Colour::Default::Red)}" : "\n#{Core::Notification.colourReasonLabels(text: fullLog, textColour: ISM::Core::Colour::Default::Red)}")
-            help = "#{Default::Help.colorize(ISM::Core::Colour::Default::Red)}"
-
-            errorReport = <<-REPORT
-            #{Core::Notification.errorHeading(title, installation: className == "Software")}
-
-            Class: #{className.colorize(ISM::Core::Colour::Default::Red)}
-            Function: #{functionName.colorize(ISM::Core::Colour::Default::Red)}
-
-            #{errorTitle}:
-            #{Core::Notification.colourReasonLabels(text: error, textColour: ISM::Core::Colour::Default::Red)}
-
-            Exception: #{errorText}
-
-            Exit code: #{errorCode.colorize(ISM::Core::Colour::Default::Red)}
-
-            #{help.colorize(ISM::Core::Colour::Default::Red)}
-            REPORT
-
-            if kernelSymbols
-                errorReport = Core::Notification.colourKernelSymbols(text: errorReport)
-            end
-
+            frames = exception.backtrace? || caller
             Ism.clearInterruptedProgress
             Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
             if Core::InstallationOutput.taskToken
-                frames = exception.backtrace? || caller
-                reason = exception.message || error
-                if failedProcess
-                    reason = "#{error} (#{Default::CommandStatus % {functionName, failedProcess}})"
-                end
-
                 Core::InstallationOutput.sendTaskTrace(frames: frames, reason: reason, command: !failedProcess.nil?)
+            else
+                report = <<-REPORT
+                #{errorTitle}
+                Class: #{className}
+                Function: #{functionName}
+                #{error}
+                #{information}
+                #{exception.message}
+                #{frames.join("\n")}
+                Exit code: #{errorCode}
+                REPORT
+                logPath = diagnosticLog(report)
             end
 
-            puts "\n#{errorReport}\n"
+            summary = reason.lines.find { |line| !line.strip.empty? } || exception.class.name
+            summary = summary.strip.gsub(/[[:cntrl:]]/, " ")
+            summary = summary[0, 277] + "..." if summary.size > 280
+            summary = Core::Notification.colourKernelSymbols(text: summary) if kernelSymbols
+            Core::Notification.error(summary, nil, title: title, logPath: logPath)
             Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::ReportEnd)
-
             Ism.exitProgram(code: errorCode)
 
         end

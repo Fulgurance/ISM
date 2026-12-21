@@ -104,6 +104,7 @@ module ISM
                         Ism.cleanCalculationAnimation
                         ISM::Core::Notification.calculationDone
                         Ism.validateVersionChanges(plan: neededSoftwares)
+                        Ism.verifyTaskCleanup(neededSoftwares)
                         Ism.approveSecurityPlan(plan: neededSoftwares)
                         installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                         ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses, temporary: temporary)

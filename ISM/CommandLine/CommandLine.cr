@@ -1978,7 +1978,7 @@ module ISM
                     begin
                         @taskCleanup.try(&.call)
                     rescue exception
-                        STDERR.puts(exception.message)
+                        Core::Notification.error(exception.message.to_s, nil, title: "Cleanup failed")
                     ensure
                         cleanupTemporaryKernelConfigurations
                     end
@@ -1993,7 +1993,7 @@ module ISM
                 Core::InstallationChildren.stop
             end
         rescue exception
-            STDERR.puts(exception.message)
+            Core::Notification.error(exception.message.to_s, nil, title: "Cleanup failed")
         ensure
             display = @installationDisplay
 
@@ -2042,7 +2042,8 @@ module ISM
         def getUserAgreement : Bool
 
             loop do
-                userInput = gets.to_s
+                STDOUT.flush
+                userInput = STDIN.gets.to_s
 
                 if userInput.downcase == Default::YesReplyOption.downcase || userInput.downcase == Default::YesShortReplyOption.downcase
                     return true

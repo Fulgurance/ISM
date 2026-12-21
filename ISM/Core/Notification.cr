@@ -6,7 +6,7 @@ module ISM
 
             module Default
 
-                OperationBusyText = "#{CommandLine::Default::Name.capitalize} could not start this command."
+                OperationBusyText = "ISM is busy"
                 OperationBusyReason = "Another #{CommandLine::Default::Name} instance is using shared files."
                 OperationBusyResourceReason = "Another #{CommandLine::Default::Name} instance is using %s."
                 OperationBusyResources = {
@@ -82,19 +82,10 @@ module ISM
                 KeyUrlLabel = "URL: %s"
                 NewPublicKeyForText = "New public key for %s"
                 AcceptThisPublicKeyText = "Accept this public key? [%s/%s] "
-                PackageDependencyConflictText = "Package dependency conflict: %s"
 
                 RanAsSuperUserText = "#{CommandLine::Default::Name.capitalize} can't be run as root. Operation aborted."
                 NotRanAsMemberOfIsmGroupText = "The current user is not in the #{CommandLine::Default::Name} group (id: #{Core::Security::Default::Id.to_s}). Operation aborted."
-                ErrorUnknowArgument = "#{CommandLine::Default::Name.capitalize} error: unknow argument "
-                ErrorUnknowArgumentHelp1 = "Use "
-                ErrorUnknowArgumentHelp2 = "#{CommandLine::Default::Name} --help "
-                ErrorUnknowArgumentHelp3 = "to learn how to use #{CommandLine::Default::Name}"
                 ProcessNotificationCharacters = Terminal::Default::Marker
-                InternalErrorTitle = "Internal error"
-                TaskBuildingProcessErrorText1 = "The #{CommandLine::Default::Name}'s task located at "
-                TaskBuildingProcessErrorText2 = " is facing a compilation issue:"
-                TaskBuildingErrorNotificationHelp = "This issue can be related to a software installer or #{CommandLine::Default::Name} itself. Please join this log when you report the bug."
                 RestoreInstalledSecurityMapsText = "Establishing file ownership and permissions based on security maps"
                 FinishInstalledSecurityMapsText = "Adjusting file ownership and permissions based on security maps"
                 SetupChrootPermissionsText = "Setting baseline ownership for the target system"
@@ -148,38 +139,34 @@ module ISM
                 BuildingPhaseText = "Building Phase"
                 CalculationDoneText = "Done !"
                 CalculationTitle = "Dependency resolution: "
-                DoesntExistText = "Some requested software could not be found. Task cancelled."
                 InextricableText = "#{CommandLine::Default::Name.capitalize} stopped due to an inextricable problem of dependencies with these softwares:"
                 ReinstallQuestion = "%s is already installed. Reinstall it?"
-                InstallQuestion = "Proceed with software installation ?"
-                SingularSoftwareText = "software"
-                PluralSoftwareText = "softwares"
+                InstallQuestion = "Proceed with software installation?"
+                SingularSoftwareText = "package"
+                PluralSoftwareText = "packages"
                 InstallSummaryText = "%s %s will be installed."
                 InstallationDetailsText = "Installation Complete"
                 InstalledSizeDetailText = "Total size"
                 InstalledText = "is installed"
                 MissingSelectedDependenciesText = "#{CommandLine::Default::Name.capitalize} stopped due to missing unique dependencies not selected yet:"
                 MissingSelectionText = "One of these mutually exclusive dependencies must be selected:"
-                NeededText = "Some requested software is still required. Task cancelled."
                 NewDirectoryNumberDetailText = "New directories"
                 NewFileNumberDetailText = "New files"
                 NewSoftwareNumberDetailText = "New software number"
                 NewSymlinkNumberDetailText = "New symbolic links"
                 NewText = "New!"
                 NoCleaningRequiredMessage = "No cleaning required. Task complete."
-                NoMatchFound = "No match found with the database for "
+                NoMatchFound = "No matching package found for "
                 NoMatchFoundAdvice = "Try synchronizing the port database."
                 NoUpdate = "System up to date."
                 NoVersionAvailable = "Some requested versions are not available: "
                 NoVersionAvailableAdvice = "Try synchronizing the port database."
-                NotInstalledText = "Some requested software is not installed. Task cancelled."
                 OptionUpdateText = "Option Update"
                 RebuildDueOfCodependencyText = "Rebuild due to a codependency"
                 RebuildText = "Rebuild"
                 SkippedUpdatesText = "#{CommandLine::Default::Name.capitalize} will skip some updates due to missing dependencies:"
                 SoftwareNeeded = "This software is still required by the system: "
                 SoftwareNotInstalled = "The following software is not installed: "
-                TaskOriginUnknown = "Task compilation failed. The source could not be identified."
                 TaskCompilationFailedText = "Failed !"
                 TaskCompilationText = "Task compilation: "
 
@@ -189,28 +176,27 @@ module ISM
                 UnavailableText2 = " is missing for "
                 UnconfiguredSystemComponentText1 = "The system component "
                 UnconfiguredSystemComponentText2 = " is not configured yet. Operation aborted. Please set this component first."
-                UninstallQuestion = "Proceed with software removal ?"
+                UninstallQuestion = "Proceed with software removal?"
 
                 UninstallRequestedSummaryText = "%s %s will be removed."
                 UninstallSummaryText = "%s %s will be removed, including unneeded dependencies."
                 UninstalledText = "is uninstalled"
-                UpdateQuestion = "Proceed with building the selected software ?"
+                UpdateQuestion = "Proceed with the software update?"
                 UpdateSummaryText = "%s %s will be built for the update."
                 UpdateText = "Update"
 
             end
 
             def self.ranAsSuperUserError
-                puts "#{Default::RanAsSuperUserText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                error(Default::RanAsSuperUserText, nil, title: "Cannot start ISM")
             end
 
             def self.notRanAsMemberOfIsmGroupError
-                puts "#{Default::NotRanAsMemberOfIsmGroupText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                error(Default::NotRanAsMemberOfIsmGroupText, nil, title: "Access denied")
             end
 
-            def self.unknownArgumentError
-                puts "#{Default::ErrorUnknowArgument.colorize(ISM::Core::Colour::Default::Yellow)}#{ARGV[0].colorize(ISM::Core::Colour::Default::White)}"
-                puts    "#{Default::ErrorUnknowArgumentHelp1.colorize(ISM::Core::Colour::Default::White)}#{Default::ErrorUnknowArgumentHelp2.colorize(ISM::Core::Colour::Default::Green)}#{Default::ErrorUnknowArgumentHelp3.colorize(ISM::Core::Colour::Default::White)}"
+            def self.unknownArgumentError(argument : String = ARGV.first?.to_s)
+                error("Unknown argument #{argument.inspect}.", nil, title: "Invalid command", action: "Run ism help to see the available commands.")
             end
 
             # Reports contention without touching logs, the terminal title or target state.
@@ -220,13 +206,7 @@ module ISM
                 if resource
                     reason = Default::OperationBusyResourceReason % {Default::OperationBusyResources[resource.to_s]}
                 end
-                red = ISM::Core::Colour::Default::Red
-                white = ISM::Core::Colour::Default::White
-
-                STDERR.puts Default::OperationBusyText.colorize(red)
-                STDERR.puts "#{Default::ReasonLabel.colorize(white)} #{reason.colorize(red)}"
-                STDERR.puts
-                STDERR.puts Default::OperationBusyAdvice.colorize(ISM::Core::Colour::Default::Green)
+                error(reason, nil, title: Default::OperationBusyText, action: Default::OperationBusyAdvice)
             end
 
             # Colours each Reason label while preserving the surrounding message colour.
@@ -281,7 +261,7 @@ module ISM
                 end
             end
 
-            def self.error(message : String, error, title : String = "ISM error", logPath : String? = nil)
+            def self.error(message : String, error, title : String = "ISM error", logPath : String? = nil, action : String? = nil)
                 report = String.build do |text|
                     text << "\n" << errorHeading(title, installation: true) << "\n\n"
                     text << Default::ReasonLabel.colorize(Colour::Default::White) << " "
@@ -289,11 +269,19 @@ module ISM
                     if error && !error.to_s.empty? && error.to_s != message
                         text << "\n" << error.to_s.colorize(Colour::Default::ErrorDetails)
                     end
+                    if action
+                        text << "\n" << "Action: ".colorize(Colour::Default::White) << action
+                    end
                     if logPath
-                        text << "\n\n" << (InstallationOutput::Default::BuildLogPathPrefix % {logPath.colorize(Colour::Default::Green)})
+                        text << "\n\nLog: " << logPath.colorize(Colour::Default::Green)
                     end
                 end
-                printTaskNotification(message: report)
+                if InstallationOutput.taskToken
+                    printTaskNotification(message: report)
+                else
+                    STDOUT.flush
+                    STDERR.puts report
+                end
             end
 
             # Prints a notification outside the installation pane while command output keeps its own view.
@@ -587,27 +575,13 @@ module ISM
             end
 
             def self.errorHeading(title : String, installation : Bool = false) : String
-                return title unless Colorize.enabled?
+                return (installation ? "  #{title}" : title) unless Colorize.enabled?
                 heading = " #{title} ".colorize(Colour::Default::White).back(Colour::Default::ErrorBackground).to_s
                 installation ? "  #{heading}" : heading
             end
 
             def self.internalError(error : String, path : String)
-                errorText = "#{Default::TaskBuildingProcessErrorText1}#{path}#{Default::TaskBuildingProcessErrorText2}".colorize(ISM::Core::Colour::Default::ErrorDetails)
-                errorMessage = "#{error}".colorize(ISM::Core::Colour::Default::ErrorDetails)
-                help = "\n#{Default::TaskBuildingErrorNotificationHelp.colorize(ISM::Core::Colour::Default::Red)}"
-
-                errorReport = <<-REPORT
-                #{errorHeading(Default::InternalErrorTitle)}
-
-                #{errorText}
-
-                #{errorMessage}
-
-                #{help}
-                REPORT
-
-                printTaskNotification(message: "\n#{errorReport}\n")
+                taskBuildError(error: error, path: path)
             end
 
             def self.informationsTitle(name : String, version : String)
@@ -754,7 +728,7 @@ module ISM
             end
 
             def self.downloadError(link : String, error = nil)
-                error("#{Default::ErrorDownloadText}#{link}", error)
+                self.error("#{Default::ErrorDownloadText}#{link}", error, title: "Download failed")
             end
 
             def self.runSystemCommandError(arguments : String, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, error = nil)
@@ -769,7 +743,7 @@ module ISM
                 end
 
                 if !environment.empty?
-                    environmentText = "#{Default::ErrorRunSystemCommandText3}#{(environment.map { |key| key.join("=") }).join(" ")}"
+                    environmentText = "#{Default::ErrorRunSystemCommandText3}#{environment.keys.join(" ")}"
                 end
 
                 if !environmentFilePath.empty?
@@ -782,28 +756,20 @@ module ISM
                     InstallationOutput.sendTaskTrace(frames: caller, reason: message, command: true)
                 end
 
-                error(message, error)
+                self.error(message, error, title: "System command failed")
                 InstallationOutput.signalTaskNotification(event: InstallationOutput::Default::ReportEnd)
             end
 
             def self.noMatchFound(wrongArguments : Array(String))
-                puts "#{Default::NoMatchFound}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
-                puts Default::NoMatchFoundAdvice
-                puts
-                puts "#{Default::DoesntExistText.colorize(ISM::Core::Colour::Default::Green)}"
+                error(Default::NoMatchFound + wrongArguments.join(", "), nil, title: "Software unavailable", action: Default::NoMatchFoundAdvice)
             end
 
             def self.softwareNotInstalled(wrongArguments : Array(String))
-                puts "#{Default::SoftwareNotInstalled}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
-                puts
-                puts "#{Default::NotInstalledText.colorize(ISM::Core::Colour::Default::Green)}"
+                error(Default::SoftwareNotInstalled + wrongArguments.join(", "), nil, title: "Removal cannot start", action: nil)
             end
 
             def self.noVersionAvailable(wrongArguments : Array(String))
-                puts "#{Default::NoVersionAvailable}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
-                puts Default::NoVersionAvailableAdvice
-                puts
-                puts "#{Default::DoesntExistText.colorize(ISM::Core::Colour::Default::Green)}"
+                error(Default::NoVersionAvailable + wrongArguments.join(", "), nil, title: "No compatible version", action: Default::NoVersionAvailableAdvice)
             end
 
             def self.noUpdatesAvailable
@@ -815,9 +781,7 @@ module ISM
             end
 
             def self.softwareStillRequired(wrongArguments : Array(String))
-                puts "#{Default::SoftwareNeeded}#{wrongArguments.join(", ").colorize(ISM::Core::Colour::Default::Green)}"
-                puts
-                puts "#{Default::NeededText.colorize(ISM::Core::Colour::Default::Green)}"
+                error(Default::SoftwareNeeded + wrongArguments.join(", "), nil, title: "Removal blocked", action: nil)
             end
 
             def self.skippedUpdates
@@ -845,31 +809,18 @@ module ISM
             end
 
             def self.ambiguousSearch(matches : Array(String))
-                names = String::Builder.new
-
-                puts
-                puts "#{Default::AmbiguousSearchTitle.colorize(ISM::Core::Colour::Default::Yellow)}"
-                puts "\n"
-
-                matches.each_with_index do |name, index|
-                    names << "#{name.colorize(ISM::Core::Colour::Default::Red)}#{index < matches.size-1 ? ", " : "."}"
-                end
-
-                puts "#{Default::AmbiguousSearchText.colorize(ISM::Core::Colour::Default::Green)} #{names.to_s}"
+                error(matches.join(", "), nil, title: "Ambiguous software name", action: "Specify the port and software name.")
             end
 
             def self.unconfiguredSystemComponent(component : Software::Information)
-                componentText = "#{("@#{component.port}").colorize(ISM::Core::Colour::Default::Red)}:#{component.name.colorize(ISM::Core::Colour::Default::Green)}"
-
-                puts
-                puts "#{Default::UnconfiguredSystemComponentText1.colorize(ISM::Core::Colour::Default::Yellow)}#{componentText}#{Default::UnconfiguredSystemComponentText2.colorize(ISM::Core::Colour::Default::Yellow)}"
+                error("Select a provider for #{component.name}.", nil, title: "Component selection required")
             end
 
             def self.unavailableDependency(software : Software::Information, dependency : Software::Information, allowTitle = true)
                 puts
 
                 if allowTitle
-                    puts "#{Default::UnavailableText1.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    puts errorHeading("Dependency unavailable", installation: true)
                     puts "\n"
                 end
 
@@ -895,7 +846,7 @@ module ISM
                     dependencyChains = treeArrays
 
                     puts
-                    puts "#{Default::InextricableText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    puts errorHeading("Dependency resolution failed", installation: true)
                     puts "\n"
 
                     #Now we print each chains with in highlight the first and last one
@@ -922,7 +873,7 @@ module ISM
             end
 
             def self.missingSelectedDependencies(fullName : String, version : String, dependencySelection : Array(Array(String)))
-                puts "#{Default::MissingSelectedDependenciesText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                puts errorHeading("Dependency selection required", installation: true)
                 puts "\n"
 
                 puts "#{fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
@@ -1018,14 +969,19 @@ module ISM
             end
 
             # Prints a green question. Custom choices use green for the entire bracket contents.
-            def self.printQuestion(question : String, choices : String? = nil)
+            def self.printQuestion(question : String, choices : String? = nil, highlight : Bool = false)
                 if choices
                     replies = "[#{choices.colorize(ISM::Core::Colour::Default::Green)}]"
                 else
                     replies = confirmationChoices
                 end
 
-                STDOUT.print("#{question.colorize(ISM::Core::Colour::Default::Green)} #{replies} ")
+                label = if highlight && Colorize.enabled?
+                            "  " + " #{question} ".colorize(:black).back(Colour::Default::Green).to_s
+                        else
+                            question.colorize(Colour::Default::Green).to_s
+                        end
+                STDOUT.print("#{label} #{replies} ")
                 STDOUT.flush
             end
 
@@ -1054,7 +1010,7 @@ module ISM
                 printQuestion(question: question)
             end
 
-            # Uses the singular noun for exactly one software, including in count labels.
+            # Use the singular noun for exactly one package.
             def self.softwareCountNoun(count : Int) : String
                 return count == 1 ? Default::SingularSoftwareText : Default::PluralSoftwareText
             end
@@ -1068,7 +1024,7 @@ module ISM
                 summaryText = softwareCountSummary(count: softwareNumber, format: Default::InstallSummaryText)
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
-                print "#{Default::InstallQuestion}#{confirmationChoices}"
+                printQuestion(question: Default::InstallQuestion, highlight: true)
             end
 
             def self.uninstallationQuestion(softwareNumber : Int32, includesUnneeded : Bool = true)
@@ -1077,7 +1033,7 @@ module ISM
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
-                print "#{Default::UninstallQuestion.colorize}#{confirmationChoices}"
+                printQuestion(question: Default::UninstallQuestion, highlight: true)
             end
 
             def self.updateQuestion(softwareNumber : Int32)
@@ -1085,7 +1041,7 @@ module ISM
 
                 puts "#{summaryText.colorize(ISM::Core::Colour::Default::Green)}"
 
-                print "#{Default::UpdateQuestion.colorize.mode(:underline)}#{confirmationChoices}"
+                printQuestion(question: Default::UpdateQuestion, highlight: true)
             end
 
             def self.accountAction(index : Int32, limit : Int32, action : String, name : String)
@@ -1255,7 +1211,7 @@ module ISM
             # Example: two major versions in one load chain warrant a compatibility check.
             def self.runtimeLibraryReport(report : LibraryDependencies::RuntimeReport)
                 if !report.problems.empty?
-                    puts Default::LibraryProblems.colorize(Colour::Default::Red)
+                    puts errorHeading(Default::LibraryProblems, installation: true)
                     report.problems.to_a.sort.each do |finding|
                         puts (Default::LibraryFinding % finding)
                     end
@@ -1507,15 +1463,14 @@ module ISM
             end
 
             def self.taskBuildError(error : String, path : String)
-                puts Default::TaskOriginUnknown.colorize(Colour::Default::Red)
-                puts path.colorize(Colour::Default::Purple)
-                puts error
+                reason = error.lines.find { |line| line.includes?("Error:") } || error.lines.find { |line| !line.strip.empty? }
+                self.error(reason.try { |line| line.strip.lchop("Error: ").strip[0, 280] } || "Cannot compile #{path}.", nil, title: "Task compilation failed")
             end
 
             # Prints the reason why an install plan was rejected.
             # Example: the plan requests two mutually exclusive providers.
             def self.packageChoiceConflict(conflict : String)
-                STDERR.puts (ISM::Core::Notification::Default::PackageDependencyConflictText % {conflict})
+                error(conflict, nil, title: "Dependency conflict")
             end
 
             # Prints compiler diagnostics from a successful task build.
@@ -2181,21 +2136,24 @@ module ISM
             end
 
             # Leave the complete original report in the live log when a location was found.
-            # Example: a missing backtrace keeps the normal terminal error intact.
+            # Use a concise fallback when no source location can be mapped.
             private def displayTaskTrace
                 report = @traceReport
-
-                if report
-                    fields = String.new(@traceData.to_s.hexbytes).split('\n')
-                    boundary = fields[1].to_i + 2
-                    message = report.call(fields[2...boundary], fields[boundary..].join("\n"), fields.first == "true")
-
-                    if !message.empty?
-                        finishStageOutput(keepPane: true)
-                        writeOutput(text: message)
-                        @loggingReport = !@log.nil?
-                    end
+                fields = String.new(@traceData.to_s.hexbytes).split('\n')
+                boundary = fields[1].to_i + 2
+                frames = fields[2...boundary]
+                reason = fields[boundary..].join("\n")
+                writeSoftwareLog("\n#{reason}\n#{frames.join("\n")}\n")
+                summary = reason.lines.find { |line| !line.strip.empty? } || "The generated task stopped unexpectedly."
+                summary = summary.strip[0, 280]
+                message = report.try(&.call(frames, summary, fields.first == "true")).to_s
+                if message.empty?
+                    title = Notification.errorHeading("Installation task failed", installation: true)
+                    message = "\n#{title}\n\nReason: #{summary.colorize(Colour::Default::ErrorDetails)}\n"
                 end
+                finishStageOutput(keepPane: true)
+                writeOutput(text: message)
+                @loggingReport = true
             rescue exception
                 @loggingReport = false
             ensure

@@ -15,6 +15,10 @@ module ISM
                 Environment = {"PATH" => "/usr/bin:/usr/sbin:/bin:/sbin", "HOME" => "/var/lib/ism"}
             end
 
+            def self.cleanupUtility? : String?
+                Default::SetPrivileges.find { |path| File.file?(path) && File::Info.executable?(path) }
+            end
+
             getter directory : String
 
             private def initialize(@directory)
@@ -225,7 +229,7 @@ module ISM
                     # A compiler can leave nested directories. Only the build account
                     # may traverse them, including during recovery after a crash.
                     if info.owner_id == Security::Default::Id.to_s
-                        utility = Default::SetPrivileges.find! { |path| File::Info.executable?(path) }
+                        utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new("Cannot clean compiler directory without setpriv.")
                         id = Security::Default::Id
                         entries = Dir.children(build).map { |entry| File.join(build, entry) }
                         entries.each_slice(64) do |batch|

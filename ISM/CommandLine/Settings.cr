@@ -1046,8 +1046,7 @@ module ISM
                     @makeOptions = value
                     writeSystemConfiguration
                 else
-                    puts "#{Default::ErrorInvalidValueText.colorize(ISM::Core::Colour::Default::Red)}#{value.colorize(ISM::Core::Colour::Default::Red)}"
-                    puts "#{Default::ErrorMakeOptionsInvalidValueAdviceText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid make options", action: Default::ErrorMakeOptionsInvalidValueAdviceText)
                     Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                 end
 
@@ -1319,7 +1318,7 @@ module ISM
             #   Chroot
             def setChrootDefaultMirror(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(defaultMirror: value)
@@ -1335,7 +1334,7 @@ module ISM
 
             def setChrootBuildKernelOptionsAsModule(value : Bool)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(buildKernelOptionsAsModule: value)
@@ -1351,7 +1350,7 @@ module ISM
 
             def setChrootAutoBuildKernel(value : Bool)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(autoBuildKernel: value)
@@ -1367,7 +1366,7 @@ module ISM
 
             def setChrootAutoDeployServices(value : Bool)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(autoDeployServices: value)
@@ -1383,14 +1382,13 @@ module ISM
 
             def setChrootMakeOptions(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     if Default::MakeOptionsFilter.matches?(value)
                         writeChrootConfiguration(makeOptions: value)
                     else
-                        puts "#{Default::ErrorInvalidValueText.colorize(ISM::Core::Colour::Default::Red)}#{value.colorize(ISM::Core::Colour::Default::Red)}"
-                        puts "#{Default::ErrorChrootMakeOptionsInvalidValueAdviceText.colorize(ISM::Core::Colour::Default::Green)}"
+                        Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid make options", action: Default::ErrorChrootMakeOptionsInvalidValueAdviceText)
                         Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                     end
                 end
@@ -1405,7 +1403,7 @@ module ISM
 
             def setChrootBuildOptions(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(buildOptions: value)
@@ -1421,7 +1419,7 @@ module ISM
 
             def setChrootSystemTargetArchitecture(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     setChrootSystemTarget(architecture: value)
@@ -1438,7 +1436,7 @@ module ISM
 
             def setChrootSystemTargetVendor(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     setChrootSystemTarget(vendor: value)
@@ -1455,7 +1453,7 @@ module ISM
 
             def setChrootSystemTargetOs(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     setChrootSystemTarget(os: value)
@@ -1472,7 +1470,7 @@ module ISM
 
             def setChrootSystemTargetAbi(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     setChrootSystemTarget(abi: value)
@@ -1492,7 +1490,7 @@ module ISM
                                 os = chrootConfiguration.systemTargetOs,
                                 abi = chrootConfiguration.systemTargetAbi)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemTarget: "#{architecture}-#{vendor}-#{os}-#{abi}")
@@ -1508,7 +1506,7 @@ module ISM
 
             def setChrootSystemName(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemName: value)
@@ -1525,7 +1523,7 @@ module ISM
 
             def setChrootSystemFullName(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemFullName: value)
@@ -1541,7 +1539,7 @@ module ISM
 
             def setChrootSystemId(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemId: value)
@@ -1557,7 +1555,7 @@ module ISM
 
             def setChrootSystemRelease(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemRelease: value)
@@ -1573,7 +1571,7 @@ module ISM
 
             def setChrootSystemCodeName(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemCodeName: value)
@@ -1589,7 +1587,7 @@ module ISM
 
             def setChrootSystemDescription(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemDescription: value)
@@ -1605,7 +1603,7 @@ module ISM
 
             def setChrootSystemVersion(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemVersion: value)
@@ -1621,7 +1619,7 @@ module ISM
 
             def setChrootSystemVersionId(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemVersionId: value)
@@ -1637,7 +1635,7 @@ module ISM
 
             def setChrootSystemAnsiColor(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemAnsiColor: value)
@@ -1653,7 +1651,7 @@ module ISM
 
             def setChrootSystemCpeName(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemCpeName: value)
@@ -1669,7 +1667,7 @@ module ISM
 
             def setChrootSystemHomeUrl(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemHomeUrl: value)
@@ -1685,7 +1683,7 @@ module ISM
 
             def setChrootSystemSupportUrl(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemSupportUrl: value)
@@ -1701,7 +1699,7 @@ module ISM
 
             def setChrootSystemBugReportUrl(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemBugReportUrl: value)
@@ -1717,7 +1715,7 @@ module ISM
 
             def setChrootSystemPrivacyPolicyUrl(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemPrivacyPolicyUrl: value)
@@ -1733,7 +1731,7 @@ module ISM
 
             def setChrootSystemBuildId(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemBuildId: value)
@@ -1749,7 +1747,7 @@ module ISM
 
             def setChrootSystemVariant(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemVariant: value)
@@ -1765,7 +1763,7 @@ module ISM
 
             def setChrootSystemVariantId(value : String)
                 if Ism.settings.rootPath == "/"
-                    puts "#{Default::ErrorChrootPathNotSetText.colorize(ISM::Core::Colour::Default::Green)}"
+                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
                     writeChrootConfiguration(systemVariantId: value)

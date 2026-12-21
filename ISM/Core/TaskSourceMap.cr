@@ -203,7 +203,7 @@ module ISM
             end
 
             # Keep the unmodified Crystal diagnostics, including notes and warnings.
-            # Example: if the log cannot be written, print the entire compiler output.
+            # Example: if the log cannot be written, still show a concise compiler error.
             def reportCompilation(diagnostics : String, logDirectory : String)
                 reports = compileReports(diagnostics: diagnostics)
                 Dir.mkdir_p(logDirectory)
@@ -221,7 +221,7 @@ module ISM
                     puts reports.join("\n")
                 end
 
-                puts InstallationOutput::Default::BuildLogPathPrefix % path.colorize(Colour::Default::Green)
+                (reports.empty? ? STDERR : STDOUT).puts InstallationOutput::Default::BuildLogPathPrefix % path.colorize(Colour::Default::Green)
             rescue exception
                 Notification.taskBuildError(error: diagnostics, path: @task)
             end

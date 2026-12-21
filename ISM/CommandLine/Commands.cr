@@ -29,7 +29,7 @@ module ISM
                 relative = source && !source.starts_with?('/') && !Core::Security::Keyring::Default::ImportUrlPattern.matches?(source)
             end
             if relative
-                STDERR.puts "ISM cannot access the current directory. Specify an absolute file or directory path."
+                Core::Notification.error("ISM cannot access the current directory.", nil, action: "Specify an absolute path.")
                 exitProgram(code: Core::ExitCode::InvalidArgument)
             end
             Dir.cd("/")
@@ -119,7 +119,7 @@ module ISM
 
         # Show the available names at the level where the lookup failed.
         private def invalidCommand(parent : Option?, argument : String) : NoReturn
-            puts (Option::Default::UnknownArgument % argument.inspect).colorize(Core::Colour::Default::Red)
+            Core::Notification.unknownArgumentError(argument)
 
             if parent
                 parent.showHelp

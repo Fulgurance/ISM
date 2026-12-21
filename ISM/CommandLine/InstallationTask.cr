@@ -167,6 +167,15 @@ module ISM
             return lines.join("\n")
         end
 
+        # Cleanup runs on the machine hosting ISM, even when the target is a separate root.
+        def verifyTaskCleanup(plan : Array(Software::Information))
+            return if !plan.empty? && plan.all?(&.declarative?)
+            return if Core::TaskWorkspace.cleanupUtility?
+            Core::Notification.error("ISM needs setpriv to clean up the build directory safely.", nil,
+                title: "Installation cannot start", action: "Rebuild Util-Linux with setpriv enabled on the system running ISM.")
+            exitProgram(code: Core::ExitCode::InstallationFailure)
+        end
+
         def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false)
             @registry.reboot
             if !neededSoftwares.empty? && neededSoftwares.all?(&.declarative?)
@@ -189,9 +198,7 @@ module ISM
                 apiDigest.update(File.read(path))
             end
             outputToken = Random::Secure.hex(16)
-            unless Core::TaskWorkspace::Default::SetPrivileges.any? { |path| File::Info.executable?(path) }
-                raise IO::Error.new("Task cleanup requires setpriv from util-linux")
-            end
+            verifyTaskCleanup(neededSoftwares)
             Core::Security.restrictInstallation
             workspace = Core::TaskWorkspace.create
             @taskCleanup = ->do

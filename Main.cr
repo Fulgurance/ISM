@@ -82,7 +82,7 @@ begin
 rescue error
     ISM::Error.show(className: "None",
                     functionName: "None",
-                    errorTitle: "Unexpected error occured",
+                    errorTitle: "Unexpected ISM error",
                     error: "The program stopped due to an unknown error",
                     information: "This error occur when #{ISM::CommandLine::Default::Name.upcase} is unable to catch the error",
                     exception: error,
