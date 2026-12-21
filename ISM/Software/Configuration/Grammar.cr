@@ -32,81 +32,83 @@ class ISM::Software::Configuration
             @quotation = Configuration.value(data, fields, "quotation", format == "assignment" ? "double" : "none")
             @separator = Configuration.value(data, fields, "separator", format == "directive" ? "space" : "=")
 
-            unless comments.all? { |c| {"#", ";"}.includes?(c) }
-                Configuration.invalid
-            end
-            unless forbidden.all? { |c| {"!", ":", "+", "-"}.includes?(c) }
-                Configuration.invalid
-            end
-            unless separator == (format == "directive" ? "space" : "=")
-                Configuration.invalid
-            end
-            if @separator == "space"
-                @separator = " "
-            end
-            unless {"none", "double"}.includes?(quotation)
-                Configuration.invalid
-            end
-            if format == "assignment" && (quotation != "double" || comments != ["#"] || !caseSensitive)
-                Configuration.invalid
-            end
-            if flags && !{"directive", "keyvalue"}.includes?(format)
-                Configuration.invalid
-            end
-            if !sectionCaseSensitive && format != "ini"
-                Configuration.invalid
-            end
-            if selector && selector != "."
-                Configuration.invalid
-            end
-            if format != "directive" && (selector || allowEquals || fields["scopes"]? || !forbidden.empty?)
-                Configuration.invalid
-            end
-            if line = fields["includes"]?
-                Configuration.groups(line.children, %w(keyword)).each do |rule|
-                    addKeyword(data, rule, includes)
+            ISM::Error.guard do
+                unless comments.all? { |c| {"#", ";"}.includes?(c) }
+                    Configuration.invalid
                 end
-            end
-            if line = fields["scopes"]?
-                Configuration.groups(line.children, %w(keyword termination editable)).each do |rule|
-                    unless Configuration.value(data, rule, "termination") == "nextScope"
+                unless forbidden.all? { |c| {"!", ":", "+", "-"}.includes?(c) }
+                    Configuration.invalid
+                end
+                unless separator == (format == "directive" ? "space" : "=")
+                    Configuration.invalid
+                end
+                if @separator == "space"
+                    @separator = " "
+                end
+                unless {"none", "double"}.includes?(quotation)
+                    Configuration.invalid
+                end
+                if format == "assignment" && (quotation != "double" || comments != ["#"] || !caseSensitive)
+                    Configuration.invalid
+                end
+                if flags && !{"directive", "keyvalue"}.includes?(format)
+                    Configuration.invalid
+                end
+                if !sectionCaseSensitive && format != "ini"
+                    Configuration.invalid
+                end
+                if selector && selector != "."
+                    Configuration.invalid
+                end
+                if format != "directive" && (selector || allowEquals || fields["scopes"]? || !forbidden.empty?)
+                    Configuration.invalid
+                end
+                if line = fields["includes"]?
+                    Configuration.groups(line.children, %w(keyword)).each do |rule|
+                        addKeyword(data, rule, includes)
+                    end
+                end
+                if line = fields["scopes"]?
+                    Configuration.groups(line.children, %w(keyword termination editable)).each do |rule|
+                        unless Configuration.value(data, rule, "termination") == "nextScope"
+                            Configuration.invalid
+                        end
+                        if Configuration.flag(data, rule, "editable")
+                            Configuration.invalid
+                        end
+                        addKeyword(data, rule, scopes)
+                    end
+                end
+                if firstValueWins && scopes.empty?
+                    Configuration.invalid
+                end
+                if line = fields["blocks"]?
+                    rules = Configuration.groups(line.children, %w(opening closing termination nested editable names))
+
+                    unless rules.size == 1 && scopes.empty?
                         Configuration.invalid
                     end
+                    rule = rules.first
+
                     if Configuration.flag(data, rule, "editable")
                         Configuration.invalid
                     end
-                    addKeyword(data, rule, scopes)
-                end
-            end
-            if firstValueWins && scopes.empty?
-                Configuration.invalid
-            end
-            if line = fields["blocks"]?
-                rules = Configuration.groups(line.children, %w(opening closing termination nested editable names))
+                    @nested = Configuration.flag(data, rule, "nested")
+                    delimiters = {"opening", "closing", "termination"}.map { |k| Configuration.value(data, rule, k) }
+                    @tags = delimiters == {"<", ">", "</"} && format == "directive"
+                    @braces = delimiters == {"{", "}", nil} && format == "ini"
 
-                unless rules.size == 1 && scopes.empty?
-                    Configuration.invalid
-                end
-                rule = rules.first
-
-                if Configuration.flag(data, rule, "editable")
-                    Configuration.invalid
-                end
-                @nested = Configuration.flag(data, rule, "nested")
-                delimiters = {"opening", "closing", "termination"}.map { |k| Configuration.value(data, rule, k) }
-                @tags = delimiters == {"<", ">", "</"} && format == "directive"
-                @braces = delimiters == {"{", "}", nil} && format == "ini"
-
-                unless tags || braces
-                    Configuration.invalid
-                end
-                if list = rule["names"]?
-                    unless tags
+                    unless tags || braces
                         Configuration.invalid
                     end
-                    literals(data, list, [] of String).each do |name|
-                        unless Default::Keyword.matches?(name) && names.add?(key(name))
+                    if list = rule["names"]?
+                        unless tags
                             Configuration.invalid
+                        end
+                        literals(data, list, [] of String).each do |name|
+                            unless Default::Keyword.matches?(name) && names.add?(key(name))
+                                Configuration.invalid
+                            end
                         end
                     end
                 end

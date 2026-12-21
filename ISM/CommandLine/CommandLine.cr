@@ -227,11 +227,8 @@ module ISM
             }
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "createSystemDirectory",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to create system directory #{path}",
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: ISM::Error::Default::CreateSystemDirectoryFailure % path)
         end
 
         def loadSettingsFiles
@@ -243,11 +240,8 @@ module ISM
             @mirrorsSettings = CommandLine::MirrorsSettings.loadConfiguration
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadSettingsFiles",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: (ISM::CommandLine::Default::FailedToLoadSettingsFilesFromText % {settingsPath}),
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: (ISM::CommandLine::Default::FailedToLoadSettingsFilesFromText % {settingsPath}))
         end
 
         def loadSystemInformationFile
@@ -258,11 +252,8 @@ module ISM
             @systemInformation = CommandLine::SystemInformation.loadConfiguration
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadSystemInformationFile",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to load system information file from #{systemInformationPath}",
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: ISM::Error::Default::LoadSystemInformationFileFailure % systemInformationPath)
         end
 
         def loadBaseDirectories
@@ -301,11 +292,8 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadNeededKernelOptions",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to load needed kernel option files from #{path}",
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: ISM::Error::Default::LoadNeededKernelOptionFilesFailure % path)
         end
 
         # Reports malformed saved options with their file path instead of using an empty option.
@@ -338,11 +326,8 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadKernelOptionDatabase",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to load kernel option database from #{path}",
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: ISM::Error::Default::LoadKernelOptionDatabaseFailure % path)
         end
 
         private def loadSoftware(port : String, name : String, version : String, data : CatalogueData, stamp) : Software::Information
@@ -499,11 +484,8 @@ module ISM
             end
 
             rescue exception
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "loadSoftwareDatabase",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to load software database from #{path}",
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: ISM::Error::Default::LoadSoftwareDatabaseFailure % path)
         end
 
         def loadPortsDatabase
@@ -3771,26 +3753,34 @@ module ISM
             verified = nil
 
             progress = ->(name : String, state : ISM::KernelDependencySolver::Default::KconfigTristate) do
-                calculation.update(symbol: name, value: state.toConfig)
+                begin
+                    calculation.update(symbol: name, value: state.toConfig)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
             end
 
             loop do
                 scope = focus.size
 
                 verify = ->(candidate : String) do
-                    if checked.add?(kernelCandidateIdentity(configuration: candidate))
-                        normalized = checkKernelCandidate(configPath: configPath, configuration: candidate, calculation: calculation)
-                        remaining = KernelConfiguration.unmetSettings(config: normalized, targets: targets, exact: exact)
+                    begin
+                        if checked.add?(kernelCandidateIdentity(configuration: candidate))
+                            normalized = checkKernelCandidate(configPath: configPath, configuration: candidate, calculation: calculation)
+                            remaining = KernelConfiguration.unmetSettings(config: normalized, targets: targets, exact: exact)
 
-                        if remaining.empty?
-                            verified = normalized
+                            if remaining.empty?
+                                verified = normalized
+                            else
+                                focus.concat(remaining.keys)
+                            end
+
+                            !verified.nil? || focus.size > scope
                         else
-                            focus.concat(remaining.keys)
+                            false
                         end
-
-                        !verified.nil? || focus.size > scope
-                    else
-                        false
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
                     end
                 end
 

@@ -650,10 +650,14 @@ module ISM
             end
             @defaultDirectories : Array(String)
 
+            @root : String
+
+            @root : String
+
             def initialize(root : String, @installed : Array(ISM::Software::Information))
-                @root = File.realpath(root)
+                @root = ISM::Error.guard { File.realpath(root) }
                 @defaultDirectories = defaultDirectories
-                loadLoaderCache
+                ISM::Error.guard { loadLoaderCache }
             end
 
             # An edge maps an installed library owner to the packages whose ELF objects load it.

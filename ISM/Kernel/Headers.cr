@@ -94,44 +94,46 @@ module ISM
         end
 
         def initialize(@provider : Package, @previous : Package?, includePath : String, installed : Array(Package))
-            KernelHeaders.eachHeader(includePath) do |relative, source|
-                @headers["#{Default::IncludeDirectory}#{relative}"] = File.read(source)
-            end
-            unless @headers.has_key?(Default::VersionHeader) && @headers.has_key?(Default::TypesHeader)
-                raise IO::Error.new("Incomplete Linux API headers for #{@provider.fullVersionName}")
-            end
+            ISM::Error.guard do
+                KernelHeaders.eachHeader(includePath) do |relative, source|
+                    @headers["#{Default::IncludeDirectory}#{relative}"] = File.read(source)
+                end
+                unless @headers.has_key?(Default::VersionHeader) && @headers.has_key?(Default::TypesHeader)
+                    raise IO::Error.new("Incomplete Linux API headers for #{@provider.fullVersionName}")
+                end
 
-            previous.try do |package|
-                package.installedFiles.each do |file|
-                    unless KernelHeaders.exported?(file.path)
+                previous.try do |package|
+                    package.installedFiles.each do |file|
+                        unless KernelHeaders.exported?(file.path)
+                            next
+                        end
+                        unless file.checksum
+                            @ownedDirectories << file.path
+                            next
+                        end
+                        unless file.path.ends_with?(".h") && File.expand_path(file.path) == file.path
+                            raise IO::Error.new("Unexpected exported path #{file.path}")
+                        end
+                        @old[file.path] = file
+                    end
+                end
+                installed.each do |package|
+                    if package.fullVersionName == previous.try(&.fullVersionName)
                         next
                     end
-                    unless file.checksum
-                        @ownedDirectories << file.path
-                        next
-                    end
-                    unless file.path.ends_with?(".h") && File.expand_path(file.path) == file.path
-                        raise IO::Error.new("Unexpected exported path #{file.path}")
-                    end
-                    @old[file.path] = file
-                end
-            end
-            installed.each do |package|
-                if package.fullVersionName == previous.try(&.fullVersionName)
-                    next
-                end
-                package.installedFiles.each do |file|
-                    if @headers.has_key?(file.path) || @old.has_key?(file.path)
-                        raise IO::Error.new("#{file.path} belongs to #{package.fullVersionName}")
+                    package.installedFiles.each do |file|
+                        if @headers.has_key?(file.path) || @old.has_key?(file.path)
+                            raise IO::Error.new("#{file.path} belongs to #{package.fullVersionName}")
+                        end
                     end
                 end
-            end
-            (@old.keys | @headers.keys).each do |path|
-                parent = File.dirname(path)
+                (@old.keys | @headers.keys).each do |path|
+                    parent = File.dirname(path)
 
-                while KernelHeaders.exported?(parent)
-                    @directories << parent
-                    parent = File.dirname(parent)
+                    while KernelHeaders.exported?(parent)
+                        @directories << parent
+                        parent = File.dirname(parent)
+                    end
                 end
             end
         end

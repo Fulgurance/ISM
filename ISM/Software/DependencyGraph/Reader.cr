@@ -62,7 +62,9 @@ module ISM
                 @matches = Hash(Tuple(String, String, String), Array(Information)).new
 
                 def initialize(roots : Array(Information))
-                    roots.each { |root| register(root) }
+                    ISM::Error.guard do
+                        roots.each { |root| register(root) }
+                    end
                 end
 
                 def register(owner : Information)

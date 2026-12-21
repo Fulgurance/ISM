@@ -13,7 +13,7 @@ module ISM
 
             def initialize(root : String, @writable : Bool)
                 @path = File.join(root, Path::RuntimeDataDirectory, Filename)
-                read
+                ISM::Error.guard { read }
             end
 
             private def read

@@ -29,8 +29,10 @@ module ISM
             end
 
             def initialize(@name : String, @user : Bool, @root : String)
-                validateName(value: @name)
-                @root = File.realpath(@root)
+                ISM::Error.guard do
+                    validateName(value: @name)
+                    @root = File.realpath(@root)
+                end
             end
 
             # A lookup always uses the destination, including during construction of a new root.

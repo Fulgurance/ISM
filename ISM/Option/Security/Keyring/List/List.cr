@@ -62,11 +62,9 @@ module ISM
                         puts
 
                         rescue exception
-                            ISM::Error.show(className: "ISM::Option::Security::Keyring::List",
-                                            functionName: "start",
-                                            errorTitle: ISM::Option::Security::Keyring::List::Default::KeyringOperationFailedText,
-                                            error: exception.message || Default::Description,
-                                            exception: exception)
+                            ISM::Error.report(exception,
+                                              message: exception.message || Default::Description,
+                                              title: ISM::Option::Security::Keyring::List::Default::KeyringOperationFailedText)
                     end
 
                 end

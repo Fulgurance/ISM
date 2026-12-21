@@ -27,9 +27,9 @@ module ISM
                     @policy = target.securityPolicy
                     @threshold = target.securitySeverity
                     @architecture = target.systemTargetArchitecture
-                    settings.validateSecurity(policy: @policy, severity: @threshold)
+                    ISM::Error.guard { settings.validateSecurity(policy: @policy, severity: @threshold) }
                     @pins = Hash(String, String).new
-                    loadTrust(path: File.join(File.dirname(CommandLine::Settings.filePath), Default::TrustFile))
+                    ISM::Error.guard { loadTrust(path: File.join(File.dirname(CommandLine::Settings.filePath), Default::TrustFile)) }
                     @catalogues = Hash(String, Array(Vulnerability)).new
                     @verified = Hash(Tuple(String, Array(String)), Array(Tuple(PatchInformation::Applied, Array(String)))).new
                 end

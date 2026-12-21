@@ -31,59 +31,61 @@ module ISM
       @exclude = [] of String
 
       def initialize(lines : Array(String)?)
-        unless lines
-          return
-        end
-        seen = Set(String).new
-        group = ""
-        invalid = ArgumentError.new(Default::Invalid)
-
-        if lines.empty?
-          raise invalid
-        end
-        lines.each do |line|
-          if field = Default::Field.match(line)
-            unless seen.add?(field[1])
-              raise invalid
+        ISM::Error.guard do
+            unless lines
+              return
             end
+            seen = Set(String).new
             group = ""
+            invalid = ArgumentError.new(Default::Invalid)
 
-            case field[1]
-            when "enabled"
-              unless {" true", " false"}.includes?(field[2])
-                raise invalid
-              end
-              @enabled = field[2] == " true"
-            when "mode"
-              unless {" debug", " unneeded"}.includes?(field[2])
-                raise invalid
-              end
-              if field[2] == " debug"
-                @option = Default::Debug
-              end
-            else
-              unless field[2].empty?
-                raise invalid
-              end
-              group = field[1]
-            end
-          elsif line.matches?(Default::Filter) && !group.empty?
-            path = line.strip
-
-            if path.split('/').any? { |part| part == ".." || part == "." } || path.includes?("//")
+            if lines.empty?
               raise invalid
             end
-            if group == "include"
-              @include << path
-            else
-              @exclude << path
+            lines.each do |line|
+              if field = Default::Field.match(line)
+                unless seen.add?(field[1])
+                  raise invalid
+                end
+                group = ""
+
+                case field[1]
+                when "enabled"
+                  unless {" true", " false"}.includes?(field[2])
+                    raise invalid
+                  end
+                  @enabled = field[2] == " true"
+                when "mode"
+                  unless {" debug", " unneeded"}.includes?(field[2])
+                    raise invalid
+                  end
+                  if field[2] == " debug"
+                    @option = Default::Debug
+                  end
+                else
+                  unless field[2].empty?
+                    raise invalid
+                  end
+                  group = field[1]
+                end
+              elsif line.matches?(Default::Filter) && !group.empty?
+                path = line.strip
+
+                if path.split('/').any? { |part| part == ".." || part == "." } || path.includes?("//")
+                  raise invalid
+                end
+                if group == "include"
+                  @include << path
+                else
+                  @exclude << path
+                end
+              else
+                raise invalid
+              end
             end
-          else
-            raise invalid
-          end
-        end
-        if (seen.includes?("include") && @include.empty?) || (seen.includes?("exclude") && @exclude.empty?) || (!@enabled && seen.size > 1)
-          raise invalid
+            if (seen.includes?("include") && @include.empty?) || (seen.includes?("exclude") && @exclude.empty?) || (!@enabled && seen.size > 1)
+              raise invalid
+            end
         end
       end
 

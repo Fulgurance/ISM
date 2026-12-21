@@ -406,11 +406,8 @@ module ISM
                 toInformationFile(path)
 
                 rescue exception
-                        ISM::Error.show(className: "ISM::Software::Information",
-                                        functionName: "writeConfiguration",
-                                        errorTitle: ISM::Error::Default::ExecutionTitle,
-                                        error: "Failed to write configuration file to #{path}",
-                                        exception: exception)
+                        ISM::Error.report(exception,
+                                          message: ISM::Error::Default::WriteConfigurationFileFailure % path)
             end
 
             def isValid : Bool

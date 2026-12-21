@@ -35,82 +35,85 @@ class ISM::Software::Configuration
                 unsafe
             end
             @lines = text.lines(chomp: false)
-            section = ""
 
-            @lines.each_with_index do |raw, index|
-                line = raw.chomp
-                body = line.strip
+            ISM::Error.guard do
+                section = ""
 
-                if body.empty? || grammar.comment?(body)
-                    next
-                end
-                if body.ends_with?('\\')
-                    unsafe
-                end
-                unless globalLine?(body, index)
-                    next
-                end
-                if file.format == "ini" && body.starts_with?('[')
-                    match = /\A\[([^\[\]]+)\]\s*(.*)\z/.match(body) || unsafe
+                @lines.each_with_index do |raw, index|
+                    line = raw.chomp
+                    body = line.strip
 
-                    unless match[2].empty? || grammar.comment?(match[2])
+                    if body.empty? || grammar.comment?(body)
+                        next
+                    end
+                    if body.ends_with?('\\')
                         unsafe
                     end
-                    name = match[1].strip
-
-                    if name.empty? || grammar.includes.includes?(grammar.key(name.split.first.split('.').first))
-                        unsafe
+                    unless globalLine?(body, index)
+                        next
                     end
-                    section = grammar.sectionKey(name)
+                    if file.format == "ini" && body.starts_with?('[')
+                        match = /\A\[([^\[\]]+)\]\s*(.*)\z/.match(body) || unsafe
 
-                    if @sections.has_key?(section)
-                        unsafe
-                    end
-                    @sections[section] = index
-                    next
-                end
-                if grammar.flags && (bare = /\A([a-zA-Z0-9_-]+)\s*(.*)\z/.match(body)) && (bare[2].empty? || grammar.comment?(bare[2]))
-                    if option = file.entries.find { |e| grammar.key(e.keyword) == grammar.key(bare[1]) }
-                        unless option.kind == "flag" && occurrences(option).empty?
+                        unless match[2].empty? || grammar.comment?(match[2])
                             unsafe
                         end
-                        suffix = raw[(line.size - line.lstrip.size + bare[1].size)..]
-                        @items[identity(option)] = [Occurrence.new(index, "", "true", suffix, false)]
+                        name = match[1].strip
+
+                        if name.empty? || grammar.includes.includes?(grammar.key(name.split.first.split('.').first))
+                            unsafe
+                        end
+                        section = grammar.sectionKey(name)
+
+                        if @sections.has_key?(section)
+                            unsafe
+                        end
+                        @sections[section] = index
+                        next
                     end
-                    next
-                end
-                parts = split(line)
+                    if grammar.flags && (bare = /\A([a-zA-Z0-9_-]+)\s*(.*)\z/.match(body)) && (bare[2].empty? || grammar.comment?(bare[2]))
+                        if option = file.entries.find { |e| grammar.key(e.keyword) == grammar.key(bare[1]) }
+                            unless option.kind == "flag" && occurrences(option).empty?
+                                unsafe
+                            end
+                            suffix = raw[(line.size - line.lstrip.size + bare[1].size)..]
+                            @items[identity(option)] = [Occurrence.new(index, "", "true", suffix, false)]
+                        end
+                        next
+                    end
+                    parts = split(line)
 
-                unless parts
+                    unless parts
+                        unsafe
+                    end
+                    keyword, rest = parts
+                    appended = file.format == "assignment" && keyword.ends_with?('+')
+
+                    if appended
+                        keyword = keyword.rchop
+                    end
+                    entry = file.entries.find { |e| grammar.sectionKey(e.section) == section && grammar.key(e.keyword) == grammar.key(keyword) }
+
+                    unless entry
+                        next
+                    end
+                    if entry.kind == "flag" || (entry.operator == "+=") != appended
+                        unsafe
+                    end
+                    item = parseValue(index, rest)
+
+                    if !grammar.allowEmpty && item.value.empty?
+                        unsafe
+                    end
+                    key = identity(entry)
+                    (@items[key] ||= Array(Occurrence).new) << item
+                    if !entry.multiple && @items[key].size > 1
+                        unsafe
+                    end
+                end
+                unless @stack.empty?
                     unsafe
                 end
-                keyword, rest = parts
-                appended = file.format == "assignment" && keyword.ends_with?('+')
-
-                if appended
-                    keyword = keyword.rchop
-                end
-                entry = file.entries.find { |e| grammar.sectionKey(e.section) == section && grammar.key(e.keyword) == grammar.key(keyword) }
-
-                unless entry
-                    next
-                end
-                if entry.kind == "flag" || (entry.operator == "+=") != appended
-                    unsafe
-                end
-                item = parseValue(index, rest)
-
-                if !grammar.allowEmpty && item.value.empty?
-                    unsafe
-                end
-                key = identity(entry)
-                (@items[key] ||= Array(Occurrence).new) << item
-                if !entry.multiple && @items[key].size > 1
-                    unsafe
-                end
-            end
-            unless @stack.empty?
-                unsafe
             end
         end
 

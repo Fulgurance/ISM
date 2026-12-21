@@ -7,8 +7,12 @@ module ISM
             Marker = "# ISM login shell "
         end
 
+        @root : String
+
+        @root : String
+
         def initialize
-            @root = File.realpath(Ism.settings.rootPath)
+            @root = ISM::Error.guard { File.realpath(Ism.settings.rootPath) }
             @guard = Software::SecurityMetadata::MountGuard.new(@root)
         end
 

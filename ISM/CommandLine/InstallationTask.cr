@@ -219,8 +219,12 @@ module ISM
             workspace = Core::TaskWorkspace.create
 
             @taskCleanup = ->do
-                workspace.close
-                nil
+                begin
+                    workspace.close
+                    nil
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
             end
             taskDirectory = workspace.directory
             sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
@@ -329,44 +333,28 @@ module ISM
                             begin
                                 target.setup
                             rescue exception
-                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                functionName: "setup",
-                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"setup".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                exception: exception)
+                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Setup, information.colouredFullVersionName, colouredFullVersionName)
                             end
 
                             checkpoint.advance("setup", "download")
                             begin
                                 target.download
                             rescue exception
-                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                functionName: "download",
-                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"download".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                exception: exception)
+                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Download, information.colouredFullVersionName, colouredFullVersionName)
                             end
 
                             checkpoint.advance("download", "check")
                             begin
                                 target.check
                             rescue exception
-                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                functionName: "check",
-                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"check".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                exception: exception)
+                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Check, information.colouredFullVersionName, colouredFullVersionName)
                             end
 
                             checkpoint.advance("check", "extract")
                             begin
                                 target.extract
                             rescue exception
-                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                functionName: "extract",
-                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"extract".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                exception: exception)
+                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Extract, information.colouredFullVersionName, colouredFullVersionName)
                             end
 
                             checkpoint.advance("extract", "patch")
@@ -379,11 +367,7 @@ module ISM
                                     ISM::Core::Security::Assessment.verifyApplied(software: information, required: requiredPatches)
                                 end
                             rescue exception
-                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                functionName: "patch",
-                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"patch".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                exception: exception)
+                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Patch, information.colouredFullVersionName, colouredFullVersionName)
                             end
 
                         end
@@ -396,11 +380,7 @@ module ISM
                                 begin
                                     target.prepare
                                 rescue exception
-                                    ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                    functionName: "prepare",
-                                                    errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                    error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepare".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                    exception: exception)
+                                    ISM::Error.reportStep(exception, ISM::Error::Default::Step::Prepare, information.colouredFullVersionName, colouredFullVersionName)
                                 end
 
                                 checkpoint.advance("prepare", "configure")
@@ -410,11 +390,7 @@ module ISM
                                     target.configure
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                                 rescue exception
-                                    ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                    functionName: "configure",
-                                                    errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                    error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"configure".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                    exception: exception)
+                                    ISM::Error.reportStep(exception, ISM::Error::Default::Step::Configure, information.colouredFullVersionName, colouredFullVersionName)
                                 end
 
                                 buildClock = Time.instant
@@ -426,11 +402,7 @@ module ISM
                                     target.build
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                                 rescue exception
-                                    ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                    functionName: "build",
-                                                    errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                    error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"build".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                    exception: exception)
+                                    ISM::Error.reportStep(exception, ISM::Error::Default::Step::Build, information.colouredFullVersionName, colouredFullVersionName)
                                 end
 
                                 buildTime = Time.instant - buildClock
@@ -440,11 +412,7 @@ module ISM
                             begin
                                 target.prepareInstallation
                             rescue exception
-                                ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                                functionName: "prepareInstallation",
-                                                errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                                error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"prepareInstallation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                                exception: exception)
+                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::PrepareInstallation, information.colouredFullVersionName, colouredFullVersionName)
                             end
                         ensure
                             Ism.endBuildEnvironment
@@ -454,11 +422,7 @@ module ISM
                             directoryNumber, symlinkNumber, fileNumber, totalSize = target.recordInstallationInformation
                             Ism.recordInstallationDetails(directoryNumber, symlinkNumber, fileNumber, totalSize)
                         rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "recordInstallationInformation",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordInstallationInformation".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
+                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::RecordInstallationInformation, information.colouredFullVersionName, colouredFullVersionName)
                         end
 
                         begin
@@ -470,31 +434,19 @@ module ISM
                             target.install
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                         rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "install",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"install".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
+                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::Install, information.colouredFullVersionName, colouredFullVersionName)
                         end
 
                         begin
                             target.recordNeededKernelOptions
                         rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "recordNeededKernelOptions",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"recordNeededKernelOptions".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
+                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::RecordNeededKernelOptions, information.colouredFullVersionName, colouredFullVersionName)
                         end
 
                         begin
                             target.clean
                         rescue exception
-                            ISM::Error.show(className: "ISM::Software<|#\{information.colouredFullVersionName}|>",
-                                            functionName: "clean",
-                                            errorTitle: ISM::CommandLine::Default::InstallationTaskFailureTitle,
-                                            error: (ISM::CommandLine::Default::InstallationStepFailureMessage % {"clean".colorize(ISM::Core::Colour::Default::Magenta), colouredFullVersionName}),
-                                            exception: exception)
+                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::Clean, information.colouredFullVersionName, colouredFullVersionName)
                         end
 
                         # addInstalledSoftware already published the independent installed record.
@@ -911,7 +863,11 @@ module ISM
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
             display.failureReminder = ->(index : Int32, patches : Array(String)) {
-                installationReminder(softwareList[index], patches)
+                begin
+                    installationReminder(softwareList[index], patches)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
             }
             @installationDisplay = display
             superviseInstallation(enabled: true)

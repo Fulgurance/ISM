@@ -109,7 +109,7 @@ module ISM
         # Example: x86_64 resolves arch/$(SRCARCH)/Kconfig to arch/x86/Kconfig.
         def initialize(@root : String, architecture : String)
             @sourceArchitecture = self.class.sourceArchitecture(architecture: architecture)
-            readSource(relative: "Kconfig")
+            ISM::Error.guard { readSource(relative: "Kconfig") }
         end
 
         # Lists Boolean and tristate names that have a prompt in the selected kernel.

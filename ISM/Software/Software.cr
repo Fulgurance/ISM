@@ -452,11 +452,9 @@ module ISM
                             Default::PublicKeyExtensionName)
 
             rescue exception
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadSourcesPublicKey",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: exception.message || ISM::Software::Default::CouldNotLoadTheAcceptedSourcePublicKeyText,
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  software: information.colouredFullVersionName,
+                                  message: exception.message || ISM::Software::Default::CouldNotLoadTheAcceptedSourcePublicKeyText)
         end
 
 
@@ -622,9 +620,13 @@ module ISM
         # Example: an expired certificate keeps failing verification and reports why.
         private def recordDownloadTlsVerification(context : OpenSSL::SSL::Context::Client, verificationCode : Int32*)
             LibSSL.ssl_ctx_set_cert_verify_callback(context.to_unsafe, ->(store : LibCrypto::X509_STORE_CTX, data : Void*) {
-                result = LibCrypto.x509_verify_cert(store)
-                data.as(Int32*).value = LibCrypto.x509_store_ctx_get_error(store)
-                result
+                begin
+                    result = LibCrypto.x509_verify_cert(store)
+                    data.as(Int32*).value = LibCrypto.x509_store_ctx_get_error(store)
+                    result
+                rescue
+                    ISM::Error::Default::VerificationRejected
+                end
             }, verificationCode.as(Void*))
         rescue ismFailure
             ISM::Error.propagate(ismFailure)

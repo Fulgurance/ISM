@@ -44,55 +44,57 @@ class ISM::Software::Configuration
             @units = fields["units"]?.try(&.children.map { |line| data.scalar(line) }) || Array(String).new
             @values = fields["values"]?.try(&.children.map { |line| data.scalar(line) }) || Array(String).new
 
-            unless Default::Keyword.matches?(@keyword) && Default::Types.includes?(@kind) && !@description.empty?
-                Configuration.invalid
-            end
-            if !@section.empty? && (format != "ini" || @section.includes?(']') || @section.includes?('['))
-                Configuration.invalid
-            end
-            if format == "assignment" && !@keyword.matches?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
-                Configuration.invalid
-            end
-            if @kind == "flag"
-                unless {"directive", "keyvalue"}.includes?(format)
+            ISM::Error.guard do
+                unless Default::Keyword.matches?(@keyword) && Default::Types.includes?(@kind) && !@description.empty?
                     Configuration.invalid
                 end
-                if @multiple || @defaultValue
+                if !@section.empty? && (format != "ini" || @section.includes?(']') || @section.includes?('['))
                     Configuration.invalid
                 end
-                @values = ["true", "false"]
-            end
-            if @kind == "boolean"
-                @values = [Configuration.value(data, fields, "enabledValue", "true"), Configuration.value(data, fields, "disabledValue", "false")]
-            end
-            if fields.has_key?("values") && !{"list", "enumeration"}.includes?(@kind)
-                Configuration.invalid
-            end
-            if fields.has_key?("separator") && @kind != "list"
-                Configuration.invalid
-            end
-            if fields.has_key?("units") && !{"size", "duration"}.includes?(@kind)
-                Configuration.invalid
-            end
-            if @kind != "boolean" && (fields.has_key?("enabledValue") || fields.has_key?("disabledValue"))
-                Configuration.invalid
-            end
-            if @kind == "enumeration" && @values.empty?
-                Configuration.invalid
-            end
-            if @values.uniq.size != @values.size || (@units + @values).any? { |v| v.empty? || Default::Controls.matches?(v) }
-                Configuration.invalid
-            end
-            unless {",", ";", ":", " "}.includes?(@separator)
-                Configuration.invalid
-            end
-            if secret? && @defaultValue
-                Configuration.invalid
-            end
-            Validator.constraints(self)
-            if value = @defaultValue
-                unless valid?(value)
+                if format == "assignment" && !@keyword.matches?(/\A[A-Za-z_][A-Za-z0-9_]*\z/)
                     Configuration.invalid
+                end
+                if @kind == "flag"
+                    unless {"directive", "keyvalue"}.includes?(format)
+                        Configuration.invalid
+                    end
+                    if @multiple || @defaultValue
+                        Configuration.invalid
+                    end
+                    @values = ["true", "false"]
+                end
+                if @kind == "boolean"
+                    @values = [Configuration.value(data, fields, "enabledValue", "true"), Configuration.value(data, fields, "disabledValue", "false")]
+                end
+                if fields.has_key?("values") && !{"list", "enumeration"}.includes?(@kind)
+                    Configuration.invalid
+                end
+                if fields.has_key?("separator") && @kind != "list"
+                    Configuration.invalid
+                end
+                if fields.has_key?("units") && !{"size", "duration"}.includes?(@kind)
+                    Configuration.invalid
+                end
+                if @kind != "boolean" && (fields.has_key?("enabledValue") || fields.has_key?("disabledValue"))
+                    Configuration.invalid
+                end
+                if @kind == "enumeration" && @values.empty?
+                    Configuration.invalid
+                end
+                if @values.uniq.size != @values.size || (@units + @values).any? { |v| v.empty? || Default::Controls.matches?(v) }
+                    Configuration.invalid
+                end
+                unless {",", ";", ":", " "}.includes?(@separator)
+                    Configuration.invalid
+                end
+                if secret? && @defaultValue
+                    Configuration.invalid
+                end
+                Validator.constraints(self)
+                if value = @defaultValue
+                    unless valid?(value)
+                        Configuration.invalid
+                    end
                 end
             end
         end

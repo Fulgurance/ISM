@@ -56,11 +56,9 @@ module ISM
                         ISM::Core::Notification.keyringPublicKey(entry: entry)
 
                         rescue exception
-                            ISM::Error.show(className: "ISM::Option::Security::Keyring::Add",
-                                            functionName: "start",
-                                            errorTitle: ISM::Option::Security::Keyring::Add::Default::KeyringOperationFailedText,
-                                            error: exception.message || Default::Description,
-                                            exception: exception)
+                            ISM::Error.report(exception,
+                                              message: exception.message || Default::Description,
+                                              title: ISM::Option::Security::Keyring::Add::Default::KeyringOperationFailedText)
                     end
 
                 end

@@ -124,11 +124,8 @@ module ISM
                             permissions: mode.to_i(8))
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "changeFileMode",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: (ISM::Core::Security::Default::FailedToSetPermissionsOnText % {mode, path}),
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: (ISM::Core::Security::Default::FailedToSetPermissionsOnText % {mode, path}))
             end
 
             def self.changeFileOwner(path : String, user : String, group : String)
@@ -140,11 +137,8 @@ module ISM
                             gid: gid)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::Core::Security",
-                                    functionName: "changeFileOwner",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to change the owner of #{path} to #{user}:#{group}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::ChangeOwnerFailure % {path, user, group})
             end
 
             # Use explicit paths because recursive chattr may hide errors from individual files.
@@ -282,12 +276,10 @@ module ISM
                     raise IO::Error.new(failures.join("\n"))
                 end
             rescue exception
-                ISM::Error.show(className: "ISM::Core::Security",
-                                functionName: "setSystemAccess",
-                                errorTitle: Default::ExecutionFailureTitle,
-                                error: Default::CouldNotChangeSystemAccessText,
-                                exception: exception,
-                                errorCode: ExitCode::SystemAccessFailure)
+                ISM::Error.report(exception,
+                                  message: Default::CouldNotChangeSystemAccessText,
+                                  title: Default::ExecutionFailureTitle,
+                                  code: ExitCode::SystemAccessFailure)
             end
 
             # Locks the protected system directories under the configured root.

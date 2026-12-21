@@ -1816,29 +1816,31 @@ module ISM
                 @stop = Channel(Nil).new
                 @stopped = Channel(Nil).new
 
-                if @forwarded
-                    InstallationOutput.signalTaskNotification(event: Default::StartEvent)
-                elsif @terminal
-                    KernelCalculationOutput.activeTerminalDisplay = self
+                ISM::Error.guard do
+                    if @forwarded
+                        InstallationOutput.signalTaskNotification(event: Default::StartEvent)
+                    elsif @terminal
+                        KernelCalculationOutput.activeTerminalDisplay = self
 
-                    begin
-                        draw
-                        # A software planner can block its scheduler while joining provider workers.
-                        if @independent
-                            Fiber::ExecutionContext::Isolated.new(Default::SoftwareDisplayName) do
-                                animate
+                        begin
+                            draw
+                            # A software planner can block its scheduler while joining provider workers.
+                            if @independent
+                                Fiber::ExecutionContext::Isolated.new(Default::SoftwareDisplayName) do
+                                    animate
+                                end
+                            else
+                                spawn animate
                             end
-                        else
-                            spawn animate
-                        end
 
-                        @animationStarted = true
-                    rescue exception
-                        interrupt
-                        raise exception
+                            @animationStarted = true
+                        rescue exception
+                            interrupt
+                            raise exception
+                        end
+                    else
+                        STDOUT.puts("#{calculationTitle}#{animationText}")
                     end
-                else
-                    STDOUT.puts("#{calculationTitle}#{animationText}")
                 end
             end
 

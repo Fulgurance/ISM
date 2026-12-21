@@ -159,11 +159,8 @@ module ISM
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "generateConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: (ISM::CommandLine::Settings::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: (ISM::CommandLine::Settings::Default::FailedToGenerateTheConfigurationFileAtText % {path}))
             end
 
             def self.loadConfiguration(path = filePath, createMissing : Bool = !Ism.readOnly)
@@ -178,11 +175,8 @@ module ISM
                 return readData(path)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "loadConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to load configuration file from #{path}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::LoadConfigurationFileFailure % path)
             end
 
             def self.writeConfiguration(#File path
@@ -268,11 +262,8 @@ module ISM
                 Core::OperationGuard.publishConfiguration(path: path, configuration: settings)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "writeConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to write configuration file to #{path}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::WriteConfigurationFileFailure % path)
             end
 
             private def writeSystemConfiguration
@@ -315,11 +306,8 @@ module ISM
                                                 @systemVariantId)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "writeSystemConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to write system configuration file to #{self.class.filePath}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::WriteSystemConfigurationFileFailure % self.class.filePath)
             end
 
             private def writeChrootConfiguration(   defaultMirror = chrootConfiguration.defaultMirror,
@@ -388,11 +376,8 @@ module ISM
                                                 systemVariantId)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::Settings",
-                                    functionName: "writeChrootConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to write chroot configuration file to #{"#{@rootPath}#{Default::SettingsFilePath}"}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::WriteChrootConfigurationFileFailure % "#{@rootPath}#{Default::SettingsFilePath}")
             end
 
             #Generic methods

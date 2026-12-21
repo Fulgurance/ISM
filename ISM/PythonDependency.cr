@@ -22,15 +22,19 @@ module ISM
         getter executable : String
         getter sitePackagesDirectory : String
 
+        @root : String
+
+        @root : String
+
         def initialize(software : ISM::Software::Information, versionSeries : String = String.new)
-            selected = resolveDependency(software: software, versionSeries: versionSeries)
-            release = SemanticVersion.parse(selected.version)
+            selected = ISM::Error.guard { resolveDependency(software: software, versionSeries: versionSeries) }
+            release = ISM::Error.guard { SemanticVersion.parse(selected.version) }
             series = ISM::PythonDependency::Default::SeriesFormat % {release.major, release.minor}
             prefix = ISM::PythonDependency::Default::PrivatePrefixFormat % {selected.version}
             privateBin = File.join(prefix, ISM::PythonDependency::Default::BinDirectory)
             privateExecutable = File.join(privateBin, ISM::PythonDependency::Default::InterpreterFormat % {series})
             minorExecutable = ISM::PythonDependency::Default::GlobalMinorExecutableFormat % {series}
-            @root = File.realpath(Ism.settings.rootPath)
+            @root = ISM::Error.guard { File.realpath(Ism.settings.rootPath) }
             @offline = @root != File::SEPARATOR_STRING && !Ism.targetSystemInformation.handleChroot
 
             # A versioned Pip launcher must not follow a later change to /usr/bin/python3.

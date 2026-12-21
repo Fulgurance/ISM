@@ -16,7 +16,7 @@ module ISM
                 @data = CatalogueData.new(root, writable)
                 @path = File.join(root, Path::RuntimeDataDirectory, Filename)
                 @directory = File.join(root, Path::SoftwaresDirectory)
-                read
+                ISM::Error.guard { read }
             end
 
             private def read

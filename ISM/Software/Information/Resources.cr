@@ -48,46 +48,48 @@ module ISM
             @id = number(fields[@user ? "Uid" : "Gid"])
             @system = flag(fields["System"]?) || false
 
-            unless Default::Name.matches?(@name) && (@id == 0) == (@name == "root") &&
-                   (@id == Core::Security::Default::Id) == (@name == CommandLine::Default::Name)
-                raise ArgumentError.new("Account name or reserved ID conflict for #{@name}")
-            end
-            unless @user
-                return
-            end
-            primary = fields["Group"]
-            numeric = primary == "securityId" || primary.to_i?
-            @group = numeric ? number(primary) : primary
-
-            unless @group.is_a?(Int32) || Default::Name.matches?(primary)
-                raise ArgumentError.new("Invalid primary group")
-            end
-            @comment = fields["Comment"]?
-            @shell = fields["Shell"]?
-            @home = fields["HomeDirectory"]?
-            @createHome = flag(fields["CreateHome"]?)
-
-            if groups = fields["SupplementaryGroups"]?
-                @supplementary = groups.split(',')
-
-                unless @supplementary.uniq == @supplementary && @supplementary.all? { |entry| Default::Name.matches?(entry) }
-                    raise ArgumentError.new("Invalid supplementary groups")
+            ISM::Error.guard do
+                unless Default::Name.matches?(@name) && (@id == 0) == (@name == "root") &&
+                       (@id == Core::Security::Default::Id) == (@name == CommandLine::Default::Name)
+                    raise ArgumentError.new("Account name or reserved ID conflict for #{@name}")
                 end
-            end
-            @shell.try { |shell| Software::Information.validateProgram(shell) }
-            if protectedAccount? && !@supplementary.empty?
-                raise ArgumentError.new("Reserved accounts cannot request extra groups")
-            end
-            if home = @home
-                unless home.starts_with?('/') && home != "/" && File.expand_path(home, "/") == home
-                    raise ArgumentError.new("Invalid home directory")
+                unless @user
+                    return
                 end
-            end
-            if @createHome && !{"/var/lib/#{@name}", "/var/run/#{@name}", "/home/#{@name}"}.includes?(@home)
-                raise ArgumentError.new("Unexpected home creation for #{@name}")
-            end
-            if protectedAccount? && (@home != (@id.zero? ? "/root" : "/var/lib/#{@name}") || @shell.nil? || @group != @id)
-                raise ArgumentError.new("Invalid reserved account declaration")
+                primary = fields["Group"]
+                numeric = primary == "securityId" || primary.to_i?
+                @group = numeric ? number(primary) : primary
+
+                unless @group.is_a?(Int32) || Default::Name.matches?(primary)
+                    raise ArgumentError.new("Invalid primary group")
+                end
+                @comment = fields["Comment"]?
+                @shell = fields["Shell"]?
+                @home = fields["HomeDirectory"]?
+                @createHome = flag(fields["CreateHome"]?)
+
+                if groups = fields["SupplementaryGroups"]?
+                    @supplementary = groups.split(',')
+
+                    unless @supplementary.uniq == @supplementary && @supplementary.all? { |entry| Default::Name.matches?(entry) }
+                        raise ArgumentError.new("Invalid supplementary groups")
+                    end
+                end
+                @shell.try { |shell| Software::Information.validateProgram(shell) }
+                if protectedAccount? && !@supplementary.empty?
+                    raise ArgumentError.new("Reserved accounts cannot request extra groups")
+                end
+                if home = @home
+                    unless home.starts_with?('/') && home != "/" && File.expand_path(home, "/") == home
+                        raise ArgumentError.new("Invalid home directory")
+                    end
+                end
+                if @createHome && !{"/var/lib/#{@name}", "/var/run/#{@name}", "/home/#{@name}"}.includes?(@home)
+                    raise ArgumentError.new("Unexpected home creation for #{@name}")
+                end
+                if protectedAccount? && (@home != (@id.zero? ? "/root" : "/var/lib/#{@name}") || @shell.nil? || @group != @id)
+                    raise ArgumentError.new("Invalid reserved account declaration")
+                end
             end
         end
 

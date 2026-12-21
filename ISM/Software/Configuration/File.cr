@@ -16,7 +16,7 @@ class ISM::Software::Configuration
             unless Configuration.safePath?(@path) && !@description.empty? && Default::Formats.includes?(@format)
                 Configuration.invalid
             end
-            @grammar = Grammar.new(data, fields, @format)
+            @grammar = ISM::Error.guard { Grammar.new(data, fields, @format) }
         end
     end
 end

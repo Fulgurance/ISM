@@ -29,10 +29,12 @@ module ISM
             @records = Hash(String, String).new
 
             def initialize(root : String)
-                @root = File.realpath(root)
+                @root = ISM::Error.guard { File.realpath(root) }
 
-                if @root == "/"
-                    raise ArgumentError.new(Software::Default::ChrootOwnershipRequiresOfflineRoot)
+                ISM::Error.guard do
+                    if @root == "/"
+                        raise ArgumentError.new(Software::Default::ChrootOwnershipRequiresOfflineRoot)
+                    end
                 end
             end
 

@@ -38,11 +38,8 @@ module ISM
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
-                                    functionName: "generateConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: (ISM::CommandLine::SystemInformation::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: (ISM::CommandLine::SystemInformation::Default::FailedToGenerateTheConfigurationFileAtText % {path}))
             end
 
             def self.loadConfiguration(path = filePath, createMissing : Bool = true)
@@ -57,22 +54,16 @@ module ISM
                 return readData(path)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
-                                    functionName: "loadConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to load configuration file from #{path}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::LoadConfigurationFileFailure % path)
             end
 
             def writeConfiguration(path = self.class.filePath)
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::SystemInformation",
-                                    functionName: "writeConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: (ISM::CommandLine::SystemInformation::Default::FailedToWriteTheConfigurationFileToText % {path}),
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: (ISM::CommandLine::SystemInformation::Default::FailedToWriteTheConfigurationFileToText % {path}))
             end
 
             def setCrossToolchainFullyBuilt(@crossToolchainFullyBuilt)

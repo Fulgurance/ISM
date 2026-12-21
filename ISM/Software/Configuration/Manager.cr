@@ -69,8 +69,8 @@ class ISM::Software::Configuration
             unless File.file?(path)
                 raise ArgumentError.new(Configuration::Default::Missing)
             end
-            @config = Configuration.fromData(Lifecycle.safeRead(path), path)
-            @store = Store.new(@software)
+            @config = ISM::Error.guard { Configuration.fromData(Lifecycle.safeRead(path), path) }
+            @store = ISM::Error.guard { Store.new(@software) }
         end
 
         private def visible(entry, value)

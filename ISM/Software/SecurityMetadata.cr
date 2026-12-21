@@ -69,49 +69,52 @@ module ISM
                 end
 
                 def initialize(@root : String, mountInfo : String, fstab : String, @reportSkippedMounts : Bool = true)
-                    expected = configuredMounts(fstab: fstab)
-                    @mounts = liveMounts(mountInfo: mountInfo)
-                    mounted = @mounts
-                    runtime = File.join(@root, "run")
-                    runtimeAllowed = false
+                    expected = ISM::Error.guard { configuredMounts(fstab: fstab) }
+                    @mounts = ISM::Error.guard { liveMounts(mountInfo: mountInfo) }
 
-                    if @root != "/" && mounted.any? { |entry| entry.point == runtime }
-                        identity = ChrootMounts.readRecords(root: @root)["run"]?
-                        runtimeAllowed = verifiedRuntime?(point: runtime, identity: identity)
-                    end
-                    counts = mounted.map { |mount| mount.point }.tally
+                    ISM::Error.guard do
+                        mounted = @mounts
+                        runtime = File.join(@root, "run")
+                        runtimeAllowed = false
 
-                    mounted.each do |mount|
-                        if mount.point == @root
-                            rule = expected["/"]?
+                        if @root != "/" && mounted.any? { |entry| entry.point == runtime }
+                            identity = ChrootMounts.readRecords(root: @root)["run"]?
+                            runtimeAllowed = verifiedRuntime?(point: runtime, identity: identity)
+                        end
+                        counts = mounted.map { |mount| mount.point }.tally
 
-                            if mount.readOnly || counts[mount.point] > 1 || (rule && !matches?(mount: mount, rule: rule))
-                                @protected << mount.point
-                            end
-                        elsif inside?(path: mount.point, parent: @root)
-                            target = "/#{mount.point.lchop(@root).lchop('/')}"
-                            rule = expected[target]?
+                        mounted.each do |mount|
+                            if mount.point == @root
+                                rule = expected["/"]?
 
-                            if @root != "/" && target == "/run"
-                                if runtimeAllowed && runtimePolicyAllows?(rule: rule, fstab: fstab)
-                                    @sweepExcluded << mount.point
-                                else
+                                if mount.readOnly || counts[mount.point] > 1 || (rule && !matches?(mount: mount, rule: rule))
                                     @protected << mount.point
                                 end
-                            elsif @root != "/" && target.starts_with?("/run/")
-                                @protected << mount.point
-                            elsif !rule || mount.readOnly || counts[mount.point] > 1 || !matches?(mount: mount, rule: rule)
-                                @protected << mount.point
-                            elsif !rule.options.includes?(Default::AllowOwnershipSweep)
-                                @sweepExcluded << mount.point
+                            elsif inside?(path: mount.point, parent: @root)
+                                target = "/#{mount.point.lchop(@root).lchop('/')}"
+                                rule = expected[target]?
+
+                                if @root != "/" && target == "/run"
+                                    if runtimeAllowed && runtimePolicyAllows?(rule: rule, fstab: fstab)
+                                        @sweepExcluded << mount.point
+                                    else
+                                        @protected << mount.point
+                                    end
+                                elsif @root != "/" && target.starts_with?("/run/")
+                                    @protected << mount.point
+                                elsif !rule || mount.readOnly || counts[mount.point] > 1 || !matches?(mount: mount, rule: rule)
+                                    @protected << mount.point
+                                elsif !rule.options.includes?(Default::AllowOwnershipSweep)
+                                    @sweepExcluded << mount.point
+                                end
                             end
                         end
-                    end
-                    expected.each_key do |target|
-                        point = target == "/" ? @root : File.join(@root, target.lchop('/'))
+                        expected.each_key do |target|
+                            point = target == "/" ? @root : File.join(@root, target.lchop('/'))
 
-                        unless counts.has_key?(point)
-                            @protected << point
+                            unless counts.has_key?(point)
+                                @protected << point
+                            end
                         end
                     end
                 end
@@ -355,8 +358,12 @@ module ISM
             class UnavailableTargetAccount < ArgumentError
             end
 
+            @root : String
+
+            @root : String
+
             def initialize(@commandLine : CommandLine, @reportSkippedMounts : Bool = true)
-                @root = File.realpath(@commandLine.settings.rootPath)
+                @root = ISM::Error.guard { File.realpath(@commandLine.settings.rootPath) }
                 @users = {"root" => 0}
                 @groups = {"root" => 0}
             end

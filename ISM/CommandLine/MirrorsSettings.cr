@@ -36,11 +36,8 @@ module ISM
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
-                                    functionName: "generateConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: (ISM::CommandLine::MirrorsSettings::Default::FailedToGenerateTheConfigurationFileAtText % {path}),
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: (ISM::CommandLine::MirrorsSettings::Default::FailedToGenerateTheConfigurationFileAtText % {path}))
             end
 
             def self.loadConfiguration(path = filePath)
@@ -51,22 +48,16 @@ module ISM
                 return readData(path)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
-                                    functionName: "loadConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to load configuration file from #{path}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::LoadConfigurationFileFailure % path)
             end
 
             def writeConfiguration(path = self.class.filePath)
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self)
 
                 rescue exception
-                    ISM::Error.show(className: "ISM::CommandLine::MirrorsSettings",
-                                    functionName: "writeConfiguration",
-                                    errorTitle: ISM::Error::Default::ExecutionTitle,
-                                    error: "Failed to write configuration file to #{path}",
-                                    exception: exception)
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::WriteConfigurationFileFailure % path)
             end
 
             def setDefaultMirror(@defaultMirror)

@@ -10,8 +10,10 @@ module ISM
             DefaultFields = %w(fileUser fileGroup fileMode directoryUser directoryGroup directoryMode capabilities acl selinux)
             DescriptorFields = %w(target type user group mode capabilities acl selinux)
 
+            @lines : Array(Data::Line)
+
             def initialize(content : String, @source : String)
-                @lines = Data.parse(content, @source).lines
+                @lines = ISM::Error.guard { Data.parse(content, @source).lines }
             end
 
             def securityMap : Data

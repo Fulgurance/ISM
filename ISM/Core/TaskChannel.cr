@@ -18,8 +18,10 @@ module ISM::Core
         Accepted = 0_u8
 
         def initialize(@socket : UNIXSocket)
-            @socket.close_on_exec = true
-            @socket.sync = true
+            ISM::Error.guard do
+                @socket.close_on_exec = true
+                @socket.sync = true
+            end
         end
 
         def self.connect

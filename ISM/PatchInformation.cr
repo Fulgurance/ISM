@@ -176,12 +176,14 @@ module ISM
             # Keep the verified bytes so a subsequent file change cannot alter the patch input.
             def initialize(path : String, @local : Bool)
                 descriptorPath = "#{path.chomp(Default::PatchExtension)}#{Default::DescriptorExtension}"
-                @descriptor = PatchInformation.readRegular(path: descriptorPath)
-                @information = PatchInformation.parse(content: @descriptor, path: descriptorPath)
-                @content = PatchInformation.readRegular(path: path)
+                @descriptor = ISM::Error.guard { PatchInformation.readRegular(path: descriptorPath) }
+                @information = ISM::Error.guard { PatchInformation.parse(content: @descriptor, path: descriptorPath) }
+                @content = ISM::Error.guard { PatchInformation.readRegular(path: path) }
 
-                if Digest::SHA512.hexdigest(@content) != @information.checksum.downcase
-                    raise ArgumentError.new(Default::Mismatch % path)
+                ISM::Error.guard do
+                    if Digest::SHA512.hexdigest(@content) != @information.checksum.downcase
+                        raise ArgumentError.new(Default::Mismatch % path)
+                    end
                 end
             end
 

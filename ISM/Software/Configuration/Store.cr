@@ -34,9 +34,9 @@ class ISM::Software::Configuration
         @created = Array(String).new
 
         def initialize(@software : ISM::Software::Information)
-            @root = File.realpath(Ism.settings.rootPath)
+            @root = ISM::Error.guard { File.realpath(Ism.settings.rootPath) }
             @records = @software.installedFiles.clone
-            @recordDigest = Digest::SHA512.new.file(@software.installedFilePath).hexfinal
+            @recordDigest = ISM::Error.guard { Digest::SHA512.new.file(@software.installedFilePath).hexfinal }
         end
 
         private def checked(logical : String)

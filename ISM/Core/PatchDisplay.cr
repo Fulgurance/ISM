@@ -58,8 +58,8 @@ module ISM
 
                     def initialize(path : String, @local : Bool)
                         prefix = path.chomp(PatchInformation::Default::PatchExtension)
-                        @information = PatchInformation.loadConfiguration(path: "#{prefix}#{PatchInformation::Default::DescriptorExtension}")
-                        @checksum = Digest::SHA512.hexdigest(PatchInformation.readRegular(path: path))
+                        @information = ISM::Error.guard { PatchInformation.loadConfiguration(path: "#{prefix}#{PatchInformation::Default::DescriptorExtension}") }
+                        @checksum = ISM::Error.guard { Digest::SHA512.hexdigest(PatchInformation.readRegular(path: path)) }
                     end
 
                     def verified : Bool

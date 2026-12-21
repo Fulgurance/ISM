@@ -9,6 +9,37 @@ module ISM
 
         module Default
 
+            module Step
+
+                Setup = "setup"
+                Download = "download"
+                Check = "check"
+                Extract = "extract"
+                Patch = "patch"
+                Prepare = "prepare"
+                Configure = "configure"
+                Build = "build"
+                PrepareInstallation = "prepareInstallation"
+                RecordInstallationInformation = "recordInstallationInformation"
+                Install = "install"
+                RecordNeededKernelOptions = "recordNeededKernelOptions"
+                Clean = "clean"
+
+            end
+
+            ChangeOwnerFailure = "Failed to change the owner of %s to %s:%s"
+            CreateSystemDirectoryFailure = "Failed to create system directory %s"
+            LoadConfigurationFileFailure = "Failed to load configuration file from %s"
+            LoadKernelOptionDatabaseFailure = "Failed to load kernel option database from %s"
+            LoadNeededKernelOptionFilesFailure = "Failed to load needed kernel option files from %s"
+            LoadSoftwareDatabaseFailure = "Failed to load software database from %s"
+            LoadSystemInformationFileFailure = "Failed to load system information file from %s"
+            ReadFailure = "Failed to read %s"
+            WriteChrootConfigurationFileFailure = "Failed to write chroot configuration file to %s"
+            WriteConfigurationFileFailure = "Failed to write configuration file to %s"
+            WriteSystemConfigurationFileFailure = "Failed to write system configuration file to %s"
+            VerificationRejected = 0
+            StepContext = "ISM::Software<|%s|>"
             ExecutionTitle = "Execution failure"
             ExecutionReason = "Failed to execute the function"
             Unexpected = "Unexpected ISM error"
@@ -30,6 +61,15 @@ module ISM
             raise {{failure}}
         end
 
+        # Keep required field assignments outside rescue while guarding fallible initializers.
+        macro guard(&block)
+            begin
+                {{block.body}}
+            rescue %failure
+                ISM::Error.propagate(%failure)
+            end
+        end
+
         # Crystal requires non-nil fields to be assigned outside a method-wide
         # constructor rescue. Cover application and generated task allocation here.
         def self.startup(&)
@@ -41,18 +81,39 @@ module ISM
 
         # Compile the handler location at the call site. Keep the original
         # exception and its frames so a nested failure still points at its origin.
-        macro report(exception, software = nil)
+        macro report(exception, software = nil, message = ISM::Error::Default::ExecutionReason,
+                     title = ISM::Error::Default::ExecutionTitle, code = ISM::Core::ExitCode::ExecutionFailure)
+            {% if software %}
+                %context = ISM::Error::Default::InstallerContext % {{software}}
+            {% else %}
+                if self.is_a?(Class)
+                    %context = self.name
+                else
+                    %context = typeof(self).to_s
+                end
+            {% end %}
+
             ISM::Error.show(
-                {% if software %}
-                    className: ISM::Error::Default::InstallerContext % {{software}},
-                {% else %}
-                    className: typeof(self).to_s,
-                {% end %}
+                className: %context,
                 functionName: {{@def.name.stringify}},
-                errorTitle: ISM::Error::Default::ExecutionTitle,
-                error: ISM::Error::Default::ExecutionReason,
+                errorTitle: {{title}},
+                error: {{message}},
+                errorCode: {{code}},
                 information: ISM::Error::Default::Handler % {__FILE__, __LINE__},
                 exception: {{exception}})
+        end
+
+        # Generated steps run in a single driver, so the phase identifies the failing operation.
+        def self.reportStep(exception : Exception, phase : String, software : String, displayName : String)
+            label = phase.colorize(Core::Colour::Default::Magenta)
+
+            show(className: Default::StepContext % software,
+                 functionName: phase,
+                 errorTitle: CommandLine::Default::InstallationTaskFailureTitle,
+                 error: CommandLine::Default::InstallationStepFailureMessage % {label, displayName},
+                 exception: exception)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def self.softwareLoadFailure(software : String, path : String, exception : Exception) : NoReturn

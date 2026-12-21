@@ -117,7 +117,11 @@ module ISM
                     rows << ""
                 end
                 add = ->(label : String, value : String, colour : Core::Colour::Value) {
-                    rows << renderDetail(label, "", value, colour, width)
+                    begin
+                        rows << renderDetail(label, "", value, colour, width)
+                    rescue ismFailure
+                        ISM::Error.propagate(ismFailure)
+                    end
                 }
                 now = Time.instant
                 add.call(Core::KernelCalculationOutput::Default::ElapsedLabel, duration((now - @started).total_seconds.to_i64), Core::Colour::Default::Amber)

@@ -30,18 +30,17 @@ module ISM
 
             def initialize( @defaultConfiguration = Software::SecurityDefaultConfiguration.new,
                             @descriptors = Array(Software::SecurityDescriptor).new)
-                indexDescriptors
+                ISM::Error.guard do
+                    indexDescriptors
+                end
             end
 
             def self.loadConfiguration(path = String.new)
                 return readData(path)
 
                 rescue exception
-                ISM::Error.show(className: "ISM::Software::SecurityMap",
-                                functionName: "loadConfiguration",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to read #{path}",
-                                exception: exception)
+                ISM::Error.report(exception,
+                                  message: ISM::Error::Default::ReadFailure % path)
             end
 
             def self.fromData(document : Core::Data)
