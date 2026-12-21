@@ -161,6 +161,42 @@ module ISM
     end
 
     class Registry
+      module Default
+        ComponentKind = "Component"
+        Automatic = "automatic"
+        SelectionField = "SELECTION"
+        MaximumField = "MAXIMUM"
+        SingleMaximum = "1"
+        Select = "select"
+        Activate = "activate"
+        Actions = "    Actions     "
+        MultipleActions = "activate, deactivate"
+        LocaleActions = "select, activate, deactivate"
+        AutomaticActions = "managed automatically"
+        SingleReason = "%s accepts one selection at a time."
+        MultipleReason = "%s accepts multiple selections."
+        AutomaticReason = "ISM manages %s automatically."
+        ReplaceSelection = "ism component %s select %s"
+        AddSelection = "ism component %s activate %s"
+        InspectSelection = "ism component %s show"
+        InvalidAction = "Invalid component action"
+      end
+
+      private enum SelectionMode
+        Automatic
+        Locale
+        Single
+        Multiple
+      end
+
+      class SelectionError < ArgumentError
+        getter action : String
+
+        def initialize(reason : String, @action : String)
+          super(reason)
+        end
+      end
+
       alias Package = Software::Information
       alias Dep = Software::Dependency
       getter definitions = Hash(String, Fields).new
@@ -397,15 +433,63 @@ module ISM
         ISM::Error.propagate(ismFailure)
       end
 
+      private def selectionMode(key) : SelectionMode
+        fields = @definitions[key]
+
+        if fields[Default::SelectionField]? == [Default::Automatic]
+          return SelectionMode::Automatic
+        end
+
+        if key == Managed::Default::Language && @values.has_key?(key)
+          return SelectionMode::Locale
+        end
+
+        if fields[Default::MaximumField] == [Default::SingleMaximum]
+          return SelectionMode::Single
+        end
+
+        SelectionMode::Multiple
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      private def selectionActions(key) : String
+        case selectionMode(key)
+        in .automatic? then Default::AutomaticActions
+        in .locale? then Default::LocaleActions
+        in .single? then Default::Select
+        in .multiple? then Default::MultipleActions
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
       def change(key, action, query)
         id = find(key, query)
         fields = @definitions[key]
-        single = fields["MAXIMUM"] == ["1"]
-        language = key == Managed::Default::Language && @values.has_key?(key)
+        mode = selectionMode(key)
+        single = mode.single?
+        language = mode.locale?
+        name = key.split(':').last
 
-        if fields["SELECTION"]? == ["automatic"] || (!language && single != (action == "select"))
-          raise ArgumentError.new("Invalid selection operation for #{key}")
+        if mode.automatic?
+          raise SelectionError.new(Default::AutomaticReason % name, Default::InspectSelection % name)
         end
+
+        if single && action != Default::Select
+          correction = Default::InspectSelection % name
+
+          if action == Default::Activate
+            correction = Default::ReplaceSelection % {name, query}
+          end
+
+          raise SelectionError.new(Default::SingleReason % name, correction)
+        end
+
+        if mode.multiple? && action == Default::Select
+          raise SelectionError.new(Default::MultipleReason % name, Default::AddSelection % {name, query})
+        end
+
         if language && action == "deactivate" && choices(key).first? == id
           raise ArgumentError.new("Select another default language first")
         end
@@ -499,6 +583,11 @@ module ISM
             change(key, action, provider)
           end
           puts "#{key.colorize(Core::Colour::Default::BrightMagenta)}  #{@definitions[key]["DESCRIPTION"].first}"
+
+          if kind == Default::ComponentKind && !action
+            puts Default::Actions + selectionActions(key).colorize(Core::Colour::Default::BrightMagenta).to_s
+          end
+
           if values = @values[key]?
             if key == Managed::Default::Language
               puts "    Default     #{choices(key).first?}"

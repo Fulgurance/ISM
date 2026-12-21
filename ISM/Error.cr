@@ -220,6 +220,13 @@ module ISM
                 logPath = diagnosticLog(report)
             end
 
+            action = nil
+
+            if exception.is_a?(Component::Registry::SelectionError)
+                title = Component::Registry::Default::InvalidAction
+                action = exception.action
+            end
+
             summary = reason.lines.find { |line| !line.strip.empty? } || exception.class.name
             summary = summary.strip.gsub(/[[:cntrl:]]/, " ")
 
@@ -229,7 +236,7 @@ module ISM
             if kernelSymbols
                 summary = Core::Notification.colourKernelSymbols(text: summary)
             end
-            Core::Notification.error(summary, nil, title: title, logPath: logPath)
+            Core::Notification.error(summary, nil, title: title, logPath: logPath, action: action)
             Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::ReportEnd)
             Ism.exitProgram(code: errorCode)
 

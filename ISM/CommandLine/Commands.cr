@@ -61,7 +61,7 @@ module ISM
                 subjectProvided = false
 
                 # A component or software name may precede its action.
-                # Example: system component DisplayManager activate Sddm.
+                # Example: component DisplayManager activate Sddm.
                 if !option && index + 1 < arguments.size
                     action = arguments[index + 1]
                     option = options.find { |entry| entry.subjectFirst && entry.matches(argument: action) }
@@ -81,7 +81,7 @@ module ISM
                 if option.options.empty?
                     count = arguments.size - index
 
-                    if subjectProvided
+                    if subjectProvided && !option.optionalSubject
                         count += 1
                     end
 
@@ -118,7 +118,7 @@ module ISM
                 exit ISM::Core::ExitCode::InvalidArgument
             end
 
-            if count < option.minimumArguments || option.subjectFirst != subjectProvided
+            if count < option.minimumArguments || (!option.optionalSubject && option.subjectFirst != subjectProvided)
                 option.showHelp
                 return nil
             end
@@ -158,7 +158,7 @@ module ISM
             when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::List, ISM::Option::System::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -240,7 +240,7 @@ module ISM
                 loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::List, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::List, ISM::Option::System::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Implementation::Show
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.
@@ -259,7 +259,7 @@ module ISM
                 end
             end
 
-            if option.is_a?(ISM::Option::System::Component::List)
+            if option.is_a?(ISM::Option::System::Component::Show) && ARGV.size == 2
                 @systemInformation = SystemInformation.loadConfiguration(createMissing: false)
             end
 
@@ -339,6 +339,13 @@ module ISM
             loadSettingsFiles
             loadSystemInformationFile
             loadBaseDirectories
+            # A damaged checkout must not prevent its own refresh or removal.
+            if option.is_a?(ISM::Option::Port::Synchronize) || option.is_a?(ISM::Option::Port::Close)
+                loadPortsDatabase
+                executeOption(option: option)
+                return
+            end
+
             loadKernelOptionDatabase
             loadNeededKernelOptions
             loadSoftwareDatabase

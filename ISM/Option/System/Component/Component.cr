@@ -1,32 +1,54 @@
 module ISM::Option
   class System
     class Component < CommandLine::Option
-      def initialize
-        super("-c", "component", "Inspect system components.", [List.new, Show.new, Select.new, Activate.new, Deactivate.new] of CommandLine::Option,
-          usage: "ism component [name] [action]", examples: ["ism component show"])
+      module Default
+        Kind = "Component"
+        Short = "-c"
+        Name = "component"
+        Description = "Inspect and configure system components."
+        Usage = "ism component [name] [action]"
+        Show = "show"
+        ShowShort = "-sh"
+        ShowDescription = "Show all components or inspect one by name."
+        ShowUsage = "ism component [name] show"
+        ListExample = "ism component show"
+        ShowExample = "ism component Architecture show"
+        Select = "select"
+        SelectShort = "-se"
+        SelectDescription = "Choose a provider or set a default value."
+        SelectUsage = "ism component [name] select [value]"
+        SelectExample = "ism component Architecture select X86"
+        Activate = "activate"
+        ActivateShort = "-ac"
+        ActivateDescription = "Add a provider or an additional locale."
+        ActivateUsage = "ism component [name] activate [value]"
+        ActivateExample = "ism component FileSystem activate Btrfs-Progs"
+        Deactivate = "deactivate"
+        DeactivateShort = "-de"
+        DeactivateDescription = "Remove a selection from the system plan."
+        DeactivateUsage = "ism component [name] deactivate [value]"
+        DeactivateExample = "ism component FileSystem deactivate Btrfs-Progs"
       end
 
-      class List < CommandLine::Option
-        def initialize
-          super("-sh", "show", "Show component information or selection.",
-            usage: "ism component show", examples: ["ism component show"], minimumArguments: 0, subjectFirst: false)
-        end
-
-        def start
-          Ism.registry.display("Component")
-        rescue ismFailure
-          ISM::Error.propagate(ismFailure)
-        end
+      def initialize
+        super(Component::Default::Short, Component::Default::Name, Component::Default::Description,
+              [Show.new, Select.new, Activate.new, Deactivate.new] of CommandLine::Option,
+              usage: Component::Default::Usage, examples: [Component::Default::ListExample, Component::Default::ShowExample])
       end
 
       class Show < CommandLine::Option
         def initialize
-          super("-sh", "show", "Show component information or selection.",
-            usage: "ism component [name] show", examples: ["ism component [name] show"], minimumArguments: 1, subjectFirst: true)
+          super(Component::Default::ShowShort, Component::Default::Show, Component::Default::ShowDescription,
+                usage: Component::Default::ShowUsage, examples: [Component::Default::ListExample, Component::Default::ShowExample],
+                subjectFirst: true, optionalSubject: true)
         end
 
         def start
-          Ism.registry.display("Component", ARGV[1])
+          if ARGV.size == 2
+            Ism.registry.display(Component::Default::Kind)
+          else
+            Ism.registry.display(Component::Default::Kind, ARGV[1])
+          end
         rescue ismFailure
           ISM::Error.propagate(ismFailure)
         end
@@ -34,12 +56,13 @@ module ISM::Option
 
       class Select < CommandLine::Option
         def initialize
-          super("-se", "select", "Select component information or selection.",
-            usage: "ism component [name] select [software]", examples: ["ism component [name] select [software]"], minimumArguments: 2, subjectFirst: true)
+          super(Component::Default::SelectShort, Component::Default::Select, Component::Default::SelectDescription,
+                usage: Component::Default::SelectUsage, examples: [Component::Default::SelectExample],
+                minimumArguments: 2, subjectFirst: true)
         end
 
         def start
-          Ism.registry.display("Component", ARGV[1], "select", ARGV[3])
+          Ism.registry.display(Component::Default::Kind, ARGV[1], Component::Default::Select, ARGV[3])
         rescue ismFailure
           ISM::Error.propagate(ismFailure)
         end
@@ -47,12 +70,13 @@ module ISM::Option
 
       class Activate < CommandLine::Option
         def initialize
-          super("-ac", "activate", "Activate component information or selection.",
-            usage: "ism component [name] activate [software]", examples: ["ism component [name] activate [software]"], minimumArguments: 2, subjectFirst: true)
+          super(Component::Default::ActivateShort, Component::Default::Activate, Component::Default::ActivateDescription,
+                usage: Component::Default::ActivateUsage, examples: [Component::Default::ActivateExample],
+                minimumArguments: 2, subjectFirst: true)
         end
 
         def start
-          Ism.registry.display("Component", ARGV[1], "activate", ARGV[3])
+          Ism.registry.display(Component::Default::Kind, ARGV[1], Component::Default::Activate, ARGV[3])
         rescue ismFailure
           ISM::Error.propagate(ismFailure)
         end
@@ -60,12 +84,13 @@ module ISM::Option
 
       class Deactivate < CommandLine::Option
         def initialize
-          super("-de", "deactivate", "Deactivate component information or selection.",
-            usage: "ism component [name] deactivate [software]", examples: ["ism component [name] deactivate [software]"], minimumArguments: 2, subjectFirst: true)
+          super(Component::Default::DeactivateShort, Component::Default::Deactivate, Component::Default::DeactivateDescription,
+                usage: Component::Default::DeactivateUsage, examples: [Component::Default::DeactivateExample],
+                minimumArguments: 2, subjectFirst: true)
         end
 
         def start
-          Ism.registry.display("Component", ARGV[1], "deactivate", ARGV[3])
+          Ism.registry.display(Component::Default::Kind, ARGV[1], Component::Default::Deactivate, ARGV[3])
         rescue ismFailure
           ISM::Error.propagate(ismFailure)
         end
@@ -73,32 +98,39 @@ module ISM::Option
     end
 
     class Implementation < CommandLine::Option
-      def initialize
-        super("-i", "implementation", "Inspect system implementations.", [List.new, Show.new] of CommandLine::Option,
-          usage: "ism implementation [name] [action]", examples: ["ism implementation show"])
+      module Default
+        Kind = "Implementation"
+        Short = "-i"
+        Name = "implementation"
+        Description = "Inspect capabilities and their providers."
+        Usage = "ism implementation [name] [action]"
+        Show = "show"
+        ShowShort = "-sh"
+        ShowDescription = "Show all implementations or inspect one by name."
+        ShowUsage = "ism implementation [name] show"
+        ListExample = "ism implementation show"
+        ShowExample = "ism implementation Argp show"
       end
 
-      class List < CommandLine::Option
-        def initialize
-          super("-sh", "show", "Show implementation information or selection.",
-            usage: "ism implementation show", examples: ["ism implementation show"], minimumArguments: 0, subjectFirst: false)
-        end
-
-        def start
-          Ism.registry.display("Implementation")
-        rescue ismFailure
-          ISM::Error.propagate(ismFailure)
-        end
+      def initialize
+        super(Implementation::Default::Short, Implementation::Default::Name, Implementation::Default::Description,
+              [Show.new] of CommandLine::Option,
+              usage: Implementation::Default::Usage, examples: [Implementation::Default::ListExample, Implementation::Default::ShowExample])
       end
 
       class Show < CommandLine::Option
         def initialize
-          super("-sh", "show", "Show implementation information or selection.",
-            usage: "ism implementation [name] show", examples: ["ism implementation [name] show"], minimumArguments: 1, subjectFirst: true)
+          super(Implementation::Default::ShowShort, Implementation::Default::Show, Implementation::Default::ShowDescription,
+                usage: Implementation::Default::ShowUsage, examples: [Implementation::Default::ListExample, Implementation::Default::ShowExample],
+                subjectFirst: true, optionalSubject: true)
         end
 
         def start
-          Ism.registry.display("Implementation", ARGV[1])
+          if ARGV.size == 2
+            Ism.registry.display(Implementation::Default::Kind)
+          else
+            Ism.registry.display(Implementation::Default::Kind, ARGV[1])
+          end
         rescue ismFailure
           ISM::Error.propagate(ismFailure)
         end

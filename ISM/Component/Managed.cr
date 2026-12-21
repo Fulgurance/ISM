@@ -29,9 +29,11 @@ module ISM::Component
       LocaleDirectory   = "usr/lib/locale"
       DefaultLocale     = "C.UTF-8"
       Target            = "x86_64"
-      Roles             = %w(Architecture Language Timezone)
       LanguageRole      = "Language"
       ArchitectureRole  = "Architecture"
+      TimezoneRole      = "Timezone"
+      Catalogues        = {LanguageRole => LocaleCatalogue, TimezoneRole => ZoneCatalogue}
+      Roles             = [ArchitectureRole, LanguageRole, TimezoneRole]
       ZonePattern       = /\A[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*\z/
       LocalePattern     = /\A[a-zA-Z0-9_]+\.UTF-8(@[a-zA-Z0-9]+)?\z/
       LocaleEnvironment = {"LC_ALL" => "C"}

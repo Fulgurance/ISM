@@ -348,7 +348,9 @@ module ISM
 
             Dir.mkdir(checkoutPath)
             copyDescriptor(source, checkoutPath)
-            if Component.descriptor(checkoutPath, @name, "Port")["TYPE"].first != "Software"
+            kind = Component.descriptor(checkoutPath, @name, "Port")["TYPE"].first
+
+            if kind != "Software"
                 Dir.children(source).reject(&.starts_with?(".")).each do |entry|
                     child = File.join(source, entry)
 
@@ -361,6 +363,16 @@ module ISM
                     target = File.join(checkoutPath, entry)
                     Dir.mkdir(target)
                     copyDescriptor(child, target)
+
+                    if kind == "Component"
+                        fields = Component.descriptor(target, entry, kind)
+                        role = fields["TYPE"]?.try(&.first)
+
+                        if role && (file = Component::Managed::Default::Catalogues[role]?)
+                            contents = PatchInformation.readRegular(File.join(child, file))
+                            File.write(File.join(target, file), contents)
+                        end
+                    end
                 end
                 validateTree(checkoutPath)
                 return
@@ -485,7 +497,12 @@ module ISM
                     if Dir.children(path).any? { |name| localDirectoryEntry?(File.join(path, name)) }
                         raise ArgumentError.new("Unexpected software versions in #{path}")
                     end
-                    Component.descriptor(path, entry, kind)
+                    fields = Component.descriptor(path, entry, kind)
+                    role = fields["TYPE"]?.try(&.first)
+
+                    if kind == "Component" && role && Component::Managed.value?(role)
+                        Component::Managed.catalogue(path, role, fields)
+                    end
                 end
             end
         rescue ismFailure

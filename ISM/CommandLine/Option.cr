@@ -21,13 +21,14 @@ module ISM
             getter longText : String
             getter description : String
             getter options : Array(CommandLine::Option)
+            getter optionalSubject : Bool
             getter subjectFirst : Bool
             getter minimumArguments : Int32
             getter multiple : Bool
 
             def initialize(@shortText, @longText, @description, @options = Array(CommandLine::Option).new,
                            *, @usage : String, @examples : Array(String), @minimumArguments = 0,
-                           @multiple = false, @subjectFirst = false)
+                           @multiple = false, @subjectFirst = false, @optionalSubject = false)
             end
 
             def start
