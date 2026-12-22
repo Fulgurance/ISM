@@ -1385,7 +1385,7 @@ module ISM
         end
 
         def copyFile(path : String, targetPath : String)
-            requestedCommands = "cp -- #{copyInput(path: path)} #{fileArgument(path: targetPath)}"
+            requestedCommands = "cp -- #{fileArgument(path: path, pattern: true)} #{fileArgument(path: targetPath)}"
 
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
@@ -1417,11 +1417,7 @@ module ISM
         end
 
         def moveFile(path : String, newPath : String)
-            requestedCommands = if shadowMove(path: path, destination: newPath)
-                                    "mv -n -- #{Process.quote(path)} #{Process.quote(newPath)}"
-                                else
-                                    "mv -- #{fileArgument(path: path, link: true, pattern: true)} #{fileArgument(path: newPath)}"
-                                end
+            requestedCommands = "mv -- #{fileArgument(path: path, link: true, pattern: true)} #{fileArgument(path: newPath)}"
 
             process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
 
@@ -1853,7 +1849,19 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        module Default
+            CatalogRemove = "--remove"
+            CatalogCreate = "--create"
+        end
+
         def runInstallCatalogCommand(arguments : String)
+            parts = Process.parse_arguments(arguments)
+
+            if parts.first? == Default::CatalogRemove && !File.file?(File.join(Ism.settings.rootPath, parts[1]))
+                return
+            end
+
+
             requestedCommands = "install-catalog #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
@@ -1873,6 +1881,13 @@ module ISM
         end
 
         def runXmlCatalogCommand(arguments : String)
+            parts = Process.parse_arguments(arguments)
+
+            if parts.includes?(Default::CatalogCreate) && File.exists?(File.join(Ism.settings.rootPath, parts.last))
+                return
+            end
+
+
             requestedCommands = "xmlcatalog #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
@@ -2590,9 +2605,25 @@ module ISM
             Ism.registry.guardFiles(targetRoot, stagedRoot, fileList, @information.fullVersionName)
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
+            predecessor = replaced
+
+            if File.file?(@information.installedFilePath)
+                predecessor = Information.loadConfiguration(path: @information.installedFilePath)
+            end
+
+            if prior = predecessor
+                @information.configurationHistory = prior.configurationHistory.dup
+            else
+                @information.configurationHistory.clear
+            end
+
+            declared = Configuration::Lifecycle.declared(software: @information)
+            descriptors = [] of Configuration::ConfigFile
+            deleted = [] of Information::InstalledFile
 
             unless @information.passEnabled
                 Core::Security.runAsSuperUser(validCondition: condition) do
+                    descriptors = Configuration::Lifecycle.defaults(software: @information, staged: stagedRoot)
                     Configuration::Lifecycle.inspectUpgrade(@information, replaced, stagedRoot, previousFiles)
                 end
             end
@@ -2658,10 +2689,35 @@ module ISM
                     end
                     finalDestination, recordedFilePath = stagedInstallationPath(entry, stagedRoot, targetRoot)
 
-                    if preserveConfiguration(path: recordedFilePath, destination: finalDestination, previous: previousFiles[recordedFilePath]?)
-                        installedPaths[recordedFilePath] = finalDestination
+                    previousFile = previousFiles[recordedFilePath]?
+                    config = descriptors.find { |item| item.path == recordedFilePath }
+                    managed = declared.includes?(recordedFilePath) || !!config
+                    pinned = !!previousFile && Configuration::Lifecycle.pinned?(software: @information, path: recordedFilePath)
+
+                    if (managed || recordedFilePath.starts_with?(Configuration::Lifecycle::Default::ConfigRoot)) && previousFile &&
+                       previousFile.checksum && !File.info?(finalDestination, follow_symlinks: false)
+                        deleted << previousFile
+                        sharedPaths << recordedFilePath
+                        next
+                    end
+
+                    if (managed || pinned || recordedFilePath.starts_with?(Configuration::Lifecycle::Default::ConfigRoot)) && File.info(entry, follow_symlinks: false).file?
                         stagedConfiguration = Software::Information::InstalledFile.capture(path: recordedFilePath, installedPath: entry)
-                        preservedConfigurations[recordedFilePath] = stagedConfiguration.try { |file| file.checksum }
+                        preservedConfigurations[recordedFilePath] = stagedConfiguration.try(&.checksum)
+                    end
+
+                    if pinned || preserveConfiguration(path: recordedFilePath, destination: finalDestination, previous: previousFile, managed: managed)
+                        if config && predecessor && previousFile && !previousFile.adoptedConfiguration && !previousFile.generatedConfiguration &&
+                           File.info?(finalDestination, follow_symlinks: false).try(&.file?) && File.realpath(finalDestination) == finalDestination
+                            live = Configuration::Lifecycle.safeRead(path: finalDestination)
+                            merged = Configuration::Lifecycle.merge(file: config, live: live, previous: predecessor, incoming: @information)
+
+                            if merged != live
+                                Configuration::Lifecycle.publishMerge(destination: finalDestination, original: live, merged: merged)
+                            end
+                        end
+
+                        installedPaths[recordedFilePath] = finalDestination
                         sharedPaths << recordedFilePath
                         next
                     end
@@ -2779,6 +2835,8 @@ module ISM
                 end
             end
 
+            installedFiles.concat(deleted)
+
             # A reinstall keeps the current export until the replacement is ready.
             if headers && headers.previous.try(&.fullVersionName) == @information.fullVersionName
                 installedFiles.concat(previousFiles.values.select { |file| KernelHeaders.exported?(file.path) })
@@ -2846,8 +2904,8 @@ module ISM
 
         # Keep edited configuration files when their contents differ from the recorded checksum.
         # Example: a local /etc/example.conf edit survives both an upgrade and a reinstall.
-        private def preserveConfiguration(path : String, destination : String, previous : Software::Information::InstalledFile?) : Bool
-            if !previous || !path.starts_with?("/etc/")
+        private def preserveConfiguration(path : String, destination : String, previous : Software::Information::InstalledFile?, managed : Bool) : Bool
+            if !previous || !(managed || path.starts_with?(Configuration::Lifecycle::Default::ConfigRoot))
                 return false
             end
 

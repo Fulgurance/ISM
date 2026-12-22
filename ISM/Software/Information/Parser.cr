@@ -63,6 +63,7 @@ module ISM
                                 Parser.appendLineToFile(line: "    name: #{variable.name}", path: path)
                                 Parser.appendLineToFile(line: "    value: #{variable.value}", path: path)
                                 Parser.appendLineToFile(line: "    operation: #{variable.operation}", path: path)
+                                Parser.appendLineToFile(line: "    scope: #{variable.scope}", path: path)
                             end
                         end
                     when Parser::SectionKeywords[:builtExcludedDependencies]
@@ -88,6 +89,12 @@ module ISM
                         if !@appliedPatches.empty?
                             File.open(path, "a") do |output|
                                 Core::Data.writeField(io: output, name: section, value: @appliedPatches)
+                            end
+                        end
+                    when Parser::SectionKeywords[:configurationDefaults]
+                        if !@configurationDefaults.empty?
+                            File.open(path, "a") do |output|
+                                Core::Data.writeField(io: output, name: section, value: @configurationDefaults)
                             end
                         end
                     when Parser::SectionKeywords[:configurationHistory]
@@ -267,7 +274,7 @@ module ISM
                 end
 
                 SectionKeywords = { :components => "COMPONENTS", :provides => "PROVIDES",
-                                    :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
+                                    :configurationFiles => Configuration::Lifecycle::Default::Files, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -283,6 +290,7 @@ module ISM
                                     :builtAdditionalDependencies => "BUILTADDITIONALDEPENDENCIES",
                                     :buildEnvironmentDigest => "BUILDENVIRONMENTDIGEST",
                                     :appliedPatches => "APPLIEDPATCHES",
+                                    :configurationDefaults => "CONFIGURATIONDEFAULTS",
                                     :configurationHistory => "CONFIGURATIONHISTORY",
                                     :installedFiles => "INSTALLEDFILES",
                                     :dependencies => "DEPENDENCIES",
@@ -371,6 +379,7 @@ module ISM
                     builtAdditionalDependencies = Array(String).new
                     buildEnvironmentDigest = String.new
                     patchLines = Array(String).new
+                    defaultLines = Array(String).new
                     historyLines = Array(String).new
                     installedFiles = Array(InstalledFile).new
                     dependencies = Array(Dependency).new
@@ -512,6 +521,8 @@ module ISM
                                     buildEnvironmentDigest = strippedLine
                                 when Parser::SectionKeywords[:appliedPatches]
                                     patchLines << line
+                                when Parser::SectionKeywords[:configurationDefaults]
+                                    defaultLines << line
                                 when Parser::SectionKeywords[:configurationHistory]
                                     historyLines << line
                                 when Parser::SectionKeywords[:installedFiles]
@@ -683,6 +694,16 @@ module ISM
                         document = Core::Data.parse(content: "#{heading}\n#{patchLines.join("\n")}", source: path)
                         section = document.section(name: heading).not_nil!
                         information.appliedPatches = document.decode(section, Array(PatchInformation::Applied))
+                    end
+                    if !installed && (!defaultLines.empty? || !historyLines.empty?)
+                        raise ArgumentError.new(Configuration::Default::Invalid)
+                    end
+
+                    if !defaultLines.empty?
+                        heading = Parser::SectionKeywords[:configurationDefaults]
+                        document = Core::Data.parse(content: "#{heading}\n#{defaultLines.join("\n")}", source: path)
+                        section = document.section(name: heading).not_nil!
+                        information.configurationDefaults = document.decode(section, Array(ConfigurationDefault))
                     end
                     if !historyLines.empty?
                         heading = Parser::SectionKeywords[:configurationHistory]

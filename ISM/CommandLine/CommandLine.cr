@@ -773,6 +773,11 @@ module ISM
                 installed.installedRecord = true
                 installed.options = softwareInformation.options.clone
                 @installedSoftwares << installed
+                @globalBuild = nil
+
+                if installed.providedEnvironment.any? { |variable| variable.scope == Core::Environment::Declaration::System }
+                    refreshEnvironment
+                end
             end
 
             rescue exception
@@ -1045,7 +1050,7 @@ module ISM
                 end
 
                 !@libraryInspectionIncomplete && !file.retiredSoname && file.installationPass == Default::FinalInstallationPass &&
-                    !file.path.starts_with?("/etc/") && !Default::SharedLibraryPath.matches?(File.basename(file.path))
+                    (!file.path.starts_with?(Software::Configuration::Lifecycle::Default::ConfigRoot) || !!file.distributedChecksum) && !Default::SharedLibraryPath.matches?(File.basename(file.path))
             end
 
             installedFiles.concat(inheritedFiles)
@@ -1484,7 +1489,8 @@ module ISM
                 preserved = Array(String).new
 
                 software.installedFiles.each do |file|
-                    if Software::Configuration::Lifecycle.retain?(file, root, guard)
+                    if Software::Configuration::Lifecycle.pinned?(software: software, path: file.path) ||
+                       Software::Configuration::Lifecycle.retain?(file: file, root: root, guard: guard)
                         protectedPaths << absoluteUninstallPath(root, file.path)
                         preserved << file.path
                         next
@@ -1565,6 +1571,12 @@ module ISM
                                              directories : Set(String), index : Int32, total : Int32)
             remaining = @installedSoftwares.reject { |item| item.fullVersionName == software.fullVersionName }
             retireResources(software, remaining)
+            software.providedEnvironment.each do |variable|
+                if variable.scope == Core::Environment::Declaration::System &&
+                   environmentPreferences[variable.name]? == variable.expand(software: software)
+                    raise ArgumentError.new(Core::Environment::Default::ProviderInUse % variable.name)
+                end
+            end
             ISM::Core::Notification.uninstall(software)
             updateUninstallationTerminalTitle(index: index, limit: total, port: software.port, name: software.name, version: software.version)
             ISM::Core::Notification.softwareUninstallationStarted(index: index, limit: total, port: software.port, name: software.name, version: software.version)
@@ -1596,6 +1608,11 @@ module ISM
                     end
                 end
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
+                @globalBuild = nil
+
+                if software.providedEnvironment.any? { |variable| variable.scope == Core::Environment::Declaration::System }
+                    refreshEnvironment
+                end
                 removeMembership(software.fullVersionName)
             end
             ISM::Core::Notification.softwareUninstallationCompleted(index: index, limit: total, port: software.port, name: software.name, version: software.version)

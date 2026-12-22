@@ -11,6 +11,9 @@ module ISM::Component
       Generator        = "localedef"
       GeneratorField   = "LOCALEGENERATOR"
       Library          = "Component:C-Library"
+      LocaleCategory   = "LC_CTYPE"
+      LocaleOverride   = /\A[ \t]*(?:export[ \t]+)?LC_ALL[ \t]*=/
+      OverrideError    = "Resolve the global LC_ALL override in %s before applying Language"
       LocaleFile       = "/etc/locale.conf"
       TimeFile         = "/etc/localtime"
       ZoneDirectory    = "usr/share/zoneinfo"
@@ -198,7 +201,11 @@ module ISM::Component
           raise IO::Error.new(Managed::Default::ZoneVerify)
         end
       else
-        content = "LANG=#{value}\n"
+        unless Default::LocalePattern.matches?(value)
+          raise ArgumentError.new(Default::LocaleInvalid)
+        end
+
+        content = "#{Default::LanguageVariable}=#{value}\n"
 
         if File.file?(file) && !File.symlink?(file) && File.read(file) == content
           return
@@ -217,6 +224,10 @@ module ISM::Component
 
   class Registry
     def guardFiles(root, stage, files, identity)
+      if files.includes?(File.join(stage, Core::Environment::Default::Profile))
+        raise ArgumentError.new(Core::Interface.conflict(Core::Environment::Default::Profile, Core::Environment::Default::Name, identity))
+      end
+
       Managed::Default::Supported.each do |key, path|
         unless @definitions.has_key?(key) || File.exists?(Managed.state(root, key))
           next
@@ -262,13 +273,26 @@ module ISM::Component
         Managed.checkOwner(root, key, path)
       end
       if @values.has_key?(Managed::Default::Language)
+        profile = File.join(root, Core::Environment::Default::Profile)
+        scripts = Dir.glob(File.join(File.dirname(profile), Core::Environment::Default::Scripts))
+        scripts << File.dirname(File.dirname(profile)) + Core::Environment::Default::LoginProfile
+
+        scripts.each do |script|
+          if File.file?(script) && File.realpath(script) == script &&
+             Software::Configuration::Lifecycle.safeRead(path: script).each_line.any? { |line| Managed::Default::LocaleOverride.matches?(line) }
+            raise ArgumentError.new(Managed::Default::OverrideError % script)
+          end
+        end
+
         values = choices(Managed::Default::Language)
 
         values.each do |id|
           if id == Managed::Default::DefaultLocale
             next
           end
-          if previous[Managed::Default::Language]?.try(&.includes?(id)) && File.directory?(File.join(root, Managed::Default::LocaleDirectory, id))
+          category = File.join(root, Managed::Default::LocaleDirectory, id, Managed::Default::LocaleCategory)
+
+          if previous[Managed::Default::Language]?.try(&.includes?(id)) && File.file?(category) && File.size(category) > 0
             next
           end
           # Only the trusted manager supplies the command and target. Locale
@@ -276,7 +300,7 @@ module ISM::Component
           args = [root, Managed::Default::LocaleTool, Managed::Default::NoArchive, Managed::Default::Input, id.sub(Managed::Default::LocaleSuffix, ""), Managed::Default::Encoding, Managed::Default::UTF8, id]
           status = Process.run(CommandLine::Default::CommandFile::Chroot.find! { |p| File::Info.executable?(p) }, args,
             clear_env: true, env: Managed::Default::LocaleEnvironment, error: STDERR)
-          unless status.success?
+          unless status.success? && File.file?(category) && File.size(category) > 0
             raise IO::Error.new("Cannot generate locale #{id}")
           end
         end

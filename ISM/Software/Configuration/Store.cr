@@ -13,6 +13,7 @@ class ISM::Software::Configuration
         alias Record = ISM::Software::Information::InstalledFile
 
         class Change
+            getter choices = Hash(Entry, Bool).new
             getter file : ConfigFile
             getter original : String?
             property parser : Parser
@@ -44,6 +45,10 @@ class ISM::Software::Configuration
                 if file == logical && (Ism.registry.definitions.has_key?(key) || File.exists?(ISM::Component::Managed.state(@root, key)))
                     raise IO::Error.new(ISM::Core::Interface.conflict(logical, key, @software.fullVersionName))
                 end
+            end
+
+            if logical == ISM::Core::Environment::Default::Profile
+                raise IO::Error.new(Default::Unsafe)
             end
 
             path = Lifecycle.path(@root, logical)
@@ -104,7 +109,20 @@ class ISM::Software::Configuration
             end
             generated = prior.try(&.generatedConfiguration) || (!prior && !change.original)
             reset = value.nil?
-            replacement = reset && !generated ? entry.defaultValue : value
+            change.choices[entry] = reset
+            baseline = @software.configurationDefaults.find do |item|
+                item.file == path && item.keyword == entry.keyword && item.section == entry.section
+            end
+
+            replacement = reset && !generated ? (baseline.try(&.value) || entry.defaultValue) : value
+            latest = @software.configurationHistory.reverse_each.find do |edit|
+                edit.file == path && edit.keyword == entry.keyword && edit.section == entry.section
+            end
+
+            if !@changes.has_key?(path) && change.parser.occurrences(entry: entry)[index]?.try(&.value) == replacement &&
+               latest && latest.automatic == reset
+                return
+            end
             parser = change.parser.change(entry, replacement, index)
             change.remove = !!(reset && generated && !change.adopted && parser.emptyGenerated?)
             if change.remove && !change.original
@@ -267,11 +285,13 @@ class ISM::Software::Configuration
                     old = previous.occurrences(entry).map(&.value)
                     fresh = current.occurrences(entry).map(&.value)
 
-                    if old != fresh
+                    if old != fresh || change.choices.has_key?(entry)
                         edit = Information::ConfigurationEdit.new
                         edit.time = time
                         edit.transaction = transaction
                         edit.requester = Messages::User
+                        edit.automatic = change.choices[entry]? || false
+                        edit.section = entry.section
                         edit.file = change.file.path
                         edit.keyword = entry.keyword
                         edit.beforeDigest = before

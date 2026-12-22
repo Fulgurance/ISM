@@ -311,6 +311,18 @@ module ISM
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
             getter providerSelections = Hash(String, String).new
             property providerFingerprint = String.new
+            class ConfigurationDefault
+                include Core::Data::Exportable
+                def_clone
+
+                property file = String.new
+                property section = String.new
+                property keyword = String.new
+                property value : String? = nil
+            end
+
+            property configurationDefaults = Array(ConfigurationDefault).new
+
             class ConfigurationEdit
                 include Core::Data::Exportable
                 def_clone
@@ -320,6 +332,8 @@ module ISM
                 property previous = String.new
                 property current = String.new
                 property time = String.new
+                property section = String.new
+                property automatic = false
                 property requester = String.new
                 property transaction = String.new
                 property beforeDigest = String.new

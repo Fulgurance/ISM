@@ -6,6 +6,7 @@ module ISM
             [ ISM::Option::Version.new,
               ISM::Option::Software.new,
               ISM::Option::Plan.new,
+              ISM::Option::Environment.new,
               ISM::Option::System::Component.new,
               ISM::Option::System::Implementation.new,
               ISM::Option::System::Kernel.new,
@@ -150,6 +151,11 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
+            when ISM::Option::Environment::Action
+                if {ISM::Option::Environment::Default::Show, ISM::Option::Environment::Default::Search}.includes?(option.longText)
+                    return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
+                end
+                return nil
             when ISM::Option::Plan::Show
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Software::ConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
@@ -183,7 +189,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration
+            when ISM::Option::Environment::Action, ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
@@ -227,7 +233,10 @@ module ISM
             end
 
             case option
+            when ISM::Option::Environment::Action
+                loadReadOnlySoftwareDatabases
             when ISM::Option::Plan::Show
+                loadConfigurationOwners
                 loadFavouriteSelection
             when ISM::Option::Software::ConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
                 loadConfigurationOwners
@@ -356,7 +365,7 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
+            if option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
                option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies)

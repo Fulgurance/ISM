@@ -5,14 +5,9 @@ module ISM
             Source = :source
             Build = :build
             Staged = :staged
-            TargetQueries = %w(/root/.bashrc /etc/limits /etc/limits.NOUSE /etc/login.access /etc/login.access.NOUSE /etc/pam.d/sshd /etc/xml/catalog /etc/xml/docbook /etc/pam.d/system-session /etc/profile.d/jdk.sh /etc/sgml/catalog /etc/sysconfig/createfiles)
             AllowedGlob = /\A[\/\w+.,{}*@:-]+\z/
             RootLinks = {"Glibc" => "ld-linux-x86-64.so.2", "Musl" => "ld-musl-x86_64.so.1"}
             LoaderLink = "/lib64/ld-lsb-x86-64.so.3"
-            Shadow = "Shadow"
-            Retired = ".NOUSE"
-            ShadowFiles = %w(/etc/limits /etc/login.access)
-            TargetCopies = %w(/etc/pam.d/sshd /etc/pam.d/system-session /etc/profile.d/jdk.sh /etc/sysconfig/createfiles)
             Write = "printf '%%s\\n' %s > %s"
             Unexpected = "Installer file operation failed at %s"
             Wildcard = '*'
@@ -87,37 +82,6 @@ module ISM
             end
 
             return Process.quote(path)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        private def copyInput(path : String)
-            if Default::TargetCopies.includes?(path)
-                checkedEntry(root: Ism.settings.rootPath, path: path)
-                actual = File.join(Ism.settings.rootPath, path)
-
-                if !File.info?(actual, follow_symlinks: false).try(&.file?)
-                    raise ArgumentError.new(Default::Refused)
-                end
-
-                return Process.quote(handleChroot ? path : actual)
-            end
-
-            return fileArgument(path: path, pattern: true)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        private def shadowMove(path : String, destination : String)
-            if name != Default::Shadow
-                return false
-            end
-
-            return Default::ShadowFiles.any? do |logical|
-                current = File.join(rootPath, logical)
-                retired = current + Default::Retired
-                (path == current && destination == retired) || (path == retired && destination == current)
-            end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -459,15 +423,7 @@ module ISM
         end
 
         def pathExists?(*, path : String, type : Symbol)
-            if type != :target
-                return !File.info?(scopedFile(path: path, type: type, link: true), follow_symlinks: false).nil?
-            end
-
-            if !Default::TargetQueries.includes?(path)
-                raise ArgumentError.new(Default::Refused)
-            end
-
-            return !File.info?(checkedEntry(root: Ism.settings.rootPath, path: path), follow_symlinks: false).nil?
+            return !File.info?(scopedFile(path: path, type: type, link: true), follow_symlinks: false).nil?
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -617,5 +573,75 @@ module ISM
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
+    end
+end
+
+class ISM::Software
+    module Default
+        Addition = :addition
+        UpdateSetting = :update
+        Removal = :removal
+        InvalidRequest = "Configuration request rejected for %s"
+    end
+
+    def requestConfigurationAddition(*, path : String, keyword : String, value : String)
+        requestSetting(path: path, keyword: keyword, value: value, operation: Default::Addition)
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+    end
+
+    def requestConfigurationUpdate(*, path : String, keyword : String, value : String)
+        requestSetting(path: path, keyword: keyword, value: value, operation: Default::UpdateSetting)
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+    end
+
+    def requestConfigurationRemoval(*, path : String, keyword : String)
+        requestSetting(path: path, keyword: keyword, value: nil, operation: Default::Removal)
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+    end
+
+    # Only the staged distribution may change here. Publication still checks
+    # ownership and merges the defaults with the administrator's choices.
+    private def requestSetting(*, path : String, keyword : String, value : String?, operation : Symbol)
+        error = ArgumentError.new(Default::InvalidRequest % path.inspect)
+
+        unless @toolPhase == LocalTools::Default::Stage && Configuration.safePath?(path: path)
+            raise error
+        end
+
+        config = Configuration::Lifecycle.load(software: @information)
+        file = config.try(&.files.find { |item| item.path == path })
+
+        unless file && !file.grammar.scoped?
+            raise error
+        end
+
+        candidates = file.entries.select { |item| item.keyword == keyword }
+        entry = candidates.first?
+
+        unless candidates.size == 1 && entry && !entry.multiple && !entry.secret? && entry.operations.includes?(operation.to_s)
+            raise error
+        end
+
+        staged = regularFile(path: path, type: Default::Staged)
+        before = Configuration::Lifecycle.safeRead(path: staged)
+        parser = Configuration::Parser.open(file: file, text: before)
+        parser.validate
+        count = parser.occurrences(entry: entry).size
+
+        unless count == (operation == Default::Addition ? 0 : 1)
+            raise error
+        end
+
+        updated = parser.change(entry: entry, value: value)
+        updated.validate
+
+        if updated.text != before
+            writeFile(path: scopedPath(path: path, type: Default::Staged), data: updated.text)
+        end
+    rescue ismFailure
+        ISM::Error.propagate(ismFailure)
     end
 end

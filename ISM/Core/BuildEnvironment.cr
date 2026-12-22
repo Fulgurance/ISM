@@ -57,7 +57,11 @@ module ISM
 
             def add(consumer : Software::Information, provider : Software::Information, scope : String)
                 provider.providedEnvironment.each do |variable|
-                    path = variable.expand(provider)
+                    unless variable.scope == Software::ProvidedEnvironmentVariable::Default::Dependency
+                        next
+                    end
+
+                    path = variable.expand(software: provider)
 
                     if variable.operation == Software::ProvidedEnvironmentVariable::Default::Set
                         previous = @entries.find do |entry|

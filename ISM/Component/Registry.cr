@@ -46,6 +46,7 @@ module ISM
       end
 
       def validateDeclarations
+        Configuration::Lifecycle.declared(software: self)
         LocalTools.parse(lines: @resources[LocalTools::Default::Section]?)
 
         if gen = @resources["LOCALEGENERATOR"]?

@@ -1,5 +1,6 @@
 class ISM::Software::Configuration
     class Entry
+        getter operations : Array(String)
         getter keyword : String
         getter description : String
         getter section : String
@@ -15,6 +16,12 @@ class ISM::Software::Configuration
         getter units : Array(String)
 
         def initialize(data, fields, format)
+            @operations = Configuration.value(data, fields, Default::RequestsField, "").split
+
+            unless (@operations - Default::Operations).empty? && @operations.uniq == @operations
+                Configuration.invalid
+            end
+
             @keyword = Configuration.value(data, fields, "keyword", "")
             @description = Configuration.value(data, fields, "description", "")
             @section = Configuration.value(data, fields, "section", "")

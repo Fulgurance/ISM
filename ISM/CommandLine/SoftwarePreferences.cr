@@ -119,8 +119,9 @@ module ISM
         end
 
         # Record a stable fingerprint without duplicating user values in the installed database.
-        def buildDigest(software : Software::Information, fingerprint : String) : String
-            values = effectiveEnvironment(software)
+        def buildDigest(software : Software::Information, fingerprint : String, base : Hash(String, String)? = nil) : String
+            values = base ? base.merge(buildOverrides(software: software)) : effectiveEnvironment(software: software)
+
             return Digest::SHA512.hexdigest(values.to_a.sort.inspect + fingerprint)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)

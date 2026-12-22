@@ -74,7 +74,7 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def showPlan(requests)
+    def showPlan(requests, changedBuilds = 0)
       before = applied
       puts Component::Registry::Default::Title.colorize(Core::Colour::Default::Green)
       puts
@@ -116,7 +116,11 @@ module ISM
           puts "    #{port.colorize(:red)}:#{name.colorize(:green)}"
         end
       end
-      pending = !changes.empty?
+      if changedBuilds > 0
+        puts (Core::Environment::Default::Pending % changedBuilds).colorize(Paint::Amber)
+      end
+
+      pending = !changes.empty? || changedBuilds > 0
       missing = @definitions.keys.select { |k| k.starts_with?(Component::Registry::Default::ComponentPrefix) && choices(k).size < @definitions[k]["MINIMUM"].first.to_i }
       planStatus(pending,missing)
     rescue ismFailure
@@ -164,7 +168,8 @@ module ISM
       playCalculationAnimation(Component::Registry::Default::Compare)
       cleanCalculationAnimation
       Core::Notification.calculationDone
-      @registry.showPlan(@favouriteGroups.flat_map(&.softwares).uniq)
+      changed = environmentRebuilds
+      @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, changedBuilds: changed.size)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end
@@ -232,6 +237,17 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
+    private def environmentRebuilds
+      base = baseBuildEnvironment
+
+      completedInstalledSoftwares.select do |item|
+        !item.passEnabled && !item.buildEnvironmentDigest.empty? &&
+          buildDigest(software: item, fingerprint: item.providerFingerprint, base: base) != item.buildEnvironmentDigest
+      end
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
     def resolvePlan(update : Bool)
       beginSecurityPlanning
       installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
@@ -281,6 +297,21 @@ module ISM
         end
         @requestedSoftwares.uniq!(&.hiddenName)
       end
+      # Compare the resolved environment against the last completed build.
+      environmentRebuilds.each do |item|
+        unless @catalogueIndex.has_key?(item.fullName.downcase)
+          raise ArgumentError.new(Core::Environment::Default::Invalid % item.fullVersionName)
+        end
+
+        candidate = getSoftwareInformation(item.fullVersionName)
+
+        unless candidate.isValid
+          raise ArgumentError.new(Core::Environment::Default::Invalid % item.fullVersionName)
+        end
+        @requestedSoftwares << candidate
+      end
+      @requestedSoftwares.uniq!(&.hiddenName)
+
       if update
         @requestedSoftwares = (getSoftwaresToUpdate + @requestedSoftwares).uniq(&.hiddenName)
       end
@@ -320,6 +351,7 @@ module ISM
         @installedSoftwares.clear
         loadInstalledSoftwareDatabase
       end
+      refreshEnvironment
       @registry.applyPlan
       puts Component::Registry::Default::Completed.colorize(:green)
     rescue ismFailure

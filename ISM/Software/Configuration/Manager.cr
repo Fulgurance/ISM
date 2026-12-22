@@ -43,6 +43,8 @@ class ISM::Software::Configuration
             Failure = "Configuration operation failed"
             Global = "Global settings only"
             Units = "Units"
+            Origin = "Origin"
+            Automatic = "Default"
         end
 
         @software : ISM::Software::Information
@@ -112,6 +114,7 @@ class ISM::Software::Configuration
                 puts "  #{printable(edit.time).colorize(Paint::Green)}"
                 View.field(printable(edit.keyword), printable(edit.file), Paint::Purple)
                 View.field(Text::Requester, printable(edit.requester), Paint::Green)
+                View.field(label: Text::Origin, value: edit.automatic ? Text::Automatic : edit.requester, colour: Paint::Lavender)
                 View.field(Text::Previous, printable(edit.previous), Paint::White)
                 View.field(Text::Current, printable(edit.current), Paint::Green)
                 View.field(Text::Transaction, printable(edit.transaction), Paint::Amber)
@@ -267,10 +270,11 @@ class ISM::Software::Configuration
                             unless entry.values.empty? || entry.secret?
                                 View.field("Choices", entry.values.join(", "), Paint::Purple)
                             end
-                            last = @software.configurationHistory.reverse_each.find { |edit| edit.file == file.path && edit.keyword == entry.keyword }
+                            last = @software.configurationHistory.reverse_each.find { |edit| edit.file == file.path && edit.keyword == entry.keyword && edit.section == entry.section }
 
-                            if last && !entry.secret? && doc
+                            if last && !last.automatic && !entry.secret? && doc
                                 if last.current == doc.occurrences(entry).map(&.value).inspect
+                                    View.field(label: Text::Origin, value: last.requester, colour: Paint::Lavender)
                                     View.field(Text::Status, Text::Modified, Paint::Green)
                                 else
                                     View.field(Text::Status, Text::External, Paint::Amber)

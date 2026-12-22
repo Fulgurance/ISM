@@ -30,6 +30,23 @@ The first command saves a choice. The second shows the pending change. The third
 
 [Build checkpoints](#build-checkpoints) · [Security policy](#decide-how-to-handle-vulnerabilities) · [Unified configuration](#unified-configuration) · [Kernel settings](#build-the-kernel-your-software-needs) · [Maintenance](#maintain-the-system)
 
+## What ISM manages centrally
+
+A port explains how to build a release. ISM combines those instructions with the administrator’s choices and the installation records for the selected target. The distinction matters when a port changes or several packages share a dependency.
+
+| Responsibility | What ISM decides or records |
+| --- | --- |
+| Ports and recipes | The port identifies its contents. ISM checks package identity against the directory layout and records the installation origin. |
+| Components and implementations | The component registry tracks selected providers. The resolver matches required capabilities to compatible implementations. |
+| System plan | ISM compares requested and applied choices, orders builds and checks whether a pending change affects a direct request. |
+| Environment | The resolver separates login variables, general build settings and variables a dependency supplies to its consumers. |
+| Configurations | Installed defaults, explicit choices, file ownership and edit history guide upgrades and resets. |
+| Accounts and files | Account declarations and security maps describe ownership, permissions and other file attributes. Ownership checks run before publication. |
+| Kernel and boot preparation | ISM collects kernel requirements and manages exported headers independently of the running kernel. |
+| Installation | Source checks, installer analysis, build checkpoints, staging, stripping and installation records follow a shared workflow. |
+
+For example, selecting English/UK changes the desired language. After you resolve the plan, the Language component owns `/etc/locale.conf`. Bash reads that file when a login session starts. An installer that compiles a package still receives the build locale requested by the component.
+
 ## Components
 
 Start with `ism component show` to see the available components. Inspect a single one with `ism component C-Library show`. Its descriptor defines how many choices are allowed and which requirements apply.
@@ -195,6 +212,38 @@ Verify a new signing key before accepting it. Open the other ports your system n
 
 ![Python search results showing the port, versions, architecture, build options and local patches.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/Search.png)
 
+## Environment management
+
+Use `show` to inspect system and build variables. Use `search` to include dependency declarations and look up a variable or provider by name.
+
+```sh
+ism environment show
+ism environment search java
+ism environment set JAVA_HOME /opt/jdk-24.0.1
+ism environment reset JAVA_HOME
+```
+
+The example requires the matching installed JDK. Setting a system directory selects a declared provider path. Reset releases that preference. When several versions of the same provider are installed, automatic selection prefers the newest completed version. If different providers offer incompatible values, inspect their declarations before choosing a value.
+
+| Scope in `PROVIDEDENVIRONMENT` | Where the variable is used |
+| --- | --- |
+| `dependency` | Consumers of the selected dependency. This is the default for a software recipe. |
+| `build` | General compilation settings. Package-specific settings can refine them. |
+| `system` | Login settings. ISM generates `/etc/profile.d/ism.sh` for supported software exports. The Language component keeps `LANG` in `/etc/locale.conf`. |
+
+The shortcuts are `-s` for show, `-se` for search, `-set` for set and `-r` for reset. New login sessions see the updated profile. Existing processes keep their environment. Graphical sessions and services need their own integration if they do not read the login profile.
+
+To change general compiler flags, review the proposed value and then resolve the system plan.
+
+```sh
+ism environment set CFLAGS "-O2 -pipe"
+ism plan resolve
+ism environment reset CFLAGS
+ism plan resolve
+```
+
+These commands accept a restricted set of compiler flags and declared system directories. Use the Language component to change the locale. Java applications should specify the libraries they need. The login profile does not scan every JAR under `/usr/share/java`.
+
 ### Build environments
 
 ISM separates the environment used to compile software from the settings users inherit at login. The Architecture component supplies build flags such as `CFLAGS` and `CXXFLAGS`. The Language component sets `LANG` for the target and uses `LC_ALL=C` during builds.
@@ -230,6 +279,23 @@ ism software install Python-3.13.0
 During calculation, ISM shows elapsed time, the current software and the work remaining. The pending count can increase as ISM discovers more requirements. It also checks installed options, conflicting requirements and security advisories before ordering the build.
 
 If two packages need each other, ISM first looks for a compatible installed provider. Where an optional feature can safely break the cycle, ISM can build a reduced version, build its dependency and then complete the original package. Consumers that require the feature must wait for the completed version.
+
+### Why repeated calculations can be fast
+
+Suppose two applications need the same library. One requires an extra feature. ISM can reuse the first lookup, but the second request may change which dependencies the library needs. The planner checks the combined requirements before reusing the earlier result.
+
+| Technique | How it reduces work | Source |
+| --- | --- | --- |
+| Catalogue indexing and lazy loading | Compare file identity, size and change timestamps with saved records. Load unchanged metadata on demand. A missing index can be rebuilt from the catalogue. | [CatalogueIndex](ISM/CommandLine/CatalogueIndex.cr) |
+| Memoisation | Cache repeated version lookups and stable dependency expansions for a calculation. Revisit a node when a new request changes its options. | [SoftwarePlanning](ISM/CommandLine/SoftwarePlanning.cr) |
+| Fixed-point iteration | Repeat dependency expansion until provider and option choices settle. Detect repeated states so conflicting choices cannot loop indefinitely. | [SoftwarePlanning](ISM/CommandLine/SoftwarePlanning.cr) |
+| Iterative Tarjan algorithm | Find strongly connected components in linear time in the number of nodes and edges. Explicit stacks avoid recursive graph traversal. | [PlanGraph](ISM/CommandLine/PlanGraph.cr) |
+| Packed bitsets and population counts | Each bit represents a reachable dependency. Bitwise unions combine shared branches, so a library reached along two paths counts once. ISM releases a mask after its last consumer. | [PlanGraph.weights](ISM/CommandLine/PlanGraph.cr) |
+| Kahn’s topological sort | ISM queues nodes whose prerequisites are satisfied. When a node finishes, only its dependants need a readiness update. ISM preserves its tree-size priority when scheduling ready work. | [PlanGraph.order](ISM/CommandLine/PlanGraph.cr) |
+| Best-first search | Explore authorised cyclic groups locally. Prefer fewer temporary builds, then fewer disabled options. Skip states already examined. | [CodependencyPlan](ISM/CommandLine/CodependencyPlan.cr) |
+| Build fingerprints | Compare effective variables and selected providers with the saved build. This helps identify which builds a settings change affects. | [SoftwarePreferences](ISM/CommandLine/SoftwarePreferences.cr) |
+
+The linear bound applies to finding graph components. Resolving complex option conflicts and searching for a valid bootstrap order can take longer. A first run after changing ports can also cost more than a repeated calculation.
 
 ### Installing multiple versions
 
@@ -293,6 +359,16 @@ ism software installwithoutcheckpoint Gcc
 
 Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on the target. ISM discards the snapshot before installing files into the system. It cannot resume a half-finished compilation or roll back a partial installation.
 
+## Installation checks and security boundaries
+
+1. **Review the plan.** Check the exact releases and advisories. Advisory policy controls how ISM handles outstanding findings.
+2. **Analyse the installer.** The [installer analyser](ISM/InstallerAnalyser.cr) parses Crystal syntax before confirmation. It checks permitted calls, rejects direct access to restricted interfaces and reports the source location. ISM reuses the reviewed installer snapshot for task generation.
+3. **Check inputs.** ISM checks source and patch evidence during installation. Declaring a CVE on a local patch alone cannot establish that a correction is trusted. Review the patch and the advisory together.
+4. **Build in the workspace.** Installer helpers distinguish source, work, build and staged paths. Local tools require declarations. Command checks report missing tools in the execution environment. Build preferences are kept out of privileged helper exports.
+5. **Check ownership before publication.** ISM checks the target path and existing ownership, applies security metadata and records installed files. Configuration editing checks for changes before saving. Resource locks coordinate readers and writers.
+
+**Limits.** A permitted compiler, Makefile or source script can still execute code. The analyser cannot establish that downloaded code is safe. Some commands still use shell execution and version-specific exceptions. Full build isolation and independent approval of local security corrections remain open work. Use trusted ports and disposable test targets. A build checkpoint cannot restore a damaged operating system.
+
 ## Decide how to handle vulnerabilities
 
 ISM checks advisories supplied by your ports. A dependency can trigger a warning even when it is already installed and the plan would reuse it.
@@ -325,6 +401,22 @@ Use `ism settings chroot` to explore the corresponding target settings. A flexib
 
 ## Unified configuration
 
+The installed software owns its configuration. An installer stages defaults. ISM compares the previous distribution, the live file and the incoming defaults. A port can identify an additional file without an interactive editor by declaring it in `Information.inf`.
+
+```text
+CONFIGURATIONFILES
+    path: /root/.bashrc
+```
+
+For supported single-value settings, an explicit choice made through ISM stays pinned even if it equals the old default. For example, if you explicitly chose a timeout of 30 and a new release changes its default to 45, your choice stays at 30. Resetting the entry returns it to automatic management. ISM can recognise an outside change when the content differs. It cannot infer intent from an external edit that leaves identical bytes.
+
+Modified files with ambiguous syntax, repeated entries, secrets or conditional sections require conservative handling. Check the live file when ISM reports a conflict. The original owner remains responsible for the configuration.
+
+```sh
+ism software searchconfiguration grub
+ism software Openssh configurationhistory MaxAuthTries
+```
+
 How many authentication attempts should OpenSSH allow per connection? Search for the setting, check its current value and change it from the same interface you use for other installed software. ISM locates the file and validates the value against the port’s rules.
 
 ![ISM browses SDDM settings, changes and resets OpenSSH MaxAuthTries, and creates a Wget configuration file.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/Configuration.gif)
@@ -336,7 +428,7 @@ ism software Openssh searchconfiguration MaxAuthTries
 ism software Openssh resetconfiguration MaxAuthTries
 ```
 
-The OpenSSH descriptor requires an integer of at least one. Resetting restores the declared default of six. Where no default is declared, reset removes the explicit value.
+The OpenSSH descriptor requires an integer of at least one. Resetting returns control to the distributed setting or the descriptor default. An absent default removes the explicit setting.
 
 ```sh
 ism software Openssh showconfiguration
@@ -346,6 +438,19 @@ ism software Openssh editconfiguration
 Search matches keywords and descriptions. For a setting such as `Port`, select the server or client when prompted. The interactive editor supports Tab completion and previews changes before saving. Enter secrets only at the hidden prompt.
 
 ISM saves the version’s `Configuration.inf` and security map at installation. Reinstall older packages if they lack the descriptor. When the provider permits a new file, ISM records it as belonging to the package. Resetting its last setting removes the generated file only if no other content remains. Review your changes before reloading the service.
+
+### Requesting a change while staging a package
+
+A configuration entry can opt into specific installer operations with an `operations` field. For example, add `operations: update` under a declared `Timeout` keyword to let the installer request the following change in `prepareInstallation`.
+
+```crystal
+requestConfigurationUpdate(
+    path: "/etc/example.conf",
+    keyword: "Timeout",
+    value: "45")
+```
+
+The other operations are `addition` and `removal`. An addition requires a missing entry. Updates and removals require one matching entry. ISM checks the descriptor, phase, staged path and resulting syntax. It refuses secret, repeated and scoped entries. These requests affect the package’s own staged defaults. Publication still protects local choices. Cross-package requests remain disabled.
 
 ### How ports describe configuration files
 
