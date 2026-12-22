@@ -1,90 +1,5 @@
 module ISM
-
     class Software
-
-        module Default
-
-            ServiceMode = 0o755
-            KernelOptionYieldInterval = 64
-
-            InvalidAddition = "Invalid or duplicate additional source %s."
-            UnverifiedAddition = "Verify the additional sources before extraction."
-            MissingAdditionDirectory = "The archive does not contain the expected source directory %s."
-            AdditionName = /\A[A-Za-z0-9_+.-]+\z/
-            MakeCaIsolationFailure = "Cannot isolate the staged certificate store."
-            MissingCertificateOutput = "Missing or empty staged certificate output %s."
-            MakeCaFailure = "Failed to generate the staged certificate store."
-            InstallationFilePrefix = ".ism-install-"
-            InvalidDefaultSymlinkText = "Expected a canonical installed link path and a nonempty target"
-            InvalidDefaultSymlinkSeriesText = "Expected a major or minor version series: %s"
-            DefaultSymlinkTargetMustBeStagedText = "Default symlink %s must point to a staged target: %s"
-            DefaultSymlinkParentOutsideStagingText = "Default symlink %s has a parent outside the staging directory"
-            InvalidInstalledSymlinkPathText = "Expected an absolute installed symlink path: %s"
-            InstalledSymlinkReplacementMustBeStagedText = "The declared replacement is not a staged symlink: %s"
-            CannotReplaceInstalledSymlinkText = "Cannot replace the installed symlink: %s"
-            MajorMinorVersionSeriesFormat = "%d.%d"
-            DefaultSymlinkVersionSeriesPattern = /\A(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))?\z/
-
-            NetworkSetupFailure = "Could not copy the resolver configuration (%s)."
-            ChrootOwnershipRequiresOfflineRoot = "Chroot ownership setup requires an offline target root"
-            PythonCommandFormat = "%s %s"
-            PythonPipCommandFormat = "%s -m pip %s"
-
-
-
-
-            CouldNotLoadTheAcceptedSourcePublicKeyText = "Could not load the accepted source public key"
-            DownloadFailedText = "Download failed"
-            CouldNotDownloadReasonText = "Could not download %s%s. Reason: %s"
-            ExpectedAnHttpOrHttpsDownloadUrlText = "Expected an HTTP or HTTPS download URL"
-            DownloadFailedAfterAttemptsText = "Download failed after %s attempts: %s"
-            DownloadRetryNotice = "\r\u001b[2KDownload attempt %s/%s failed: %s. Retrying in %s seconds."
-            DownloadRedirectLoopAtText = "Download redirect loop at %s"
-            DownloadExceededRedirectsText = "Download exceeded %s redirects"
-            TlsCertificateVerificationFailedAtText = "TLS certificate verification failed at %s: %s"
-            TlsErrorAtText = "TLS error at %s: %s"
-            NetworkErrorAtText = "Network error at %s: %s"
-            HttpAtSentNoRedirectLocationText = "HTTP %s at %s sent no redirect location"
-            IncompleteResponseFromReceivedOfBytesText = "Incomplete response from %s: received %s of %s bytes"
-            CannotWriteText = "Cannot write %s: %s"
-            SizeUnknownText = "size unknown"
-            ChecksumVerificationFailedText = "Checksum verification failed"
-            Sha512ChecksumMismatchForThisFileText = "SHA-512 checksum mismatch for this file."
-            InvalidSha512ChecksumFileText = "Invalid SHA-512 checksum file: %s"
-            SignatureVerificationFailedText = "Signature verification failed"
-            TheChecksumSignatureCouldNotBeVerifiedWithText = "The checksum signature could not be verified with the public key."
-
-            SourcesArchiveBaseName = "Sources"
-            SourcesPublicKeyBaseFileName = "PublicKey"
-            PatchesArchiveBaseName = "Patches"
-            MainBuildDirectoryEntry = "MainBuild"
-            PublicKeyExtensionName = ".cert"
-            ArchiveExtensionName = ".tar.xz"
-            ArchiveSha512ExtensionName = "#{ArchiveExtensionName}.sha512"
-            ArchiveSignatureExtensionName = "#{ArchiveExtensionName}.sig"
-            SourcesArchiveName = "#{SourcesArchiveBaseName}#{ArchiveExtensionName}"
-            SourcesSha512ArchiveName = "#{SourcesArchiveBaseName}#{ArchiveSha512ExtensionName}"
-            SourcesSignatureArchiveName = "#{SourcesArchiveBaseName}#{ArchiveSignatureExtensionName}"
-            SourcesPublicKeyFileName = "#{SourcesPublicKeyBaseFileName}#{PublicKeyExtensionName}"
-            SourcesDirectoryName = "Sources/"
-            DownloadAttempts = 3
-            DownloadRedirectLimit = 8
-            DownloadConnectTimeout = 10.seconds
-            DownloadReadTimeout = 20.seconds
-            DownloadRetryDelayLimit = 10
-            DownloadRedirectStatuses = {HTTP::Status::MOVED_PERMANENTLY,
-                                        HTTP::Status::FOUND,
-                                        HTTP::Status::SEE_OTHER,
-                                        HTTP::Status::TEMPORARY_REDIRECT,
-                                        HTTP::Status::PERMANENT_REDIRECT}
-            DownloadRetryStatuses = {HTTP::Status::REQUEST_TIMEOUT,
-                                     HTTP::Status::TOO_MANY_REQUESTS,
-                                     HTTP::Status::INTERNAL_SERVER_ERROR,
-                                     HTTP::Status::BAD_GATEWAY,
-                                     HTTP::Status::SERVICE_UNAVAILABLE,
-                                     HTTP::Status::GATEWAY_TIMEOUT}
-
-        end
 
         delegate autoBuildKernel, autoDeployServices, to: Ism.settings
 
@@ -103,37 +18,6 @@ module ISM
                  selectedKernel, kernelIsSelected, cleanKernelSources,
                  loadNeededKernelOptions, generateKernelConfiguration, buildKernel,
                  installKernel, kernelSourcesPath, to: Ism
-
-        private class RetryableDownloadError < Exception
-
-            getter retryAfter : Time::Span
-
-            # Carries the reason for retrying and any short delay requested by the server.
-            # Example: an HTTP 429 may request a two-second wait.
-            def initialize(message : String, @retryAfter = 0.seconds, cause : Exception? = nil)
-                super(message, cause: cause)
-            end
-
-        end
-
-        private struct DownloadDisplayName
-
-            getter name : String
-            getter extension : String
-
-            def initialize(@name : String, @extension : String)
-            end
-
-            def copy_with(name _name = @name, extension _extension = @extension)
-                return self.class.new(name: _name, extension: _extension)
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-        end
-
-        private class DownloadWriteError < Exception
-        end
 
         @finishBootstrapSecurityMaps = false
         @removeCrossToolchain = false
@@ -757,6 +641,7 @@ module ISM
             line = formatDownloadProgress(displayName: displayName, location: downloadLocation(uri: uri),
                                           size: total.humanize_bytes(unit_separator: " "), progress: progress,
                                           speed: speed, columns: downloadTerminalColumns)
+
             if redraw
                 STDOUT.print("\r\e[2K")
             end
@@ -798,6 +683,7 @@ module ISM
                 indentation = "\t"
                 width -= tabWidth
             end
+
             rate = ""
 
             if speed
@@ -960,6 +846,7 @@ module ISM
                                     archiveSignature: File.join(workPathNoChroot, source.archiveSignatureName),
                                     publicSignature:  File.join(workPathNoChroot, "#{source.archiveBaseName}#{Default::PublicKeyExtensionName}"))
             end
+
             @additionsVerified = true
 
             rescue exception
@@ -1849,11 +1736,6 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        module Default
-            CatalogRemove = "--remove"
-            CatalogCreate = "--create"
-        end
-
         def runInstallCatalogCommand(arguments : String)
             parts = Process.parse_arguments(arguments)
 
@@ -2490,6 +2372,7 @@ module ISM
             installedVersions = Ism.completedInstalledSoftwares.select do |software|
                 software.fullName == @information.fullName && software.fullVersionName != replacedName
             end.map { |software| SemanticVersion.parse(software.version) }
+
             currentSeries = [current.major.to_s, (ISM::Software::Default::MajorMinorVersionSeriesFormat % {current.major, current.minor})]
 
             stagedRootPrefix = "#{stagedRoot}#{File::SEPARATOR_STRING}"
@@ -2518,6 +2401,7 @@ module ISM
                     until Dir.exists?(existingParent)
                         existingParent = File.dirname(existingParent)
                     end
+
                     resolvedParent = File.realpath(existingParent)
 
                     if resolvedParent != stagedRoot && !resolvedParent.starts_with?(stagedRootPrefix)
@@ -2596,10 +2480,12 @@ module ISM
             if self.is_a?(KernelSourcesSoftware)
                 headers = Ism.prepareHeaderTransfer(@information, stagedRoot)
             end
+
             fileList = Dir.glob(["#{stagedRoot}/**/*"], match: :dot_files).sort
 
             if headers
                 prefix = File.join(stagedRoot, KernelHeaders::Default::IncludeDirectory)
+
                 fileList.reject! { |entry| entry == prefix || entry.starts_with?("#{prefix}/") }
             end
             Ism.registry.guardFiles(targetRoot, stagedRoot, fileList, @information.fullVersionName)
@@ -2637,13 +2523,16 @@ module ISM
 
             installedPaths = Hash(String, String).new
             securityMap = (condition && !fileList.empty?) ? @information.securityMap : nil
+
             securityMetadata = securityMap ? Software::SecurityMetadata.new(Ism) : nil
+
             securityEntries = Hash(Tuple(String, String?), Software::SecurityDescriptor).new
             securityMapNoticePending = handleChroot && !securityMetadata.nil?
 
             unless fileList.empty?
                 mountGuard = securityMetadata.try { |metadata| metadata.mountGuard } ||
                              Software::SecurityMetadata::MountGuard.new(targetRoot)
+
                 fileList.each do |entry|
                     if installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
                         destination, _ = stagedInstallationPath(entry, stagedRoot, targetRoot)
@@ -2662,6 +2551,7 @@ module ISM
             preservedConfigurations = Hash(String, String?).new
             Ism.retiringLibraries.clear
             Ism.libraryInspectionIncomplete = false
+
             if !@information.passEnabled && !previousFiles.empty?
                 compareInstalledLibraries(targetRoot: targetRoot, stagedRoot: stagedRoot, previousFiles: previousFiles,
                                           fileList: fileList, preserveLibtoolArchives: preserveLibtoolArchives)
@@ -2674,10 +2564,12 @@ module ISM
                 checkInstalledSymlinkReplacements(stagedRoot: stagedRoot, targetRoot: targetRoot)
                 if !@replaceableInstalledSymlinks.empty?
                     paths = @replaceableInstalledSymlinks.map { |path| File.join(stagedRoot, path.lchop('/')) }
+
                     fileList = (fileList - paths) + paths
                 end
                 if !Ism.libraryProviders.links.empty?
                     links = Ism.libraryProviders.links.map { |link| File.join(stagedRoot, link.lchop('/')) }
+
                     fileList = (fileList - links) + links
                 end
 
@@ -2689,10 +2581,12 @@ module ISM
                     unless installableStagedEntry?(entry: entry, preserveLibtoolArchives: preserveLibtoolArchives)
                         next
                     end
+
                     finalDestination, recordedFilePath = stagedInstallationPath(entry, stagedRoot, targetRoot)
 
                     previousFile = previousFiles[recordedFilePath]?
                     config = descriptors.find { |item| item.path == recordedFilePath }
+
                     managed = declared.includes?(recordedFilePath) || !!config
                     pinned = !!previousFile && Configuration::Lifecycle.pinned?(software: @information, path: recordedFilePath)
 
@@ -2738,6 +2632,7 @@ module ISM
                     if securityMetadata
                         finalDestination = securityMetadata.checkedPath(finalDestination)
                     end
+
                     staged = File.info(entry, follow_symlinks: false)
 
                     if targetRoot == "/" && !staged.directory?
@@ -2750,6 +2645,7 @@ module ISM
                     end
 
                     descriptor = securityMap.try(&.descriptor(path: recordedFilePath, realPath: entry))
+
                     createDirectory = staged.directory? && !Dir.exists?(finalDestination)
 
                     if securityMapNoticePending && securityMetadata && descriptor && (staged.file? || createDirectory)
@@ -2829,6 +2725,7 @@ module ISM
             # Keep the actual checksum for integrity checks and the staged checksum for future comparisons.
             installedFiles.each do |file|
                 file.distributedChecksum = preservedConfigurations[file.path]?
+
                 if original = previousFiles[file.path]?
                     if preservedConfigurations.has_key?(file.path)
                         file.adoptedConfiguration = original.adoptedConfiguration
@@ -2981,6 +2878,7 @@ module ISM
 
                 if !same
                     owners = Ism.installedSoftwares.reject { |item| item.fullVersionName == @information.fullVersionName || item.fullVersionName == replacedName }
+
                     identities = owners.select { |item| item.installedFilePaths.includes?(recorded) }.map(&.fullVersionName)
                     raise IO::Error.new(Core::Interface.conflict(recorded, identities.join(", "), @information.fullVersionName))
                 end
@@ -3049,6 +2947,7 @@ module ISM
             end
 
             restarts = targetRoot == "/" ? Ism.libraryRestarts : nil
+
             missing = Core::LibraryDependencies.compareSonames(installed: installed, incoming: incoming, restarts: restarts)
 
             if missing.empty?
@@ -3185,6 +3084,7 @@ module ISM
                     Fiber.yield
                     writtenOptions = 0
                 end
+
                 option = ISM::KernelOption.new(name: name,
                                                description: catalog.description(name: name),
                                                tristate: catalog.modular?(name: name),
@@ -3409,5 +3309,4 @@ module ISM
         end
 
     end
-
 end

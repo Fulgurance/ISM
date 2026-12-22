@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetTargetVendor < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-stv"
-                        LongText = "settargetvendor"
-                        Description = "Set the target vendor for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot settargetvendor [targetvendor]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot settargetvendor pc"}
-                        SetText = "Setting chroot system target vendor to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemTargetVendor
                         Ism.settings.setChrootSystemTargetVendor(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemTargetVendor, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

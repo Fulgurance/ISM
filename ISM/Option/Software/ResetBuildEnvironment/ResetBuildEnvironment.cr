@@ -1,20 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class ResetBuildEnvironment < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-rbe"
-                    LongText = "resetbuildenvironment"
-                    Description = "Clear all build variables at the selected scope."
-                    Usage = "#{CommandLine::Default::Name} software [name] resetbuildenvironment"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software Python resetbuildenvironment"}
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -31,15 +18,13 @@ module ISM
                     settings = Ism.localPreferences(software: software)
                     settings.environment.clear
                     Ism.savePreferences(software: software, settings: settings)
+                    Core::Interface.result(title: Default::Heading, label: Default::Label, value: settings.environment.size, status: Default::Status, negative: false, software: Core::Interface.softwareLabel(software: software))
                 rescue exception : ArgumentError
                     Core::Notification.error(message: exception.message.to_s, error: nil)
                     Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                 end
 
             end
-
         end
-
     end
-
 end

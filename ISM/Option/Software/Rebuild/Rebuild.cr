@@ -1,21 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class Rebuild < Install
-                module Default
-                    RebuildTitle = "Rebuild software"
-                    UsageLabel = "Usage"
-                    ShortcutLabel = "Shortcut"
-                    ExampleLabel = "Example"
-                    RebuildShort       = "-r"
-                    RebuildName        = "rebuild"
-                    RebuildDescription = "Rebuild installed software without changing explicit requests."
-                    RebuildUsage       = "ism software rebuild [name] ..."
-                    RebuildExample     = "ism software rebuild Firefox"
-                end
 
                 def initialize
                     super(shortText: Default::RebuildShort, longText: Default::RebuildName, description: Default::RebuildDescription,
@@ -40,9 +26,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

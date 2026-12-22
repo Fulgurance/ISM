@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetVariant < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sva"
-                        LongText = "setvariant"
-                        Description = "Set the variant for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setvariant [variant]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setvariant Desktop"}
-                        SetText = "Setting the system variant to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemVariant(relatedToChroot: false)
                         Ism.settings.setSystemVariant(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemVariant(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

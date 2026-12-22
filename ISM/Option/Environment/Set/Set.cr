@@ -1,17 +1,7 @@
 module ISM
-
     module Option
-
         class Environment
-
             class Set < Action
-                module Default
-                    ShortText = "-set"
-                    LongText = Environment::Default::Set
-                    Description = "Set a permitted value."
-                    Usage = "ism environment set [variable] [value]"
-                    MinimumArguments = 2
-                end
 
                 def initialize
                     super(shortText: Default::ShortText, longText: Default::LongText, description: Default::Description,
@@ -26,9 +16,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

@@ -1,29 +1,8 @@
 module ISM
-
     module Option
-
         class Security
-
             class Keyring
-
                 class Add < CommandLine::Option
-
-                    module Default
-
-                        KeyringOperationFailedText = "Keyring operation failed"
-
-                        ShortText = "-a"
-                        LongText = "add"
-                        Description = "Import a public key from a local INF file or a URL."
-                        Usage = "#{CommandLine::Default::Name} security keyring add [path or url]"
-                        Examples = Array(String){
-                            "#{CommandLine::Default::Name} security keyring add ./PublicKey.inf",
-                            "#{CommandLine::Default::Name} security keyring add https://example.org/PublicKey.inf"
-                        }
-                        ExistingText = "Public key already accepted."
-                        AddedText = "Public key accepted."
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -52,8 +31,9 @@ module ISM
                             return
                         end
 
-                        ISM::Core::Notification.runningProcess(Default::AddedText)
-                        ISM::Core::Notification.keyringPublicKey(entry: entry)
+                        Core::Display.heading(text: Core::Interface::Default::Keyring)
+                        Core::Notification.keyringPublicKey(entry: entry, number: keyring.entries.index { |item| item.url == entry.url }.try(&.succ))
+                        Core::Interface.field(label: Core::Interface::Default::Status, value: Core::Interface::Default::Added, colour: Core::Colour::Default::Green)
 
                         rescue exception
                             ISM::Error.report(exception,
@@ -62,11 +42,7 @@ module ISM
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

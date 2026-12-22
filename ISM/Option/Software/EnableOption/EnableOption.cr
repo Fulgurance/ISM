@@ -1,26 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class EnableOption < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-eo"
-                    LongText = "enableoption"
-                    Description = "Enable a software option."
-                    Usage = "#{CommandLine::Default::Name} software [softwarename] enableoption [optionname]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software Python enableoption Sqlite"}
-                    NoMatchFound = "No match found with the database for "
-                    NoMatchFoundAdvice = "Try synchronizing the port database."
-                    SetText1 = "Enabling the option "
-                    SetText2 = " for the software "
-                    OptionNoMatchFound1 = "No matching option named "
-                    OptionNoMatchFound2 = " found for the software "
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -39,8 +20,7 @@ module ISM
                         matchingSoftware = Ism.getSoftwareInformation(ARGV[1].downcase, allowSearchByNameOnly: true)
 
                         if !matchingSoftware.isValid
-                            puts "#{Default::NoMatchFound}#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
-                            puts Default::NoMatchFoundAdvice
+                            Core::Interface.paragraph(text: Core::Interface::Default::NoMatch % ARGV[1])
                             Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareNotFound)
                         else
                             if ARGV[2] == @shortText || ARGV[2] == @longText
@@ -66,7 +46,13 @@ module ISM
                                     end
 
                                     matchingSoftware.saveSelection(optionName: matchingOption.name)
-                                    ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{matchingOption.name.colorize(ISM::Core::Colour::Default::Green)}#{Default::SetText2}#{matchingSoftwareText}")
+                                    Core::Display.heading(text: Core::Interface::Default::Options)
+                                    Core::Notification::CatalogueDisplay.title(software: matchingSoftware)
+                                    puts
+                                    Core::Display.field(label: Core::Interface::Default::Option, value: ARGV[3], colour: Core::Colour::Default::White)
+                                    Core::Interface.field(label: Core::Interface::Default::Status, value: Default::Status, colour: Core::Colour::Default::Green)
+                                    puts
+                                    Core::Display.field(label: Core::Interface::Default::Rebuild, value: Core::Interface::Default::RebuildHint % ARGV[1], colour: Core::Colour::Default::Green)
                                 else
                                     ISM::Core::Notification.error( "#{Default::OptionNoMatchFound1}#{ARGV[3].colorize(ISM::Core::Colour::Default::Green)}#{Default::OptionNoMatchFound2}#{matchingSoftwareText}",nil)
                                     Ism.exitProgram(code: ISM::Core::ExitCode::UnknownOption)
@@ -82,9 +68,6 @@ module ISM
                 end
 
             end
-
         end
-        
     end
-
 end

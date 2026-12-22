@@ -1,30 +1,5 @@
 module ISM
     class Software
-        module Default
-            Work = :work
-            Source = :source
-            Build = :build
-            Staged = :staged
-            AllowedGlob = /\A[\/\w+.,{}*@:-]+\z/
-            RootLinks = {"Glibc" => "ld-linux-x86-64.so.2", "Musl" => "ld-musl-x86_64.so.1"}
-            LoaderLink = "/lib64/ld-lsb-x86-64.so.3"
-            Write = "printf '%%s\\n' %s > %s"
-            Unexpected = "Installer file operation failed at %s"
-            Wildcard = '*'
-            Refused = "Unauthorised installer path or operation"
-            Separator = "/"
-            KbuildPaths = {"KBUILD_PATH" => "kBuild", "KBUILD_DEVTOOLS" => "tools", "PATH_KBUILD" => "kBuild", "PATH_DEVTOOLS" => "tools"}
-            Linker = "LDFLAGS"
-            Worker = "CRYSTAL_WORKERS"
-            CxxFlags = "CXXFLAGS"
-            ForbiddenOptions = %w(--eval --plugin -fplugin -specs -wrapper --specs)
-            MakeExecutable = "make"
-            BuildFlag = "-E"
-            CheckTool = "command -v -- %s >/dev/null 2>&1"
-            Operators = /[\x00\r\n`]|\$\(/
-            MissingHeading = "Required command unavailable"
-            MissingCommand = "#{MissingHeading}\n\n    Software        %s\n    Phase           %s\n    Command         %s\n    API             %s"
-        end
 
         private def workspaceFile(path : String, link = false) : String
             if !path.starts_with?(Default::Separator) || path.split(Default::Separator).includes?(PatchInformation::Default::Parent)
@@ -32,6 +7,7 @@ module ISM
             end
 
             clean = File.expand_path(path)
+
             root = [workPath, stagingPath].map { |value| File.expand_path(value) }.find do |value|
                 clean == value || clean.starts_with?(value + Default::Separator)
             end
@@ -70,6 +46,7 @@ module ISM
                 end
 
                 physical = handleChroot ? File.join(Ism.settings.rootPath, path) : path
+
                 matches = Dir.glob(physical).sort.map do |match|
                     resolved = handleChroot ? match.lchop(Ism.settings.rootPath.rstrip(Default::Separator)) : match
                     workspaceFile(path: resolved, link: link)
@@ -89,6 +66,7 @@ module ISM
         private def rewriteLines(path : String, &block : String, Int32 -> String)
             file = workspaceFile(path: path)
             data = SourceVerification.read(root: File.dirname(file), path: File.basename(file))
+
             updated = String.build do |output|
                 data.each_line(chomp: false).with_index(1) do |line, index|
                     output << yield line, index
@@ -196,6 +174,7 @@ module ISM
                    when Default::Staged then stagedPath
                    else raise ArgumentError.new(Default::Refused)
                    end
+
             value = File.join(base, path.lstrip(Default::Separator))
 
             if pathAbsolute?(path: path) && type != Default::Staged
@@ -533,6 +512,7 @@ module ISM
         private def checkBootstrap(operation : String)
             if @toolPhase == LocalTools::Default::Prepare
                 tools = LocalTools.parse(lines: @information.resources[LocalTools::Default::Section]?)
+
                 allowed = tools.values.any? do |tool|
                     tool[LocalTools::Default::BuildPhase]? == @toolPhase &&
                     tool[LocalTools::Default::PassField]?.try { |passes| passes.split.includes?(@information.getEnabledPass) } &&
@@ -573,75 +553,5 @@ module ISM
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
-    end
-end
-
-class ISM::Software
-    module Default
-        Addition = :addition
-        UpdateSetting = :update
-        Removal = :removal
-        InvalidRequest = "Configuration request rejected for %s"
-    end
-
-    def requestConfigurationAddition(*, path : String, keyword : String, value : String)
-        requestSetting(path: path, keyword: keyword, value: value, operation: Default::Addition)
-    rescue ismFailure
-        ISM::Error.propagate(ismFailure)
-    end
-
-    def requestConfigurationUpdate(*, path : String, keyword : String, value : String)
-        requestSetting(path: path, keyword: keyword, value: value, operation: Default::UpdateSetting)
-    rescue ismFailure
-        ISM::Error.propagate(ismFailure)
-    end
-
-    def requestConfigurationRemoval(*, path : String, keyword : String)
-        requestSetting(path: path, keyword: keyword, value: nil, operation: Default::Removal)
-    rescue ismFailure
-        ISM::Error.propagate(ismFailure)
-    end
-
-    # Only the staged distribution may change here. Publication still checks
-    # ownership and merges the defaults with the administrator's choices.
-    private def requestSetting(*, path : String, keyword : String, value : String?, operation : Symbol)
-        error = ArgumentError.new(Default::InvalidRequest % path.inspect)
-
-        unless @toolPhase == LocalTools::Default::Stage && Configuration.safePath?(path: path)
-            raise error
-        end
-
-        config = Configuration::Lifecycle.load(software: @information)
-        file = config.try(&.files.find { |item| item.path == path })
-
-        unless file && !file.grammar.scoped?
-            raise error
-        end
-
-        candidates = file.entries.select { |item| item.keyword == keyword }
-        entry = candidates.first?
-
-        unless candidates.size == 1 && entry && !entry.multiple && !entry.secret? && entry.operations.includes?(operation.to_s)
-            raise error
-        end
-
-        staged = regularFile(path: path, type: Default::Staged)
-        before = Configuration::Lifecycle.safeRead(path: staged)
-        parser = Configuration::Parser.open(file: file, text: before)
-        parser.validate
-        count = parser.occurrences(entry: entry).size
-
-        unless count == (operation == Default::Addition ? 0 : 1)
-            raise error
-        end
-
-        updated = parser.change(entry: entry, value: value)
-        updated.validate
-
-        if updated.text != before
-            writeFile(path: scopedPath(path: path, type: Default::Staged), data: updated.text)
-        end
-    rescue ismFailure
-        ISM::Error.propagate(ismFailure)
     end
 end

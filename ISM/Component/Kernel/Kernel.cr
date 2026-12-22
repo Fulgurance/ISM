@@ -12,6 +12,7 @@ module ISM::Component
       unless value = suffix(source)
         return text
       end
+
       lines = text.lines.reject { |line| line.matches?(/^(# )?CONFIG_LOCALVERSION(_AUTO)?[ =]/) }
       lines.join("\n") + "\nCONFIG_LOCALVERSION=\"#{value}\"\n# CONFIG_LOCALVERSION_AUTO is not set\n"
     rescue ismFailure
@@ -27,6 +28,7 @@ module ISM::Component
           raise ArgumentError.new("Kernel release #{release} lacks #{value}")
         end
       end
+
       expected = source.version.split('-').first.sub(/\.0$/, "")
 
       unless release.starts_with?(expected) && release[expected.size]?.try(&.ascii_number?) != true

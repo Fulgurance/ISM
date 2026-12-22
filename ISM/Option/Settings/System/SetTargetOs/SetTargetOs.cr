@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetTargetOs < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sto"
-                        LongText = "settargetos"
-                        Description = "Set the target operating system for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system settargetos [targetos]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system settargetos linux"}
-                        SetText = "Setting system target OS to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemTargetOs(relatedToChroot: false)
                         Ism.settings.setSystemTargetOs(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemTargetOs(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

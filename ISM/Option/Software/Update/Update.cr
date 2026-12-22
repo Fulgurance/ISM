@@ -1,21 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class Update < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-u"
-                    LongText = "update"
-                    Description = "Review available updates for installed software and confirm the installation plan."
-                    Usage = "#{CommandLine::Default::Name} software update [name] ..."
-                    Examples = Array(String){"#{CommandLine::Default::Name} software update [name] ..."}
-                    UpdateTitle = "Checking for available updates: "
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -27,12 +13,20 @@ module ISM
 
                 def start
                     Ism.beginSecurityPlanning
-                    print Default::UpdateTitle
+                    Core::Display.heading(text: Default::Heading)
 
                     targets = Ism.installedTargets(ARGV[2..])
 
                     Ism.requestedSoftwares = Ism.getSoftwaresToUpdate.select do |candidate|
                         targets.any? { |item| item.fullName == candidate.fullName && item.slot == candidate.slot }
+                    end
+
+                    Ism.requestedSoftwares.each do |candidate|
+                        Core::Notification::CatalogueDisplay.title(software: candidate)
+                        previous = targets.select { |entry| entry.fullName == candidate.fullName && entry.slot == candidate.slot }
+
+                        Core::Display.field(label: Core::Interface::Default::Installed, value: previous.map(&.version).join(", "), colour: Core::Colour::Default::White)
+                        Core::Display.field(label: Core::Interface::Default::Available, value: candidate.version, colour: Core::Colour::Default::Green)
                     end
 
                     #No update
@@ -67,9 +61,6 @@ module ISM
                 end
 
             end
-
         end
-        
     end
-
 end

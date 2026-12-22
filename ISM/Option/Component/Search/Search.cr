@@ -1,9 +1,6 @@
 module ISM
-
     module Option
-
         class Component
-
             class Search < CommandLine::Option
                 def initialize
                     super(shortText: Component::Default::SearchShort, longText: Component::Default::Search, description: Component::Default::SearchDescription,
@@ -17,9 +14,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetVersion < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sv"
-                        LongText = "setversion"
-                        Description = "Set the version for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setversion [version]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setversion 1.0"}
-                        SetText = "Setting the system version to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemVersion(relatedToChroot: false)
                         Ism.settings.setSystemVersion(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemVersion(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

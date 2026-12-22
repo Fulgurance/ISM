@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetAnsiColor < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sac"
-                        LongText = "setansicolor"
-                        Description = "Set the ANSI colour for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setansicolor [ansicolor]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setansicolor \"1;32\""}
-                        SetText = "Setting chroot system ANSI color to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemAnsiColor
                         Ism.settings.setChrootSystemAnsiColor(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemAnsiColor, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

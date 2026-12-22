@@ -1,9 +1,6 @@
 module ISM
-
     module Option
-
         class Plan
-
             class Update < CommandLine::Option
                 def initialize
                     super(shortText: Plan::Default::UpdateShort, longText: Plan::Default::UpdateName, description: Plan::Default::UpdateDescription, usage: Plan::Default::UpdateUsage, examples: [Plan::Default::UpdateUsage])
@@ -15,9 +12,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

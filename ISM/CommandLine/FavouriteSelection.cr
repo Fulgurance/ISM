@@ -1,5 +1,4 @@
 module ISM
-
     class CommandLine
 
         private def loadFavouriteSelection
@@ -37,5 +36,4 @@ module ISM
         end
 
     end
-
 end

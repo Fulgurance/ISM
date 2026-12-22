@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class DisableBuildKernelOptionsAsModule < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-dbkoam"
-                        LongText = "disablebuildkerneloptionsasmodule"
-                        Description = "Disable the preference for loadable modules for the system. Explicit requirements take priority."
-                        Usage = "#{CommandLine::Default::Name} settings system disablebuildkerneloptionsasmodule"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system disablebuildkerneloptionsasmodule"}
-                        SetText = "Disabling the preference for building kernel options as loadable modules for the system"
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -28,18 +13,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.buildKernelOptionsAsModule(relatedToChroot: false)
                         Ism.settings.setBuildKernelOptionsAsModule(false)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.buildKernelOptionsAsModule(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

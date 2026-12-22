@@ -2,13 +2,6 @@ module ISM
     module Option
         class Software
             class ReviewConfiguration < CommandLine::Option
-                module Default
-                    ShortText = "-rc"
-                    LongText = "reviewconfiguration"
-                    Description = "Acknowledge a change without modifying the configuration."
-                    Usage = "#{CommandLine::Default::Name} software [softwarename] reviewconfiguration [keyword]"
-                    Examples = ["#{CommandLine::Default::Name} software Openssh reviewconfiguration MaxAuthTries"]
-                end
 
                 def initialize
                     super(shortText: Default::ShortText, longText: Default::LongText, description: Default::Description, usage: Default::Usage,

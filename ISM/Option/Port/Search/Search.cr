@@ -1,22 +1,7 @@
 module ISM
-
     module Option
-
         class Port
-
             class Search < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-s"
-                    LongText = "search"
-                    Description = "Search registered ports by full or partial name."
-                    Usage = "#{CommandLine::Default::Name} port search [portname]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} port search Web"}
-                    NoMatchFound = "No match found with the database for "
-                    NoMatchFoundAdvice = "Try synchronizing the port database."
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -42,9 +27,10 @@ module ISM
                             end
                         end
 
+                        View.heading(text: Default::Heading)
+
                         if matchingPortArray.empty?
-                            puts "#{Default::NoMatchFound}#{ARGV[2].colorize(ISM::Core::Colour::Default::Green)}"
-                            puts Default::NoMatchFoundAdvice
+                            Core::Interface.paragraph(text: Core::Interface::Default::NoMatch % ARGV[2])
                         else
                             widths = View.widths(Math.max(20, matchingPortArray.max_of(&.name.size)), 11, 8, 9)
                             puts
@@ -56,8 +42,7 @@ module ISM
                             end
                             View.heading("Sources")
                             matchingPortArray.each do |port|
-                                puts "  #{View.safe(port.name).colorize(Paint::PortName)}"
-                                puts "    #{View.safe(port.url).colorize(Paint::Lavender)}"
+                                View.field(label: port.name, value: port.url, colour: Paint::Lavender)
                                 puts
                             end
                         end
@@ -68,9 +53,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

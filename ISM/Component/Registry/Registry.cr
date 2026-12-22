@@ -1,0 +1,507 @@
+module ISM
+  module Component
+    class Registry
+
+      alias Package = Software::Information
+      alias Dep = Software::Dependency
+      getter definitions = Hash(String, Fields).new
+      @providers = Hash(String, Array(Package)).new
+      @selection = Hash(String, Array(String)).new
+      @origins = Hash(String, String).new
+      @architecture : String?
+      @commits = Hash(String, String).new
+
+      @bindings = Hash(String, Tuple(String, String, String)).new
+      @values = Hash(String, Array(String)).new
+
+      def environmentOwner(name)
+        @bindings[name]?.try(&.first)
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def environment(scope, flags = "")
+        result = Hash(String, String).new
+
+        @bindings.each do |name, (key, kind, value)|
+          unless scope == kind && !choices(key).empty?
+            next
+          end
+
+          result[name] = case value
+                         when "${selection}" then choices(key).first
+                         when "${buildOptions}" then flags
+                         else value
+                         end
+        end
+        result
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def scan(root, port)
+        kind = Component.descriptor(root, port, "Port")["TYPE"].first
+
+        if kind == "Software"
+          @origins[port] = root
+          return true
+        end
+        Dir.children(root).sort.each do |name|
+          if name.starts_with?(".") || name == Filename::Information
+            next
+          end
+
+          folder = File.join(root, name)
+
+          unless Dir.exists?(folder)
+            next
+          end
+
+          key = "#{kind}:#{name}"
+
+          if @definitions.keys.any? { |other| other.downcase == key.downcase }
+            raise ArgumentError.new("Duplicate descriptor #{key}")
+          end
+
+          fields = @definitions[key] = Component.descriptor(folder, name, kind)
+
+          if role = fields["TYPE"]?.try(&.first)
+            if lines = fields["PROVIDEDENVIRONMENT"]?
+              Core::Environment.bindings(role, lines).each do |variable, (scope, value)|
+                if @bindings.has_key?(variable)
+                  raise ArgumentError.new("Duplicate environment owner for #{variable}")
+                end
+
+                @bindings[variable] = {key, scope, value}
+              end
+            end
+            if Managed.value?(role)
+              @values[key] = Managed.catalogue(folder, role, fields, self)
+            end
+          end
+        end
+        false
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def add(item : Package)
+        {"COMPONENTS" => "Component", "PROVIDES" => "Implementation"}.each do |section, kind|
+          item.declarations(section).each_key do |name|
+            (@providers["#{kind}:#{name}"] ||= [] of Package) << item
+          end
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def checkPlan(item : Package)
+        Software::DependencyGraph.entries(item).each do |_, dep|
+          unless dep.port.starts_with?(':')
+            next
+          end
+
+          key = "#{dep.port.lchop(':')}:#{dep.name}"
+          candidates(key)
+          if dep.port == ":Component" && @definitions[key]["MAXIMUM"] != ["1"]
+            raise ArgumentError.new("Ambiguous dependency #{key} in #{item.fullName}")
+          end
+        end
+        item.declarations("PROVIDES").each_key { |name| candidates("Implementation:#{name}") }
+        item.declarations("COMPONENTS").each do |name, decl|
+          key = "Component:#{name}"
+          candidates(key)
+          fields = @definitions[key]
+
+          if fields["TYPE"]? == ["Kernel"] && !item.isKernelSources
+            raise ArgumentError.new("Kernel providers must use KernelSourcesSoftware")
+          end
+          if decl.has_key?("localVersion") && (!item.isKernelSources || fields["TYPE"]? != ["Kernel"])
+            raise ArgumentError.new("Invalid localVersion in #{item.fullName}")
+          end
+          if fields["TYPE"]? == ["C-Library"] && !choices(key).includes?(item.fullName)
+            raise ArgumentError.new("Select #{item.fullName} as #{name} before installation.")
+          end
+          unless fields["CRITICAL"]? == ["true"]
+            next
+          end
+          # No live replacement until the independent recovery transaction is available.
+          if Ism.installedSoftwares.any? { |old| !old.passEnabled && old.declarations("COMPONENTS").has_key?(name) }
+            raise ArgumentError.new("Protected replacement of #{name} requires critical upgrade recovery.")
+          end
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def record(item : Package)
+        root = @origins[item.port]
+        target = File.join(File.dirname(File.dirname(File.dirname(item.installedFilePath))), Filename::Information)
+        Dir.mkdir_p(File.dirname(target))
+        File.tempfile("port", dir: File.dirname(target)) do |file|
+          file.print PatchInformation.readRegular(path: File.join(root, Filename::Information))
+          file.close
+          File.chmod(file.path, 0o644)
+          File.rename(file.path, target)
+        end
+
+        revision = @commits[item.port] ||= begin
+          output = IO::Memory.new
+          status = IO::Memory.new
+
+          if Dir.exists?(File.join(root, ".git")) &&
+             Process.run("git", ["-C", root, "status", "--porcelain", "--untracked-files=all"], output: status).success? &&
+             status.size == 0 && Process.run("git", ["-C", root, "rev-parse", "--verify", "HEAD"], output: output).success?
+            output.to_s.strip
+          else
+            ""
+          end
+        end
+
+        if revision.matches?(/\A([a-f0-9]{40}|[a-f0-9]{64})\z/)
+          item.resources["PORTCOMMIT"] = ["    #{revision}"]
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def path(key)
+        File.join(Ism.settings.rootPath, Path::SettingsComponentsDirectory, "#{key.split(':').last}.inf")
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def candidates(key)
+        unless @definitions.has_key?(key)
+          raise Software::ComponentCondition::Failure.new("Missing descriptor #{key}")
+        end
+        @providers[key]? || [] of Package
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def choices(key)
+        @selection[key] ||= begin
+          file = path(key)
+
+          if File.file?(file)
+            File.read_lines(file).reject(&.blank?)
+          elsif @definitions[key]["SELECTION"]? == ["automatic"]
+            candidates(key).reject { |s| Ism.blocked?(s) }.max_by? { |s| SemanticVersion.parse(s.version) }.try { |s| [s.fullName] } || [] of String
+          else
+            [] of String
+          end
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def find(key, query)
+        if list = @values[key]?
+          return list.find { |id| id.downcase == query.downcase } || raise ArgumentError.new("Unknown selection #{query} for #{key}")
+        end
+
+        matches = candidates(key).select { |s| {s.name.downcase, s.fullName.downcase}.includes?(query.downcase) }.map(&.fullName).uniq
+
+        unless matches.size == 1
+          raise ArgumentError.new("Unknown or ambiguous provider #{query} for #{key}")
+        end
+        matches.first
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def active?(name, provider)
+        key = "Component:#{name.split(':').last}"
+        id = find(key, provider)
+        validate(key)
+        choices(key).includes?(id)
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def labels(item)
+        item.declarations("COMPONENTS").keys.select do |name|
+          key = "Component:#{name}"
+          @definitions.has_key?(key) && choices(key).includes?(item.fullName)
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def validate(key)
+        candidates(key)
+        selected = choices(key)
+        fields = @definitions[key]
+        max = fields["MAXIMUM"].first
+
+        if selected.empty? && fields["MINIMUM"].first.to_i > 0
+          name = key.split(':').last
+          reason = Default::MissingReason % name
+
+          if key == Managed::Default::Architecture
+            reason = Default::ArchitectureReason
+          end
+          raise RequiredChoice.new(reason, suggestion(key), Default::ChoiceRequired % name)
+        end
+
+        if selected.size < fields["MINIMUM"].first.to_i || (max != "unlimited" && selected.size > max.to_i)
+          raise Software::ComponentCondition::Failure.new("Configure #{key} with ism component before installation.")
+        end
+        selected.each { |id| 
+          unless find(key, id) == id
+            raise ArgumentError.new("Invalid selection #{id}")
+          end
+         }
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      private def selectionMode(key) : SelectionMode
+        fields = @definitions[key]
+
+        if fields[Default::SelectionField]? == [Default::Automatic]
+          return SelectionMode::Automatic
+        end
+
+        if key == Managed::Default::Language && @values.has_key?(key)
+          return SelectionMode::Locale
+        end
+
+        if fields[Default::MaximumField] == [Default::SingleMaximum]
+          return SelectionMode::Single
+        end
+
+        SelectionMode::Multiple
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def change(key, action, query)
+        id = find(key, query)
+        query = readable(key, id)
+        fields = @definitions[key]
+        mode = selectionMode(key)
+        single = mode.single?
+        language = mode.locale?
+        name = key.split(':').last
+
+        if mode.automatic?
+          raise SelectionError.new(Default::AutomaticReason % name, Default::InspectSelection % name)
+        end
+
+        if single && action != Default::Select
+          correction = Default::InspectSelection % name
+
+          if action == Default::Activate
+            correction = Default::ReplaceSelection % {name, query}
+          end
+
+          raise SelectionError.new(Default::SingleReason % name, correction)
+        end
+
+        if mode.multiple? && action == Default::Select
+          raise SelectionError.new(Default::MultipleReason % name, Default::AddSelection % {name, query})
+        end
+
+        previous = choices(key)
+
+        if language && action == Default::Deactivate && previous.first? == id
+          raise ArgumentError.new(Default::SelectAnotherLanguage)
+        end
+
+        if fields["TYPE"]? == ["C-Library"]
+          CLibrary.validate(Ism.installedSoftwares, fields["NAME"].first, id)
+        end
+
+        if single
+          nextSet = [id]
+        elsif language && action == Default::Select
+          nextSet = [id] | previous
+        elsif action == Default::Activate
+          nextSet = previous | [id]
+        else
+          nextSet = previous - [id]
+        end
+
+        @selection[key] = nextSet
+
+        begin
+          validate(key)
+        rescue failure
+          @selection[key] = previous
+          raise failure
+        end
+
+        if nextSet == previous
+          return false
+        end
+
+        kernel = fields["TYPE"]? == ["Kernel"]
+
+        if kernel && Ism.installedSoftwares.any? { |s| s.fullName == id && s.isKernelSources }
+          Ism.selectKernelSources(id)
+        elsif kernel
+          File.delete?(CommandLine::KernelSettings.path)
+        end
+
+        file = path(key)
+        Dir.mkdir_p(File.dirname(file))
+        File.tempfile("selection", dir: File.dirname(file)) do |tmp|
+          nextSet.each { |entry| tmp.puts entry }
+          tmp.close
+          File.chmod(tmp.path, 0o644)
+          File.rename(tmp.path, file)
+        end
+
+        true
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def reboot(item : Package? = nil, release = "")
+        unless Ism.settings.rootPath == "/" && File.file?("/proc/sys/kernel/random/boot_id")
+          return
+        end
+
+        boot = File.read("/proc/sys/kernel/random/boot_id").strip
+        file = File.join(Ism.settings.rootPath, Path::RuntimeDataDirectory, "reboot.inf")
+        records = File.file?(file) ? File.read_lines(file) : [] of String
+
+        previous = records.shift?
+
+        if previous != boot
+          running = File.read("/proc/sys/kernel/osrelease").strip
+
+          records.reject! { |line| line.split(' ').size < 3 || line.ends_with?(" #{running}") }
+        end
+        if item
+          unless release.empty?
+            records.reject! { |line| line.split(' ').size == 3 }
+          end
+          labels(item).each do |name|
+            if level = @definitions["Component:#{name}"]["REBOOT"]?.try(&.first)
+              records << "#{level} #{item.fullVersionName} #{release}".strip
+            end
+          end
+        end
+        if records.empty?
+          if previous
+            File.delete?(file)
+          end
+          return
+        end
+        if item || previous != boot
+          File.tempfile("reboot", dir: File.dirname(file)) do |tmp|
+            tmp.puts boot
+            records.uniq.each { |line| tmp.puts line }
+            tmp.close
+            File.rename(tmp.path, file)
+          end
+        end
+
+        level = records.any?(&.starts_with?("required ")) ? "required" : "recommended"
+        Core::Notification.kernelResolutionMessage(message: "System restart #{level} for #{records.map { |line| line.split(' ')[1] }.uniq.join(", ")}")
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def collect
+        validateValues
+        result = [] of Dep
+
+        @definitions.each do |key, fields|
+          unless key.starts_with?("Component:")
+            next
+          end
+          validate(key)
+          if choices(key).empty?
+            next
+          end
+          unless @values.has_key?(key)
+            choices(key).each { |id| result << Package::Parser.parseDependencyDescriptor("#{id}>=0.0.0") }
+          end
+          fields["DEPENDENCIES"]?.try &.each { |text| result.concat(expand([Package::Parser.parseDependencyDescriptor(text)])) }
+        end
+        result
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def expand(entries : Array(Dep))
+        unless entries.any?(&.port.starts_with?(':'))
+          return entries
+        end
+        entries.map do |dep|
+          unless dep.port.starts_with?(':')
+            next dep
+          end
+
+          key = "#{dep.port.lchop(':')}:#{dep.name}"
+          pool = candidates(key)
+          component = dep.port == ":Component"
+
+          if component
+            unless @definitions[key]["MAXIMUM"] == ["1"]
+              raise Software::ComponentCondition::Failure.new("Ambiguous dependency #{key}")
+            end
+            validate(key)
+            pool = pool.select { |s| choices(key).includes?(s.fullName) }
+          end
+
+          section = component ? "COMPONENTS" : "PROVIDES"
+
+          eligible = pool.reject { |s| Ism.blocked?(s) || !s.architectures.includes?(@architecture ||= Ism.settings.systemTargetArchitecture) }.select do |s|
+            version = s.declarations(section)[dep.name]["version"]? || s.version
+            probe = Package.new(version: version)
+            !Software::DependencyGraph.matches(AvailableSoftware.new(s.port, s.name, [probe]), dep.versionDescriptor).empty?
+          end
+
+          groups = eligible.group_by(&.fullName)
+
+          unless component
+            groups.reject! { |_, versions| versions.first.declarations("COMPONENTS").keys.any? { |n| @definitions["Component:#{n}"]?.try { |fields| fields["TYPE"]? } == ["C-Library"] && !choices("Component:#{n}").includes?(versions.first.fullName) } }
+
+            # Prefer the release actually exporting UAPI files across installed variants.
+            exported = Ism.installedSoftwares.find { |s| s.ownsKernelHeaders && groups[s.fullName]?.try { |items| items.any? { |item| item.version == s.version && item.isKernelSources } } }
+
+            if exported
+              groups = groups.select { |id, _| id == exported.fullName }
+
+              groups[exported.fullName] = groups[exported.fullName].select { |s| s.version == exported.version }
+            end
+
+            active = groups.select { |_, versions| !labels(versions.first).empty? }
+
+            unless active.empty?
+              groups = active
+            end
+
+            requested = groups.select { |id, _| Ism.requestedSoftwares.any? { |s| s.fullName == id } }
+
+            unless requested.empty?
+              groups = requested
+            end
+
+            installed = groups.select { |id, _| Ism.installedSoftwares.any? { |s| s.fullName == id } }
+
+            unless installed.empty?
+              groups = installed
+            end
+          end
+          unless groups.size == 1
+            raise Software::ComponentCondition::Failure.new("No unique eligible provider for #{key} #{dep.versionDescriptor}")
+          end
+
+          versions = groups.values.first
+          choice = versions.max_by { |s| SemanticVersion.parse(s.version) }
+
+          requirement = versions.size == Ism.getAvailableSoftware(choice.fullName).versions.size && versions.none? { |s| s.declarations(section)[dep.name].has_key?("version") } ? dep.versionDescriptor : "=#{choice.version}"
+          Dep.new(choice.port, choice.name, requirement, dep.options.dup)
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+    end
+  end
+end

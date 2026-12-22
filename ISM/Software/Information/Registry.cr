@@ -1,0 +1,82 @@
+module ISM
+  class Software
+    class Information
+      def field(key)
+        @resources[key]?.try(&.first?.try(&.strip))
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def declarations(section)
+        values = Hash(String, Hash(String, String)).new
+        current = ""
+
+        @resources[section]?.try &.each do |line|
+          match = /^    (name|version|localVersion): ([\w.-]+)$/.match(line) || raise ArgumentError.new("Invalid #{section} for #{fullName}")
+          key, value = match[1], match[2]
+
+          if key == "name"
+            current = value
+
+            if values.has_key?(current)
+              raise ArgumentError.new("Duplicate #{current}")
+            end
+
+            values[current] = Hash(String, String).new
+          else
+            if current.empty? || values[current].has_key?(key)
+              raise ArgumentError.new("Invalid #{key} for #{current}")
+            end
+            if key == "localVersion"
+              unless section == "COMPONENTS" && value.matches?(/\A-[\w.-]+\z/)
+                raise ArgumentError.new("Invalid kernel suffix")
+              end
+            else
+              SemanticVersion.parse(value)
+            end
+
+            values[current][key] = value
+          end
+        end
+        values
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def validateDeclarations
+        Configuration::Lifecycle.declared(software: self)
+        LocalTools.parse(lines: @resources[LocalTools::Default::Section]?)
+
+        if gen = @resources["LOCALEGENERATOR"]?
+          unless gen == ["    localedef"] && declarations("COMPONENTS").has_key?("C-Library")
+            raise ArgumentError.new("Invalid locale generator")
+          end
+        end
+        Stripping.new(@resources["STRIPPING"]?)
+        declarations("COMPONENTS")
+        declarations("PROVIDES")
+        {"MULTIPLEVERSIONS" => /\A(major|minor|full)\z/, "COLLECTCOMPONENTS" => /\Atrue\z/, "PORTCOMMIT" => /\A([a-f0-9]{40}|[a-f0-9]{64})\z/}.each do |key, pattern|
+          unless lines = @resources[key]?
+            next
+          end
+          unless lines.size == 1 && lines.first.strip.matches?(pattern)
+            raise ArgumentError.new("Invalid #{key} for #{fullName}")
+          end
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def slot
+        case field("MULTIPLEVERSIONS")
+        when "major" then version.split('.').first
+        when "minor" then version.split('.')[0, 2].join('.')
+        when "full"  then version
+        else              ""
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+    end
+  end
+end

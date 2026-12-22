@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetTargetArchitecture < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-star"
-                        LongText = "settargetarchitecture"
-                        Description = "Set the target architecture for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system settargetarchitecture [targetarchitecture]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system settargetarchitecture x86_64"}
-                        SetText = "Setting system target architecture to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemTargetArchitecture(relatedToChroot: false)
                         Ism.settings.setSystemTargetArchitecture(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemTargetArchitecture(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

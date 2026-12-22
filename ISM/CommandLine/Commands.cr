@@ -1,21 +1,5 @@
 module ISM
-
     class CommandLine
-
-        Default::Options = ISM::Error.startup do
-            [ ISM::Option::Version.new,
-              ISM::Option::Software.new,
-              ISM::Option::Plan.new,
-              ISM::Option::Environment.new,
-              ISM::Option::Component.new,
-              ISM::Option::Implementation.new,
-              ISM::Option::Kernel.new,
-              ISM::Option::Port.new,
-              ISM::Option::Security.new,
-              ISM::Option::Settings.new,
-              ISM::Option::Tools.new]
-        end
-
         def initialize
             initialize(options: Default::Options)
         end
@@ -59,6 +43,7 @@ module ISM
             loop do
                 argument = arguments[index]
                 option = options.find { |entry| entry.matches(argument: argument) }
+
                 subjectProvided = false
 
                 # A component or software name may precede its action.
@@ -142,7 +127,6 @@ module ISM
         end
 
         private def showCommandList
-            puts Default::Title
             ISM::Option::Help.new(options: @options).showHelp
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -161,7 +145,7 @@ module ISM
             when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -242,7 +226,7 @@ module ISM
                 loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.
@@ -382,5 +366,4 @@ module ISM
         end
 
     end
-
 end

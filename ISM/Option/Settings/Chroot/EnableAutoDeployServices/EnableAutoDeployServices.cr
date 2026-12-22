@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class EnableAutoDeployServices < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-eads"
-                        LongText = "enableautodeployservices"
-                        Description = "Enable automatic service deployment for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot enableautodeployservices"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot enableautodeployservices"}
-                        SetText = "Enabling automatic service deployment for the chroot"
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -28,18 +13,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.autoDeployServices
                         Ism.settings.setChrootAutoDeployServices(true)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.autoDeployServices, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

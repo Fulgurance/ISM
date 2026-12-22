@@ -1,9 +1,6 @@
 module ISM
-
     module Option
-
         class Component
-
             class Activate < CommandLine::Option
                 def initialize
                     super(shortText: Component::Default::ActivateShort, longText: Component::Default::Activate, description: Component::Default::ActivateDescription,
@@ -17,9 +14,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

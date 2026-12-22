@@ -1,5 +1,4 @@
 module ISM
-
     class CommandLine
 
         private def loadFavouriteGroupsDatabase
@@ -10,6 +9,7 @@ module ISM
                 unless File.info(path, follow_symlinks: false).file?
                     raise ArgumentError.new(FavouriteGroup::Default::InvalidFile % path.inspect)
                 end
+
                 requested = FavouriteGroup.readData(path)
 
                 unless requested.name == FavouriteGroup::Default::Name
@@ -35,6 +35,7 @@ module ISM
             unless File.file?(software.installedFilePath)
                 raise IO::Error.new(FavouriteGroup::Default::MissingRecord % identity)
             end
+
             suffix = favourite ? FavouriteGroup::Default::AddReceipt : FavouriteGroup::Default::TransferReceipt
             File.rename(marker, "#{marker}#{suffix}")
             return true
@@ -61,11 +62,13 @@ module ISM
                 unless File.info(path, follow_symlinks: false).file?
                     raise ArgumentError.new(FavouriteGroup::Default::InvalidFile % path.inspect)
                 end
+
                 lines = File.read_lines(path)
 
                 if lines.empty? || lines.size > 2
                     raise ArgumentError.new(FavouriteGroup::Default::InvalidFile % path.inspect)
                 end
+
                 identity = lines.first
                 previous = lines[1]?
 
@@ -84,7 +87,9 @@ module ISM
                     if previous
                         group.softwares.delete(previous)
                     end
+
                     group.softwares |= [identity]
+
                     unless @readOnly
                         group.writeConfiguration
                     end
@@ -112,5 +117,4 @@ module ISM
         end
 
     end
-
 end

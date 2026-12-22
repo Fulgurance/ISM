@@ -1,20 +1,7 @@
 module ISM
-
     module Option
-
         class Version
-
             class Show < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-s"
-                    LongText = "show"
-                    Description = "Display the current #{CommandLine::Default::Name} version."
-                    Usage = "#{CommandLine::Default::Name} version show"
-                    Examples = Array(String){"#{CommandLine::Default::Name} version show"}
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -31,6 +18,7 @@ module ISM
                     buffer = IO::Memory.new
                     result = Process.run("git", arguments, chdir: "/#{Path::LibraryDirectory}",
                                          output: buffer, error: Process::Redirect::Close)
+
                     if result.success?
                         buffer.to_s.strip.presence
                     end
@@ -54,9 +42,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

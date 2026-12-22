@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetTargetAbi < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sta"
-                        LongText = "settargetabi"
-                        Description = "Set the target ABI for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot settargetabi [targetabi]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot settargetabi gnu"}
-                        SetText = "Setting chroot system target ABI to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemTargetAbi
                         Ism.settings.setChrootSystemTargetAbi(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemTargetAbi, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

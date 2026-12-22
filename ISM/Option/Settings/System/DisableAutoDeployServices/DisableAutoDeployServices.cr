@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class DisableAutoDeployServices < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-dads"
-                        LongText = "disableautodeployservices"
-                        Description = "Disable automatic service deployment for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system disableautodeployservices"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system disableautodeployservices"}
-                        SetText = "Disabling automatic service deployment for the system"
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -28,18 +13,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.autoDeployServices(relatedToChroot: false)
                         Ism.settings.setAutoDeployServices(false)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.autoDeployServices(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

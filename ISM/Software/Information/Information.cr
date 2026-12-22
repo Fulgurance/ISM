@@ -1,300 +1,7 @@
 module ISM
-
     class Software
-
         class Information
             include ConditionalRequirements
-
-            module Default
-
-                FileLoadProcessSyntaxErrorText1 = "Syntax error while loading "
-                FileLoadProcessSyntaxErrorText2 = " at line "
-                ArchiveExtensionName = ".tar.xz"
-                ArchiveSha512ExtensionName = ".sha512"
-                ArchiveSignatureExtensionName = ".sig"
-                KernelSourcesSoftwareClassName = "KernelSourcesSoftware"
-                TargetClass = /^\s*class\s+Target\s*<\s*(?:::)?ISM::([A-Z]\w*(?:::[A-Z]\w*)*)\s*(?:#.*)?$/
-
-            end
-
-            # Describes one set of selectable options. A nil maximum means unlimited.
-            # Example: Python can require at least one interpreter and allow both.
-            class OptionGroup
-
-                module Default
-
-                    Unlimited = "unlimited"
-                    InvalidGroup = "Invalid option group in %s at line %d. Check its fields, limits and option names."
-                    MissingSelection = "%s requires an explicit selection for %s. Choose from %s."
-                    InvalidSelection = "%s requires between %d and %s options in the %s group. Selected %d."
-                    Header = "    name: "
-                    Fallback = "    default:"
-                    Minimum = "    minimum: "
-                    Maximum = "    maximum: "
-                    Members = "    options:"
-                    Member = "        "
-                    Number = /\A[0-9]+\z/
-
-                end
-
-                def_clone
-
-                getter name : String
-                getter defaultOption : String
-                getter minimum : Int32
-                getter maximum : Int32?
-                getter options : Array(String)
-
-                def initialize(@name, @defaultOption, @minimum, @maximum, @options)
-                end
-
-                # Read one declaration and reject incomplete or ambiguous definitions.
-                # Example: a default must belong to the declared group.
-                def self.parse(lines : Array(String), path : String, number : Int32,
-                               available : Array(Option), previous : Array(OptionGroup)) : OptionGroup
-                    error = ArgumentError.new(Default::InvalidGroup % {path, number})
-
-                    hasDefault = lines[1]?.try(&.starts_with?(Default::Fallback))
-                    start = hasDefault ? 2 : 1
-
-                    if lines.size < start + 4 || lines[start + 2] != Default::Members
-                        raise error
-                    end
-
-                    name = field(lines[0], Default::Header, error)
-                    fallback = hasDefault ? field(lines[1], Default::Fallback, error) : String.new
-                    minimum = field(lines[start], Default::Minimum, error)
-                    maximum = field(lines[start + 1], Default::Maximum, error)
-                    members = lines[(start + 3)..].map { |line| field(line, Default::Member, error) }
-
-                    if name.empty? || previous.any? { |group| group.name == name } || members.uniq != members
-                        raise error
-                    end
-
-                    if !fallback.empty? && !members.includes?(fallback)
-                        raise error
-                    end
-
-                    members.each do |member|
-                        if !available.any? { |option| option.name == member && !option.isPass } ||
-                           previous.any? { |group| group.options.includes?(member) }
-                            raise error
-                        end
-                    end
-
-                    lower = minimum.to_i?
-                    upper = maximum.to_i?
-
-                    if !Default::Number.matches?(minimum) || !lower || lower > members.size
-                        raise error
-                    end
-
-                    if maximum != Default::Unlimited
-                        if !Default::Number.matches?(maximum) || !upper || upper < 1 || upper < lower || upper > members.size
-                            raise error
-                        end
-                    end
-
-                    return new(name, fallback, lower, upper, members)
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                private def self.field(line : String, prefix : String, error : ArgumentError) : String
-                    if !line.starts_with?(prefix)
-                        raise error
-                    end
-
-                    return line.lchop(prefix).strip
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                # Preserve the same indentation when saving an installation or settings.
-                def lines : Array(String)
-                    result = ["#{Default::Header}#{@name}"]
-
-                    unless @defaultOption.empty?
-                        result << "#{Default::Fallback} #{@defaultOption}"
-                    end
-                    result << "#{Default::Minimum}#{@minimum}"
-                    result << "#{Default::Maximum}#{maximumText}"
-                    result << Default::Members
-
-                    @options.each do |member|
-                        result << "#{Default::Member}#{member}"
-                    end
-
-                    return result
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                def maximumText : String
-                    return @maximum.try { |limit| limit.to_s } || Default::Unlimited
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                def selection(requested : Set(String), software : Information) : Array(String)
-                    selected = @options.select { |member| requested.includes?(member) }
-
-                    unless selected.empty?
-                        return selected
-                    end
-                    unless @defaultOption.empty?
-                        return [@defaultOption]
-                    end
-                    if @minimum == 0
-                        return selected
-                    end
-
-                    automaticOptions(software).first(@minimum)
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                # Rank only a single common dependency whose version constraint varies.
-                # Companion requirements must also be satisfiable for this option.
-                def automaticOptions(software : Information) : Array(String)
-                    branches = @options.map do |name|
-                        option = software.options.find { |item| item.name == name }.not_nil!.clone
-                        option.active = true
-                        option.dependencies(allowDeepSearch: true).group_by(&.fullName)
-                    end
-                    common = branches.first.keys.select do |key|
-                        branches.all? { |branch| branch.has_key?(key) } &&
-                            branches.map { |branch| branch[key].map(&.versionDescriptor).sort }.uniq.size > 1
-                    end
-                    unless common.size == 1
-                        return [] of String
-                    end
-
-                    shared = software.dependencies(unsorted: true).reject(&.passEnabled).group_by(&.fullName)
-                    ranked = [] of Tuple(SemanticVersion, String)
-
-                    branches.each_with_index do |branch, index|
-                        version = nil
-
-                        compatible = branch.all? do |key, requirements|
-                            available = Ism.getAvailableSoftware(key)
-                            candidates = available.versions.reject { |release| Ism.blocked?(release) }
-
-                            if mandatory = shared[key]?
-                                requirements = requirements + mandatory
-                            end
-                            requirements.each do |dependency|
-                                candidates = DependencyGraph.matches(AvailableSoftware.new(versions: candidates), dependency.versionDescriptor)
-                                candidates = candidates.select { |release| dependency.options.all? { |name| release.optionExist(name) } }
-                            end
-                            if key == common.first
-                                version = candidates.max_of? { |release| SemanticVersion.parse(release.version) }
-                            end
-                            !candidates.empty?
-                        end
-                        if compatible && (resolved = version)
-                            ranked << {resolved, @options[index]}
-                        end
-                    end
-                    ranked.sort_by!(&.first).reverse!
-                    if ranked.size > @minimum && ranked[@minimum - 1][0] == ranked[@minimum][0]
-                        return [] of String
-                    end
-                    ranked.map(&.last)
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                def conflict(software : String, selected : Array(String)) : String?
-                    if selected.empty? && @minimum > 0 && @defaultOption.empty?
-                        return Default::MissingSelection % {software, @name, @options.join(", ")}
-                    end
-                    if selected.size < @minimum || selected.size > (@maximum || @options.size)
-                        return Default::InvalidSelection % {software, @minimum, maximumText, @name, selected.size}
-                    end
-
-                    return nil
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-            end
-
-            class InstalledFile
-
-                module Default
-
-                    CannotOpenInstalledFileForChecksumText = "Cannot open installed file for checksum"
-                    InstalledFileChangedTypeWhileRecordingItsChecksumText = "Installed file changed type while recording its checksum: %s"
-
-                end
-
-                def_clone
-
-                getter path : String
-                property checksum : String?
-                property retiredSoname : String? = nil
-                property installationPass : String? = nil
-                property generatedConfiguration = false
-                property adoptedConfiguration = false
-                property distributedChecksum : String? = nil
-
-                # Stores a path and its optional recorded checksum.
-                # Example: directories have a path and no content checksum.
-                def initialize(@path : String, @checksum : String? = nil)
-                end
-
-                # Records the installed entry without following symbolic links.
-                # Example: a symlink records the SHA-512 of its link target text.
-                def self.capture(path : String, installedPath : String) : InstalledFile?
-                    information = File.info?(installedPath, follow_symlinks: false)
-
-                    if !information
-                        return nil
-                    end
-
-                    checksum = nil
-
-                    if information.symlink?
-                        linkTarget = File.readlink(installedPath)
-                        checksum = "symlink-sha512:#{Digest::SHA512.hexdigest(linkTarget)}"
-                    elsif information.file?
-                        checksum = "sha512:#{regularFileChecksum(installedPath: installedPath)}"
-                    end
-
-                    return new(path: path, checksum: checksum)
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                # Streams the bytes of a regular file into SHA-512.
-                # Example: if an entry becomes a symlink or special file, it is not read.
-                private def self.regularFileChecksum(installedPath : String) : String
-                    flags = LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC
-                    descriptor = LibC.open(installedPath, flags)
-
-                    if descriptor < 0
-                        raise File::Error.from_os_error(ISM::Software::Information::InstalledFile::Default::CannotOpenInstalledFileForChecksumText, Errno.value, file: installedPath)
-                    end
-
-                    input = IO::FileDescriptor.new(descriptor)
-
-                    begin
-                        if !input.info.file?
-                            raise IO::Error.new((ISM::Software::Information::InstalledFile::Default::InstalledFileChangedTypeWhileRecordingItsChecksumText % {installedPath}))
-                        end
-
-                        digest = Digest::SHA512.new
-                        digest.update(input)
-                        return digest.hexfinal
-                    ensure
-                        input.close
-                    end
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-            end
 
             def_clone
 
@@ -311,53 +18,10 @@ module ISM
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
             getter providerSelections = Hash(String, String).new
             property providerFingerprint = String.new
-            class ConfigurationDefault
-                include Core::Data::Exportable
-                def_clone
-
-                property file = String.new
-                property section = String.new
-                property keyword = String.new
-                property value : String? = nil
-            end
 
             property configurationDefaults = Array(ConfigurationDefault).new
 
-            class ConfigurationEdit
-                include Core::Data::Exportable
-                def_clone
-
-                property file = String.new
-                property keyword = String.new
-                property previous = String.new
-                property current = String.new
-                property time = String.new
-                property section = String.new
-                property automatic = false
-                property requester = String.new
-                property transaction = String.new
-                property beforeDigest = String.new
-                property afterDigest = String.new
-            end
-
             property configurationHistory = Array(ConfigurationEdit).new
-
-            class ConfigurationChange
-                include Core::Data::Exportable
-                def_clone
-
-                property file = String.new
-                property section = String.new
-                property keyword = String.new
-                property operation = String.new
-                property previous = String.new
-                property current = String.new
-                property version = String.new
-                property time = String.new
-                property beforeDigest = String.new
-                property afterDigest = String.new
-                property reviewedAt = String.new
-            end
 
             property configurationChanges = Array(ConfigurationChange).new
             property appliedPatches = Array(PatchInformation::Applied).new
@@ -378,6 +42,7 @@ module ISM
                 if @installedFiles.empty?
                     return @kernelFiles = {false, false}
                 end
+
                 makefile = File.join(KernelHeaders.sourceDirectory(self), KernelHeaders::Default::Makefile)
                 candidate = owner = false
 
@@ -390,6 +55,7 @@ module ISM
                     end
                     yield file
                 end
+
                 @kernelFiles = {candidate, owner}
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -481,6 +147,7 @@ module ISM
                         return @installerType = declaration[1]
                     end
                 end
+
                 @installerType = String.new
             rescue File::NotFoundError
                 declarativeRecipe? ? "VirtualSoftware" : String.new
@@ -729,9 +396,11 @@ module ISM
                 if @name.empty? || @port.empty? || passEnabled
                     return declared
                 end
+
                 local = @localDependencies ||= Ism.localRequirements(self).map { |entry| Settings.parseAdditionalDependency(entry) }
                 # A settings edit cannot change what was linked into an already installed build.
                 exclusions = @installedRecord ? @builtExcludedDependencies : Ism.excludedRequirements(self)
+
                 base = exclusions.empty? ? declared : declared.reject { |entry| exclusions.includes?(entry.fullName) }
 
                 if local.empty?
@@ -1023,7 +692,5 @@ module ISM
             end
 
         end
-
     end
-
 end

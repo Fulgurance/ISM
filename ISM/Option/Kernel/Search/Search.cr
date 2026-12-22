@@ -1,30 +1,7 @@
 module ISM
-
     module Option
-
         class Kernel
-
             class Search < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-s"
-                    LongText = "search"
-                    Description = "Search kernel symbols and show their descriptions, supported states and current values."
-                    Usage = "#{CommandLine::Default::Name} kernel search [kerneloption]"
-                    Examples = Array(String){
-                        "#{CommandLine::Default::Name} kernel search CONFIG_USB",
-                        "#{CommandLine::Default::Name} kernel search CONFIG_USB_XHCI_HCD"
-                    }
-                    NoKernelText = "Select a kernel before searching its symbols."
-                    NoMatchesText = "No kernel symbols match %s."
-                    IntegerValue = "decimal integer"
-                    HexadecimalValue = "hexadecimal number"
-                    StringValue = "string"
-                    FailedSearchText = "Failed to search kernel symbols for %s."
-                    NoDescriptionText = "No description provided by Kconfig."
-
-                end
 
                 alias View = ISM::Core::Display
                 alias Paint = ISM::Core::Colour::Default
@@ -61,6 +38,8 @@ module ISM
                     catalog = Ism.selectedKernelOptionCatalog
                     names = catalog.searchSymbols(query: query)
 
+                    View.heading(text: Default::Heading)
+
                     if names.empty?
                         message = Default::NoMatchesText % {argument}
                         puts message.colorize(ISM::Core::Colour::Default::Red)
@@ -70,7 +49,7 @@ module ISM
                     values = Ism.savedKernelOptionValues
 
                     puts
-                    puts "  Kernel:      #{Ism.mainKernelName.colorize(Paint::Green)} #{Ism.mainKernelVersion.colorize(Paint::SoftRed)}"
+                    View.field(label: Core::Interface::Default::KernelLabel, value: "#{Ism.mainKernelName} /#{Ism.mainKernelVersion}/", colour: Paint::Green)
                     puts
                     widths = View.widths(Math.max(32, names.max_of(&.size) + 7), 11, 16)
                     View.row(widths: widths, values: {"Symbol", "Current", "Type"}, colours: {Paint::Green, Paint::White, Paint::White})
@@ -135,9 +114,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

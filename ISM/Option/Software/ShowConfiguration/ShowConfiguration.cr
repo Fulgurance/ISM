@@ -2,13 +2,6 @@ module ISM
     module Option
         class Software
             class ShowConfiguration < CommandLine::Option
-                module Default
-                    ShortText = "-shc"
-                    LongText = "showconfiguration"
-                    Description = "Display settings for the installed software."
-                    Usage = "#{CommandLine::Default::Name} software [softwarename] showconfiguration"
-                    Examples = ["#{CommandLine::Default::Name} software Openssh showconfiguration"]
-                end
 
                 def initialize
                     super(Default::ShortText, Default::LongText, Default::Description, usage: Default::Usage,

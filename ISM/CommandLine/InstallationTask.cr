@@ -1,5 +1,4 @@
 module ISM
-
     class CommandLine
 
         # Require the API by its real path so Crystal preserves its file and line numbers.
@@ -82,6 +81,7 @@ module ISM
                 if software.declarative?
                     declarative << index
                 end
+
                 constructor = declarative.includes?(index) ? "ISM::VirtualSoftware" : "Target#{index}"
 
                 unless index.zero?
@@ -115,6 +115,7 @@ module ISM
                 if declarative.includes?(index)
                     next
                 end
+
                 fileContent, checksums = @analysedInstallers.fetch(software.requireFilePath) do
                     lines = PatchInformation.readRegular(path: software.requireFilePath).lines
                     tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: lines)
@@ -234,12 +235,24 @@ module ISM
                 end
                 return
             end
+
             freshBuilds = withoutCheckpoint ? @requestedSoftwares.map { |request| {request.fullVersionName, request.getEnabledPass} } : Array(Tuple(String, String)).new
+
             apiDigest = Digest::SHA512.new
 
-            Dir.glob(File.join("/", Path::LibraryDirectory, "ISM/**/*.cr")).sort.each do |path|
-                apiDigest.update(File.read(path))
+            # Include every imported namespace in the checkpoint fingerprint.
+            manifest = File.join("/", Path::LibraryDirectory, Filename::RequiredLibraries)
+
+            File.each_line(filename: manifest) do |line|
+                apiDigest.update(line)
+                source = Default::SourceImport.match(line)
+
+                if source
+                    path = File.join("/", Path::LibraryDirectory, source[1] + Default::SourceSuffix)
+                    apiDigest.update(File.read(filename: path))
+                end
             end
+
             outputToken = Random::Secure.hex(16)
             verifyTaskCleanup(neededSoftwares)
             Core::Security.restrictInstallation
@@ -253,6 +266,7 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
+
             taskDirectory = workspace.directory
             sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
             header = <<-CODE
@@ -291,6 +305,7 @@ module ISM
                     #LOADING DATABASE
                     Ism = ISM::Error.startup { ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new) }
                     Ism.installationManager = manager
+
                     at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
                     Ism.installEmergencyCleanup
                     Ism.loadSettingsFiles
@@ -349,6 +364,7 @@ module ISM
                         checkpoint = ISM::Software::InstallationCheckpoint::Session.new(target, "#{apiDigest.hexfinal}")
                         bypass = freshBuilds.includes?({fullVersionName, information.getEnabledPass})
                         resumed = checkpoint.resume(force: bypass)
+
                         if resumed
                             target.check
                             if requiredPatches
@@ -402,6 +418,7 @@ module ISM
                         Ism.beginBuildEnvironment(software: information)
                         begin
                             buildTime = checkpoint.duration
+
                             unless resumed
                                 checkpoint.advance("patch", "prepare")
                                 begin
@@ -540,6 +557,7 @@ module ISM
                 ISM::Error.report(exception)
             ensure
                 @taskCleanup.try(&.call)
+
                 @taskCleanup = nil
         end
 
@@ -591,6 +609,7 @@ module ISM
                 ensure
                     LibC.umask(mask)
                 end
+
                 frame = 1
 
                 until compiler.terminated?
@@ -649,19 +668,6 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        module InstallationReminder
-            Title = " Warning: Local changes may affect this build "
-            Variables = "Build environment"
-            Additional = "Additional dependencies"
-            Excluded = "Excluded dependencies"
-            Selections = "Locally selected dependencies"
-            Restricted = "Provider selected due to blacklist"
-            Patches = "Applied local patches"
-            Hidden = "(value hidden)"
-            SafeFlags = /\A(?:-(?:O[0-3sg]|pipe|march=native|g|flto|fPIC|Wall)(?: +|$))+\z/
-            SafePython = /\A\/usr\/(?:lib(?:64)?\/python\/[0-9.]+\/)?bin\/python[0-9.]*\z/
-        end
-
         # Only disclose familiar flags and interpreter paths. Arbitrary variables may contain secrets.
         private def installationReminder(software : Software::Information, patches : Array(String)) : String
             variables = buildOverrides(software)
@@ -680,16 +686,19 @@ module ISM
                 shown = safe ? value : InstallationReminder::Hidden
                 "#{name.colorize(Core::Colour::Default::Purple)}  #{shown.colorize(Core::Colour::Default::White)}"
             end
+
             unless software.passEnabled
                 sections[InstallationReminder::Additional] = localRequirements(software)
                 sections[InstallationReminder::Excluded] = excludedRequirements(software)
             end
+
             selected = preferences(software).selectedDependencies | preferences(software, software.version).selectedDependencies
             sections[InstallationReminder::Selections] = software.selectedDependencies & selected
 
             if restricted = @blacklistSelections[software.fullVersionName]?
                 sections[InstallationReminder::Restricted] = software.selectedDependencies & restricted.to_a
             end
+
             sections[InstallationReminder::Patches] = patches
 
             if sections.values.all?(&.empty?)
@@ -732,6 +741,7 @@ module ISM
             if software.passEnabled
                 return
             end
+
             previous = replacedVersion(software) || @installedSoftwares.find { |item| item.fullVersionName == software.fullVersionName }
 
             unless previous
@@ -743,6 +753,7 @@ module ISM
             if previous.resources.reject("PORTCOMMIT").empty? || previous.resources.reject("PORTCOMMIT") == software.resources.reject("PORTCOMMIT")
                 return
             end
+
             remaining = @installedSoftwares.reject { |item| item.fullVersionName == previous.fullVersionName }
             ShellRegistry.remove(previous, remaining + [software], preview: true)
             @retiringResources[software.fullVersionName] = previous
@@ -783,6 +794,7 @@ module ISM
                        File.info(software.installedFilePath, follow_symlinks: false).file?
                     raise IO::Error.new("Invalid installation records for #{identity}")
                 end
+
                 record = loadInstalledSoftware(software.port, software.name, software.version)
 
                 if record.fullVersionName != identity || record.resources.reject("PORTCOMMIT") != software.resources.reject("PORTCOMMIT")
@@ -792,7 +804,9 @@ module ISM
                     others = @installedSoftwares.reject { |item| item.fullVersionName == previous.fullVersionName }
                     retireResources(previous, others + [record])
                 end
+
                 replaced = @versionReplacements[identity]?
+
                 @installedSoftwares.reject! { |old| old.fullVersionName == identity || (!software.passEnabled && old.fullVersionName == replaced) }
                 @installedSoftwares << record
                 favourite = addFavourites && @requestedSoftwares.any? { |item| item.fullVersionName == identity }
@@ -817,11 +831,13 @@ module ISM
 
         private def serveInstallation(channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
             kernelItems = Set(Int32).new
+
             plan.each_with_index { |item, index| 
                 if item.type == "KernelSoftware"
                     kernelItems << index
                 end
              }
+
             offlinePasses = Set(Int32).new
 
             if File.realpath(@settings.rootPath) != "/"
@@ -944,6 +960,7 @@ module ISM
                     writer.close
                     reader.close
                 end
+
                 success = status.success?
                 return status
             ensure
@@ -962,5 +979,4 @@ module ISM
         end
 
     end
-
 end

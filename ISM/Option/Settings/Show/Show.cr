@@ -1,20 +1,7 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Show < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-s"
-                    LongText = "show"
-                    Description = "Display current settings for the system and chroot."
-                    Usage = "#{CommandLine::Default::Name} settings show"
-                    Examples = Array(String){"#{CommandLine::Default::Name} settings show"}
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -30,59 +17,58 @@ module ISM
                 def start
                     settings = Ism.settings
                     target = settings.targetSecuritySettings
-                    View.heading("General")
-                    View.field("Root path", settings.rootPath, Paint::Lavender)
-                    View.field("Tools path", settings.toolsPath, Paint::Lavender)
-                    View.field("Sources path", settings.sourcesPath, Paint::Lavender)
-                    widths = View.widths(21, 26, 26)
-                    puts
-                    View.row(widths, {"Security", "System", "Chroot"}, {Paint::Green, Paint::White, Paint::White})
-                    puts
-                    View.row(widths, {"Policy", settings.securityPolicy, target.securityPolicy}, {Paint::White, Paint::Amber, Paint::Amber})
-                    View.row(widths, {"Minimum severity", settings.securitySeverity, target.securitySeverity}, {Paint::White, Paint::Purple, Paint::Purple})
-                    puts
-                    View.row(widths, {"Build", "System", "Chroot"}, {Paint::Green, Paint::White, Paint::White})
-                    puts
-                    View.row(widths, {"Default mirror", settings.defaultMirror, settings.chrootDefaultMirror}, {Paint::White, Paint::Lavender, Paint::Lavender})
-                    View.row(widths, {"Kernel modules", settings.buildKernelOptionsAsModule, settings.chrootBuildKernelOptionsAsModule}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Build kernel", settings.autoBuildKernel, settings.chrootAutoBuildKernel}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Deploy services", settings.autoDeployServices, settings.chrootAutoDeployServices}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Make options", settings.makeOptions(false), settings.chrootMakeOptions}, {Paint::White, Paint::Amber, Paint::Amber})
-                    View.row(widths, {"Compiler flags", settings.buildOptions(false), settings.chrootBuildOptions}, {Paint::White, Paint::Purple, Paint::Purple})
-                    View.row(widths, {"Architecture", settings.systemTargetArchitecture(false), settings.chrootSystemTargetArchitecture}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Vendor", settings.systemTargetVendor(false), settings.chrootSystemTargetVendor}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"OS", settings.systemTargetOs(false), settings.chrootSystemTargetOs}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"ABI", settings.systemTargetAbi(false), settings.chrootSystemTargetAbi}, {Paint::White, Paint::Green, Paint::Green})
-                    puts
-                    View.row(widths, {"System details", "System", "Chroot"}, {Paint::Green, Paint::White, Paint::White})
-                    puts
-                    View.row(widths, {"Target", settings.systemTarget(false), settings.chrootSystemTarget}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Name", settings.systemName(false), settings.chrootSystemName}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Full name", settings.systemFullName(false), settings.chrootSystemFullName}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"ID", settings.systemId(false), settings.chrootSystemId}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Release", settings.systemRelease(false), settings.chrootSystemRelease}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Code name", settings.systemCodeName(false), settings.chrootSystemCodeName}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Description", settings.systemDescription(false), settings.chrootSystemDescription}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Version", settings.systemVersion(false), settings.chrootSystemVersion}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Version ID", settings.systemVersionId(false), settings.chrootSystemVersionId}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"ANSI colour", settings.systemAnsiColor(false), settings.chrootSystemAnsiColor}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"CPE name", settings.systemCpeName(false), settings.chrootSystemCpeName}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Home URL", settings.systemHomeUrl(false), settings.chrootSystemHomeUrl}, {Paint::White, Paint::Lavender, Paint::Lavender})
-                    View.row(widths, {"Support URL", settings.systemSupportUrl(false), settings.chrootSystemSupportUrl}, {Paint::White, Paint::Lavender, Paint::Lavender})
-                    View.row(widths, {"Bug report URL", settings.systemBugReportUrl(false), settings.chrootSystemBugReportUrl}, {Paint::White, Paint::Lavender, Paint::Lavender})
-                    View.row(widths, {"Privacy policy URL", settings.systemPrivacyPolicyUrl(false), settings.chrootSystemPrivacyPolicyUrl}, {Paint::White, Paint::Lavender, Paint::Lavender})
-                    View.row(widths, {"Build ID", settings.systemBuildId(false), settings.chrootSystemBuildId}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Variant", settings.systemVariant(false), settings.chrootSystemVariant}, {Paint::White, Paint::Green, Paint::Green})
-                    View.row(widths, {"Variant ID", settings.systemVariantId(false), settings.chrootSystemVariantId}, {Paint::White, Paint::Green, Paint::Green})
+                    View.heading(text: Core::Interface::Default::Setting)
+                    View.field(label: Default::Root, value: settings.rootPath, colour: Paint::Green)
+                    View.field(label: Default::Tools, value: settings.toolsPath, colour: Paint::Green)
+                    View.field(label: Default::Sources, value: settings.sourcesPath, colour: Paint::Green)
+                    showSettings(settings: settings)
+
+                    unless settings.rootPath == Default::SystemRoot
+                        View.heading(text: Core::Interface::Default::Chroot)
+                        showSettings(settings: target)
+                    end
+
                     puts
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
 
+                private def showSettings(*, settings : CommandLine::Settings)
+                    View.field(label: Default::SecurityPolicy, value: settings.securityPolicy, colour: Paint::Amber)
+                    View.field(label: Default::SecuritySeverity, value: settings.securitySeverity, colour: Paint::Amber)
+                    View.field(label: Default::DefaultMirror, value: settings.defaultMirror(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::BuildKernelOptionsAsModule, value: Core::Interface.settingText(value: settings.buildKernelOptionsAsModule(relatedToChroot: false)), colour: Paint::Green)
+                    View.field(label: Default::AutoBuildKernel, value: Core::Interface.settingText(value: settings.autoBuildKernel(relatedToChroot: false)), colour: Paint::Green)
+                    View.field(label: Default::AutoDeployServices, value: Core::Interface.settingText(value: settings.autoDeployServices(relatedToChroot: false)), colour: Paint::Green)
+                    View.field(label: Default::MakeOptions, value: settings.makeOptions(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::BuildOptions, value: settings.buildOptions(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemTargetArchitecture, value: settings.systemTargetArchitecture(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemTargetVendor, value: settings.systemTargetVendor(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemTargetOs, value: settings.systemTargetOs(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemTargetAbi, value: settings.systemTargetAbi(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemTarget, value: settings.systemTarget(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemName, value: settings.systemName(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemFullName, value: settings.systemFullName(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemId, value: settings.systemId(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemRelease, value: settings.systemRelease(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemCodeName, value: settings.systemCodeName(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemDescription, value: settings.systemDescription(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemVersion, value: settings.systemVersion(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemVersionId, value: settings.systemVersionId(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemAnsiColor, value: settings.systemAnsiColor(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemCpeName, value: settings.systemCpeName(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemHomeUrl, value: settings.systemHomeUrl(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemSupportUrl, value: settings.systemSupportUrl(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemBugReportUrl, value: settings.systemBugReportUrl(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemPrivacyPolicyUrl, value: settings.systemPrivacyPolicyUrl(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemBuildId, value: settings.systemBuildId(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemVariant, value: settings.systemVariant(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::SystemVariantId, value: settings.systemVariantId(relatedToChroot: false), colour: Paint::Green)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
+
             end
-
         end
-
     end
-
 end

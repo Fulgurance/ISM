@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetRelease < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sr"
-                        LongText = "setrelease"
-                        Description = "Set the release for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setrelease [release]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setrelease 1"}
-                        SetText = "Setting the system release to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemRelease(relatedToChroot: false)
                         Ism.settings.setSystemRelease(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemRelease(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

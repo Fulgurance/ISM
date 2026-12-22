@@ -1,20 +1,7 @@
 module ISM
-
     module Option
-
         class Kernel
-
             class Disable < Change
-
-                module Default
-
-                    ShortText = "-d"
-                    LongText = "disable"
-                    Description = "Disable a Boolean or tristate kernel option if software requirements allow it."
-                    Usage = "#{CommandLine::Default::Name} kernel disable [kerneloption]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} kernel disable CONFIG_BTRFS_FS"}
-
-                end
 
                 def initialize
                     super(  shortText: Default::ShortText,
@@ -26,9 +13,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

@@ -1,21 +1,7 @@
 module ISM
-
     module Option
-
         class Security
-
             class UnlockSystem < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-u"
-                    LongText = "unlocksystem"
-                    Description = "Unlock access to protected library and executable directories."
-                    Usage = "#{CommandLine::Default::Name} security unlocksystem"
-                    Examples = Array(String){"#{CommandLine::Default::Name} security unlocksystem"}
-                    SetText = "Unlocking access to the system"
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -28,16 +14,14 @@ module ISM
                 def start
                     if ARGV.size == 2
                         ISM::Core::Security.setSystemAccess(commandLine: Ism, explicitRequest: true, locked: false)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
+                        Core::Display.heading(text: Core::Interface::Default::Access)
+                        Core::Interface.field(label: Core::Interface::Default::Status, value: Core::Interface::Default::AccessUnlocked, colour: Core::Colour::Default::Amber)
                     end
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
 
             end
-
         end
-
     end
-
 end

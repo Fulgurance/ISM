@@ -1,34 +1,7 @@
 module ISM
-
     module Option
-
         class Port
-
             class Open < CommandLine::Option
-
-                module Default
-
-                    PortAlreadyOpenMessage = "Port %s%s %s"
-
-                    ShortText = "-o"
-                    LongText = "open"
-                    Description = "Register a remote port by URL or a local port by directory."
-                    Usage = "#{CommandLine::Default::Name} port open [url or path]"
-                    Examples = Array(String){
-                        "#{CommandLine::Default::Name} port open https://github.com/Fulgurance/WebBrowsers-Main",
-                        "#{CommandLine::Default::Name} port open /home/zohran/Ports/WebBrowsers-Main"
-                    }
-                    OpenText = "Opening port "
-                    OpenLocalPortText = "Opening local port "
-                    LocalPortAlreadyOpenText = "Local port "
-                    LocalAlreadyOpenText = " is already open. "
-                    InvalidSourceText = "Could not open port source %s. Reason: %s"
-                    ExpectedLocalDirectoryText = "The local port path is not a directory: %s"
-                    RemoteSourcePattern = /\A(?:[A-Za-z][A-Za-z0-9+.-]*:\/\/|[^\/]+@[^\/:]+:)/
-                    AlreadyOpenText = " already open."
-                    SkippingText = "Skipping."
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -61,15 +34,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # Prints local opening notices with a coloured name and full source path.
-                # Example: reopening a port uses the same colours as opening it.
-                private def localPortNotice(prefix : String, port : ISM::Port) : String
-                    colour = ISM::Core::Colour::Default::White
-                    return "#{prefix.colorize(colour).to_s}#{port.colouredDisplayName}#{ISM::Port::Default::LocalPortSourceText.colorize(colour).to_s}#{port.colouredLocalPath}"
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
                 # Opens the requested port and identifies local sources in the notification.
                 # Example: a local directory prints its absolute path after the port name.
                 def start
@@ -81,23 +45,12 @@ module ISM
                     source = ARGV[2]
                     port = portFromSource(source: source)
                     result = port.open
-                    portName = port.colouredDisplayName
-                    skipping = Default::SkippingText.colorize(ISM::Core::Colour::Default::Green)
+                    status = Core::Interface::Default::Same
 
-                    case result
-                    when .opened?
-                        if port.local?
-                            ISM::Core::Notification.runningProcess(localPortNotice(prefix: Default::OpenLocalPortText, port: port))
-                        else
-                            ISM::Core::Notification.runningProcess("#{Default::OpenText.colorize(ISM::Core::Colour::Default::White)}#{portName}")
-                        end
-                    when .already_open?
-                        if port.local?
-                            ISM::Core::Notification.runningProcess("#{localPortNotice(prefix: Default::LocalPortAlreadyOpenText, port: port)}#{Default::LocalAlreadyOpenText.colorize(ISM::Core::Colour::Default::White).to_s}#{skipping.to_s}")
-                        else
-                            ISM::Core::Notification.runningProcess(Default::PortAlreadyOpenMessage % {portName, Default::AlreadyOpenText.colorize(ISM::Core::Colour::Default::White), skipping})
-                        end
+                    if result.opened?
+                        status = Core::Interface::Default::Open
                     end
+                    Core::Interface.portResult(name: port.name, port: port, status: status)
                 rescue exception
                     message = Default::InvalidSourceText % {source.inspect, exception.message}
                     ISM::Core::Notification.runningProcess(message: ISM::Core::Notification.colourReasonLabels(text: message, textColour: ISM::Core::Colour::Default::White), failed: true)
@@ -105,9 +58,6 @@ module ISM
                 end
 
             end
-
         end
-        
     end
-
 end

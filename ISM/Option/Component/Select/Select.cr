@@ -1,9 +1,6 @@
 module ISM
-
     module Option
-
         class Component
-
             class Select < CommandLine::Option
                 def initialize
                     super(shortText: Component::Default::SelectShort, longText: Component::Default::Select, description: Component::Default::SelectDescription,
@@ -17,9 +14,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

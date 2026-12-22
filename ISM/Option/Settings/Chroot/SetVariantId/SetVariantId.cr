@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetVariantId < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-svai"
-                        LongText = "setvariantid"
-                        Description = "Set the variant ID for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setvariantid [variantid]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setvariantid desktop"}
-                        SetText = "Setting chroot system variant id to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemVariantId
                         Ism.settings.setChrootSystemVariantId(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemVariantId, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

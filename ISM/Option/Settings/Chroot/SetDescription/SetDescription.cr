@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetDescription < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sd"
-                        LongText = "setdescription"
-                        Description = "Set the description for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setdescription [description]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setdescription \"My Linux Distribution\""}
-                        SetText = "Setting chroot system description to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemDescription
                         Ism.settings.setChrootSystemDescription(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemDescription, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

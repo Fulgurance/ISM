@@ -1,15 +1,5 @@
 class ISM::Software::Configuration
     abstract class Parser
-        struct Occurrence
-            getter index : Int32
-            getter before : String
-            getter value : String
-            getter after : String
-            getter quoted : Bool
-
-            def initialize(@index, @before, @value, @after, @quoted)
-            end
-        end
 
         getter text : String
         getter file : ConfigFile
@@ -31,9 +21,11 @@ class ISM::Software::Configuration
         end
 
         def initialize(@file, @text)
+
             unless text.valid_encoding? && !text.includes?('\0')
                 unsafe
             end
+
             @lines = text.lines(chomp: false)
 
             ISM::Error.guard do
@@ -58,16 +50,19 @@ class ISM::Software::Configuration
                         unless match[2].empty? || grammar.comment?(match[2])
                             unsafe
                         end
+
                         name = match[1].strip
 
                         if name.empty? || grammar.includes.includes?(grammar.key(name.split.first.split('.').first))
                             unsafe
                         end
+
                         section = grammar.sectionKey(name)
 
                         if @sections.has_key?(section)
                             unsafe
                         end
+
                         @sections[section] = index
                         next
                     end
@@ -76,22 +71,26 @@ class ISM::Software::Configuration
                             unless option.kind == "flag" && occurrences(option).empty?
                                 unsafe
                             end
+
                             suffix = raw[(line.size - line.lstrip.size + bare[1].size)..]
                             @items[identity(option)] = [Occurrence.new(index, "", "true", suffix, false)]
                         end
                         next
                     end
+
                     parts = split(line)
 
                     unless parts
                         unsafe
                     end
+
                     keyword, rest = parts
                     appended = file.format == "assignment" && keyword.ends_with?('+')
 
                     if appended
                         keyword = keyword.rchop
                     end
+
                     entry = file.entries.find { |e| grammar.sectionKey(e.section) == section && grammar.key(e.keyword) == grammar.key(keyword) }
 
                     unless entry
@@ -100,11 +99,13 @@ class ISM::Software::Configuration
                     if entry.kind == "flag" || (entry.operator == "+=") != appended
                         unsafe
                     end
+
                     item = parseValue(index, rest)
 
                     if !grammar.allowEmpty && item.value.empty?
                         unsafe
                     end
+
                     key = identity(entry)
                     (@items[key] ||= Array(Occurrence).new) << item
                     if !entry.multiple && @items[key].size > 1
@@ -136,6 +137,7 @@ class ISM::Software::Configuration
                 unless body.matches?(/\A[\w.-]+(?:\s*=\s*|\s+)[^\s=#]/)
                     unsafe
                 end
+
                 @boundary ||= index
             end
             if @boundary
@@ -214,6 +216,7 @@ class ISM::Software::Configuration
             if grammar.comment?(rest)
                 unsafe
             end
+
             quote = rest[0]?
 
             if quote == '"' || quote == '\''
@@ -229,6 +232,7 @@ class ISM::Software::Configuration
                 end
                 return Occurrence.new(index, before + quote.to_s, value, raw[(before.size + last)..], true)
             end
+
             comment = grammar.comments.compact_map { |marker| rest.index(marker == "#" ? /\s#/ : /\s;/) }.min? || rest.size
             value = rest[0...comment].rstrip
 
@@ -296,6 +300,7 @@ class ISM::Software::Configuration
                 unless entry.valid?(value)
                     unsafe
                 end
+
                 value = " #{value.strip} "
             end
             if entry.kind == "flag" && value
@@ -306,6 +311,7 @@ class ISM::Software::Configuration
                     value = nil
                 end
             end
+
             lines = @lines.dup
             list = occurrences(entry)
 
@@ -316,13 +322,16 @@ class ISM::Software::Configuration
                     end
                 else
                     suffix = item.quoted ? item.after[1..] : item.after
+
                     suffix.strip.empty? ? lines.delete_at(item.index) : (lines[item.index] = suffix)
                 end
             elsif value
                 unless occurrence == list.size && (entry.multiple || list.empty?)
                     unsafe
                 end
+
                 newline = text.includes?("\r\n") ? "\r\n" : "\n"
+
                 start = 0
 
                 unless entry.section.empty?
@@ -332,16 +341,20 @@ class ISM::Software::Configuration
                         end
                         lines << "[#{entry.section}]#{newline}"
                     end
+
                     start = (@sections[grammar.sectionKey(entry.section)]? || lines.size - 1) + 1
                 end
+
                 pos = @sections.values.find { |line| line >= start } || @boundary || lines.size
                 separator = entry.operator == "+=" ? "+=" : grammar.separator
+
                 assignment = entry.kind == "flag" ? entry.keyword : "#{entry.keyword}#{separator}#{encode(entry, value)}"
                 lines.insert(pos, "#{assignment}#{newline}")
                 if pos > 0 && !lines[pos - 1].ends_with?('\n')
                     lines.insert(pos, newline)
                 end
             end
+
             candidate = Parser.open(file, lines.join)
             expected = list.map(&.value)
 

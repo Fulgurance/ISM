@@ -1,5 +1,4 @@
 module ISM
-
     class CommandLine
 
         @blacklistSelections = Hash(String, Set(String)).new
@@ -108,6 +107,7 @@ module ISM
         # Version settings override only the names they explicitly define.
         def buildOverrides(software : Software::Information) : Hash(String, String)
             values = Hash(String, String).new
+
             {"", software.version}.each do |version|
                 preferences(software, version).environment.each do |variable|
                     values[variable.name] = variable.value
@@ -131,11 +131,13 @@ module ISM
             if localRequirementsChanged?(installed)
                 return true
             end
+
             current = getAvailableSoftware(installed.fullName).versions.find { |item| item.version == installed.version }
 
             if current && (current.resources != installed.resources || current.providedEnvironment != installed.providedEnvironment)
                 return true
             end
+
             fingerprint = resolveBuildEnvironment(installed.clone).fingerprint
 
             if installed.buildEnvironmentDigest.empty?
@@ -167,6 +169,7 @@ module ISM
                 software.builtAdditionalDependencies = localRequirements(software).sort
                 software.builtExcludedDependencies = excludedRequirements(software)
             end
+
             @providedBuild = resolveBuildEnvironment(software, pinned: true)
             @buildVariables = effectiveEnvironment(software)
             software.buildEnvironmentDigest = Digest::SHA512.hexdigest(@buildVariables.to_a.sort.inspect + @providedBuild.fingerprint)
@@ -178,6 +181,7 @@ module ISM
         private def preferenceTargets(blocked : Bool, excluded : Bool = false) : Array(Software::Information)
             targets = Array(Software::Information).new
             root = File.join(@settings.rootPath, Path::SettingsSoftwaresDirectory)
+
             {"*/*", "*/*/*"}.each do |pattern|
                 Dir.glob(File.join(root, pattern, Filename::SoftwareSettings)).each do |path|
                     settings = Software::Settings.load(path: path)
@@ -196,17 +200,25 @@ module ISM
         end
 
         def showBlacklist
-            names = preferenceTargets(blocked: true).map do |software|
-                software.version.empty? ? software.fullName : software.fullVersionName
-            end.sort
+            entries = preferenceTargets(blocked: true).sort_by(&.fullVersionName)
 
-            if names.empty?
-                puts Default::PreferenceText::Empty
+            widths = Core::Display.widths(*Core::Interface::Default::BlockColumns)
+            paint = {Core::Colour::Default::White, Core::Colour::Default::White}
+            Core::Display.heading(text: Core::Interface::Default::BlockList)
+            if entries.empty?
+                Core::Interface.paragraph(text: Default::PreferenceText::Empty)
+                return
             end
 
-            names.each do |name|
-                puts name.colorize(Core::Colour::Default::Red)
+            Core::Display.row(widths: widths, values: {Core::Interface::Default::Software, Core::Interface::Default::Scope}, colours: paint)
+
+            entries.each do |software|
+                scope = software.version.presence || Core::Interface::Default::AllVersions
+                Core::Display.row(widths: widths, values: {software.fullName, scope}, colours: {Core::Colour::Default::Green, Core::Colour::Default::SoftRed})
             end
+
+            puts
+            Core::Interface.field(label: Core::Interface::Default::Rules, value: entries.size, colour: Core::Colour::Default::Amber)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -228,6 +240,7 @@ module ISM
             if removing
                 preferenceTargets(blocked: !additional && !excluded, excluded: excluded).each do |software|
                     entry = software.version.empty? ? software.fullName : software.fullVersionName
+
                     short = software.version.empty? ? software.name : software.versionName
 
                     if (additional || excluded) && {software.name.downcase, software.fullName.downcase}.includes?(request.downcase)
@@ -251,8 +264,6 @@ module ISM
             path = Software::Settings.path(root: @settings.rootPath, port: software.port, name: software.name, version: software.version)
             settings.save(path: path)
             @preferences[path] = settings
-            name = software.version.empty? ? software.fullName : software.fullVersionName
-            Core::Notification.runningProcess(Default::PreferenceText::Saved % name.colorize(Core::Colour::Default::Green))
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -268,8 +279,14 @@ module ISM
             if software.version.empty?
                 software = getAvailableSoftware(software.fullName).greatestVersion
             end
-            name = software.fullVersionName
-            puts Default::PreferenceText::Environment % name.colorize(Core::Colour::Default::Green)
+
+            Core::Display.heading(text: Core::Interface::Default::Build)
+            Core::Notification::CatalogueDisplay.title(software: software)
+            puts
+            widths = Core::Display.widths(*Core::Interface::Default::BuildColumns)
+            colours = {Core::Colour::Default::White, Core::Colour::Default::Green, Core::Colour::Default::Purple}
+            Core::Display.row(widths: widths, values: {Core::Interface::Default::Variable, Core::Interface::Default::Value, Core::Interface::Default::Origin}, colours: colours)
+            puts
             values = effectiveEnvironment(software)
             preview = software.clone
             requested = preview.toSoftwareDependency.options.to_set
@@ -277,14 +294,16 @@ module ISM
             preview.optionGroups.each do |group|
                 group.selection(requested, preview).each { |option| preview.enableOption(option) }
             end
+
             providers = resolveBuildEnvironment(preview)
 
             providers.entries.each do |entry|
                 if values.has_key?(entry.name)
                     next
                 end
+
                 scope = entry.scope.empty? ? "" : " [#{entry.scope}]"
-                puts "    #{entry.name}=#{entry.path.inspect.colorize(Core::Colour::Default::Green)} (#{entry.operation}, #{entry.provider})#{scope}"
+                Core::Display.row(widths: widths, values: {entry.name, entry.path, "#{entry.operation}, #{entry.provider}#{scope}"}, colours: colours)
             end
             values.keys.sort.each do |key|
                 origin = @registry.environmentOwner(key) || Default::PreferenceText::Target
@@ -297,12 +316,11 @@ module ISM
                     origin = Default::PreferenceText::Release
                 end
 
-                puts "    #{key}=#{values[key].inspect.colorize(Core::Colour::Default::Green)} (#{origin})"
+                Core::Display.row(widths: widths, values: {key, values[key], origin}, colours: colours)
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
     end
-
 end

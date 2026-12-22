@@ -1,134 +1,5 @@
 module ISM
-
     class CommandLine
-
-        module Default
-            module CommandFile
-                CloseOnExec = 1_u32
-                AllowSealing = 2_u32
-                AddSeals = 1033
-                SealWriteGrowShrinkAndSeals = 15
-                Shell = "/bin/bash"
-                Chroot = {"/usr/sbin/chroot", "/usr/bin/chroot"}
-            end
-
-            module PreferenceText
-                Redacted = "Build command omitted because it contains software build variables."
-                Blocked = "Installation blocked by the software blacklist for %s."
-                Missing = "Use an unambiguous software name or version, for example @ProgrammingLanguages-Main:Python. Received %s."
-                Empty = "The software blacklist is empty."
-                Saved = "Saved software settings for %s."
-                Environment = "Build environment for %s before installer overrides"
-                Target = "target"
-                General = "software"
-                Release = "version"
-            end
-
-            enum InstallationType : UInt8
-                New = 0
-                Reinstallation = 1
-                Upgrade = 2
-                Downgrade = 3
-                AdditionalVersion = 4
-            end
-
-            FinalInstallationPass = "Final"
-            InvalidReplacement = "Cannot replace %s with %s in this installation plan."
-            InvalidVersionSelection = "Select one of the listed installation choices."
-            MissingReplacementRecord = "Cannot finish the replacement because the installation record for %s is missing."
-            LibraryReplacementConflict = "Cannot overwrite %s while the previous library is required for rebuilding."
-            SharedLibraryPath = /\.so(?:\.|$)/
-
-            InstalledRemovalNoMatch = "No installed software matches %s."
-            InstalledRemovalAmbiguous = "%s matches multiple installed versions: %s. Specify the port and version."
-            InstalledRemovalRequired = "%s still requires %s. Removing the selected software would leave it unmet."
-            InstalledRemovalMissingDependency = "%s requires %s, but the installed records do not contain a matching version and options."
-            InstalledRemovalMissingChoice = "%s has no saved dependency choice for %s."
-            InstalledRemovalMissingFavourite = "The installed record for request %s is missing."
-            InstalledRemovalConfiguredComponent = "%s is a configured system component and cannot be removed."
-            InstalledRemovalNoRoots = "No explicit requests or configured system components are available to calculate cleanup."
-
-
-            FailedToLoadSettingsFilesFromText = "Failed to load settings files from %s"
-            ExecutionFailureTitle = "Execution failure"
-            InvalidBuildWorkspaceText = "Invalid build workspace path %s."
-            InvalidInstalledPathText = "Invalid installed path: %s"
-            InstalledPathIsOutsideTheTargetRootText = "Installed path is outside the target root: %s"
-            OptionSelectionCycle = "The option requirements cannot be resolved because the same selections keep recurring."
-            KernelSourcesAreMissingUnmetRequirementsText = "Kernel sources are missing. Unmet requirements: %s"
-            KernelSettingLine = /\ACONFIG_([A-Za-z0-9_]+)=(?:[ymn]|-?[0-9]+|0[xX][0-9a-fA-F]+|"(?:[^"\\]|\\.)*")\z/
-            KernelDisabledLine = /\A# CONFIG_([A-Za-z0-9_]+) is not set\z/
-            KernelReleaseLine = /\A# Linux\/\S+ (\S+) Kernel Configuration\z/
-            KernelConfigurationUnavailable = "The installed configuration for Linux %s is missing or invalid at %s."
-            KernelImageUnavailable = "The kernel image is missing or empty at %s."
-            KernelRecoverySearch = "Searching for an existing kernel configuration"
-            KernelRecoveredImage = "Checking the configuration embedded in %s"
-            KernelRecoveredRunning = "Checking the running kernel configuration from /proc/config.gz"
-            KernelRecoverySource = "Found a configuration in the kernel sources at %s. It may contain unbuilt changes."
-            KernelRecoveryDefaults = "No usable configuration was found. Kernel defaults may omit hardware support or personal settings."
-            KernelRecoveryDeferred = "Kernel rebuild deferred. The installed software requirements may remain unmet."
-            KernelRecoverySourcesMissing = "Cannot rebuild Linux %s. Install the matching kernel sources at %s."
-            KernelRecoveryReadFailure = "Could not read the configuration from %s."
-            KernelRebuildFailedText = "Kernel rebuild failed"
-            InstalledKernelRequirementsFailure = "Could not apply kernel options required by the installed packages"
-            KernelConfigurationOperationFailedText = "Could not complete kernel configuration"
-            SelectedKconfigCouldNotSatisfyText = "Selected Kconfig could not satisfy: %s"
-            KernelResolutionReasonText = "Reason: %s"
-            KernelConflictAdviceText = "Review the listed software requirements and saved options. Choose compatible values before retrying. ISM kept every requirement."
-            KernelMissingSymbolAdviceText = "Check the recipe and the selected kernel version and architecture. Use a kernel that defines the symbol, or update the recipe once you have confirmed a replacement."
-            KernelMigrationAdviceText = "Check the kernel's migration rules and update the requesting recipe or saved option once you have confirmed the replacement."
-            KernelKconfigConstraintText = "CONFIG_%s prompt conditions: %s"
-            KernelKconfigCannotModuleText = "CONFIG_%s does not accept module mode in the selected Kconfig. Review the saved m requirement."
-            KernelKconfigHiddenText = "CONFIG_%s has no writable Boolean or tristate prompt in the ISM catalog. Inspect its Kconfig defaults, selectors, or value constraints."
-            KernelSolverLimitationText = "ISM could not evaluate the Kconfig dependency search: %s"
-            KernelSymbolNotEditableText = "Enter a Boolean or tristate CONFIG_ symbol from the selected kernel."
-            KernelEditConflictsText = "The requested change to CONFIG_%s conflicts with a required setting."
-            KernelInvalidReplacementNumberText = "Type one of the numbers in the list."
-            KernelReplacementForText = "Choose a replacement for CONFIG_%s in the selected kernel."
-            KernelReplacementRecordedText = "Recorded CONFIG_%s as the replacement for CONFIG_%s."
-            KernelReplacementSettingsFilename = "kernel-symbol-replacements.inf"
-            KernelReplacementSettingsFailureText = "Could not access kernel symbol replacements at %s: %s"
-            KernelConfigurationPublishFailedText = "Could not write the validated kernel configuration to %s: %s"
-            KernelConfigurationSourcesMissingText = "The kernel source tree is missing Kconfig: %s"
-            KernelOptionChangeNoKernelText = "Select a kernel before changing its configuration."
-            KernelOptionChangeMissingSymbolText = "CONFIG_%s is absent from the selected kernel for %s."
-            KernelOptionChangeNotEditableText = "CONFIG_%s is not an editable option."
-            KernelOptionChangeCannotDisableValueText = "CONFIG_%s takes a value. Use the enable command to set it."
-            KernelOptionChangeValueRequiresTerminalText = "Setting a value for CONFIG_%s requires an interactive terminal."
-            KernelOptionChangeValueCancelledText = "No value was entered for CONFIG_%s."
-            KernelOptionChangeInvalidIntegerText = "Enter a valid decimal integer for CONFIG_%s."
-            KernelOptionChangeInvalidHexadecimalText = "Enter a valid hexadecimal value for CONFIG_%s."
-            KernelOptionChangeCancelledText = "No kernel build mode was selected."
-            KernelOptionChangeModulesDisabledText = "Enable CONFIG_MODULES before setting CONFIG_%s to module."
-            KernelOptionChangeBlocksRequirementsText = "Changing CONFIG_%s would leave kernel requirements unsatisfied."
-            KernelOptionFileReadFailureText = "Could not read saved kernel option %s: %s"
-            KernelConfigurationTargetFailedText = "Kernel configuration target %s failed (exit status %s)"
-            InvalidKernelTargetArchitectureText = "Invalid kernel target architecture: %s"
-            KernelPathIsOutsideTheTargetRootText = "Kernel path is outside the target root: %s"
-            InstallationStepFailureMessage = "The %s step failed for %s"
-            InstallationTaskFailureTitle = "Installation task failed"
-
-            PendingInstallationFilename = /\A[0-9a-f]{64}\z/
-            PendingInstallationTemporaryPrefix = ".installation-"
-            InstalledRecordTemporaryPrefix = ".ism-information-"
-
-            Title = "Ingenius System Manager"
-            Name = "ism"
-            SystemCallErrorNotificationHelp = "#{Default::Name.capitalize} reported this error because the script could not run a system command successfully. Either the script or the command may need to be fixed."
-            CompilationWaitingText = "Building the installer"
-            CalculationWaitingText = "Checking requirements"
-            SynchronizationWaitingText = "Refreshing the catalogue"
-            SynchronizationWorkerLimit = 4
-            CodependencyExtensionText = "Codependency"
-            Separator = ">>>"
-            NoOptionText = "no option"
-            YesReplyOption = "yes"
-            NoReplyOption = "no"
-            YesShortReplyOption = "y"
-            NoShortReplyOption = "n"
-            InstallingText = "Installing"
-            UninstallingText = "Uninstalling"
-        end
 
         getter systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
@@ -442,6 +313,7 @@ module ISM
                 unless @registry.scan(root, portDirectory)
                     next
                 end
+
                 portSoftwareDirectories = Dir.children(root).select { |entry| !entry.starts_with?(".") && Dir.exists?(File.join(root, entry)) }
 
                 portSoftwareDirectories.each do |softwareDirectory|
@@ -544,6 +416,7 @@ module ISM
                 unless Component.descriptor(root, portDirectory, "Port")["TYPE"] == ["Software"]
                     raise IO::Error.new("Invalid installed port #{portDirectory}")
                 end
+
                 portSoftwareDirectories = Dir.children(root).select { |name| Dir.exists?(File.join(root, name)) }
 
                 portSoftwareDirectories.each do |softwareDirectory|
@@ -767,6 +640,7 @@ module ISM
                 end
                 removeTransferredSymlinkOwners(software: softwareInformation, paths: transferredSymlinks)
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == softwareInformation.fullVersionName }
+
                 # Keep the saved selection independent of later changes to the installer.
                 # For example, disabling Pass1 after recording must not alter the database.
                 installed = softwareInformation.dup
@@ -819,6 +693,7 @@ module ISM
                 remaining = previous.installedFiles.reject do |file|
                     paths.includes?(file.path) && recordedPaths.includes?(file.path)
                 end
+
                 if remaining.size == previous.installedFiles.size
                     next
                 end
@@ -978,6 +853,7 @@ module ISM
                 removalPlan = Core::Security.runAsSuperUser do
                     planUninstallPaths(packages: packages)
                 end
+
                 directories = Set(String).new
 
                 packages.each_with_index do |software, index|
@@ -1042,6 +918,7 @@ module ISM
             missingFiles = previous.installedFiles.reject do |file|
                 newPaths.includes?(file.path) || file.path == "/#{Software::Information::ShellRegistryPath}"
             end
+
             obsoleteFiles, inheritedFiles = missingFiles.partition do |file|
                 name = @retiringLibraries[file.path]?
 
@@ -1070,6 +947,7 @@ module ISM
                 protectedFiles, removableFiles = obsoleteFiles.partition do |file|
                     obsoletePathIsProtected(root: root, recordedPath: file.path, mountGuard: mountGuard)
                 end
+
                 removal = previous.dup
                 removal.installedFiles = removableFiles
                 paths = planUninstallPaths(packages: [removal], retainedFilePaths: newPaths).first
@@ -1111,6 +989,7 @@ module ISM
                 output = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
                 @libraryProviders.readDirectories(cache: output)
             end
+
             @libraryDirectoriesLoaded = true
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -1163,6 +1042,7 @@ module ISM
             locale = {Core::LibraryDependencies::Default::EnvironmentVariable => Core::LibraryDependencies::Default::InspectionLocale}
             status = runSystemCommand(command: command, environment: locale, asRoot: true,
                                       output: output, error: errors, input: Process::Redirect::Close)
+
             if !status.success?
                 raise IO::Error.new(Core::LibraryProviders::Default::CacheFailure % {command, status.exit_code, errors.to_s.strip.inspect})
             end
@@ -1184,6 +1064,7 @@ module ISM
             puts
             Core::Notification.runningProcess(Core::Notification::Default::CheckingLibraries)
             installed = @installedSoftwares.uniq { |software| software.fullVersionName }
+
             report = inspectInstalledLibraries(root: root, installed: installed)
 
             if report.problems.empty? && removeRetiredLibraries
@@ -1280,6 +1161,7 @@ module ISM
                     if files.has_key?(path)
                         shared << path
                     end
+
                     files[path] = file
 
                     info = File.info?(path, follow_symlinks: false)
@@ -1326,6 +1208,7 @@ module ISM
             end
 
             groups = files.select { |path, file| file.retiredSoname }.group_by { |path, file| file.retiredSoname }
+
             removable = Set(String).new
 
             groups.each do |name, entries|
@@ -1608,6 +1491,7 @@ module ISM
                     end
                 end
                 @installedSoftwares.reject! { |installed| installed.fullVersionName == software.fullVersionName }
+
                 @globalBuild = nil
 
                 if software.providedEnvironment.any? { |variable| variable.scope == Core::Environment::Declaration::System }
@@ -1691,11 +1575,13 @@ module ISM
             if @planningSoftware && !software.passEnabled && installedOne.providedEnvironment != software.providedEnvironment
                 return false
             end
+
             alreadyInstalled = installedOne.isValid
 
             if @planningSoftware && alreadyInstalled && !software.passEnabled && localRequirementsChanged?(installedOne)
                 return false
             end
+
             review = @securityAssessment
 
             if review && alreadyInstalled && review.needsRepair(installed: installedOne, incoming: software)
@@ -1798,6 +1684,7 @@ module ISM
             installed = @installedSoftwares.select do |entry|
                 entry.fullName == software.fullName && !entry.passEnabled && !@pendingSoftwareInstallations.includes?(entry.fullVersionName)
             end
+
             if installed.any? { |entry| entry.version == software.version }
                 return Default::InstallationType::Reinstallation
             end
@@ -1884,6 +1771,7 @@ module ISM
                 unless matches && (match = matches.first?)
                     return Software::Information.new
                 end
+
                 key = match.downcase
             end
 
@@ -2337,6 +2225,7 @@ module ISM
             directory = PatchInformation.localDirectory(software: software)
             entries = PatchInformation.entries(software: software)
             previousSize = entries.size
+
             entries.reject! { |entry| entry.local && entry.information.id == id }
             if entries.size == previousSize
                 raise ArgumentError.new(PatchInformation::Default::NotFound % name)
@@ -2401,6 +2290,7 @@ module ISM
             if descriptor.negative?
                 raise RuntimeError.from_errno("Cannot create command file")
             end
+
             script = IO::FileDescriptor.new(descriptor)
 
             begin
@@ -2424,6 +2314,7 @@ module ISM
 
                 if viaChroot
                     user = asRoot ? "0" : Core::Security::Default::Id.to_s
+
                     arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @settings.rootPath, command] + arguments
                     command = Default::CommandFile::Chroot.find! { |path| File::Info.executable?(path) }
                 end
@@ -2556,6 +2447,7 @@ module ISM
                 if !asRoot && viaChroot && !@providedBuild.entries.empty?
                     commands.map! { |entry| "( #{entry} )" }
                 end
+
                 requestedCommands = commands.join("\n")
             end
 
@@ -2810,6 +2702,7 @@ module ISM
             output = IO::Memory.new
             process = runSystemCommand(executable: executable, arguments: arguments, path: "/",
                                        input: IO::Memory.new, quiet: true, capture: output)
+
             if process.success?
                 configuration = output.to_s
 
@@ -3014,6 +2907,7 @@ module ISM
                 Core::Display.field("Description", catalog.searchDescription(name: name), Core::Colour::Default::Green)
                 Core::Display.field("Current", {"y" => "Built in", "n" => "Disabled", "m" => "Module"}[current]? || current, colour)
             end
+
             value = Core::Notification.kernelOptionEnableMode
 
             if !value
@@ -3332,6 +3226,7 @@ module ISM
             used = Hash(String, String).new
             resolvedTargets, resolvedExact = KernelConfiguration.resolveRequirements(catalog: catalog, targets: targets, exact: exact,
                 architecture: architecture, packages: kernelRequirementPackages, recorded: @neededKernelOptions, replacements: loadKernelReplacements, used: used)
+
             unless KernelConfiguration.unmetRequirements(config: configuration, targets: resolvedTargets, exact: resolvedExact).empty?
                 return false
             end
@@ -3359,6 +3254,7 @@ module ISM
                     catalog ||= KernelOptionCatalog.new(root: kernelSourcesPath, architecture: kernelConfigurationArchitecture)
                     result = editKernelConfiguration(configPath: configPath, baseline: baseline, targets: targets, exact: exact,
                         preference: preference, catalog: catalog, replacements: replacements, used: used, failure: failure)
+
                     if result
                         Core::Notification.usedKernelReplacements(used.select { |name, value| replacements[name]? == value })
                         return result
@@ -3454,6 +3350,7 @@ module ISM
                 begin
                     candidate = resolveKernelConfiguration(configPath: configPath, targets: targets, exact: exact, preference: preference,
                         catalog: catalog, replacements: replacements.merge(pending), edits: edits, used: used)
+
                     if kernelResolutionAgreement(event: Core::InstallationOutput::Default::KernelApplyEvent,
                                                  question: Core::Notification::Default::KernelApplyQuestion)
                         return {candidate, pending}
@@ -3469,6 +3366,7 @@ module ISM
                         if oldSymbol
                             pending.delete(oldSymbol)
                         end
+
                         edits = previousEdits
                     else
                         failure = nextFailure
@@ -3490,6 +3388,7 @@ module ISM
                 if !replacement
                     return false
                 end
+
                 replacements[oldSymbol] = replacement
                 return true
             end
@@ -3845,6 +3744,7 @@ module ISM
                                           exact : Hash(String, String), focus : Set(String), preference : ISM::KernelDependencySolver::Default::KconfigTristate,
                                           progress : Proc(String, ISM::KernelDependencySolver::Default::KconfigTristate, Nil), verify : Proc(String, Bool)) : String?
             scalarSettings = exact.reject { |name, value| {"n", "m", "y"}.includes?(value) }
+
             features, fixed = catalog.solverInputs(names: focus.to_a, baseline: baselineSettings, scalarSettings: scalarSettings, exact: exact)
             solverTargets = kernelSolverTargets(features: features, targets: targets)
 
@@ -4019,6 +3919,7 @@ module ISM
             unless Dir.exists?(directory)
                 createSystemDirectory(directory)
             end
+
             log = File.tempfile("kernel-#{mainKernelVersion}-#{stage}-", ".log", dir: directory)
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
             output = IO::MultiWriter.new(STDOUT, log)
@@ -4072,6 +3973,7 @@ module ISM
             unless File.file?(imagePath) && File.size(imagePath) > 0 && File.realpath(imagePath).starts_with?(File.realpath(kernelSourcesPath).chomp('/') + "/")
                 raise IO::Error.new("Missing kernel image #{image}")
             end
+
             owner = releaseOwner(release)
             target = File.join(bootDirectory, "vmlinuz-#{release}")
             modules = File.join(@settings.rootPath, "lib/modules", release)
@@ -4088,6 +3990,7 @@ module ISM
             end
             saveKernelValue(owner, source.fullVersionName)
             steps = [{"Installing kernel modules", "#{kernelMakeCommand} modules_install"}]
+
             { {"System.map", "System.map"}, {".config", "config"}, {image, "vmlinuz"} }.each do |pair|
                 input, prefix = pair
                 from = quoteKernelCommandPath(input)
@@ -4149,6 +4052,7 @@ module ISM
             unless File.file?(path)
                 return mainKernelVersion
             end
+
             value = File.read(path).strip
 
             unless Component::Kernel::Release.matches?(value)
@@ -4184,5 +4088,4 @@ module ISM
         end
 
     end
-
 end

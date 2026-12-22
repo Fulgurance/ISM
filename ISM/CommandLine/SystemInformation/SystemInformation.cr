@@ -1,0 +1,74 @@
+module ISM
+    class CommandLine
+        class SystemInformation
+
+            include ISM::Core::Data::Exportable
+
+            getter crossToolchainFullyBuilt : Bool
+            getter handleChroot : Bool
+
+            def initialize( @crossToolchainFullyBuilt = false,
+                            @handleChroot = false)
+            end
+
+            def self.filePath : String
+                return "#{Ism.settings.rootPath}#{Default::SystemInformationFilePath}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.generateConfiguration(path = filePath)
+                finalPath = path.chomp(path[path.rindex("/")..-1])
+
+                if !Dir.exists?(finalPath)
+                    Dir.mkdir_p(finalPath)
+                end
+
+                Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
+
+                rescue exception
+                    ISM::Error.report(exception,
+                                      message: (ISM::CommandLine::SystemInformation::Default::FailedToGenerateTheConfigurationFileAtText % {path}))
+            end
+
+            def self.loadConfiguration(path = filePath, createMissing : Bool = true)
+                if !File.exists?(path)
+                    if !createMissing
+                        return new
+                    end
+
+                    generateConfiguration(path)
+                end
+
+                return readData(path)
+
+                rescue exception
+                    ISM::Error.report(exception,
+                                      message: ISM::Error::Default::LoadConfigurationFileFailure % path)
+            end
+
+            def writeConfiguration(path = self.class.filePath)
+                Core::OperationGuard.publishConfiguration(path: path, configuration: self)
+
+                rescue exception
+                    ISM::Error.report(exception,
+                                      message: (ISM::CommandLine::SystemInformation::Default::FailedToWriteTheConfigurationFileToText % {path}))
+            end
+
+            def setCrossToolchainFullyBuilt(@crossToolchainFullyBuilt)
+                writeConfiguration
+
+                rescue exception
+                    ISM::Error.report(exception)
+            end
+
+            def setHandleChroot(@handleChroot)
+                writeConfiguration
+
+                rescue exception
+                    ISM::Error.report(exception)
+            end
+
+        end
+    end
+end

@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetBuildId < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sbi"
-                        LongText = "setbuildid"
-                        Description = "Set the build ID for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setbuildid [buildid]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setbuildid 20261215"}
-                        SetText = "Setting the system build id to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemBuildId(relatedToChroot: false)
                         Ism.settings.setSystemBuildId(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemBuildId(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

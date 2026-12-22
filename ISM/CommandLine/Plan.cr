@@ -1,0 +1,217 @@
+module ISM
+  class CommandLine
+    def installedTargets(names)
+      names.uniq.map { |name| favouriteTarget(name) }
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    def showPlan
+      startCalculationAnimation(Component::Registry::Default::Calculation, Component::Registry::Default::Compare)
+      loadSoftwareDatabase
+      playCalculationAnimation(Component::Registry::Default::Compare)
+      cleanCalculationAnimation
+      Core::Notification.calculationDone
+      changed = environmentRebuilds
+      @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, changedBuilds: changed.size)
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    def checkStructuralChanges(plan)
+      @registry.validateValues
+      pending = @registry.changes
+
+      if pending.empty?
+        return
+      end
+
+      previous = @registry.applied
+      links = Hash(String, String).new
+      visited = Set(String).new
+      queue = (@requestedSoftwares + plan).dup
+      inventory = completedInstalledSoftwares.group_by(&.fullName)
+
+      until queue.empty?
+        item = queue.pop
+
+        unless visited.add?(item.hiddenName)
+          next
+        end
+
+        links[item.fullName] ||= item.fullName
+
+        item.options.select(&.active).each do |option|
+          option.conditions.try &.each_value do |chain|
+            chain.each { |condition| condition.checkPending(pending, previous, links, item.fullName) }
+          end
+        end
+        item.conditions.try &.each_value do |chain|
+          chain.each { |condition| condition.checkPending(pending, previous, links, item.fullName) }
+        end
+        item.dependencies(includeInstalled: true).each do |dep|
+          if !links.has_key?(dep.fullName) || links[dep.fullName] == dep.fullName
+            links[dep.fullName] = item.fullName
+          end
+          inventory[dep.fullName]?.try { |installed| queue.concat(installed) }
+        end
+      end
+      pending.each do |key, values|
+        old = previous[key]? || [] of String
+        touched = (values - old) + (old - values)
+        provider = touched.find { |id| links.has_key?(id) }
+
+        unless provider
+          next
+        end
+
+        item = (plan + completedInstalledSoftwares).find { |s| s.fullName == provider }
+
+        requirements = item.try(&.kernelDependencies).try(&.join(", ")) || ""
+        action = Component::Registry::Default::Deactivates
+
+        if values.includes?(provider)
+          action = Component::Registry::Default::Activates
+        end
+
+        cause = "#{key} #{action} #{provider}"
+        cause += "\n    Requested by    #{links[provider]}"
+
+        unless requirements.empty?
+          cause += "\n    Kernel          #{requirements}"
+        end
+        Core::Notification.error(cause, nil, title: Component::Registry::Default::Required, action: Component::Registry::Default::Action)
+        exitProgram(code: Core::ExitCode::DependencyResolutionFailure)
+      end
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    private def environmentRebuilds
+      base = baseBuildEnvironment
+
+      completedInstalledSoftwares.select do |item|
+        !item.passEnabled && !item.buildEnvironmentDigest.empty? &&
+          buildDigest(software: item, fingerprint: item.providerFingerprint, base: base) != item.buildEnvironmentDigest
+      end
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    def resolvePlan(update : Bool)
+      beginSecurityPlanning
+      installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
+
+      roots = @registry.collect.map do |dep|
+        if !update && (existing = installed[dep.fullName]?)
+          matches = Software::DependencyGraph.matches(AvailableSoftware.new(dep.port, dep.name, existing), dep.versionDescriptor)
+
+          if compatible = matches.reject { |item| blocked?(item) }.max_by? { |item| SemanticVersion.parse(item.version) }
+            dep.providerVersion = compatible.version
+          end
+        end
+
+        software = dep.information
+
+        unless software.isValid
+          raise ArgumentError.new("Missing component requirement #{dep.fullName} #{dep.versionDescriptor}")
+        end
+        software
+      end
+
+      if roots.empty?
+        raise ArgumentError.new(Component::Registry::Default::NoRoots)
+      end
+
+      @requestedSoftwares = roots.uniq(&.hiddenName).reject { |s| sameInstalledSoftwareSelection?(s) }
+
+      old = @registry.applied
+      changes = @registry.changes
+
+      if !changes.empty? && !old.empty?
+        touched = changes.flat_map { |k, v| v | (old[k]? || [] of String) }.to_set
+
+        completedInstalledSoftwares.reject(&.passEnabled).each do |item|
+          unless @catalogueIndex.has_key?(item.fullName.downcase)
+            next
+          end
+
+          candidate = getSoftwareInformation(item.fullVersionName)
+
+          unless candidate.isValid
+            next
+          end
+
+          previous = item.installedChoiceDependencies.map(&.fullName).to_set
+          current = candidate.dependencies(includeInstalled: true).map(&.fullName).to_set
+
+          if !(previous & touched).empty? || !(current & touched).empty?
+            if (previous & touched) != (current & touched)
+              @requestedSoftwares << candidate
+            end
+          end
+        end
+        @requestedSoftwares.uniq!(&.hiddenName)
+      end
+      # Compare the resolved environment against the last completed build.
+      environmentRebuilds.each do |item|
+        unless @catalogueIndex.has_key?(item.fullName.downcase)
+          raise ArgumentError.new(Core::Environment::Default::Invalid % item.fullVersionName)
+        end
+
+        candidate = getSoftwareInformation(item.fullVersionName)
+
+        unless candidate.isValid
+          raise ArgumentError.new(Core::Environment::Default::Invalid % item.fullVersionName)
+        end
+        @requestedSoftwares << candidate
+      end
+      @requestedSoftwares.uniq!(&.hiddenName)
+
+      if update
+        @requestedSoftwares = (getSoftwaresToUpdate + @requestedSoftwares).uniq(&.hiddenName)
+      end
+      planVersionChanges(automatic: update)
+      plan = [] of Software::Information
+      statuses = [] of Symbol
+
+      unless @requestedSoftwares.empty?
+        plan = getNeededSoftwares
+      end
+      cleanCalculationAnimation
+      unless plan.empty?
+        Core::Notification.calculationDone
+        validateVersionChanges(plan)
+        verifyTaskCleanup(plan)
+        approveSecurityPlan(plan)
+        statuses = getInstallationSoftwareStatuses(plan)
+        Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
+      end
+      @registry.showPlan(@favouriteGroups.flat_map(&.softwares).uniq)
+      if plan.empty?
+        Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
+      else
+        analyseInstallers(plan: plan)
+        Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
+      end
+      unless getUserAgreement
+        return
+      end
+      if plan.empty?
+        if @settings.autoBuildKernel && kernelIsSelected
+          rebuildKernelForInstalledRequirements
+        end
+      else
+        startInstallationProcess(plan)
+        loadSystemInformationFile
+        @installedSoftwares.clear
+        loadInstalledSoftwareDatabase
+      end
+      refreshEnvironment
+      @registry.applyPlan
+      puts Component::Registry::Default::Completed.colorize(:green)
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+  end
+end

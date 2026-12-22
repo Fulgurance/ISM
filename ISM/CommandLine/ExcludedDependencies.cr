@@ -1,22 +1,5 @@
 module ISM
-
     class CommandLine
-
-        module Default::DependencyExclusion
-
-            Missing = "%s is not a mandatory dependency of %s. Check the port, version and enabled options."
-            NotExcluded = "%s is not excluded in this scope. Check showexcludeddependencies for the saved scope."
-            Ambiguous = "Several dependencies match %s. Use the full @Port:Software name."
-            AlreadyExcluded = "%s is already excluded in this scope."
-            Warning = "Warning! Excluding %s from %s can cause build or runtime failures."
-            Local = "A local addition also requires %s. Review showadditionaldependencies."
-            Empty = "No excluded dependencies for %s."
-            Heading = "Excluded dependencies for %s"
-            General = "All versions"
-            Inactive = " (no matching mandatory declaration)"
-            StillExcluded = "Another scope still excludes %s. Check showexcludeddependencies."
-
-        end
 
         private def exclusionVersions(software : Software::Information)
             return getAvailableSoftware(software.fullName).versions.select do |item|
@@ -38,6 +21,7 @@ module ISM
         def changeDependencyExclusion(request : String, dependency : String, exclude : Bool)
             software = preferenceTarget(request: request, removing: !exclude, excluded: true)
             name = software.version.empty? ? software.fullName : software.fullVersionName
+
             settings = localPreferences(software)
             entries = settings.excludedDependencies
             versions = exclusionVersions(software)
@@ -46,6 +30,7 @@ module ISM
             matches = candidates.select do |entry|
                 {entry.downcase, entry.partition(':').last.downcase}.includes?(dependency.downcase)
             end
+
             if matches.empty?
                 message = exclude ? Default::DependencyExclusion::Missing % {dependency.inspect, name} : Default::DependencyExclusion::NotExcluded % dependency.inspect
                 raise ArgumentError.new(message)
@@ -70,6 +55,15 @@ module ISM
                 entries.delete(entry)
             end
             savePreferences(software: software, settings: settings)
+            status = Core::Interface::Default::Restored
+
+            if exclude
+                status = Core::Interface::Default::Ignored
+            end
+
+            Core::Interface.result(title: Core::Interface::Default::Excluded, label: Core::Interface::Default::Dependency, value: entry,
+                                   status: status, negative: exclude,
+                                   software: Core::Interface.softwareLabel(software: software))
             if !exclude && versions.any? { |version| excludedRequirements(version).includes?(entry) }
                 puts (Default::DependencyExclusion::StillExcluded % entry).colorize(Core::Colour::Default::Amber)
             end
@@ -84,19 +78,22 @@ module ISM
             scopes = preferenceTargets(blocked: false, excluded: true).select do |item|
                 item.fullName == software.fullName && (software.version.empty? || item.version.empty? || item.version == software.version)
             end
+
+            Core::Display.heading(text: Core::Interface::Default::Excluded)
+            Core::Display.field(label: Core::Interface::Default::Software, value: name, colour: Core::Colour::Default::Green)
+
             if scopes.empty?
                 puts Default::DependencyExclusion::Empty % name
                 return
             end
-            Core::Notification.runningProcess(Default::DependencyExclusion::Heading % name.colorize(Core::Colour::Default::Green))
             scopes.sort_by(&.version).each do |scope|
                 title = scope.version.empty? ? Default::DependencyExclusion::General : scope.version
-                puts "    #{title.colorize(Core::Colour::Default::SoftwareVersion)}"
+
                 available = mandatoryNames(exclusionVersions(scope.version.empty? ? software : scope))
 
                 localPreferences(scope).excludedDependencies.sort.each do |entry|
                     suffix = available.includes?(entry) ? "" : Default::DependencyExclusion::Inactive
-                    puts "        #{entry.colorize(Core::Colour::Default::Green)}#{suffix}"
+                    Core::Display.field(label: title, value: entry + suffix, colour: Core::Colour::Default::SoftRed)
                 end
             end
         rescue ismFailure
@@ -104,5 +101,4 @@ module ISM
         end
 
     end
-
 end

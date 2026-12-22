@@ -9,6 +9,12 @@
 > [!WARNING]
 > ISM is under active development. Use a disposable virtual machine for testing. Follow the [installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) to prepare a fresh target and open the ports before trying these examples.
 
+## Find a command
+
+Run `ism help` for the command list. Use `ism help software` to see its actions and `ism help software show` for the syntax of a single action. Each menu pairs the shortcut with its full name and purpose.
+
+![ISM help with shortcut, action and purpose columns](Documentation/README/Commands.png)
+
 ## How ISM builds your system
 
 Suppose you want to add Btrfs tools to an existing desktop. You can make the selection, compare it with the last applied configuration and then apply it.
@@ -210,7 +216,27 @@ ism software search python
 
 Verify a new signing key before accepting it. Open the other ports your system needs before calculating dependencies.
 
-![Python search results showing the port, versions, architecture, build options and local patches.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/Search.png)
+### Find software
+
+Search ignores capitalisation and lists exact names first. Each result shows the newest available version, installation status and a short description. In this example, Python 3.12.7 is installed and 3.13.0 is available.
+
+![Python search with the exact match first and two related packages](Documentation/README/Search.png)
+
+A close spelling match suggests a command you can run. ISM leaves the actual choice to you.
+
+![A search for pyhton suggests Python](Documentation/README/Suggestion.png)
+
+### Inspect one software version
+
+```sh
+ism software Python show
+ism software Python-3.12.7 -s
+ism software showpatches Python-3.12.7
+```
+
+The first command opens the latest version. The second uses the `-s` shortcut to inspect a specific release. The detail view lists available and installed versions, build options and any declared components or implementations. When local patches exist, the view shows their count and the command for inspecting them.
+
+![Python details with available and installed versions and build options](Documentation/README/Software.png)
 
 ## Environment management
 
@@ -286,13 +312,13 @@ Suppose two applications need the same library. One requires an extra feature. I
 
 | Technique | How it reduces work | Source |
 | --- | --- | --- |
-| Catalogue indexing and lazy loading | Compare file identity, size and change timestamps with saved records. Load unchanged metadata on demand. A missing index can be rebuilt from the catalogue. | [CatalogueIndex](ISM/CommandLine/CatalogueIndex.cr) |
+| Catalogue indexing and lazy loading | Compare file identity, size and change timestamps with saved records. Load unchanged metadata on demand. A missing index can be rebuilt from the catalogue. | [CatalogueIndex](ISM/CommandLine/CatalogueIndex/CatalogueIndex.cr) |
 | Memoisation | Cache repeated version lookups and stable dependency expansions for a calculation. Revisit a node when a new request changes its options. | [SoftwarePlanning](ISM/CommandLine/SoftwarePlanning.cr) |
 | Fixed-point iteration | Repeat dependency expansion until provider and option choices settle. Detect repeated states so conflicting choices cannot loop indefinitely. | [SoftwarePlanning](ISM/CommandLine/SoftwarePlanning.cr) |
-| Iterative Tarjan algorithm | Find strongly connected components in linear time in the number of nodes and edges. Explicit stacks avoid recursive graph traversal. | [PlanGraph](ISM/CommandLine/PlanGraph.cr) |
-| Packed bitsets and population counts | Each bit represents a reachable dependency. Bitwise unions combine shared branches, so a library reached along two paths counts once. ISM releases a mask after its last consumer. | [PlanGraph.weights](ISM/CommandLine/PlanGraph.cr) |
-| Kahn’s topological sort | ISM queues nodes whose prerequisites are satisfied. When a node finishes, only its dependants need a readiness update. ISM preserves its tree-size priority when scheduling ready work. | [PlanGraph.order](ISM/CommandLine/PlanGraph.cr) |
-| Best-first search | Explore authorised cyclic groups locally. Prefer fewer temporary builds, then fewer disabled options. Skip states already examined. | [CodependencyPlan](ISM/CommandLine/CodependencyPlan.cr) |
+| Iterative Tarjan algorithm | Find strongly connected components in linear time in the number of nodes and edges. Explicit stacks avoid recursive graph traversal. | [PlanGraph](ISM/PlanGraph/PlanGraph.cr) |
+| Packed bitsets and population counts | Each bit represents a reachable dependency. Bitwise unions combine shared branches, so a library reached along two paths counts once. ISM releases a mask after its last consumer. | [PlanGraph.weights](ISM/PlanGraph/PlanGraph.cr) |
+| Kahn’s topological sort | ISM queues nodes whose prerequisites are satisfied. When a node finishes, only its dependants need a readiness update. ISM preserves its tree-size priority when scheduling ready work. | [PlanGraph.order](ISM/PlanGraph/PlanGraph.cr) |
+| Best-first search | Explore authorised cyclic groups locally. Prefer fewer temporary builds, then fewer disabled options. Skip states already examined. | [CodependencyPlan](ISM/CommandLine/CodependencyPlan/CodependencyPlan.cr) |
 | Build fingerprints | Compare effective variables and selected providers with the saved build. This helps identify which builds a settings change affects. | [SoftwarePreferences](ISM/CommandLine/SoftwarePreferences.cr) |
 
 The linear bound applies to finding graph components. Resolving complex option conflicts and searching for a valid bootstrap order can take longer. A first run after changing ports can also cost more than a repeated calculation.
@@ -362,7 +388,7 @@ Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on th
 ## Installation checks and security boundaries
 
 1. **Review the plan.** Check the exact releases and advisories. Advisory policy controls how ISM handles outstanding findings.
-2. **Analyse the installer.** The [installer analyser](ISM/InstallerAnalyser.cr) parses Crystal syntax before confirmation. It checks permitted calls, rejects direct access to restricted interfaces and reports the source location. ISM reuses the reviewed installer snapshot for task generation.
+2. **Analyse the installer.** The [installer analyser](ISM/InstallerAnalyser/InstallerAnalyser.cr) parses Crystal syntax before confirmation. It checks permitted calls, rejects direct access to restricted interfaces and reports the source location. ISM reuses the reviewed installer snapshot for task generation.
 3. **Check inputs.** ISM checks source and patch evidence during installation. Declaring a CVE on a local patch alone cannot establish that a correction is trusted. Review the patch and the advisory together.
 4. **Build in the workspace.** Installer helpers distinguish source, work, build and staged paths. Local tools require declarations. Command checks report missing tools in the execution environment. Build preferences are kept out of privileged helper exports.
 5. **Check ownership before publication.** ISM checks the target path and existing ownership, applies security metadata and records installed files. Configuration editing checks for changes before saving. Resource locks coordinate readers and writers.
@@ -377,9 +403,9 @@ ISM checks advisories supplied by your ports. A dependency can trigger a warning
 ism software Python-3.13.0 showvulnerabilities
 ```
 
-![Interactive warning for Python and Musl showing severity, patch status, corrected releases and a yellow confirmation question.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/SecurityWarning.png)
+![Python advisory with the affected version, severity and corrective releases](Documentation/README/Vulnerabilities.png)
 
-*This test plan simulates missing Musl patches. The warning groups findings by package. Answering yes approves only this plan.*
+This example uses the test catalogue. Run `ism software Python showvulnerabilities` without a version to see each release separately. ISM lists the advisory under every affected release, even when several releases share the same identifier.
 
 **Severity** rates the issue. **Status** tells you whether the selected release still needs a fix. The **minimum severity** sets the threshold for action, from low through medium and high to critical. The **policy** determines what happens next.
 
@@ -511,7 +537,7 @@ A security map sets the default owner, group and permissions for files and direc
 ism software Python showsecuritymap
 ```
 
-![Python security map showing default ownership, file and directory modes, and executable path patterns.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/SecurityMap.png)
+![Python security map with ownership, permissions and file patterns](Documentation/README/SecurityMap.png)
 
 In this map, regular files default to `0644`. Only the owner can write, and nobody gets execute permission. Files matching `/usr/lib/python/*/bin/*` receive `0755` so everyone can run them.
 
@@ -560,3 +586,10 @@ Run `ism` to list commands. For usage and examples, put `help` before the comman
 ism help software search
 ism help kernel search
 ```
+
+
+## Find your way around the source
+
+Start with [Main.cr](Main.cr) and [RequiredLibraries.cr](RequiredLibraries.cr). Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
+
+The command tree follows the same rule. [Software search](ISM/Option/Software/Search/Search.cr) lists matches and [Software show](ISM/Option/Software/Show/Show.cr) opens a single record. Both use the [shared terminal interface](ISM/Core/Interface/Interface.cr) for consistent spacing, colours and wrapping.

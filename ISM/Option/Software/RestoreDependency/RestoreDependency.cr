@@ -1,23 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class RestoreDependency < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-rsd"
-                    LongText = "restoredependency"
-                    Description = "Remove a local exclusion in the same scope where it was created."
-                    Usage = "#{CommandLine::Default::Name} software [name] restoredependency [dependency]"
-                    Examples = Array(String){
-                        "#{CommandLine::Default::Name} software Libreoffice restoredependency Postgresql",
-                        "#{CommandLine::Default::Name} software Libreoffice-25.8.3-r2 restoredependency Postgresql"
-                    }
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -37,9 +21,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

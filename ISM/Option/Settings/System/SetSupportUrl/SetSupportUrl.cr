@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetSupportUrl < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-ssu"
-                        LongText = "setsupporturl"
-                        Description = "Set the support URL for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setsupporturl [supporturl]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setsupporturl https://example.org/support"}
-                        SetText = "Setting the system support url to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemSupportUrl(relatedToChroot: false)
                         Ism.settings.setSystemSupportUrl(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemSupportUrl(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

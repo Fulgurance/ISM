@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetSecurityPolicy < CommandLine::Option
-
-                    module Default
-
-                        SetText = "Setting the chroot security policy to %s"
-                        ShortText = "-sp"
-                        LongText = "setsecuritypolicy"
-                        Description = "Set the chroot security policy to disabled, permissive, interactive or strict."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setsecuritypolicy [policy]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setsecuritypolicy strict"}
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,19 +14,16 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.securityPolicy
                         Ism.settings.setSecurity(chroot: true, policy: ARGV.last)
-                        Core::Notification.runningProcess(Default::SetText % ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.securityPolicy, chroot: true)
                     rescue exception : ArgumentError
                         Core::Notification.error(message: exception.message.to_s, error: nil)
                         Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

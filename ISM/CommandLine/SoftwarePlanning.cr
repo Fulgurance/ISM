@@ -1,18 +1,5 @@
-require "./PlanGraph"
-require "./CodependencyPlan"
 module ISM
-
     class CommandLine
-
-        # One solve has a fixed root set, catalogue, component configuration and security review.
-        # Reuse bindings only for the same effective options and selected providers.
-        private class ExpansionCache
-            alias Signature = Tuple(String, Array(String), Array(String))
-            alias Binding = Tuple(Hash(String, String), String, Array(String))
-            getter bindings = Hash(Signature, Binding).new
-            getter branches = Hash(Tuple(Signature, String), Array(Software::Dependency)).new
-            getter stable = Hash(String, Tuple(Array(String), Software::Information, Array(Software::Dependency))).new
-        end
 
         @orderedBranches : Hash(String, Array(Software::Dependency))?
 
@@ -67,6 +54,7 @@ module ISM
 
                 if selected != choices || reused != optionPlan.reused
                     reused.each_key { |request| resolvedVersions.delete(request) }
+
                     reused = optionPlan.reused
                     resolvedVersions.merge!(reused)
                     choices = selected
@@ -84,6 +72,7 @@ module ISM
                 end
 
                 validated = validateDependencies(plan, invalid, allowSkipUnavailable, checkPackageChoices)
+
                 # The task must see the same approved releases as the completed plan.
                 if @dependencyGraph && @planningSoftware && !allowSkipUnavailable && !validated.empty?
                     @securityVersions.merge!(reused)
@@ -105,11 +94,13 @@ module ISM
             progress = @softwareCalculation
             dependencyHash = Hash(String, Software::Information).new
             currentDependencies = softwares.map { |entry| entry.toSoftwareDependency}
+
             nextDependencies = Array(Software::Dependency).new
             invalidDependencies = Array(Software::Information).new
             providerConflict = nil
             processedRequests = Set(Tuple(String, Array(String))).new
             rootsByKey = softwares.to_h { |software| {software.hiddenName, software} }
+
             rootKeys = rootsByKey.keys.to_set
 
             loop do
@@ -130,6 +121,7 @@ module ISM
 
                     options = dependency.options
                     sorted = options.size < 2 ? options : options.sort
+
                     resolvedVersion = dependency.providerVersion
 
                     if resolvedVersion.empty?
@@ -154,6 +146,7 @@ module ISM
                     if previous = cache.stable[key]?
                         if !dependencyHash.has_key?(key) && previous[0] == options
                             node = previous[1]
+
                             progress.try &.checked(key: key)
                             optionPlan.apply(key, node, dependency)
                             dependencyHash[key] = node
@@ -256,6 +249,7 @@ module ISM
             unless includeInstalled && @planningSoftware
                 return node.dependencies(deep, includeInstalled: includeInstalled)
             end
+
             signature = {bindingKey(node, key), node.providerFingerprint}
             cache.branches[signature] ||= node.dependencies(deep, includeInstalled: true).map(&.clone)
         rescue ismFailure
@@ -276,6 +270,7 @@ module ISM
             unless @planningSoftware
                 return nil
             end
+
             signature = bindingKey(software, software.hiddenName)
             direct = software.installedChoiceDependencies
 
@@ -283,6 +278,7 @@ module ISM
                 software.providerSelections.clear
                 software.providerSelections.merge!(binding[0])
                 software.providerFingerprint = binding[1]
+
                 direct.each_with_index { |item, index| item.providerVersion = binding[2][index] }
             else
                 resolveBuildEnvironment(software)
@@ -442,6 +438,7 @@ module ISM
 
             plan.each_with_index do |(key, software), i|
                 progress.try &.buildTree(software: software, remaining: plan.size - i - 1, planned: plan.size)
+
                 ids[key] ||= ids.size
                 dependencies = @orderedBranches.try(&.[key]?) || software.dependencies(includeInstalled: true)
 
@@ -452,20 +449,27 @@ module ISM
                         target
                     end
                 end.uniq!
+
                 links[key].each { |target| ids[target] ||= ids.size }
                 progress.try &.treeBuilt
             end
             progress.try &.orderPlan(planned: plan.size)
+
             nodes = ids.keys.map { |key| plan[key] }
+
             edges = ids.keys.map { |key| links[key].map { |target| ids[target] } }
+
             groups = PlanGraph.components(edges) { playCalculationAnimation }
+
             weights = PlanGraph.weights(edges, groups) { playCalculationAnimation }
 
             groups.each do |group|
                 if group.size == 1 && !edges[group.first].includes?(group.first)
                     next
                 end
+
                 members = group.map { |i| nodes[i] }
+
                 steps = CodependencyPlan.new(self, members).solve
 
                 unless steps
@@ -475,6 +479,7 @@ module ISM
                 # Original IDs always identify the complete release. Only the
                 # local sequence can consume an intermediate variant.
                 external = group.to_h { |id| {id, edges[id].reject { |dep| group.includes?(dep) }} }
+
                 previous = nil
 
                 steps.each do |step|
@@ -488,11 +493,13 @@ module ISM
                         weights << weights[full] - 1
                         edges << [] of Int32
                     end
+
                     edges[id] = external[full].dup
 
                     if previous
                         edges[id] << previous
                     end
+
                     previous = id
                 end
 
@@ -509,6 +516,7 @@ module ISM
                     end
                 end
             end
+
             ordered = PlanGraph.order(edges, weights) { playCalculationAnimation }
 
             unless ordered
@@ -534,7 +542,9 @@ module ISM
             @dependencyGraph = Software::DependencyGraph::Plan.new(roots: roots)
             softwareHash = getRequiredDependencies(roots, allowRebuild: true)
             installed = completedInstalledSoftwares.reject(&.passEnabled)
+
             installedByName = installed.group_by(&.fullName)
+
             reverseLinks = nil
 
             if softwareHash.values.any? { |software| !software.passEnabled && installedByName.has_key?(software.fullName) }
@@ -570,6 +580,7 @@ module ISM
                     resolveBuildEnvironment(software)
                 end
             end
+
             order = orderDirect(softwareHash)
 
             if reverseLinks
@@ -624,6 +635,7 @@ module ISM
                                        installedByName : Hash(String, Array(ISM::Software::Information)),
                                        reverseLinks : Hash(String, Array(ISM::Software::Information))) : Tuple(Array(ISM::Software::Information), Set(Tuple(String, String)))
             pending = plan.reject(&.passEnabled)
+
             queued = pending.map(&.fullVersionName).to_set
             retiring = @versionReplacements.values.to_set
             rebuilds = [] of ISM::Software::Information
@@ -633,6 +645,7 @@ module ISM
             while index < pending.size
                 incoming = pending[index]
                 index += 1
+
                 if previous = installedByName[incoming.fullName]?
                     incomingVersion = SemanticVersion.parse(incoming.version)
 
@@ -708,8 +721,11 @@ module ISM
             end
 
             inventory = plan.group_by { |software| software.fullName.downcase }
+
             byIdentity = plan.to_h { |software| {software.fullVersionName, software} }
+
             after = Hash(String, Set(String)).new { |hash, key| hash[key] = Set(String).new }
+
             before = Hash(String, Set(String)).new { |hash, key| hash[key] = Set(String).new }
 
             plan.each do |consumer|
@@ -728,6 +744,7 @@ module ISM
             end
 
             ready = plan.select { |software| before[software.fullVersionName].empty? }.map(&.fullVersionName)
+
             emitted = Set(String).new
             ordered = [] of ISM::Software::Information
             index = 0
@@ -830,7 +847,9 @@ module ISM
             unless @pendingSoftwareInstallations.empty?
                 raise ArgumentError.new(FavouriteGroup::Default::PendingCleanup)
             end
+
             byVersion = @installedSoftwares.to_h { |software| {software.fullVersionName, software} }
+
             pending = configuredRemovalComponents
             inventory = installedRemovalInventory(components: pending)
 
@@ -923,6 +942,7 @@ module ISM
             if !dependency.providerVersion.empty?
                 versions = versions.select { |software| software.version == dependency.providerVersion }
             end
+
             requirement = dependency.versionDescriptor.lchop('=')
 
             if requirement.includes?('<') || requirement.includes?('>')
@@ -962,17 +982,20 @@ module ISM
                 if incoming.passEnabled
                     next
                 end
+
                 target = incoming.fullVersionName
 
                 if previous = @pendingReplacements[target]?
                     @versionReplacements[target] = previous
                     next
                 end
+
                 releases = installed[incoming.fullName]?
 
                 unless releases
                     next
                 end
+
                 prior = releases.find { |old| old.slot == incoming.slot || old.slot.empty? || incoming.slot.empty? }
 
                 unless prior && prior.version != incoming.version
@@ -981,6 +1004,7 @@ module ISM
                 if automatic && SemanticVersion.parse(prior.version) > SemanticVersion.parse(incoming.version)
                     next
                 end
+
                 @versionReplacements[target] = prior.fullVersionName
             end
         rescue ismFailure
@@ -1001,6 +1025,7 @@ module ISM
             # The last build of each release is the one left installed.
             incoming = plan.reject(&.passEnabled).to_h { |entry| {entry.fullVersionName, entry} }.values
             retainedSlots = completedInstalledSoftwares.reject { |item| item.passEnabled || @versionReplacements.has_value?(item.fullVersionName) }
+
             (retainedSlots + incoming).uniq(&.fullVersionName).group_by(&.fullName).each do |name, releases|
                 if releases.size < 2
                     next
@@ -1010,6 +1035,7 @@ module ISM
                 end
             end
             incoming.each { |entry| @registry.checkPlan(entry) }
+
             installedNames = completedInstalledSoftwares.reject { |entry| entry.passEnabled }.map { |entry| entry.fullVersionName }.to_set
 
             changes = incoming.select do |entry|
@@ -1031,8 +1057,11 @@ module ISM
 
             installed = completedInstalledSoftwares
             retained = installed.reject { |entry| removed.includes?(entry.fullVersionName) || identities.includes?(entry.fullVersionName) }
+
             original = installed.group_by { |entry| entry.fullName.downcase }
+
             projected = (retained + incoming).group_by { |entry| entry.fullName.downcase }
+
             changedNames = changes.map { |entry| entry.fullName.downcase }.to_set
 
             (retained + incoming).each do |consumer|
@@ -1076,6 +1105,7 @@ module ISM
                 end
 
                 eligible = permitted(available).versions.select { |candidate| candidate.slot == slot }
+
                 available = AvailableSoftware.new(available.port, available.name, eligible)
 
                 if available.versions.empty?
@@ -1083,12 +1113,14 @@ module ISM
                 end
 
                 latest = releases.max_by { |entry| SemanticVersion.parse(entry.version) }
+
                 greatest = available.greatestVersion
                 review = @securityAssessment
 
                 if review
                     greatest = review.prefer(available: available, selected: greatest, minimum: SemanticVersion.parse(latest.version))
                 end
+
                 upgrading = false
 
                 if SemanticVersion.parse(latest.version) < SemanticVersion.parse(greatest.version) && !softwareIsInstalled(greatest)
@@ -1143,5 +1175,4 @@ module ISM
         end
 
     end
-
 end

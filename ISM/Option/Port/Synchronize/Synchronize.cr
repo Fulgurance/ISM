@@ -1,36 +1,7 @@
 module ISM
-
     module Option
-
         class Port
-
             class Synchronize < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-sy"
-                    LongText = "synchronize"
-                    Description = "Refresh the software catalogue from remote ports and local directories."
-                    Usage = "#{CommandLine::Default::Name} port synchronize"
-                    Examples = Array(String){"#{CommandLine::Default::Name} port synchronize"}
-                    SynchronizationTitle = "Port synchronization: "
-                    SynchronizationDoneText = "Done!"
-                    SynchronizedText = "The database is synchronized"
-                    SynchronizationFailedText = "Failed!"
-                    PortFailureReasonText = "%s\nReason: %s"
-                    LocalPortFailureReasonText = "%s from %s\nReason: %s"
-                    GitAccessAdvicePattern = /Please make sure you have the correct access rights(?:\r?\n| )and the repository exists\./
-                    UnknownSynchronizationFailureText = "No further details were reported."
-                    NewPortsText = "New port checkouts:"
-                    DeletedPortsText = "Removed port checkouts:"
-                    OpenedPortsText = "Opened ports:"
-                    LocalPortsText = "Local ports:"
-                    RemotePortsText = "Remote ports:"
-                    TotalSynchronizedPortsText = "Synchronized ports:"
-                    FailedPortsText = "Failed ports:"
-                    TotalAvailableSoftwaresText = "Available %s:"
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -100,14 +71,16 @@ module ISM
                                         synchronizedPorts : Array(String))
                     successful = synchronizedPorts.to_set
                     localCount = ports.count { |port| port.local? }
+
                     remoteCount = ports.size - localCount
                     failed = ports.reject { |port| successful.includes?(port.name) }
+
                     addedCount = currentCheckouts.keys.count { |name| !previousCheckouts.has_key?(name) }
+
                     removedCount = previousCheckouts.keys.count { |name| !currentCheckouts.has_key?(name) }
 
                     showSynchronizationResult(failed: failed)
-
-                    puts
+                    Core::Display.heading(text: Default::Heading)
                     showCount(Default::NewPortsText, addedCount, Core::Colour::Default::Green)
                     showCount(Default::DeletedPortsText, removedCount, removedCount.zero? ? Core::Colour::Default::DarkGray : Core::Colour::Default::Amber)
                     showCount(Default::OpenedPortsText, ports.size, Core::Colour::Default::Purple)
@@ -127,7 +100,7 @@ module ISM
                 end
 
                 private def showCount(label : String, count : Int32, colour : Core::Colour::Value)
-                    puts "#{label.colorize(Core::Colour::Default::White)} #{count.colorize(colour)}"
+                    Core::Interface.field(label: label.rstrip(':'), value: count, colour: colour)
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
@@ -138,7 +111,6 @@ module ISM
                     if failed.empty?
                         Core::Notification.calculationResult(title: Default::SynchronizationTitle, text: Default::SynchronizationDoneText, success: true, fitToTerminal: false)
                         puts
-                        puts Default::SynchronizedText.colorize(ISM::Core::Colour::Default::Green).to_s
                     else
                         Core::Notification.calculationResult(title: Default::SynchronizationTitle, text: Default::SynchronizationFailedText, success: false, fitToTerminal: false)
                         puts
@@ -183,9 +155,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

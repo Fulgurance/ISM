@@ -1,22 +1,7 @@
 module ISM
-
     module Option
-
         class Plan
-
             class Clean < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-c"
-                    LongText = "clean"
-                    Description = "Review and remove unneeded software."
-                    CannotClean = "Cleanup cannot start"
-                    Reason = "ISM cannot determine what to keep without explicit requests or installed component providers."
-                    Usage = "#{CommandLine::Default::Name} plan clean"
-                    Examples = Array(String){"#{CommandLine::Default::Name} plan clean"}
-
-                end
 
                 def initialize
                     super(  shortText: Default::ShortText,
@@ -60,9 +45,6 @@ module ISM
                 end
 
             end
-
         end
-        
     end
-
 end

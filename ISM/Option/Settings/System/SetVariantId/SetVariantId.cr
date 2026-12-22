@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetVariantId < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-svai"
-                        LongText = "setvariantid"
-                        Description = "Set the variant ID for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setvariantid [variantid]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setvariantid desktop"}
-                        SetText = "Setting the system variant id to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemVariantId(relatedToChroot: false)
                         Ism.settings.setSystemVariantId(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemVariantId(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

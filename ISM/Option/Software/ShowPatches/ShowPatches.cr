@@ -1,25 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class ShowPatches < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-sp"
-                    LongText = "showpatches"
-                    Description = "Show patch details and installation records. A name alone selects the latest available version."
-                    Usage = "#{CommandLine::Default::Name} software showpatches [softwarename]"
-                    Examples = Array(String){
-                        "#{CommandLine::Default::Name} software showpatches Python",
-                        "#{CommandLine::Default::Name} software showpatches Python-3.13.0"
-                    }
-                    Unknown = "No software matches %s."
-                    Failure = "Cannot read patches for %s. %s"
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -73,6 +55,7 @@ module ISM
 
                     software = ShowPatches.resolve(request: ARGV[2])
                     installed = Ism.installedSoftwares.find { |entry| entry.fullVersionName == software.fullVersionName }
+
                     verified = Core::Notification.showPatches(software: software, installed: installed)
 
                     if !verified
@@ -84,9 +67,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

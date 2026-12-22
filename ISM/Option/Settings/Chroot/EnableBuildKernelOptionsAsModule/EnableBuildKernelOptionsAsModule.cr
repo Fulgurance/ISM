@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class EnableBuildKernelOptionsAsModule < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-ebkoam"
-                        LongText = "enablebuildkerneloptionsasmodule"
-                        Description = "Enable the preference for loadable modules for the chroot. Explicit requirements take priority."
-                        Usage = "#{CommandLine::Default::Name} settings chroot enablebuildkerneloptionsasmodule"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot enablebuildkerneloptionsasmodule"}
-                        SetText = "Enabling the preference for building kernel options as loadable modules for the chroot"
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -28,18 +13,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.buildKernelOptionsAsModule
                         Ism.settings.setChrootBuildKernelOptionsAsModule(true)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.buildKernelOptionsAsModule, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

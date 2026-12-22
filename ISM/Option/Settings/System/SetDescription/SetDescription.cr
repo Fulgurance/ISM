@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetDescription < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sd"
-                        LongText = "setdescription"
-                        Description = "Set the description for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system setdescription [description]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system setdescription \"My Linux Distribution\""}
-                        SetText = "Setting the system description to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemDescription(relatedToChroot: false)
                         Ism.settings.setSystemDescription(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemDescription(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

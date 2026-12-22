@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetCodeName < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-scn"
-                        LongText = "setcodename"
-                        Description = "Set the code name for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setcodename [codename]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setcodename Aurora"}
-                        SetText = "Setting chroot system code name to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemCodeName
                         Ism.settings.setChrootSystemCodeName(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemCodeName, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

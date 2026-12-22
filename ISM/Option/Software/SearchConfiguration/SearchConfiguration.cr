@@ -2,13 +2,6 @@ module ISM
     module Option
         class Software
             class SearchConfiguration < CommandLine::Option
-                module Default
-                    ShortText = "-sec"
-                    LongText = "searchconfiguration"
-                    Description = "Find configuration by software, file, keyword or description."
-                    Usage = "#{CommandLine::Default::Name} software [optional software] searchconfiguration [query]"
-                    Examples = ["#{CommandLine::Default::Name} software Openssh searchconfiguration MaxAuthTries"]
-                end
 
                 def initialize
                     super(Default::ShortText, Default::LongText, Default::Description, usage: Default::Usage,

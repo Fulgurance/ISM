@@ -55,6 +55,7 @@ begin
                 resourceLock = ISM::Core::OperationGuard.acquireResource(resource: resource,
                                                                          shared: !readResources.nil?,
                                                                          inherit: readResources.nil?)
+
                 if !resourceLock
                     ISM::Core::Notification.operationBusy(resource: resource)
                     exit ISM::Core::ExitCode::OperationBusy

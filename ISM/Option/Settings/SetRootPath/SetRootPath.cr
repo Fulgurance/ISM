@@ -1,21 +1,7 @@
 module ISM
-
     module Option
-
         class Settings
-
             class SetRootPath < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-srp"
-                    LongText = "setrootpath"
-                    Description = "Set the installation root directory."
-                    Usage = "#{CommandLine::Default::Name} settings setrootpath [path]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} settings setrootpath /mnt/ism"}
-                    SetText = "Setting the root path to "
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -36,17 +22,15 @@ module ISM
                             path = "#{path}/"
                         end
 
+                        previous = Ism.settings.rootPath
                         Ism.settings.setRootPath(path)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{path}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.rootPath, chroot: false)
                     end
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
 
             end
-
         end
-        
     end
-
 end

@@ -1,50 +1,5 @@
 module ISM
-
     class CommandLine
-
-        module SecurityText
-
-            Policy = "Policy"
-            Threshold = "     Minimum severity   "
-            Advisory = "Advisory"
-            Severity = "Severity"
-            ScoreLabel = "     CVS Score   "
-            Date = "Published"
-            Issue = "Issue"
-            Fix = "Fixed in"
-            Parent = "Required by"
-            Reference = "Reference"
-            RequiredPatches = "Patches"
-            Warning = "Security vulnerabilities detected"
-            Refused = "Installation blocked by the security policy. No software was installed."
-            Question = "Proceed despite the listed vulnerabilities?"
-            Accepted = "    Permission applies only to this installation plan."
-            Missing = "No advisory catalogue available"
-            Empty = "No applicable advisory declared"
-            Vulnerable = "Vulnerable"
-            ReviewReason = "Reason"
-            ReviewLabel = "Status"
-            Review = "Correction requires verification"
-            Planned = "Source verification pending"
-            Patched = "Verified patch recorded"
-            Details = "    %s    Severity: %s    Status: %s"
-            IdentifierWidth = 14
-            SeverityWidth = 8
-            SeverityCount = "    %s: %d"
-            Summary = "%d installed versions checked, %d affected, %d unresolved advisories, %d corrected, %d without a catalogue."
-            Published = "    Published: %s"
-            Patches = "    Required patches: %s"
-            Source = "    Reference: %s"
-            Fixed = "    Corrected releases: %s"
-            Score = "    CVS Score: %s"
-
-            AmbiguousAddition = "Multiple sources match %s. Specify the port and version."
-            AdditionRefused = "The security policy blocked the additional source %s."
-            Unknown = "No software matches %s."
-            Cause = "    %s"
-
-
-        end
 
         def beginSecurityPlanning
             @planningSoftware = true
@@ -66,7 +21,9 @@ module ISM
             installed = completedInstalledSoftwares.reject do |entry|
                 @versionReplacements.has_value?(entry.fullVersionName)
             end.group_by { |entry| entry.fullName.downcase }
+
             planned = plan.group_by { |entry| entry.fullName.downcase }
+
             parents = Hash(String, String).new
 
             plan.each do |consumer|
@@ -78,12 +35,14 @@ module ISM
             end
 
             subjects = plan.map { |entry| {entry, false, parents.fetch(entry.hiddenName, "")} }
+
             seen = plan.map { |entry| entry.hiddenName }.to_set
             index = 0
 
             while index < subjects.size
                 software = subjects[index][0]
                 index += 1
+
                 software.installedChoiceDependencies.each do |dependency|
                     candidates = installedRemovalMatches(dependency: dependency, inventory: planned)
 
@@ -274,6 +233,7 @@ module ISM
 
                     version
                 end.uniq
+
                 if releases.size != 1
                     raise ArgumentError.new(SecurityText::AmbiguousAddition % name)
                 end
@@ -426,33 +386,36 @@ module ISM
             end
 
             severity = severityColour(entry.severity)
-            identifier = entry.id.ljust(SecurityText::IdentifierWidth).colorize(Core::Colour::Default::Purple)
-            level = entry.severity.ljust(SecurityText::SeverityWidth).colorize(severity)
-            puts SecurityText::Details % {identifier, level, status.colorize(colour)}
-            puts SecurityText::Cause % entry.title.colorize(Core::Colour::Default::Green)
+            puts
+            Core::Display.field(label: Core::Interface::Default::Advisory, value: entry.id, colour: Core::Colour::Default::Purple)
+            Core::Display.field(label: Core::Interface::Default::Status, value: status, colour: colour)
+            Core::Display.field(label: Core::Interface::Default::Severity, value: entry.severity.capitalize, colour: severity)
 
-            if !entry.description.empty?
-                puts SecurityText::Cause % entry.description.colorize(Core::Colour::Default::Green)
+            unless entry.score.empty?
+                Core::Display.field(label: Core::Interface::Default::Score, value: entry.score, colour: Core::Colour::Default::Amber)
             end
 
-            if !entry.date.empty?
-                puts SecurityText::Published % entry.date.colorize(Core::Colour::Default::Blue)
+            unless entry.fixedVersions.empty?
+                Core::Display.field(label: Core::Interface::Default::Fix, value: entry.fixedVersions.join(", "), colour: Core::Colour::Default::Green)
             end
 
-            if !entry.requiredPatches.empty?
-                puts SecurityText::Patches % entry.requiredPatches.join(", ") { |value| value.colorize(Core::Colour::Default::Purple).to_s }
+            unless entry.date.empty?
+                Core::Display.field(label: Core::Interface::Default::Published, value: entry.date, colour: Core::Colour::Default::White)
             end
 
-            if !entry.score.empty?
-                puts SecurityText::Score % entry.score.colorize(severity)
+            unless entry.requiredPatches.empty?
+                Core::Display.field(label: Core::Interface::Default::Patches, value: entry.requiredPatches.join(", "), colour: Core::Colour::Default::Green)
             end
 
-            if !entry.fixedVersions.empty?
-                puts SecurityText::Fixed % entry.fixedVersions.join(", ") { |value| value.colorize(Core::Colour::Default::Green).to_s }
+            puts
+            Core::Interface.paragraph(text: entry.title)
+
+            unless entry.description.empty?
+                Core::Interface.paragraph(text: entry.description)
             end
 
-            if !entry.referenceUrl.empty?
-                puts SecurityText::Source % entry.referenceUrl.colorize(Core::Colour::Default::Lavender)
+            unless entry.referenceUrl.empty?
+                Core::Display.field(label: Core::Interface::Default::Reference, value: entry.referenceUrl, colour: Core::Colour::Default::Lavender)
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -460,6 +423,7 @@ module ISM
 
         # Audit uses recorded patches, even when the currently available recipe has changed.
         def auditSecurity
+            Core::Display.heading(text: Core::Interface::Default::Audit)
             review = Core::Security::Assessment.new(settings: @settings)
             installed = completedInstalledSoftwares
             exposed = 0
@@ -483,7 +447,8 @@ module ISM
                         corrected += 1
                     else
                         if exposed == before
-                            puts "    #{software.colouredFullVersionName}"
+                            puts
+                            Core::Notification::CatalogueDisplay.title(software: software)
                             affected += 1
                         end
 
@@ -504,12 +469,16 @@ module ISM
                 end
             end
 
-            puts SecurityText::Summary % {installed.size, affected, exposed, corrected, missing}
+            Core::Interface.field(label: Core::Interface::Default::Checked, value: installed.size, colour: Core::Colour::Default::White)
+            Core::Interface.field(label: Core::Interface::Default::Affected, value: affected, colour: Core::Colour::Default::Amber)
+            Core::Interface.field(label: Core::Interface::Default::Exposed, value: exposed, colour: Core::Colour::Default::SoftRed)
+            Core::Interface.field(label: Core::Interface::Default::Corrected, value: corrected, colour: Core::Colour::Default::Green)
+            Core::Interface.field(label: Core::Interface::Default::Missing, value: missing, colour: Core::Colour::Default::White)
             levels = Core::Security::Vulnerability::Default::Levels.reverse
             levels << Core::Security::Vulnerability::Default::Unknown
             levels.each do |level|
                 if totals[level] > 0
-                    puts SecurityText::SeverityCount % {level.capitalize, totals[level]}
+                    Core::Interface.field(label: level.capitalize, value: totals[level], colour: severityColour(level))
                 end
             end
         rescue ismFailure
@@ -518,6 +487,7 @@ module ISM
 
         # Show every matching installed release plus the versions still in the port.
         def showVulnerabilities(request : String)
+            Core::Interface.title(label: Core::Interface::Default::Vulnerabilities)
             review = Core::Security::Assessment.new(settings: @settings)
             installed = completedInstalledSoftwares
             all = installed + @softwares.flat_map { |available| available.versions }
@@ -534,11 +504,17 @@ module ISM
 
             matches.uniq { |entry| entry.fullVersionName }.each do |software|
                 puts
-                Core::Notification::CatalogueDisplay.title(software)
+                Core::Notification::CatalogueDisplay.title(software: software)
                 entries = review.relevant(software: software)
 
                 if entries.empty?
-                    puts review.catalogue(software: software).empty? ? SecurityText::Missing : SecurityText::Empty
+                    selection = SecurityText::Empty
+
+                    if review.catalogue(software: software).empty?
+                        selection = SecurityText::Missing
+                    end
+
+                    Core::Interface.paragraph(text: selection)
                 end
 
                 recorded = installed.any? { |item| item.fullVersionName == software.fullVersionName }
@@ -558,7 +534,6 @@ module ISM
                         end
                     end
 
-                    puts
                     showAdvisory(entry: entry, status: status)
 
                     if state == :review

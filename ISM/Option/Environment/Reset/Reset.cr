@@ -1,17 +1,7 @@
 module ISM
-
     module Option
-
         class Environment
-
             class Reset < Action
-                module Default
-                    ShortText = "-r"
-                    LongText = Environment::Default::Reset
-                    Description = "Restore automatic selection."
-                    Usage = "ism environment reset [variable]"
-                    MinimumArguments = 1
-                end
 
                 def initialize
                     super(shortText: Default::ShortText, longText: Default::LongText, description: Default::Description,
@@ -26,9 +16,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

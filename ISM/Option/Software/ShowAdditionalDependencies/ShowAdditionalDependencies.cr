@@ -1,20 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class ShowAdditionalDependencies < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-sad"
-                    LongText = "showadditionaldependencies"
-                    Description = "List local dependencies and their scope."
-                    Usage = "#{CommandLine::Default::Name} software [name] showadditionaldependencies"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software Firefox showadditionaldependencies"}
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -34,9 +21,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

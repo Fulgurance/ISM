@@ -1,20 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class ShowBlacklist < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-sbl"
-                    LongText = "showblacklist"
-                    Description = "List blocked software and versions."
-                    Usage = "#{CommandLine::Default::Name} software showblacklist"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software showblacklist"}
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -34,9 +21,6 @@ module ISM
                 end
 
             end
-
         end
-
     end
-
 end

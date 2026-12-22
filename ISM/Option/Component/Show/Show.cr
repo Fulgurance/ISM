@@ -1,9 +1,6 @@
 module ISM
-
     module Option
-
         class Component
-
             class Show < CommandLine::Option
                 def initialize
                     super(shortText: Component::Default::ShowShort, longText: Component::Default::Show, description: Component::Default::ShowDescription,
@@ -21,9 +18,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

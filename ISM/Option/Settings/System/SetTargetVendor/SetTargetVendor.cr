@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class System
-
                 class SetTargetVendor < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-stv"
-                        LongText = "settargetvendor"
-                        Description = "Set the target vendor for the system."
-                        Usage = "#{CommandLine::Default::Name} settings system settargetvendor [targetvendor]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings system settargetvendor pc"}
-                        SetText = "Setting system target vendor to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.systemTargetVendor(relatedToChroot: false)
                         Ism.settings.setSystemTargetVendor(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemTargetVendor(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

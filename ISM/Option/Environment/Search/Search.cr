@@ -1,17 +1,7 @@
 module ISM
-
     module Option
-
         class Environment
-
             class Search < Action
-                module Default
-                    ShortText = "-se"
-                    LongText = Environment::Default::Search
-                    Description = "Find variables and providers."
-                    Usage = "ism environment search [query]"
-                    MinimumArguments = 1
-                end
 
                 def initialize
                     super(shortText: Default::ShortText, longText: Default::LongText, description: Default::Description,
@@ -26,9 +16,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
             end
-
         end
-
     end
-
 end

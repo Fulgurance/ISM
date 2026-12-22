@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class EnableAutoBuildKernel < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-eabk"
-                        LongText = "enableautobuildkernel"
-                        Description = "Enable automatic kernel rebuilds when software requirements change for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot enableautobuildkernel"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot enableautobuildkernel"}
-                        SetText = "Enabling automatic kernel building for the chroot"
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -28,18 +13,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.autoBuildKernel
                         Ism.settings.setChrootAutoBuildKernel(true)
-                        ISM::Core::Notification.runningProcess(Default::SetText)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.autoBuildKernel, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

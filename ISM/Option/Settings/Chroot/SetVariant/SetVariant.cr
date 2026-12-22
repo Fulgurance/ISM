@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetVariant < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sva"
-                        LongText = "setvariant"
-                        Description = "Set the variant for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setvariant [variant]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setvariant Desktop"}
-                        SetText = "Setting chroot system variant to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.systemVariant
                         Ism.settings.setChrootSystemVariant(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemVariant, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

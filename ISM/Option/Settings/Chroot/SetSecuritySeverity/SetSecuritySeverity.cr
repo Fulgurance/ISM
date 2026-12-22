@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetSecuritySeverity < CommandLine::Option
-
-                    module Default
-
-                        SetText = "Setting the chroot security severity to %s"
-                        ShortText = "-ss"
-                        LongText = "setsecurityseverity"
-                        Description = "Set the chroot security severity to low, medium, high or critical."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setsecurityseverity [severity]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setsecurityseverity high"}
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,19 +14,16 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.securitySeverity
                         Ism.settings.setSecurity(chroot: true, severity: ARGV.last)
-                        Core::Notification.runningProcess(Default::SetText % ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.securitySeverity, chroot: true)
                     rescue exception : ArgumentError
                         Core::Notification.error(message: exception.message.to_s, error: nil)
                         Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetDefaultMirror < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-sdm"
-                        LongText = "setdefaultmirror"
-                        Description = "Set the mirror name for the chroot."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setdefaultmirror [mirror]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setdefaultmirror Uk"}
-                        SetText = "Setting the default mirror for the chroot to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.defaultMirror
                         Ism.settings.setChrootDefaultMirror(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.defaultMirror, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

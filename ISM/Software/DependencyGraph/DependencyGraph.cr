@@ -1,23 +1,7 @@
 module ISM
     class Software
-
         # A graph is an optional version index. Only live recipes supply dependencies.
         class DependencyGraph
-
-            module Default
-
-                Filename = "DependencyGraph.inf"
-                Header = "FORMATVERSION\n    2\nBRANCHES\n"
-                PreviousHeader = "FORMATVERSION\n    1\nINFORMATIONCHECKSUM\n    "
-                Limit = 1024 * 1024
-                Budget = 32 * Limit
-                TooLarge = "The graph exceeds the supported size."
-                SourceChanged = "Information.inf changed during generation. Run the command again."
-                InvalidDestination = "Choose a new output file or an existing dependency graph."
-                Progress = "Calculating dependencies ... "
-                Status = "%s  |  %d versions, %d branches  |  %ds"
-
-            end
 
             getter branches = 0
             getter versions = 0
@@ -75,11 +59,13 @@ module ISM
                     if dependency.port.starts_with?(':')
                         next
                     end
+
                     key = {dependency.fullName, dependency.versionDescriptor}
 
                     unless seen.add?(key)
                         next
                     end
+
                     available = Ism.getAvailableSoftware(userEntry: key[0])
                     inventory = DependencyGraph.inventory(available)
                     row = Reader.branch(old[key]?)
@@ -89,11 +75,13 @@ module ISM
                         ordered = candidates.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
                         row = {inventory, ordered.map(&.version).join(",")}
                     end
+
                     data = [key[0], key[1], row[0], row[1]].join("\t")
                     index.puts "#{data}\t#{Digest::SHA512.hexdigest(data)}"
                     if index.size > Default::Limit
                         raise ArgumentError.new(Default::TooLarge)
                     end
+
                     @branches += 1
                 end
                 if DependencyGraph.checksum(source) != checksum
@@ -120,10 +108,12 @@ module ISM
                         if header && header == index.to_s
                             return
                         end
+
                         valid = {Default::Header, Default::PreviousHeader}.any? do |signature|
                             file.rewind
                             existing.size >= signature.bytesize && file.read_string(signature.bytesize) == signature
                         end
+
                         unless valid
                             raise ArgumentError.new(Default::InvalidDestination)
                         end

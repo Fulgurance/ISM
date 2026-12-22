@@ -1,25 +1,8 @@
 module ISM
-
     module Option
-
         class Security
-
             class Keyring
-
                 class List < CommandLine::Option
-
-                    module Default
-
-                        KeyringOperationFailedText = "Keyring operation failed"
-
-                        ShortText = "-l"
-                        LongText = "list"
-                        Description = "List accepted public keys and their numbers."
-                        Usage = "#{CommandLine::Default::Name} security keyring list"
-                        Examples = Array(String){"#{CommandLine::Default::Name} security keyring list"}
-                        EmptyText = "The keyring is empty."
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -44,6 +27,8 @@ module ISM
 
                         entries = keyring.entries
 
+                        View.heading(text: Default::Heading)
+
                         if entries.empty?
                             puts Default::EmptyText
                             return
@@ -56,8 +41,7 @@ module ISM
                         entries.each_with_index do |entry, index|
                             puts
                             View.row(widths, {index + 1, entry.author, entry.email}, {Paint::Amber, Paint::Green, Paint::Lavender})
-                            puts "    Key URL"
-                            puts "      #{View.safe(entry.url).colorize(Paint::Purple)}"
+                            View.field(label: Core::Interface::Default::KeyUrl, value: entry.url, colour: Paint::Purple)
                         end
                         puts
 
@@ -68,11 +52,7 @@ module ISM
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end

@@ -1,26 +1,7 @@
 module ISM
-
     module Option
-
         class Software
-
             class SelectDependency < CommandLine::Option
-
-                module Default
-
-                    ShortText = "-sd"
-                    LongText = "selectdependency"
-                    Description = "Select one of the mutually exclusive dependencies."
-                    Usage = "#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"
-                    Examples = Array(String){"#{CommandLine::Default::Name} software [softwarename] selectdependency [dependencyname]"}
-                    NoMatchFound = "No match found with the database for "
-                    NoMatchFoundAdvice = "Try synchronizing the port database."
-                    SetText1 = "Enabling the dependency "
-                    SetText2 = " for the software "
-                    DependencyNoMatchFound1 = "No matching dependency named "
-                    DependencyNoMatchFound2 = " found for the software "
-
-                end
 
                 def initialize
                     super(  Default::ShortText,
@@ -39,8 +20,7 @@ module ISM
                         matchingSoftware = Ism.getSoftwareInformation(ARGV[1].downcase, allowSearchByNameOnly: true)
 
                         if matchingSoftware.fullName == ""
-                            puts "#{Default::NoMatchFound}#{ARGV[1].colorize(ISM::Core::Colour::Default::Green)}"
-                            puts Default::NoMatchFoundAdvice
+                            Core::Interface.paragraph(text: Core::Interface::Default::NoMatch % ARGV[1])
                             Ism.exitProgram(code: ISM::Core::ExitCode::SoftwareNotFound)
                         else
                             if ARGV[2] == @shortText || ARGV[2] == @longText
@@ -53,7 +33,13 @@ module ISM
                                 if matchingSoftware.selectUniqueDependency(dependency.fullName)
                                     matchingSoftware.saveSelection
 
-                                    ISM::Core::Notification.runningProcess(   "#{Default::SetText1}#{dependencyText}#{Default::SetText2}#{matchingSoftwareText}")
+                                    Core::Display.heading(text: Core::Interface::Default::Choice)
+                                    Core::Notification::CatalogueDisplay.title(software: matchingSoftware)
+                                    puts
+                                    Core::Display.field(label: Core::Interface::Default::Dependency, value: ARGV[3], colour: Core::Colour::Default::White)
+                                    Core::Interface.field(label: Core::Interface::Default::Status, value: Default::Status, colour: Core::Colour::Default::Green)
+                                    puts
+                                    Core::Display.field(label: Core::Interface::Default::Rebuild, value: Core::Interface::Default::RebuildHint % ARGV[1], colour: Core::Colour::Default::Green)
                                 else
                                     ISM::Core::Notification.error( "#{Default::DependencyNoMatchFound1}#{dependencyText}#{Default::DependencyNoMatchFound2}#{matchingSoftwareText}",nil)
                                     Ism.exitProgram(code: ISM::Core::ExitCode::MissingSelectedDependency)
@@ -69,9 +55,6 @@ module ISM
                 end
 
             end
-
         end
-        
     end
-
 end

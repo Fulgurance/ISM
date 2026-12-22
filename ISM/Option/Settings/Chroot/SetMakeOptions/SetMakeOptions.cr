@@ -1,23 +1,8 @@
 module ISM
-
     module Option
-
         class Settings
-
             class Chroot
-
                 class SetMakeOptions < CommandLine::Option
-
-                    module Default
-
-                        ShortText = "-smo"
-                        LongText = "setmakeoptions"
-                        Description = "Set parallel make jobs for the chroot. Use -j followed by the job count."
-                        Usage = "#{CommandLine::Default::Name} settings chroot setmakeoptions [-jN]"
-                        Examples = Array(String){"#{CommandLine::Default::Name} settings chroot setmakeoptions -j8"}
-                        SetText = "Setting chroot make options to "
-
-                    end
 
                     def initialize
                         super(  Default::ShortText,
@@ -29,18 +14,15 @@ module ISM
                     end
 
                     def start
+                        previous = Ism.settings.targetSecuritySettings.makeOptions
                         Ism.settings.setChrootMakeOptions(ARGV.last)
-                        ISM::Core::Notification.runningProcess("#{Default::SetText}#{ARGV.last}")
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.makeOptions, chroot: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
 
                 end
-
             end
-
         end
-
     end
-
 end
