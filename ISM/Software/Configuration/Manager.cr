@@ -100,30 +100,7 @@ class ISM::Software::Configuration
             ISM::Error.propagate(ismFailure)
         end
 
-        private def history(keyword : String?)
-            edits = @software.configurationHistory.select { |edit| !keyword || edit.keyword.downcase == keyword.downcase }
-
-            if edits.empty?
-                raise ArgumentError.new(Text::NoMatch)
-            end
-
-            title(@software)
-
-            edits.reverse_each do |edit|
-                puts
-                puts "  #{printable(edit.time).colorize(Paint::Green)}"
-                View.field(printable(edit.keyword), printable(edit.file), Paint::Purple)
-                View.field(Text::Requester, printable(edit.requester), Paint::Green)
-                View.field(label: Text::Origin, value: edit.automatic ? Text::Automatic : edit.requester, colour: Paint::Lavender)
-                View.field(Text::Previous, printable(edit.previous), Paint::White)
-                View.field(Text::Current, printable(edit.current), Paint::Green)
-                View.field(Text::Transaction, printable(edit.transaction), Paint::Amber)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def initialize(request : String)
+        def self.owner(request : String)
             name = request.downcase
 
             matches = Ism.completedInstalledSoftwares.select do |item|
@@ -135,7 +112,13 @@ class ISM::Software::Configuration
             unless matches.size == 1
                 raise ArgumentError.new(Text::Ambiguous)
             end
-            @software = matches.first
+            matches.first
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        def initialize(request : String)
+            @software = Manager.owner(request: request)
             path = Lifecycle.descriptor(@software)
 
             unless File.file?(path)
@@ -469,7 +452,6 @@ class ISM::Software::Configuration
         def run(action : Symbol, args : Array(String))
             case action
             when :show then show
-            when :history then history(keyword: args.first?)
             when :search then show(args[0])
             when :edit
                 title(@software)

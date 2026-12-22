@@ -524,6 +524,7 @@ module ISM
                         libraryReport: libraryReport,
                         restartReport: restartReport
                     )
+                    ISM::Software::Configuration::Evolution.summary
 
                     CODE
 

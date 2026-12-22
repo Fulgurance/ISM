@@ -2,7 +2,7 @@ module ISM
 
     module Option
 
-        class Software
+        class Plan
 
             class Clean < CommandLine::Option
 
@@ -19,9 +19,9 @@ module ISM
                 end
 
                 def initialize
-                    super(  Default::ShortText,
-                            Default::LongText,
-                            Default::Description,
+                    super(  shortText: Default::ShortText,
+                            longText: Default::LongText,
+                            description: Default::Description,
                             usage: Default::Usage,
                             examples: Default::Examples)
                 end
@@ -37,12 +37,12 @@ module ISM
 
                     if unneededSoftwares.size > 0
                         ISM::Core::Notification.softwareList(neededSoftwares: unneededSoftwares)
-                        ISM::Core::Notification.uninstallationQuestion(unneededSoftwares.size)
+                        ISM::Core::Notification.uninstallationQuestion(softwareNumber: unneededSoftwares.size)
 
                         userAgreement = Ism.getUserAgreement
 
                         if userAgreement
-                            Ism.uninstallSoftwares(unneededSoftwares)
+                            Ism.uninstallSoftwares(softwares: unneededSoftwares)
                             ISM::Software::InstallationCheckpoint.cleanObsolete
                         end
                     else
@@ -52,7 +52,7 @@ module ISM
                 rescue exception : ArgumentError
                     Ism.cleanCalculationAnimation
                     if exception.message == CommandLine::Default::InstalledRemovalNoRoots
-                        Core::Interface.problem(Default::CannotClean, Default::Reason, Plan::Default::ShowUsage)
+                        Core::Interface.problem(title: Default::CannotClean, message: Default::Reason, action: Plan::Default::ShowUsage)
                     else
                         ISM::Core::Notification.error(message: exception.message.to_s, error: nil)
                     end

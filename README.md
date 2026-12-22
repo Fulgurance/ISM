@@ -414,8 +414,22 @@ Modified files with ambiguous syntax, repeated entries, secrets or conditional s
 
 ```sh
 ism software searchconfiguration grub
-ism software Openssh configurationhistory MaxAuthTries
+ism software showconfigurationhistory
+ism software Openssh showconfigurationhistory
+ism software Openssh reviewconfiguration MaxAuthTries
+ism software Openssh showconfigurationhistory all
+ism software Openssh showconfigurationhistory MaxAuthTries
 ```
+
+### Reviewing configuration changes
+
+A first installation establishes the baseline. During upgrades, ISM compares the saved descriptor and distributed defaults with the incoming ones. The installation summary counts new changes. Run `showconfigurationhistory` (`-sch`) to see pending changes across installed software. Add a software name before the action to narrow the list. Use `all` to include reviewed changes and edit records, or supply a keyword for dated details.
+
+Use `reviewconfiguration` (`-rc`) to acknowledge the displayed changes for one setting. If a name occurs in several places, use the qualified name ISM prints. Enter the exact path for file-level changes. Acknowledging leaves the live file, administrator preferences and default policy unchanged. Future changes appear again. Records travel with the installed software through upgrades.
+
+Ports can mark an entry with `deprecated: true` or declare its previous keyword with `renamedFrom: OldName` in the same file and section. ISM tracks these events alongside additions, removals, changed defaults, types, constraints and descriptions. A rename records a relationship without rewriting administrator choices. Files without a descriptor use distributed checksums where available. ISM does not infer the meaning of unknown settings.
+
+### Choosing an explicit value
 
 How many authentication attempts should OpenSSH allow per connection? Search for the setting, check its current value and change it from the same interface you use for other installed software. ISM locates the file and validates the value against the port’s rules.
 

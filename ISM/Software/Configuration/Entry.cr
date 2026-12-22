@@ -1,5 +1,7 @@
 class ISM::Software::Configuration
     class Entry
+        getter renamedFrom : String?
+        getter deprecated : Bool
         getter operations : Array(String)
         getter keyword : String
         getter description : String
@@ -16,6 +18,15 @@ class ISM::Software::Configuration
         getter units : Array(String)
 
         def initialize(data, fields, format)
+            @renamedFrom = Configuration.value(data: data, fields: fields, key: Default::Renamed)
+            @deprecated = Configuration.flag(data: data, fields: fields, key: Default::Deprecated)
+
+            if previous = @renamedFrom
+                unless Default::Keyword.matches?(previous)
+                    Configuration.invalid
+                end
+            end
+
             @operations = Configuration.value(data, fields, Default::RequestsField, "").split
 
             unless (@operations - Default::Operations).empty? && @operations.uniq == @operations

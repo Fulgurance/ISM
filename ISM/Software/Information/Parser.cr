@@ -103,6 +103,12 @@ module ISM
                                 Core::Data.writeField(io: output, name: section, value: @configurationHistory)
                             end
                         end
+                    when Parser::SectionKeywords[:configurationChanges]
+                        if !@configurationChanges.empty?
+                            File.open(path, "a") do |output|
+                                Core::Data.writeField(io: output, name: section, value: @configurationChanges)
+                            end
+                        end
                     when Parser::SectionKeywords[:installedFiles]
                         if @installedFiles.empty?
                             next
@@ -292,6 +298,7 @@ module ISM
                                     :appliedPatches => "APPLIEDPATCHES",
                                     :configurationDefaults => "CONFIGURATIONDEFAULTS",
                                     :configurationHistory => "CONFIGURATIONHISTORY",
+                                    :configurationChanges => "CONFIGURATIONCHANGES",
                                     :installedFiles => "INSTALLEDFILES",
                                     :dependencies => "DEPENDENCIES",
                                     :kernelDependencies => "KERNELDEPENDENCIES",
@@ -381,6 +388,7 @@ module ISM
                     patchLines = Array(String).new
                     defaultLines = Array(String).new
                     historyLines = Array(String).new
+                    changeLines = Array(String).new
                     installedFiles = Array(InstalledFile).new
                     dependencies = Array(Dependency).new
                     kernelDependencies = Array(String).new
@@ -525,6 +533,8 @@ module ISM
                                     defaultLines << line
                                 when Parser::SectionKeywords[:configurationHistory]
                                     historyLines << line
+                                when Parser::SectionKeywords[:configurationChanges]
+                                    changeLines << line
                                 when Parser::SectionKeywords[:installedFiles]
                                     parseInstalledFile(record: strippedLine, files: installedFiles, path: path, number: index + 1)
                                 when Parser::SectionKeywords[:dependencies]
@@ -695,7 +705,7 @@ module ISM
                         section = document.section(name: heading).not_nil!
                         information.appliedPatches = document.decode(section, Array(PatchInformation::Applied))
                     end
-                    if !installed && (!defaultLines.empty? || !historyLines.empty?)
+                    if !installed && (!defaultLines.empty? || !historyLines.empty? || !changeLines.empty?)
                         raise ArgumentError.new(Configuration::Default::Invalid)
                     end
 
@@ -710,6 +720,12 @@ module ISM
                         document = Core::Data.parse(content: "#{heading}\n#{historyLines.join("\n")}", source: path)
                         section = document.section(name: heading).not_nil!
                         information.configurationHistory = document.decode(section, Array(ConfigurationEdit))
+                    end
+                    if !changeLines.empty?
+                        heading = Parser::SectionKeywords[:configurationChanges]
+                        document = Core::Data.parse(content: "#{heading}\n#{changeLines.join("\n")}", source: path)
+                        section = document.section(name: heading).not_nil!
+                        information.configurationChanges = document.decode(section, Array(ConfigurationChange))
                     end
 
                     return information

@@ -7,9 +7,9 @@ module ISM
               ISM::Option::Software.new,
               ISM::Option::Plan.new,
               ISM::Option::Environment.new,
-              ISM::Option::System::Component.new,
-              ISM::Option::System::Implementation.new,
-              ISM::Option::System::Kernel.new,
+              ISM::Option::Component.new,
+              ISM::Option::Implementation.new,
+              ISM::Option::Kernel.new,
               ISM::Option::Port.new,
               ISM::Option::Security.new,
               ISM::Option::Settings.new,
@@ -42,7 +42,7 @@ module ISM
         end
 
         # Recognise help before acquiring privileges or loading the catalogue.
-        # Example: "help software clean" must never execute the cleanup action.
+        # Example: "help plan clean" must never execute the cleanup action.
         def operationOption(arguments : Array(String)) : CommandLine::Option?
             command = arguments.first?
             explicitHelp = command == ISM::Option::Help::Default::LongText || command == ISM::Option::Help::Default::ShortText
@@ -109,7 +109,7 @@ module ISM
                 return nil
             end
 
-            if (option.is_a?(ISM::Option::Software::ConfigurationHistory) && count > 2) ||
+            if (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
                (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
@@ -158,10 +158,10 @@ module ISM
                 return nil
             when ISM::Option::Plan::Show
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Software::ConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
+            when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Component::Search, ISM::Option::System::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -169,7 +169,7 @@ module ISM
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
             when ISM::Option::Security::Keyring::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Keyring]
-            when ISM::Option::System::Kernel::Search
+            when ISM::Option::Kernel::Search
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Version::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Version]
@@ -189,7 +189,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Environment::Action, ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration
+            when ISM::Option::Environment::Action, ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
@@ -204,11 +204,11 @@ module ISM
             when ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
                  ISM::Option::Software::SelectDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::System::Component::Activate, ISM::Option::System::Component::Deactivate, ISM::Option::System::Component::Select
+            when ISM::Option::Component::Activate, ISM::Option::Component::Deactivate, ISM::Option::Component::Select
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
-                 ISM::Option::Software::Uninstall, ISM::Option::Software::Clean,
-                 ISM::Option::System::Kernel::Change
+                 ISM::Option::Software::Uninstall, ISM::Option::Plan::Clean,
+                 ISM::Option::Kernel::Change
                 return [ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Security::LockSystem, ISM::Option::Security::UnlockSystem
                 return Array(ISM::Core::OperationGuard::Default::Resource).new
@@ -238,11 +238,11 @@ module ISM
             when ISM::Option::Plan::Show
                 loadConfigurationOwners
                 loadFavouriteSelection
-            when ISM::Option::Software::ConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
+            when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
                 loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Component::Search, ISM::Option::System::Implementation::Show
+                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.
@@ -261,7 +261,7 @@ module ISM
                 end
             end
 
-            if option.is_a?(ISM::Option::System::Component::Show) && ARGV.size == 2
+            if option.is_a?(ISM::Option::Component::Show) && ARGV.size == 2
                 @systemInformation = SystemInformation.loadConfiguration(createMissing: false)
             end
 
@@ -306,7 +306,7 @@ module ISM
 
         def start(option : Option)
             case option
-            when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration
+            when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
                 @settings = Settings.loadConfiguration
                 loadConfigurationOwners
                 executeOption(option: option)
@@ -365,7 +365,8 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
+            if option.is_a?(ISM::Option::Software::ReviewConfiguration) || option.is_a?(ISM::Option::Software::ShowConfigurationHistory) ||
+               option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
                option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies)

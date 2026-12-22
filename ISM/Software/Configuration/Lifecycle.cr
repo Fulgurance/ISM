@@ -12,7 +12,6 @@ class ISM::Software::Configuration
             Retained = "Preserved configuration %s"
             RetainedDirectory = "retainedconfigurations"
             ComparisonSkipped = "Cannot compare settings with the previous configuration descriptor"
-            Removed = "Previously supported setting is missing from the new descriptor: %s"
         end
 
         def self.pinned?(software, path)
@@ -206,28 +205,25 @@ class ISM::Software::Configuration
             old = descriptor(replaced || software)
 
             if File.file?(old)
-                # The old descriptor only supplies the removed-key comparison.
-                # Never use it to interpret files under the incoming rules.
-                previousData = safeRead(old)
+                previousData = safeRead(path: old)
                 previousConfig = begin
-                    Configuration.fromData(previousData, old)
+                    Configuration.fromData(content: previousData, source: old)
                 rescue error : ArgumentError
                     unless incoming
                         raise error
                     end
+
                     ISM::Core::Notification.runningSubProcess(Default::ComparisonSkipped)
                     nil
                 end
-                (previousConfig.try(&.files) || Array(ConfigFile).new).each do |file|
-                    nextFile = incoming.try(&.files.find { |f| f.path == file.path })
 
-                    file.entries.each do |entry|
-                        unless nextFile.try(&.entries.any? { |e| e.section == entry.section && e.keyword == entry.keyword })
-                            ISM::Core::Notification.runningSubProcess(Default::Removed % entry.keyword)
-                        end
-                    end
+                if previousConfig
+                    Evolution.compare(software: software, previous: replaced, before: previousConfig, after: incoming)
                 end
+            elsif replaced
+                Evolution.compare(software: software, previous: replaced, before: nil, after: incoming)
             end
+
             unless incoming
                 return
             end

@@ -19,7 +19,9 @@ module ISM
                 FileFields = %w(path description format creatable separator comments quotation caseSensitive sectionCaseSensitive flags allowEquals allowEmpty firstValueWins scopes includes blocks selectorSeparator forbiddenPrefixes entries)
                 Operations = %w(addition update removal)
                 RequestsField = "operations"
-                EntryFields = %w(keyword operations description type section default minimum maximum values enabledValue disabledValue multiple separator units operator padding)
+                Renamed = "renamedFrom"
+                Deprecated = "deprecated"
+                EntryFields = %w(keyword renamedFrom deprecated operations description type section default minimum maximum values enabledValue disabledValue multiple separator units operator padding)
                 Formats = %w(ini directive assignment keyvalue)
                 Types = %w(boolean integer decimal string enumeration path directory address hostname port size duration list secret flag relativepath)
                 MaximumBytes = 4194304

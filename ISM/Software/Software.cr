@@ -2612,8 +2612,10 @@ module ISM
             end
 
             if prior = predecessor
+                @information.configurationChanges = prior.configurationChanges.dup
                 @information.configurationHistory = prior.configurationHistory.dup
             else
+                @information.configurationChanges.clear
                 @information.configurationHistory.clear
             end
 
@@ -2624,7 +2626,7 @@ module ISM
             unless @information.passEnabled
                 Core::Security.runAsSuperUser(validCondition: condition) do
                     descriptors = Configuration::Lifecycle.defaults(software: @information, staged: stagedRoot)
-                    Configuration::Lifecycle.inspectUpgrade(@information, replaced, stagedRoot, previousFiles)
+                    Configuration::Lifecycle.inspectUpgrade(software: @information, replaced: predecessor, staged: stagedRoot, previous: previousFiles)
                 end
             end
             Ism.libraryProviders.clearSelection
@@ -2836,6 +2838,10 @@ module ISM
             end
 
             installedFiles.concat(deleted)
+
+            if predecessor && !@information.passEnabled
+                Configuration::Evolution.files(software: @information, previous: predecessor, records: installedFiles, descriptors: descriptors)
+            end
 
             # A reinstall keeps the current export until the replacement is ready.
             if headers && headers.previous.try(&.fullVersionName) == @information.fullVersionName
