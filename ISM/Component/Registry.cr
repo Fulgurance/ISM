@@ -46,6 +46,8 @@ module ISM
       end
 
       def validateDeclarations
+        LocalTools.parse(lines: @resources[LocalTools::Default::Section]?)
+
         if gen = @resources["LOCALEGENERATOR"]?
           unless gen == ["    localedef"] && declarations("COMPONENTS").has_key?("C-Library")
             raise ArgumentError.new("Invalid locale generator")

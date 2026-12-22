@@ -30,6 +30,7 @@ module ISM
                             Option::Software::ShowSecurityMap.new,
                             Option::Software::ShowConfiguration.new,
                             Option::Software::SearchConfiguration.new,
+                            Option::Software::ConfigurationHistory.new,
                             Option::Software::SetConfiguration.new,
                             Option::Software::ResetConfiguration.new,
                             Option::Software::EditConfiguration.new,

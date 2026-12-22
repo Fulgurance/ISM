@@ -7,6 +7,12 @@ module ISM
 
         module Default
 
+            AdvisoryField = "CVES"
+            AdvisoryMissing = "Unknown vulnerability"
+            AdvisoryMismatch = "Software version outside affected range"
+            AdvisoryRepeated = "Duplicate vulnerability identifier"
+            AdvisoryDetails = "Software    %s\nPatch       %s\nAdvisory    %s"
+            AdvisoryAction = "Run ism software %s showvulnerabilities"
             Fields = %w(ID REFERENCEURL AUTHOR DATE TITLE DESCRIPTION CATEGORY UPSTREAMSTATUS CHECKSUM CVES ORDER STRIPLEVEL ARCHITECTURES OPTIONS EXCLUDEDOPTIONS REQUIREDPATCHES)
             Identifier = /\A[A-Za-z0-9][A-Za-z0-9.+_-]*\z/
             DigestPattern = /\A[0-9a-fA-F]{128}\z/
@@ -23,6 +29,15 @@ module ISM
             Port = "port"
             Directory = "Patches"
 
+            DiffHeader = /\A(?:---|\+\+\+) ([A-Za-z0-9_.+@\/-]+)(?:\t.*)?\z/
+            UnsupportedDiff = /\A(?:\*\*\* |Index: |GIT binary patch|rename (?:from|to) |copy (?:from|to) |[0-9]+(?:,[0-9]+)?[acd][0-9])/
+            OldHeader = "--- "
+            NewHeader = "+++ "
+            EmptySide = "/dev/null"
+            Separator = '/'
+            Parent = ".."
+            Current = "."
+
             InvalidName = "Invalid patch path component %s"
             Failed = "Could not apply patch %s"
             NotFound = "Local patch not found at %s"
@@ -31,6 +46,45 @@ module ISM
             PatchExtension = ".patch"
             DescriptorExtension = ".inf"
 
+        end
+
+        class AdvisoryError < ArgumentError
+            getter title : String
+            getter action : String
+
+            def initialize(@title, @action, message : String)
+                super(message)
+            end
+        end
+
+        def validateLocalAdvisories(software : Software::Information, settings : CommandLine::Settings)
+            if @cves.empty?
+                return
+            end
+
+            assessment = Core::Security::Assessment.new(settings: settings)
+            catalogue = assessment.catalogue(software: software)
+            seen = Set(String).new
+
+            @cves.each do |id|
+                advisory = catalogue.find { |entry| entry.id == id }
+                title = Default::AdvisoryMissing
+
+                if advisory && advisory.affected(version: software.version)
+                    if seen.add?(id)
+                        next
+                    end
+
+                    title = Default::AdvisoryRepeated
+                elsif advisory
+                    title = Default::AdvisoryMismatch
+                end
+
+                message = Default::AdvisoryDetails % {software.fullVersionName, @id, Core::Display.safe(id)}
+                raise AdvisoryError.new(title: title, action: Default::AdvisoryAction % software.fullVersionName, message: message)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         getter id = String.new
@@ -61,7 +115,7 @@ module ISM
             document = Core::Data.parse(content: content, source: path)
 
             document.lines.each do |line|
-                if !Default::Fields.includes?(line.text) || line.children.any? { |child| !child.children.empty? }
+                if !Default::Fields.includes?(line.text) || (line.text == Default::AdvisoryField && line.children.empty?) || line.children.any? { |child| !child.children.empty? }
                     raise ArgumentError.new(Default::Invalid % path)
                 end
             end
@@ -135,10 +189,16 @@ module ISM
             getter local : Bool
             getter stripLevel : Int32
 
-            def initialize(@id = String.new, @checksum = String.new, @local = false, @stripLevel = 1)
+            getter cves : Array(String)
+            getter changedFiles : Array(String)
+            # Evidence belongs to the installed sequence and is excluded from patch identity.
+            property verifiedSequence = String.new
+
+            def initialize(@id = String.new, @checksum = String.new, @local = false, @stripLevel = 1,
+                           @cves = Array(String).new, @changedFiles = Array(String).new)
             end
 
-            def_equals_and_hash @id, @checksum, @local, @stripLevel
+            def_equals_and_hash @id, @checksum, @local, @stripLevel, @cves, @changedFiles
 
         end
 
@@ -187,10 +247,56 @@ module ISM
                 end
             end
 
+            # Both sides of a unified diff count. An empty list means unknown scope.
+            private def changedFiles : Array(String)
+                files = Set(String).new
+                awaitingNew = false
+
+                @content.each_line do |line|
+                    if Default::UnsupportedDiff.matches?(line)
+                        return Array(String).new
+                    end
+
+                    if !line.starts_with?(Default::OldHeader) && !line.starts_with?(Default::NewHeader)
+                        next
+                    end
+
+                    header = Default::DiffHeader.match(line)
+
+                    if !header || awaitingNew != line.starts_with?(Default::NewHeader)
+                        return Array(String).new
+                    end
+
+                    awaitingNew = !awaitingNew
+                    path = header[1]
+
+                    if path == Default::EmptySide
+                        next
+                    end
+
+                    parts = path.split(Default::Separator)
+
+                    if parts.size <= @information.stripLevel || parts.any? { |part| part.empty? || part == Default::Parent || part == Default::Current }
+                        return Array(String).new
+                    end
+
+                    files << parts[@information.stripLevel..].join(Default::Separator)
+                end
+
+                if awaitingNew
+                    return Array(String).new
+                end
+
+                return files.to_a.sort
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
             # Ordered records identify the source, ID, effective strip level and exact payload.
             def record : Applied
                 return Applied.new(id: @information.id, checksum: @information.checksum.downcase,
-                                   local: @local, stripLevel: @information.stripLevel)
+                                   local: @local, stripLevel: @information.stripLevel,
+                                   cves: @information.cves.dup, changedFiles: changedFiles)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

@@ -142,7 +142,7 @@ module ISM
             end
 
             # Use the first ISM frame and identify the installer that called it separately.
-            # Example: makeSource can report a failure on behalf of Installer.cr.
+            # Example: runMakeCommand can report a failure on behalf of Installer.cr.
             def runtimeReport(frames : Array(String), reason : String, command : Bool) : String
                 positions = frames.compact_map do |frame|
                     match = frame.match(Default::RuntimePosition)
@@ -161,7 +161,11 @@ module ISM
                 installer = positions.find { |position| !position.installer.nil? }
                 title = "#{origin.kind} #{Default::Execution}"
 
-                if command
+                if reason.starts_with?(Software::Default::MissingHeading)
+                    title = Software::Default::MissingHeading
+                    reason = reason.lchop(title).lstrip
+                    origin = installer || origin
+                elsif command
                     title = Default::Command
                     origin = installer || origin
                 end

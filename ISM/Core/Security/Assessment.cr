@@ -9,7 +9,9 @@ module ISM
 
                     TrustFile = "AdvisoryTrust.inf"
                     TrustError = "Missing, expired or changed advisory catalogue for %s. Review the trusted SHA-512 digest."
-                    InvalidPatch = "The required security patch was not applied to %s."
+                    InvalidPatch = "The applied patch sequence differs from the approved security plan for %s."
+                    UnknownScope = "Cannot determine files changed by patch %s"
+                    ChangedAgain = "%s also changes %s"
                     Disabled = "disabled"
                     Strict = "strict"
                     Interactive = "interactive"
@@ -19,7 +21,7 @@ module ISM
                 getter policy : String
                 getter threshold : String
                 getter architecture : String
-                getter expected = Hash(String, Array(PatchInformation::Applied)).new
+                getter expected = Hash(String, String).new
 
                 def initialize(settings : CommandLine::Settings)
                     target = settings.targetSecuritySettings
@@ -31,7 +33,7 @@ module ISM
                     @pins = Hash(String, String).new
                     ISM::Error.guard { loadTrust(path: File.join(File.dirname(CommandLine::Settings.filePath), Default::TrustFile)) }
                     @catalogues = Hash(String, Array(Vulnerability)).new
-                    @verified = Hash(Tuple(String, Array(String)), Array(Tuple(PatchInformation::Applied, Array(String)))).new
+                    @verified = Hash(Tuple(String, Array(String)), Array(PatchInformation::Applied)).new
                 end
 
                 # Optional administrator trust anchors live outside the downloaded ports.
@@ -108,48 +110,114 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # Cache only identities and advisory IDs. Release the patch payloads after hashing.
+                # Cache the ordered evidence for this plan without retaining patch payloads.
                 private def verifiedPatches(software : Software::Information)
                     options = software.toSoftwareDependency.options.sort
 
-                    return @verified[{software.fullVersionName, options}] ||= PatchInformation.plan(software: software).reject do |entry|
-                        entry.local
-                    end.map do |entry|
-                        {entry.record, entry.information.cves}
-                    end
+                    return @verified[{software.fullVersionName, options}] ||= PatchInformation.plan(software: software).map(&.record)
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # A local patch cannot declare itself a trusted fix. All required port patches
-                # must reference this advisory and match the installed records during an audit.
-                def corrected(software : Software::Information, advisory : Vulnerability, installed : Bool, remember : Bool = false) : Bool
-                    if advisory.requiredPatches.empty? || !File.file?(software.filePath)
-                        return false
-                    end
+                # An unknown scope cannot rule out an edit to the corrected source.
+                private def overlapReason(records : Array(PatchInformation::Applied), required : Array(String)) : String?
+                    protectedFiles = Set(String).new
+                    unknown = nil
 
-                    matches = verifiedPatches(software: software).select do |record, ids|
-                        index = advisory.requiredPatches.index(record.id)
-                        !index.nil? && (advisory.patchChecksums.empty? || advisory.patchChecksums[index].downcase == record.checksum) &&
-                            ids.includes?(advisory.id) &&
-                            (!installed || software.appliedPatches.includes?(record))
-                    end
+                    records.each do |record|
+                        if required.includes?(record.id) && !record.local
+                            if record.changedFiles.empty?
+                                unknown = record.id
+                            end
 
-                    if !advisory.requiredPatches.all? { |id| matches.any? { |record, ids| record.id == id } }
-                        return false
-                    end
+                            protectedFiles.concat(record.changedFiles)
+                        elsif unknown
+                            return Default::UnknownScope % unknown
+                        elsif !protectedFiles.empty?
+                            if record.changedFiles.empty?
+                                return Default::UnknownScope % record.id
+                            end
 
-                    if remember && !installed
-                        records = @expected[software.patchSelectionKey] ||= Array(PatchInformation::Applied).new
+                            file = record.changedFiles.find { |path| protectedFiles.includes?(path) }
 
-                        matches.each do |record, ids|
-                            if !records.includes?(record)
-                                records << record
+                            if file
+                                return Default::ChangedAgain % {record.id, file}
                             end
                         end
                     end
 
-                    return true
+                    return nil
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
+
+                def reviewReason(software : Software::Information, advisory : Vulnerability, installed : Bool) : String?
+                    records = software.appliedPatches
+
+                    if !installed
+                        records = verifiedPatches(software: software)
+                    end
+
+                    return overlapReason(records: records, required: advisory.requiredPatches)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
+
+                def correctionState(software : Software::Information, advisory : Vulnerability, installed : Bool, remember : Bool = false) : Symbol
+                    if advisory.requiredPatches.empty?
+                        return :missing
+                    end
+
+                    records = software.appliedPatches
+
+                    if !installed || advisory.patchChecksums.empty?
+                        if !File.file?(software.filePath)
+                            return :missing
+                        end
+
+                        planned = verifiedPatches(software: software)
+
+                        if !installed
+                            records = planned
+                        end
+                    end
+
+                    advisory.requiredPatches.each_with_index do |id, index|
+                        matches = records.select { |record| record.id == id }
+                        record = matches.first?
+
+                        if matches.size != 1 || !record || record.local || !record.cves.includes?(advisory.id)
+                            return :missing
+                        end
+
+                        if advisory.patchChecksums.empty?
+                            if !planned.try(&.includes?(record))
+                                return :missing
+                            end
+                        elsif advisory.patchChecksums[index].downcase != record.checksum
+                            return :missing
+                        end
+                    end
+
+                    if installed
+                        digest = Assessment.sequenceDigest(records: records)
+
+                        if records.any? { |record| advisory.requiredPatches.includes?(record.id) && record.verifiedSequence != digest }
+                            return :review
+                        end
+                    end
+
+                    if remember && !installed
+                        @expected[software.patchSelectionKey] = Assessment.sequenceDigest(records: records)
+                    end
+
+                    return :corrected
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
+
+                def corrected(software : Software::Information, advisory : Vulnerability, installed : Bool, remember : Bool = false) : Bool
+                    return correctionState(software: software, advisory: advisory, installed: installed, remember: remember) == :corrected
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
@@ -316,9 +384,23 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
 
+                # Bind every ordered record without embedding the entire patch list in task source.
+                def self.sequenceDigest(records : Array(PatchInformation::Applied)) : String
+                    evidence = records.map do |record|
+                        {record.id, record.checksum, record.local, record.stripLevel, record.cves, record.changedFiles}
+                    end
+
+                    return Digest::SHA512.hexdigest(evidence.inspect)
+                rescue ismFailure
+                    ISM::Error.propagate(ismFailure)
+                end
+
                 # The generated task checks the actual bytes recorded by the installer after patching.
-                def self.verifyApplied(software : Software::Information, required : Array(PatchInformation::Applied))
-                    if !required.all? { |record| software.appliedPatches.includes?(record) }
+                def self.verifyApplied(software : Software::Information, required : String)
+                    records = software.appliedPatches
+
+                    if required != sequenceDigest(records: records) ||
+                       records.any? { |record| !record.local && !record.cves.empty? && record.verifiedSequence != required }
                         raise ArgumentError.new(Default::InvalidPatch % software.fullVersionName)
                     end
                 rescue ismFailure

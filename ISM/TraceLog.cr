@@ -7,7 +7,9 @@ module ISM
                         message : String)
             logDirectoryPath = "#{Ism.settings.rootPath}#{Path::LogsDirectory}"
 
-            Ism.createSystemDirectory(logDirectoryPath)
+            if !Dir.exists?(logDirectoryPath)
+                Ism.createSystemDirectory(path: logDirectoryPath)
+            end
 
             recordingTime = Time.local
 

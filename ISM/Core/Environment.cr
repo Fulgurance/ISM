@@ -69,18 +69,15 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def commandEnvironment(explicit, flags)
+    def commandEnvironment(*, explicit)
       values = explicit.dup
 
       Core::Environment::Default::Flags.each do |name|
-        unless flags.empty? && @buildVariables.has_key?(name)
-          if flags.empty?
-            values[name] ||= effectiveBuildOptions
-          else
-            values[name] ||= flags
-          end
+        unless @buildVariables.has_key?(name)
+          values[name] ||= effectiveBuildOptions
         end
       end
+
       values
     rescue ismFailure
       ISM::Error.propagate(ismFailure)

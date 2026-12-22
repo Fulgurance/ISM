@@ -6,6 +6,12 @@ class ISM::Software::Configuration
         alias Notice = ISM::Core::Notification
 
         module Text
+            History = "Configuration history"
+            Previous = "Previous value"
+            Current = "Current value"
+            Requester = "Requested by"
+            Transaction = "Transaction"
+            External = "Changed outside ISM"
             Unknown = "No installed software matches this request."
             Ambiguous = "Specify the installed software version or port."
             NoMatch = "No matching configuration entry."
@@ -44,7 +50,11 @@ class ISM::Software::Configuration
         @store : Store
 
         def self.execute(action : Symbol)
-            new(ARGV[1]).run(action, ARGV[3..])
+            if action == :search && ARGV.size == 3
+                searchAll(query: ARGV.last.downcase)
+            else
+                new(ARGV[1]).run(action: action, args: ARGV[3..])
+            end
         rescue error
             conflict = ISM::Core::Interface.conflictReport(error.message.to_s)
 
@@ -54,6 +64,60 @@ class ISM::Software::Configuration
                 STDERR.puts conflict
             end
             Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
+        end
+
+        private def self.searchAll(query : String)
+            found = false
+
+            if query.blank?
+                raise ArgumentError.new(Text::NoMatch)
+            end
+
+            Ism.completedInstalledSoftwares.each do |software|
+                path = Lifecycle.descriptor(software)
+
+                if !software.passEnabled && File.file?(path)
+                    config = Configuration.fromData(Lifecycle.safeRead(path), path)
+                    owner = software.fullVersionName.downcase.includes?(query)
+                    matches = config.files.any? do |file|
+                        file.path.downcase.includes?(query) || file.description.downcase.includes?(query) ||
+                            file.entries.any? { |item| item.keyword.downcase.includes?(query) || item.description.downcase.includes?(query) }
+                    end
+
+                    if owner || matches
+                        new(request: software.fullVersionName).show(search: query)
+                        found = true
+                    end
+                end
+            end
+
+            if !found
+                raise ArgumentError.new(Text::NoMatch)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        private def history(keyword : String?)
+            edits = @software.configurationHistory.select { |edit| !keyword || edit.keyword.downcase == keyword.downcase }
+
+            if edits.empty?
+                raise ArgumentError.new(Text::NoMatch)
+            end
+
+            title(@software)
+
+            edits.reverse_each do |edit|
+                puts
+                puts "  #{printable(edit.time).colorize(Paint::Green)}"
+                View.field(printable(edit.keyword), printable(edit.file), Paint::Purple)
+                View.field(Text::Requester, printable(edit.requester), Paint::Green)
+                View.field(Text::Previous, printable(edit.previous), Paint::White)
+                View.field(Text::Current, printable(edit.current), Paint::Green)
+                View.field(Text::Transaction, printable(edit.transaction), Paint::Amber)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
         end
 
         def initialize(request : String)
@@ -125,7 +189,8 @@ class ISM::Software::Configuration
 
             @config.files.each do |file|
                 entries = file.entries.select do |entry|
-                    !search || entry.keyword.downcase.includes?(search.downcase) || entry.description.downcase.includes?(search.downcase)
+                    !search || @software.fullVersionName.downcase.includes?(search.downcase) || file.path.downcase.includes?(search.downcase) ||
+                        file.description.downcase.includes?(search.downcase) || entry.keyword.downcase.includes?(search.downcase) || entry.description.downcase.includes?(search.downcase)
                 end
                 if entries.empty?
                     next
@@ -202,7 +267,15 @@ class ISM::Software::Configuration
                             unless entry.values.empty? || entry.secret?
                                 View.field("Choices", entry.values.join(", "), Paint::Purple)
                             end
-                            if valid && !entry.secret? && entry.defaultValue && !values.empty? && values != [entry.defaultValue]
+                            last = @software.configurationHistory.reverse_each.find { |edit| edit.file == file.path && edit.keyword == entry.keyword }
+
+                            if last && !entry.secret? && doc
+                                if last.current == doc.occurrences(entry).map(&.value).inspect
+                                    View.field(Text::Status, Text::Modified, Paint::Green)
+                                else
+                                    View.field(Text::Status, Text::External, Paint::Amber)
+                                end
+                            elsif valid && !entry.secret? && entry.defaultValue && !values.empty? && values != [entry.defaultValue]
                                 View.field(Text::Status, Text::Modified, Paint::Amber)
                             end
                         else
@@ -392,6 +465,7 @@ class ISM::Software::Configuration
         def run(action : Symbol, args : Array(String))
             case action
             when :show then show
+            when :history then history(keyword: args.first?)
             when :search then show(args[0])
             when :edit
                 title(@software)

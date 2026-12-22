@@ -6,6 +6,7 @@ class ISM::Software::Configuration
             Private = "A secret requires a private file with no group or public permissions"
             Refused = "Configuration ownership was not accepted"
             Adopt = "Manage the existing unregistered file %s?"
+            User = "User"
             Created = "Created configuration file %s"
         end
 
@@ -251,6 +252,42 @@ class ISM::Software::Configuration
             ISM::Error.propagate(ismFailure)
         end
 
+        private def configurationEdits
+            history = @software.configurationHistory.dup
+            time = Time.utc.to_rfc3339
+            transaction = Random::Secure.hex
+
+            @changes.each_value do |change|
+                previous = Parser.open(change.file, change.original || String.new)
+                current = change.parser
+                before = Digest::SHA512.hexdigest(previous.text)
+                after = Digest::SHA512.hexdigest(current.text)
+
+                change.file.entries.each do |entry|
+                    old = previous.occurrences(entry).map(&.value)
+                    fresh = current.occurrences(entry).map(&.value)
+
+                    if old != fresh
+                        edit = Information::ConfigurationEdit.new
+                        edit.time = time
+                        edit.transaction = transaction
+                        edit.requester = Messages::User
+                        edit.file = change.file.path
+                        edit.keyword = entry.keyword
+                        edit.beforeDigest = before
+                        edit.afterDigest = after
+                        edit.previous = entry.secret? ? Default::Hidden : old.inspect
+                        edit.current = entry.secret? ? Default::Hidden : fresh.inspect
+                        history << edit
+                    end
+                end
+            end
+
+            return history
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         def commit
             if @changes.empty?
                 return
@@ -268,7 +305,15 @@ class ISM::Software::Configuration
                 unless Digest::SHA512.new.file(@software.installedFilePath).hexfinal == @recordDigest
                     raise IO::Error.new(Default::Changed)
                 end
-                Ism.saveConfigurationRecords(@software, @records)
+                originalHistory = @software.configurationHistory
+                @software.configurationHistory = configurationEdits
+
+                begin
+                    Ism.saveConfigurationRecords(software: @software, records: @records)
+                rescue ismFailure
+                    @software.configurationHistory = originalHistory
+                    ISM::Error.propagate(ismFailure)
+                end
                 success = true
             ensure
                 ISM::Core::Security.runAsSuperUser(propagate: true) { finish(success) }

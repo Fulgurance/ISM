@@ -175,8 +175,8 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def builtSoftwareDirectoryPath : String
-                return information.builtSoftwareDirectoryPath
+            def stagingPath : String
+                return information.stagingPath
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

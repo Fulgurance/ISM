@@ -314,7 +314,7 @@ module ISM
                         input.rewind
                         @target.cleanWorkDirectoryPath
                         unless Ism.runSystemCommand(executable: Default::Tar,
-                            arguments: ["-xf", "-", "--no-same-owner"], path: @target.workDirectoryPathNoChroot,
+                            arguments: ["-xf", "-", "--no-same-owner"], path: @target.workPathNoChroot,
                             input: input, quiet: true).success?
                             return reject(Default::Invalid)
                         end
@@ -394,13 +394,14 @@ module ISM
                     unless state.patches == @target.information.appliedPatches
                         return failed
                     end
+                    state.patches = @target.information.appliedPatches
                     state.directories = @target.buildDirectoryNames
                     state.separateBuild = @target.buildDirectory
                     state.source = @target.mainSourceDirectoryName
                     state.seconds = duration.total_seconds.to_i
                     state.requests = @target.additionRequests
                     state.inputs["additions"] = additionDigest(state.requests.map { |request| Ism.additionSource(request: request, owner: @target.information) })
-                    work = @target.workDirectoryPathNoChroot
+                    work = @target.workPathNoChroot
 
                     unless Dir.exists?(work) && !File.symlink?(work)
                         return failed

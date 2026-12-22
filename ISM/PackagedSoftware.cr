@@ -20,15 +20,15 @@ module ISM
         def prepareInstallation
             super
 
-            makeDirectoryNoChroot(builtSoftwareDirectoryPathNoChroot)
+            makeDirectoryNoChroot(stagingPathNoChroot)
 
-            filesList = Dir.glob("#{mainWorkDirectoryPathNoChroot}/*", match: :dot_files)
+            filesList = Dir.glob("#{sourcePathNoChroot}/*", match: :dot_files)
 
             filesList.each do |entry|
 
-                filename = "#{entry.gsub(mainWorkDirectoryPathNoChroot,"")}"
+                filename = "#{entry.gsub(sourcePathNoChroot,"")}"
 
-                moveFileNoChroot(entry,"#{builtSoftwareDirectoryPathNoChroot}#{filename}")
+                moveFileNoChroot(entry,"#{stagingPathNoChroot}#{filename}")
 
             end
         rescue ismFailure

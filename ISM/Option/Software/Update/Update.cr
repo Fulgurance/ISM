@@ -53,6 +53,7 @@ module ISM
                     Ism.approveSecurityPlan(plan: neededSoftwares)
                     installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                     ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses)
+                    Ism.analyseInstallers(plan: neededSoftwares)
                     ISM::Core::Notification.planQuestion(installationStatuses, ISM::Core::Notification::Default::UpdateQuestion)
 
                     userAgreement = Ism.getUserAgreement

@@ -2269,6 +2269,7 @@ module ISM
             PatchInformation.checkSource(software: software)
             patch = PatchInformation.patchPath(path: path)
             entry = PatchInformation::Entry.new(path: patch, local: true)
+            entry.information.validateLocalAdvisories(software: software, settings: @settings)
             entries = PatchInformation.entries(software: software)
             entries << entry
             PatchInformation.ordered(entries: entries)
@@ -2477,7 +2478,6 @@ module ISM
 
         def runSystemCommand(   command : String | Array(String),
                                 path = "/", environment = Hash(String, String).new,
-                                environmentFilePath = String.new,
                                 quiet = false,
                                 asRoot = false,
                                 viaChroot = true,
@@ -2494,10 +2494,6 @@ module ISM
             chrootAvailable = targetSystemInformation.handleChroot
 
             environmentCommand = String.build do |output|
-                if environmentFilePath != ""
-                    output << "source \"" << environmentFilePath << "\" && "
-                end
-
                 # Recipe arguments win. Never export software preferences to privileged helpers.
                 if !asRoot && viaChroot
                     prefix = chrootAvailable ? "/" : @settings.rootPath
@@ -2511,7 +2507,11 @@ module ISM
 
                 output << "HOME=/var/lib/#{Default::Name} "
                 environment.each do |key, value|
-                    output << key << "=\"" << value << "\" "
+                    if !/\A[A-Za-z_][A-Za-z0-9_]*\z/.matches?(key)
+                        raise ArgumentError.new(Software::Default::Refused)
+                    end
+
+                    output << key << "=" << Process.quote(value) << " "
                 end
             end
 
@@ -2532,9 +2532,9 @@ module ISM
             end
 
             if command.is_a?(String)
-                requestedCommands = "cd #{path} && #{environmentCommand} #{command}"
+                requestedCommands = "cd -- #{Process.quote(path.empty? ? "/" : path)} && #{environmentCommand} #{command}"
             else
-                commands = command.map { |entry| "cd #{path} && #{environmentCommand} #{entry}" }
+                commands = command.map { |entry| "cd -- #{Process.quote(path.empty? ? "/" : path)} && #{environmentCommand} #{entry}" }
 
                 if !asRoot && viaChroot && !@providedBuild.entries.empty?
                     commands.map! { |entry| "( #{entry} )" }
@@ -2591,14 +2591,14 @@ module ISM
                 ISM::Error.report(exception)
         end
 
-        def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, installerOutput : Bool = false)
-            requestedCommands = "./#{file} #{arguments}"
+        def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, installerOutput : Bool = false)
+            requestedCommands = Process.quote(["./#{file}"] + Process.parse_arguments(arguments))
 
             process = runSystemCommand(command: requestedCommands, path: path, environment: environment,
-                                       environmentFilePath: environmentFilePath, installerOutput: installerOutput)
+                                       installerOutput: installerOutput)
 
             if !process.success?
-                ISM::Core::Notification.runSystemCommandError(requestedCommands, path, environment, environmentFilePath)
+                ISM::Core::Notification.runSystemCommandError(arguments: requestedCommands, path: path, environment: environment)
                 exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 

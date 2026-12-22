@@ -311,6 +311,22 @@ module ISM
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
             getter providerSelections = Hash(String, String).new
             property providerFingerprint = String.new
+            class ConfigurationEdit
+                include Core::Data::Exportable
+                def_clone
+
+                property file = String.new
+                property keyword = String.new
+                property previous = String.new
+                property current = String.new
+                property time = String.new
+                property requester = String.new
+                property transaction = String.new
+                property beforeDigest = String.new
+                property afterDigest = String.new
+            end
+
+            property configurationHistory = Array(ConfigurationEdit).new
             property appliedPatches = Array(PatchInformation::Applied).new
             getter installedFiles : Array(InstalledFile)
 
@@ -520,7 +536,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def builtSoftwareDirectoryPath
+            def stagingPath
                 return "#{ISM::Path::BuiltSoftwaresDirectory}#{@port}/#{@name}/#{@version}/"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

@@ -3137,7 +3137,7 @@ module ISM
             end
 
             # Gives a helper its own pane only if a lifecycle step is not already displaying one.
-            # Example: makeSource inside build keeps using the pane opened by the generated task.
+            # Example: runMakeCommand inside build keeps using the pane opened by the generated task.
             private def startInstallerCommandOutput
                 if @showingStageOutput
                     return

@@ -138,6 +138,7 @@ module ISM
                         if temporary
                             ISM::Core::Notification.temporaryInstallation
                         end
+                        Ism.analyseInstallers(plan: neededSoftwares)
                         ISM::Core::Notification.planQuestion(installationStatuses, ISM::Core::Notification::Default::InstallQuestion)
 
                         userAgreement = Ism.getUserAgreement

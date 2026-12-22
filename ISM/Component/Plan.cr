@@ -304,6 +304,7 @@ module ISM
       if plan.empty?
         Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
       else
+        analyseInstallers(plan: plan)
         Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
       end
       unless getUserAgreement

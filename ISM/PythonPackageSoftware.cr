@@ -21,21 +21,21 @@ module ISM
                 Ism.buildSeries = version
                 python = ISM::PythonDependency.new(software: @information, versionSeries: version)
 
-                stagingRoot = File.join(builtSoftwareDirectoryPath, Ism.settings.rootPath)
+                stagingRoot = File.join(stagingPath, Ism.settings.rootPath)
                 packagesPath = File.join(stagingRoot, python.sitePackagesDirectory)
-                makeDirectory(packagesPath)
+                createDirectory(packagesPath)
 
                 runFile( file:          File.basename(python.executable),
                          arguments:     ISM::PythonPackageSoftware::Default::PipInstallArguments % {Process.quote(packagesPath), Process.quote(source)},
                          path:          Process.quote(File.dirname(python.executable)))
 
-                directoryContent(packagesPath, matchHidden: true).each do |filePath|
+                dirContent(packagesPath, matchHidden: true).each do |filePath|
                     directoryName = File.basename(filePath)
 
                     if directoryName == ISM::PythonPackageSoftware::Default::PythonBinDirectory ||
                        directoryName == ISM::PythonPackageSoftware::Default::PythonSharedDataDirectory
                         destinationPath = File.join(stagingRoot, ISM::PythonPackageSoftware::Default::SystemInstallDirectory, directoryName)
-                        makeDirectory(destinationPath)
+                        createDirectory(destinationPath)
                         copyDirectory(path: File.join(filePath, ISM::PythonPackageSoftware::Default::CopyDirectoryContents), targetPath: destinationPath)
                         deleteDirectory(filePath)
                     end
@@ -66,7 +66,7 @@ module ISM
                 # For example, install Pycpio into both selected Python prefixes.
                 @information.options.each do |option|
                     if option.active && option.name.starts_with?(prefix)
-                        installPythonPackage(source: mainWorkDirectoryPath, version: option.name.lchop(prefix))
+                        installPythonPackage(source: sourcePath, version: option.name.lchop(prefix))
                     end
                 end
             rescue ismFailure

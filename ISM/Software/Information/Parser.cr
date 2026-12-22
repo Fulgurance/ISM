@@ -90,6 +90,12 @@ module ISM
                                 Core::Data.writeField(io: output, name: section, value: @appliedPatches)
                             end
                         end
+                    when Parser::SectionKeywords[:configurationHistory]
+                        if !@configurationHistory.empty?
+                            File.open(path, "a") do |output|
+                                Core::Data.writeField(io: output, name: section, value: @configurationHistory)
+                            end
+                        end
                     when Parser::SectionKeywords[:installedFiles]
                         if @installedFiles.empty?
                             next
@@ -261,7 +267,7 @@ module ISM
                 end
 
                 SectionKeywords = { :components => "COMPONENTS", :provides => "PROVIDES",
-                                    :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
+                                    :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -277,6 +283,7 @@ module ISM
                                     :builtAdditionalDependencies => "BUILTADDITIONALDEPENDENCIES",
                                     :buildEnvironmentDigest => "BUILDENVIRONMENTDIGEST",
                                     :appliedPatches => "APPLIEDPATCHES",
+                                    :configurationHistory => "CONFIGURATIONHISTORY",
                                     :installedFiles => "INSTALLEDFILES",
                                     :dependencies => "DEPENDENCIES",
                                     :kernelDependencies => "KERNELDEPENDENCIES",
@@ -364,6 +371,7 @@ module ISM
                     builtAdditionalDependencies = Array(String).new
                     buildEnvironmentDigest = String.new
                     patchLines = Array(String).new
+                    historyLines = Array(String).new
                     installedFiles = Array(InstalledFile).new
                     dependencies = Array(Dependency).new
                     kernelDependencies = Array(String).new
@@ -504,6 +512,8 @@ module ISM
                                     buildEnvironmentDigest = strippedLine
                                 when Parser::SectionKeywords[:appliedPatches]
                                     patchLines << line
+                                when Parser::SectionKeywords[:configurationHistory]
+                                    historyLines << line
                                 when Parser::SectionKeywords[:installedFiles]
                                     parseInstalledFile(record: strippedLine, files: installedFiles, path: path, number: index + 1)
                                 when Parser::SectionKeywords[:dependencies]
@@ -673,6 +683,12 @@ module ISM
                         document = Core::Data.parse(content: "#{heading}\n#{patchLines.join("\n")}", source: path)
                         section = document.section(name: heading).not_nil!
                         information.appliedPatches = document.decode(section, Array(PatchInformation::Applied))
+                    end
+                    if !historyLines.empty?
+                        heading = Parser::SectionKeywords[:configurationHistory]
+                        document = Core::Data.parse(content: "#{heading}\n#{historyLines.join("\n")}", source: path)
+                        section = document.section(name: heading).not_nil!
+                        information.configurationHistory = document.decode(section, Array(ConfigurationEdit))
                     end
 
                     return information

@@ -22,7 +22,10 @@ module ISM
             Missing = "No advisory catalogue available"
             Empty = "No applicable advisory declared"
             Vulnerable = "Vulnerable"
-            Planned = "Correction planned"
+            ReviewReason = "Reason"
+            ReviewLabel = "Status"
+            Review = "Correction requires verification"
+            Planned = "Source verification pending"
             Patched = "Verified patch recorded"
             Details = "    %s    Severity: %s    Status: %s"
             IdentifierWidth = 14
@@ -129,8 +132,13 @@ module ISM
                 listed = false
 
                 review.relevant(software: software).each do |entry|
-                    if !entry.reaches(threshold: review.threshold) ||
-                       review.corrected(software: software, advisory: entry, installed: installed, remember: true)
+                    if !entry.reaches(threshold: review.threshold)
+                        next
+                    end
+
+                    state = review.correctionState(software: software, advisory: entry, installed: installed, remember: true)
+
+                    if state == :corrected
                         next
                     end
 
@@ -149,7 +157,13 @@ module ISM
                         puts "    #{software.colouredFullVersionName}"
                         listed = true
                     end
-                    warningDetails(entry, software.version, parent)
+
+                    warningDetails(entry: entry, version: software.version, parent: parent)
+
+                    if state == :review
+                        Core::Interface.field(label: SecurityText::ReviewLabel, value: SecurityText::Review, colour: Core::Colour::Default::Amber)
+                        showReviewReason(review: review, software: software, entry: entry, installed: installed)
+                    end
                 end
             end
 
@@ -392,8 +406,25 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        private def showReviewReason(review, software, entry, installed)
+            reason = review.reviewReason(software: software, advisory: entry, installed: installed)
+
+            if reason
+                Core::Interface.field(label: SecurityText::ReviewReason, value: reason, colour: Core::Colour::Default::Amber)
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         private def showAdvisory(entry : Core::Security::Vulnerability, status : String)
-            colour = status == SecurityText::Vulnerable ? Core::Colour::Default::SoftRed : Core::Colour::Default::Green
+            colour = Core::Colour::Default::Green
+
+            if status == SecurityText::Vulnerable
+                colour = Core::Colour::Default::SoftRed
+            elsif status == SecurityText::Review
+                colour = Core::Colour::Default::Amber
+            end
+
             severity = severityColour(entry.severity)
             identifier = entry.id.ljust(SecurityText::IdentifierWidth).colorize(Core::Colour::Default::Purple)
             level = entry.severity.ljust(SecurityText::SeverityWidth).colorize(severity)
@@ -446,7 +477,9 @@ module ISM
                 before = exposed
 
                 review.relevant(software: software).each do |entry|
-                    if review.corrected(software: software, advisory: entry, installed: true)
+                    state = review.correctionState(software: software, advisory: entry, installed: true)
+
+                    if state == :corrected
                         corrected += 1
                     else
                         if exposed == before
@@ -456,7 +489,17 @@ module ISM
 
                         exposed += 1
                         totals[entry.severity] += 1
-                        showAdvisory(entry: entry, status: SecurityText::Vulnerable)
+                        status = SecurityText::Vulnerable
+
+                        if state == :review
+                            status = SecurityText::Review
+                        end
+
+                        showAdvisory(entry: entry, status: status)
+
+                        if state == :review
+                            showReviewReason(review: review, software: software, entry: entry, installed: true)
+                        end
                     end
                 end
             end
@@ -503,12 +546,25 @@ module ISM
                 entries.each do |entry|
                     status = SecurityText::Vulnerable
 
-                    if review.corrected(software: software, advisory: entry, installed: recorded)
-                        status = recorded ? SecurityText::Patched : SecurityText::Planned
+                    state = review.correctionState(software: software, advisory: entry, installed: recorded)
+
+                    if state == :review
+                        status = SecurityText::Review
+                    elsif state == :corrected
+                        status = SecurityText::Planned
+
+                        if recorded
+                            status = SecurityText::Patched
+                        end
                     end
 
                     puts
                     showAdvisory(entry: entry, status: status)
+
+                    if state == :review
+                        showReviewReason(review: review, software: software, entry: entry, installed: recorded)
+                    end
+
                     unless entry.affectedVersions.empty?
                         Core::Display.heading("Affected versions")
                         entry.affectedVersions.each do |range|

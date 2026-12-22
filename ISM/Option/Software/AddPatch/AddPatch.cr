@@ -37,6 +37,9 @@ module ISM
                     software = ShowPatches.resolve(request: ARGV[1])
                     Ism.addPatch(path: ARGV[3], software: software)
                     Core::Notification.runningProcess("#{Default::Text1}#{ARGV[3]}#{Default::Text2}#{software.colouredFullVersionName}")
+                rescue exception : ISM::PatchInformation::AdvisoryError
+                    Core::Notification.error(title: exception.title, message: exception.message.to_s, action: exception.action, error: nil)
+                    Ism.exitProgram(code: ISM::Core::ExitCode::PatchOperationFailure)
                 rescue exception
                     Core::Notification.error(message: Default::Failure % exception.message.to_s.inspect, error: nil)
                     Ism.exitProgram(code: ISM::Core::ExitCode::PatchOperationFailure)

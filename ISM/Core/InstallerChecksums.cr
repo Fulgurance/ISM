@@ -36,9 +36,8 @@ module ISM
             end
 
             # Parse once in the parent. Never include the Crystal parser in generated tasks.
-            def self.calculate(lines : Array(String)) : Hash(String, String)
+            def self.calculate(lines : Array(String), root : Crystal::ASTNode) : Hash(String, String)
                 result = Hash(String, String).new
-                root = Crystal::Parser.parse(lines.join('\n'))
 
                 unless root.is_a?(Crystal::ClassDef)
                     return result

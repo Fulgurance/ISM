@@ -5,14 +5,14 @@ module ISM
                 module Default
                     ShortText = "-sec"
                     LongText = "searchconfiguration"
-                    Description = "Find a configuration keyword or description."
-                    Usage = "#{CommandLine::Default::Name} software [softwarename] searchconfiguration [keyword]"
+                    Description = "Find configuration by software, file, keyword or description."
+                    Usage = "#{CommandLine::Default::Name} software [optional software] searchconfiguration [query]"
                     Examples = ["#{CommandLine::Default::Name} software Openssh searchconfiguration MaxAuthTries"]
                 end
 
                 def initialize
                     super(Default::ShortText, Default::LongText, Default::Description, usage: Default::Usage,
-                          examples: Default::Examples, minimumArguments: 2, multiple: false, subjectFirst: true)
+                          examples: Default::Examples, minimumArguments: 1, optionalSubject: true, multiple: false, subjectFirst: true)
                 end
 
                 def start

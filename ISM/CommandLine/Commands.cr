@@ -108,7 +108,8 @@ module ISM
                 return nil
             end
 
-            if (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
+            if (option.is_a?(ISM::Option::Software::ConfigurationHistory) && count > 2) ||
+               (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
                (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
@@ -151,7 +152,7 @@ module ISM
             case option
             when ISM::Option::Plan::Show
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
+            when ISM::Option::Software::ConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
                  ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::System::Component::Show, ISM::Option::System::Component::Search, ISM::Option::System::Implementation::Show
@@ -228,7 +229,7 @@ module ISM
             case option
             when ISM::Option::Plan::Show
                 loadFavouriteSelection
-            when ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
+            when ISM::Option::Software::ConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
                 loadConfigurationOwners
             when ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,

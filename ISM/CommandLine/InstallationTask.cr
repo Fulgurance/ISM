@@ -4,6 +4,32 @@ module ISM
 
         # Require the API by its real path so Crystal preserves its file and line numbers.
         # Example: a failure in Software.cr keeps that filename in the task backtrace.
+        @analysedInstallers = Hash(String, Tuple(Array(String), Hash(String, String))).new
+
+        def analyseInstallers(*, plan : Array(Software::Information))
+            @analysedInstallers.clear
+            selected = plan.reject(&.declarative?).uniq(&.requireFilePath)
+
+            if selected.empty?
+                return
+            end
+
+            progress = InstallerAnalyser::Progress.new(total: selected.size)
+
+            selected.each do |software|
+                file = software.requireFilePath
+                lines, tree = progress.snapshot(software: software.fullVersionName, path: file)
+                @analysedInstallers[file] = {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
+            end
+
+            progress.finish
+        rescue rejection : InstallerAnalyser::Rejected
+            InstallerAnalyser.report(error: rejection)
+            exitProgram(code: Core::ExitCode::TaskCompilationFailure)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         private def getRequiredLibraries(taskDirectory : String) : String
             requireFileContent = File.read_lines("/#{Path::LibraryDirectory}#{Filename::RequiredLibraries}")
             requiredLibraries = String::Builder.new
@@ -89,9 +115,13 @@ module ISM
                 if declarative.includes?(index)
                     next
                 end
-                fileContent = File.read_lines(software.requireFilePath)
+                fileContent, checksums = @analysedInstallers.fetch(software.requireFilePath) do
+                    lines = PatchInformation.readRegular(path: software.requireFilePath).lines
+                    tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: lines)
+                    {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
+                end
 
-                Core::InstallerChecksums.calculate(fileContent).each do |name, digest|
+                checksums.each do |name, digest|
                     requiredTargetOptionsResult << "targets[#{index}].installerChecksums[#{name.inspect}] = #{digest.inspect}\n"
                 end
                 sourceMap.appendInstaller(software: software, lines: fileContent, index: index,
@@ -157,15 +187,12 @@ module ISM
                 lines << "Ism.securityVersions[{#{key[0].inspect}, #{key[1].inspect}, #{selection}}] = #{version.inspect}"
             end
 
-            lines << "securityPatches = Hash(String, Array(ISM::PatchInformation::Applied)).new"
+            lines << "securityPatches = Hash(String, String).new"
             review = @securityAssessment
 
             if review
-                review.expected.each do |name, records|
-                    entries = records.map do |record|
-                        "ISM::PatchInformation::Applied.new(#{record.id.inspect}, #{record.checksum.inspect}, false, #{record.stripLevel})"
-                    end
-                    lines << "securityPatches[#{name.inspect}] = [#{entries.join(", ")}]"
+                review.expected.each do |name, digest|
+                    lines << "securityPatches[#{name.inspect}] = #{digest.inspect}"
                 end
             end
 
@@ -378,7 +405,9 @@ module ISM
                             unless resumed
                                 checkpoint.advance("patch", "prepare")
                                 begin
-                                    target.prepare
+                                    target.withToolPhase(phase: ISM::Software::LocalTools::Default::Prepare) do
+                                        target.prepare
+                                    end
                                 rescue exception
                                     ISM::Error.reportStep(exception, ISM::Error::Default::Step::Prepare, information.colouredFullVersionName, colouredFullVersionName)
                                 end
@@ -387,7 +416,9 @@ module ISM
                                 begin
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
-                                    target.configure
+                                    target.withToolPhase(phase: ISM::Software::LocalTools::Default::Configure) do
+                                        target.configure
+                                    end
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                                 rescue exception
                                     ISM::Error.reportStep(exception, ISM::Error::Default::Step::Configure, information.colouredFullVersionName, colouredFullVersionName)
@@ -399,7 +430,9 @@ module ISM
                                 begin
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
-                                    target.build
+                                    target.withToolPhase(phase: ISM::Software::LocalTools::Default::Build) do
+                                        target.build
+                                    end
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                                 rescue exception
                                     ISM::Error.reportStep(exception, ISM::Error::Default::Step::Build, information.colouredFullVersionName, colouredFullVersionName)
@@ -410,7 +443,9 @@ module ISM
                             end
 
                             begin
-                                target.prepareInstallation
+                                target.withToolPhase(phase: ISM::Software::LocalTools::Default::Stage) do
+                                    target.prepareInstallation
+                                end
                             rescue exception
                                 ISM::Error.reportStep(exception, ISM::Error::Default::Step::PrepareInstallation, information.colouredFullVersionName, colouredFullVersionName)
                             end
@@ -431,7 +466,9 @@ module ISM
                             checkpoint.discard
                             manager.request(ISM::Core::TaskChannel::Operation::BeginInstallation)
                             Ism.notePendingInstallation(information)
-                            target.install
+                            target.withToolPhase(phase: ISM::Software::LocalTools::Default::Install) do
+                                target.install
+                            end
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                         rescue exception
                             ISM::Error.reportStep(exception, ISM::Error::Default::Step::Install, information.colouredFullVersionName, colouredFullVersionName)
