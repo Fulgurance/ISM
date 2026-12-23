@@ -31,7 +31,7 @@ module ISM
                         scope = pending.shift.lchop(Default::ScopeField)
                     end
 
-                    unless {Default::Dependency, Default::Build, Default::System}.includes?(scope)
+                    unless {Default::Dependency, Default::Build, Default::System, Default::Local}.includes?(scope)
                         raise error
                     end
 
@@ -56,6 +56,15 @@ module ISM
             end
 
             def expand(software : Information) : String
+                if @scope == Default::Local
+                    if @operation != Default::Set || !Default::LocalName.matches?(@name) || !Default::LocalValue.matches?(@value) ||
+                       (@name == Default::Offline && @value != Default::Enabled)
+                        raise ArgumentError.new(Default::Invalid % software.fullVersionName)
+                    end
+
+                    return @value
+                end
+
                 release = SemanticVersion.parse(software.version)
                 path = @value.gsub("${version}", software.version).gsub("${name}", software.name)
                 path = path.gsub("${majorVersion}", release.major.to_s).gsub("${minorVersion}", release.minor.to_s)

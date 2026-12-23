@@ -17,7 +17,7 @@ module ISM
 
             selected.each do |software|
                 file = software.requireFilePath
-                lines, tree = progress.snapshot(software: software.fullVersionName, path: file)
+                lines, tree = progress.snapshot(software: software.fullVersionName, path: file, generated: software.languageInstaller)
                 @analysedInstallers[file] = {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
             end
 
@@ -117,8 +117,8 @@ module ISM
                 end
 
                 fileContent, checksums = @analysedInstallers.fetch(software.requireFilePath) do
-                    lines = PatchInformation.readRegular(path: software.requireFilePath).lines
-                    tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: lines)
+                    lines = software.languageInstaller || PatchInformation.readRegular(path: software.requireFilePath).lines
+                    tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: lines, generated: !software.languageClass.nil?)
                     {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
                 end
 
@@ -599,7 +599,7 @@ module ISM
                 environment = workspace.environment
                 environment["HOME"] = workspace.build
                 environment["CRYSTAL_CACHE_DIR"] = workspace.compilerCache
-                environment["CRYSTAL_WORKERS"] = @settings.makeOptions[2..-1]
+                environment["CRYSTAL_WORKERS"] = @settings.buildJobs
                 mask = LibC.umask(0o077)
 
                 begin

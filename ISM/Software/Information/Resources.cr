@@ -2,7 +2,7 @@ module ISM
     class Software
         class Information
             ShellRegistryPath = "etc/shells"
-            ResourceSections = {Configuration::Lifecycle::Default::Files, LocalTools::Default::Section, "LOCALEGENERATOR", "STRIPPING", "GROUPS", "USERS", "SHELLS", "LOGINDENIALPROGRAMS", "COMPONENTS", "PROVIDES", "MULTIPLEVERSIONS", "COLLECTCOMPONENTS", "PORTCOMMIT"}
+            ResourceSections = {Configuration::Lifecycle::Default::Files, Default::LanguageSection, LocalTools::Default::Arguments, LocalTools::Default::Section, "LOCALEGENERATOR", "STRIPPING", "GROUPS", "USERS", "SHELLS", "LOGINDENIALPROGRAMS", "COMPONENTS", "PROVIDES", "MULTIPLEVERSIONS", "COLLECTCOMPONENTS", "PORTCOMMIT"}
             getter resources = Hash(String, Array(String)).new
             getter accounts = Array(AccountPlan).new
             getter shells = Array(String).new
@@ -30,7 +30,35 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def languageClass : String?
+                if lines = @resources[Default::LanguageSection]?
+                    if lines.size != 1 || !Default::Languages.includes?(lines.first.strip) || File.info?(requireFilePath, follow_symlinks: false)
+                        raise ArgumentError.new(Default::InvalidLanguage)
+                    end
+
+                    return Default::LanguageClass % lines.first.strip
+                end
+
+                return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def languageInstaller : Array(String)?
+                if language = languageClass
+                    return (Default::Template % language).lines
+                end
+
+                return nil
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
             def declarative?
+                if languageClass
+                    return false
+                end
+
                 info = File.info?(requireFilePath, follow_symlinks: false)
 
                 if info && info.file?
@@ -53,7 +81,7 @@ module ISM
             end
 
             def resources=(sections : Hash(String, Array(String)))
-                LocalTools.parse(lines: sections[LocalTools::Default::Section]?)
+                LocalTools.validate(sections)
                 accounts = Array(AccountPlan).new
 
                 sections.each do |section, lines|

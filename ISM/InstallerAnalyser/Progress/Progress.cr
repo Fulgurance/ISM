@@ -7,7 +7,7 @@ class ISM::InstallerAnalyser
     end
 
     # Use the same lines for policy, checkpoint hashes and the generated class.
-    def snapshot(software, path)
+    def snapshot(software, path, generated = nil)
       @count += 1
       now = Time.instant
 
@@ -16,8 +16,8 @@ class ISM::InstallerAnalyser
         @last = now
       end
 
-      lines = PatchInformation.readRegular(path: path).lines
-      tree = InstallerAnalyser.analyse(software, File.basename(path), lines)
+      lines = generated || PatchInformation.readRegular(path: path).lines
+      tree = InstallerAnalyser.analyse(software, File.basename(path), lines, generated: !generated.nil?)
       {lines, tree}
     rescue error : Rejected
       ISM::Error.propagate(error)

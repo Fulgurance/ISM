@@ -40,7 +40,7 @@ module ISM
                     View.field(label: Default::BuildKernelOptionsAsModule, value: Core::Interface.settingText(value: settings.buildKernelOptionsAsModule(relatedToChroot: false)), colour: Paint::Green)
                     View.field(label: Default::AutoBuildKernel, value: Core::Interface.settingText(value: settings.autoBuildKernel(relatedToChroot: false)), colour: Paint::Green)
                     View.field(label: Default::AutoDeployServices, value: Core::Interface.settingText(value: settings.autoDeployServices(relatedToChroot: false)), colour: Paint::Green)
-                    View.field(label: Default::MakeOptions, value: settings.makeOptions(relatedToChroot: false), colour: Paint::Green)
+                    View.field(label: Default::BuildJobs, value: settings.buildJobs(relatedToChroot: false), colour: Paint::Green)
                     View.field(label: Default::BuildOptions, value: settings.buildOptions(relatedToChroot: false), colour: Paint::Green)
                     View.field(label: Default::SystemTargetArchitecture, value: settings.systemTargetArchitecture(relatedToChroot: false), colour: Paint::Green)
                     View.field(label: Default::SystemTargetVendor, value: settings.systemTargetVendor(relatedToChroot: false), colour: Paint::Green)

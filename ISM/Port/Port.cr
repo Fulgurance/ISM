@@ -469,7 +469,7 @@ module ISM
 
             installer = File.info?(File.join(path, Filename::Installer), follow_symlinks: false)
 
-            if installer ? !installer.file? : !information.declarativeRecipe?
+            if information.languageClass ? installer : (installer ? !installer.file? : !information.declarativeRecipe?)
                 raise ArgumentError.new(Default::MissingLocalInstaller)
             end
         rescue exception

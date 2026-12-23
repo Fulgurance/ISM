@@ -2,7 +2,7 @@ module ISM
     module Option
         class Settings
             class System
-                class SetMakeOptions < CommandLine::Option
+                class SetBuildJobs < CommandLine::Option
 
                     def initialize
                         super(  Default::ShortText,
@@ -14,9 +14,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.makeOptions(relatedToChroot: false)
-                        Ism.settings.setMakeOptions(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.makeOptions(relatedToChroot: false), chroot: false)
+                        previous = Ism.settings.buildJobs(relatedToChroot: false)
+                        Ism.settings.setBuildJobs(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.buildJobs(relatedToChroot: false), chroot: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

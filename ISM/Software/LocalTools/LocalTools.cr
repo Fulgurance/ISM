@@ -60,8 +60,12 @@ module ISM
                        !Default::Relative.matches?(tool[Default::PathField]) ||
                        tool[Default::PathField].split('/').any? { |part| part == "." || part == ".." } ||
                        ![Default::Source, Default::Build].includes?(tool[Default::Location]) ||
-                       ![Default::Binary, Default::Script, Default::ShellScript, Default::Setup].includes?(tool[Default::Kind]) ||
+                       ![Default::Binary, Default::Script, Default::ShellScript].includes?(tool[Default::Kind]) ||
                        !(tool[Default::PhaseField].split - Default::Phases).empty?
+                        raise ArgumentError.new(Default::Invalid)
+                    end
+
+                    if tool.has_key?(Default::Interpreter) && (tool[Default::Kind] != Default::Script || tool[Default::Interpreter] != Default::Python)
                         raise ArgumentError.new(Default::Invalid)
                     end
 
@@ -84,6 +88,92 @@ module ISM
                 end
 
                 return tools
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.validate(sections : Hash(String, Array(String)))
+                tools = parse(sections[Default::Section]?)
+
+                if lines = sections[Default::Arguments]?
+                    lines.each_slice(3) do |entry|
+                        if entry.size != 3 || !entry[0].starts_with?(Default::ToolField) ||
+                           !entry[1].starts_with?(Default::SequenceField) || !entry[2].starts_with?(Default::PhasesField)
+                            raise ArgumentError.new(Default::InvalidRule)
+                        end
+
+                        tool = tools[entry[0].lchop(Default::ToolField)]?
+                        phases = entry[2].lchop(Default::PhasesField).split
+                        sequence = entry[1].lchop(Default::SequenceField)
+
+                        if !tool || sequence.empty? || Default::ChoiceIndex.matches?(sequence) || phases.empty? || !(phases - tool[Default::PhaseField].split).empty? ||
+                           !sequence.scan(Default::Placeholder).all? { |match| Default::Variables.includes?(match[1]) }
+                            raise ArgumentError.new(Default::InvalidRule)
+                        end
+                    end
+                end
+
+                if language = sections[Information::Default::LanguageSection]?
+                    if language.size != 1 || !Information::Default::Languages.includes?(language.first.strip) || !tools.empty?
+                        raise ArgumentError.new(Information::Default::InvalidLanguage)
+                    end
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.sequences(sections : Hash(String, Array(String)), name : String, phase : String)
+                result = Array(String).new
+
+                if lines = sections[Default::Arguments]?
+                    lines.each_slice(3) do |entry|
+                        if entry[0] == Default::ToolField + name && entry[2].lchop(Default::PhasesField).split.includes?(phase)
+                            result << entry[1].lchop(Default::SequenceField)
+                        end
+                    end
+                end
+
+                return result
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            # Each choice advances only matching argument positions. No provider regex is evaluated.
+            def self.matchArguments(template : String, values : Array(String)) : Bool
+                choices = Array(Array(String)).new
+                encoded = template.gsub(Default::Choice) do |_, match|
+                    choices << match[1].split(Default::Separator)
+                    Default::Marker % choices.size
+                end
+                positions = Set{0}
+
+                Process.parse_arguments(encoded).each do |word|
+                    variants = [word]
+
+                    if match = Default::ChoiceIndex.match(word)
+                        variants = choices[match[1].to_i - 1].map { |choice| word.sub(match[0], choice) }
+                    end
+
+                    following = Set(Int32).new
+
+                    variants.each do |variant|
+                        tokens = variant == word ? [word] : variant.split
+
+                        positions.each do |offset|
+                            if values[offset, tokens.size] == tokens
+                                following << offset + tokens.size
+                            end
+                        end
+                    end
+
+                    positions = following
+
+                    if positions.empty?
+                        return false
+                    end
+                end
+
+                return positions.includes?(values.size)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

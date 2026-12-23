@@ -3,7 +3,7 @@ module ISM
 
         delegate autoBuildKernel, autoDeployServices, to: Ism.settings
 
-        delegate rootPath, toolsPath, sourcesPath, makeOptions, chrootSystemTarget,
+        delegate rootPath, toolsPath, sourcesPath, buildJobs, chrootSystemTarget,
                  systemTarget, systemTargetArchitecture, systemTargetOs, systemTargetAbi,
                  systemId, systemName, systemFullName, systemRelease, systemVersion, systemVersionId,
                  systemVariant, systemVariantId, systemBuildId, systemCodeName, systemCpeName,
@@ -1398,75 +1398,15 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runPythonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, version = String.new)
-            Ism.buildSeries = version
-            executable = Ism.getResolvedBuildVariable(variable: "PYTHON", explicit: environment)
-            requestedCommands = ISM::Software::Default::PythonCommandFormat % {Process.quote(executable), arguments}
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runPythonCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        ensure
-            Ism.buildSeries = String.new
-        end
-
-        def runPipCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, version = String.new)
-            Ism.buildSeries = version
-            executable = Ism.getResolvedBuildVariable(variable: "PYTHON", explicit: environment)
-            requestedCommands = ISM::Software::Default::PythonPipCommandFormat % {Process.quote(executable), arguments}
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runPipCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        ensure
-            Ism.buildSeries = String.new
-        end
-
-        def runCrystalCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
-            environment = environment.merge({Default::Worker => Ism.settings.makeOptions[2..-1]})
-            requestedCommands = "crystal #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runCrystalCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         def runCmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
 
             environment = Ism.commandEnvironment(explicit: environment)
 
-            executable = Ism.getResolvedBuildVariable(variable: "CMAKE", explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "CMAKE")
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1480,11 +1420,11 @@ module ISM
         end
 
         def runQmakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
-            executable = Ism.getResolvedBuildVariable(variable: "QMAKE", explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "QMAKE")
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1498,10 +1438,14 @@ module ISM
         end
 
         def runMesonCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
-            requestedCommands = "meson #{arguments}"
+            variable = ProvidedEnvironmentVariable::Default::Meson
+            executable = Ism.getResolvedBuildVariable(variable: variable)
+            environment = Ism.commandEnvironment(explicit: environment)
+            environment[variable] = executable
+            requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1517,12 +1461,11 @@ module ISM
         def runNinjaCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
 
             environment = Ism.commandEnvironment(explicit: environment)
-            prefix = Ism.effectiveMakeOptions
-
-            requestedCommands = "ninja #{prefix} #{arguments}"
+            options = parallelArguments(arguments, path, true)
+            requestedCommands = "ninja #{options}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1611,23 +1554,6 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runMakeinfoCommand(arguments : String, path = String.new)
-            requestedCommands = "makeinfo #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runMakeinfoCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         def runInstallInfoCommand(arguments : String)
             requestedCommands = "install-info #{arguments}"
 
@@ -1651,7 +1577,7 @@ module ISM
             requestedCommands = "autoconf #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1668,7 +1594,7 @@ module ISM
             requestedCommands = "autoreconf #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1682,15 +1608,20 @@ module ISM
         end
 
 
-        def runGunzipCommand(arguments : String, path = String.new)
-            requestedCommands = "gunzip #{arguments}"
+        def decompressFile(*, file : String, path : String)
+            if !LocalTools.safeRelative(path: file) || !file.ends_with?(LocalTools::Default::GzipSuffix) ||
+               !File.file?(workspaceFile(path: File.join(path, file)))
+                raise ArgumentError.new(Default::Refused)
+            end
+
+            requestedCommands = LocalTools::Default::Decompress % Process.quote(file)
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
             process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGunzipCommand",
+                                functionName: "decompressFile",
                                 errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
@@ -1880,11 +1811,11 @@ module ISM
         end
 
         def runCargoCommand(arguments : String, path = String.new, environment = Hash(String, String).new)
-            executable = Ism.getResolvedBuildVariable(variable: "CARGO", explicit: environment)
+            executable = Ism.getResolvedBuildVariable(variable: "CARGO")
             requestedCommands = "#{Process.quote(executable)} #{arguments}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
+            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: commandSettings(environment), installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
@@ -1897,29 +1828,19 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runXargoCommand(arguments : String, path = String.new)
-            requestedCommands = "xargo #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runXargoCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGccCommand(*, source : String, output : String, type : Symbol)
+        def compileCSource(*, source : String, output : String, type : Symbol)
             if type != :build || !LocalTools.safeRelative(path: source) || !LocalTools.safeRelative(path: output)
                 raise ArgumentError.new(LocalTools::Default::Invalid)
             end
 
             path = buildPath
+            inputFile = workspaceFile(path: File.join(path, source))
+            outputFile = workspaceFile(path: File.join(path, output))
+
+            if !File.file?(inputFile) || File.info?(outputFile, follow_symlinks: false)
+                raise ArgumentError.new(Default::CompilerOutput)
+            end
+
             requestedCommands = LocalTools::Default::Compiler % {Process.quote(source), Process.quote(output)}
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
@@ -1927,7 +1848,7 @@ module ISM
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGccCommand",
+                                functionName: "compileCSource",
                                 errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
@@ -2053,33 +1974,13 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runConfigureCommand(arguments = String.new, path = String.new, configureDirectory = String.new, environment = Hash(String, String).new, relatedToMainBuild = true)
-            checkBootstrap(operation: LocalTools::Default::Configure)
-            configureCommand = "#{@buildDirectory && relatedToMainBuild ? ".." : "."}/#{configureDirectory}/configure"
-
-            requestedCommands = "#{Process.quote(configureCommand)} #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runConfigureCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-        
         def build
             ISM::Core::Notification.build(@information)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def runPerlMakefileCommand(path = String.new)
+        protected def runPerlMakefileCommand(path = String.new)
             executable = Ism.getResolvedBuildVariable(variable: "PERL")
             requestedCommands = "#{Process.quote(executable)} Makefile.PL"
 
@@ -2089,25 +1990,6 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPerlMakefileCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runCpanCommand(arguments = String.new)
-            requestedCommands = "cpan #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runCpanCommand",
                                 errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
@@ -2171,14 +2053,13 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runMakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentTool = String.new)
+        def runMakeCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
 
             environment = Ism.commandEnvironment(explicit: environment)
             checkBootstrap(operation: LocalTools::Default::Make)
-            environment = localEnvironment(name: environmentTool, environment: environment)
-            prefix = Ism.effectiveMakeOptions
-
-            requestedCommands = "make #{prefix} #{arguments}"
+            environment = commandSettings(environment)
+            options = parallelArguments(arguments, path, false)
+            requestedCommands = "make #{options}"
 
             requestedCommands = checkedCommand(command: requestedCommands, path: path, api: {{@def.name.stringify}})
             process = Ism.runSystemCommand(command: requestedCommands, path: path, environment: environment, installerOutput: true)

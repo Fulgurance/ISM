@@ -25,7 +25,6 @@ module ISM
 
             NetworkSetupFailure = "Could not copy the resolver configuration (%s)."
             ChrootOwnershipRequiresOfflineRoot = "Chroot ownership setup requires an offline target root"
-            PythonCommandFormat = "%s %s"
             PythonPipCommandFormat = "%s -m pip %s"
 
 

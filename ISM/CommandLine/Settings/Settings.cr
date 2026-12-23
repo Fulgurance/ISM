@@ -12,7 +12,7 @@ module ISM
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
             getter    autoDeployServices : Bool
-            getter    makeOptions : String
+            getter    buildJobs : String
             getter    buildOptions : String
 
             #Host related parameters
@@ -60,7 +60,7 @@ module ISM
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
                             @autoDeployServices = Default::AutoDeployServices,
-                            @makeOptions = Default::MakeOptions,
+                            @buildJobs = Default::BuildJobs,
                             @buildOptions = Default::BuildOptions,
 
                             #Host related parameters
@@ -117,7 +117,13 @@ module ISM
                     generateConfiguration(path)
                 end
 
-                return readData(path)
+                settings = readData(path)
+
+                if !Default::BuildJobsFilter.matches?(settings.buildJobs(relatedToChroot: false))
+                    raise ArgumentError.new(Default::ErrorBuildJobsInvalidValueAdviceText)
+                end
+
+                return settings
 
                 rescue exception
                     ISM::Error.report(exception,
@@ -135,7 +141,7 @@ module ISM
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
                                         autoDeployServices : Bool,
-                                        makeOptions : String,
+                                        buildJobs : String,
                                         buildOptions : String,
 
                                         #Host related parameters
@@ -176,7 +182,7 @@ module ISM
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
                             autoDeployServices: autoDeployServices,
-                            makeOptions: makeOptions,
+                            buildJobs: buildJobs,
                             buildOptions: buildOptions,
 
                             #Host related parameters
@@ -223,7 +229,7 @@ module ISM
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
                                                 @autoDeployServices,
-                                                @makeOptions,
+                                                @buildJobs,
                                                 @buildOptions,
 
                                                 #Host related parameters
@@ -261,7 +267,7 @@ module ISM
                                             buildKernelOptionsAsModule = chrootConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = chrootConfiguration.autoBuildKernel,
                                             autoDeployServices = chrootConfiguration.autoDeployServices,
-                                            makeOptions = chrootConfiguration.makeOptions,
+                                            buildJobs = chrootConfiguration.buildJobs,
                                             buildOptions = chrootConfiguration.buildOptions,
                                             systemTargetArchitecture = chrootConfiguration.systemTargetArchitecture,
                                             systemTargetVendor = chrootConfiguration.systemTargetVendor,
@@ -295,7 +301,7 @@ module ISM
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,
                                                 autoDeployServices,
-                                                makeOptions,
+                                                buildJobs,
                                                 buildOptions,
                                                 systemTargetArchitecture,
                                                 systemTargetVendor,
@@ -398,11 +404,11 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def makeOptions(relatedToChroot = true) : String
+            def buildJobs(relatedToChroot = true) : String
                 if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.makeOptions
+                    return chrootConfiguration.buildJobs
                 else
-                    return @makeOptions
+                    return @buildJobs
                 end
 
                 rescue exception
@@ -688,8 +694,8 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootMakeOptions : String
-                return chrootConfiguration.makeOptions
+            def chrootBuildJobs : String
+                return chrootConfiguration.buildJobs
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -916,12 +922,14 @@ module ISM
                 ISM::Error.report(exception)
             end
 
-            def setMakeOptions(value : String)
-                if Default::MakeOptionsFilter.matches?(value)
-                    @makeOptions = value
-                    writeSystemConfiguration
+            def setBuildJobs(value : String)
+                if Default::BuildJobsFilter.matches?(value)
+                    if @buildJobs != value
+                        @buildJobs = value
+                        writeSystemConfiguration
+                    end
                 else
-                    Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid make options", action: Default::ErrorMakeOptionsInvalidValueAdviceText)
+                    Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid build job count", action: Default::ErrorBuildJobsInvalidValueAdviceText)
                     Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                 end
 
@@ -1143,15 +1151,17 @@ module ISM
                 ISM::Error.report(exception)
             end
 
-            def setChrootMakeOptions(value : String)
+            def setChrootBuildJobs(value : String)
                 if Ism.settings.rootPath == "/"
                     Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
                 else
-                    if Default::MakeOptionsFilter.matches?(value)
-                        writeChrootConfiguration(makeOptions: value)
+                    if Default::BuildJobsFilter.matches?(value)
+                        if chrootBuildJobs != value
+                            writeChrootConfiguration(buildJobs: value)
+                        end
                     else
-                        Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid make options", action: Default::ErrorChrootMakeOptionsInvalidValueAdviceText)
+                        Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid build job count", action: Default::ErrorChrootBuildJobsInvalidValueAdviceText)
                         Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                     end
                 end

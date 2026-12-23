@@ -165,6 +165,7 @@ module ISM
                     end
 
                     state.patches = @target.information.appliedPatches
+                    state.generatedTools = @target.generatedTools.dup
                     state.directories = @target.buildDirectoryNames
                     state.separateBuild = @target.buildDirectory
                     state.source = @target.mainSourceDirectoryName

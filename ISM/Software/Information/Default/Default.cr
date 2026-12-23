@@ -9,6 +9,11 @@ module ISM
                 ArchiveSha512ExtensionName = ".sha512"
                 ArchiveSignatureExtensionName = ".sig"
                 KernelSourcesSoftwareClassName = "KernelSourcesSoftware"
+                LanguageSection = "LANGUAGEPACKAGE"
+                Languages = %w(Python Perl PipBootstrap)
+                LanguageClass = "LanguagePackage::%s"
+                Template = "class Target < ISM::%s\nend"
+                InvalidLanguage = "Expected one supported language package without a custom installer"
                 TargetClass = /^\s*class\s+Target\s*<\s*(?:::)?ISM::([A-Z]\w*(?:::[A-Z]\w*)*)\s*(?:#.*)?$/
 
             end

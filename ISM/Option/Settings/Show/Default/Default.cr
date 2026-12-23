@@ -13,7 +13,7 @@ module ISM
                     BuildKernelOptionsAsModule = "Kernel modules"
                     AutoBuildKernel = "Build kernel"
                     AutoDeployServices = "Deploy services"
-                    MakeOptions = "Make options"
+                    BuildJobs = "Build jobs"
                     BuildOptions = "Compiler flags"
                     SystemTargetArchitecture = "Architecture"
                     SystemTargetVendor = "Vendor"

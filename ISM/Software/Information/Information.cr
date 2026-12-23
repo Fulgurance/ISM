@@ -136,6 +136,10 @@ module ISM
             @installerType : String?
 
             def type : String
+                if language = languageClass
+                    return language
+                end
+
                 cached = @installerType
 
                 if cached

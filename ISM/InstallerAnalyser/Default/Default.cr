@@ -3,13 +3,14 @@ module ISM
     module Default
       Target           = "Target"
       Constants        = "Default"
-      Parents          = %w(ISM::Software ISM::SemiVirtualSoftware ISM::VirtualSoftware ISM::KernelSourcesSoftware ISM::PackagedSoftware ISM::PackagedFirmware ISM::PythonPackageSoftware ISM::PythonPackageSoftware::Source)
+      LanguagePackages = %w(ISM::LanguagePackage::Python ISM::LanguagePackage::Perl ISM::LanguagePackage::PipBootstrap)
+      Parents          = %w(ISM::Software ISM::SemiVirtualSoftware ISM::VirtualSoftware ISM::KernelSourcesSoftware ISM::PackagedSoftware ISM::PackagedFirmware) + LanguagePackages
       Hooks            = %w(download check extract patch prepare configure build prepareInstallation install deploy clean showInformations)
-      Build            = %w(runConfigureCommand runMakeCommand runPerlMakefileCommand runAutoconfCommand runAutoreconfCommand runCmakeCommand runQmakeCommand runMesonCommand runNinjaCommand runGccCommand runCargoCommand runXargoCommand runCrystalCommand runPythonCommand runMakeinfoCommand runGunzipCommand getLocalToolOutput localToolPath runLocalTool)
+      Build            = %w(runMakeCommand runAutoconfCommand runAutoreconfCommand runCmakeCommand runQmakeCommand runMesonCommand runNinjaCommand compileCSource runCargoCommand decompressFile getLocalToolOutput localToolPath runLocalTool)
       Files            = %w(fileExtension fileStem pathNormalize pathAbsolute? pathRelative? pathParts pathParent pathParents pathJoin pathSibling pathRelativeTo pathExpand isFile? fileExists? dirExists? dirEmpty? linkTarget filePermissions fileModificationTime fileEmpty? fileReadable? fileExecutable? fileWritable? fileSize fileSame? fileSameContent? dirSymlinks dirFiles dirDirectories dirEach createHardLink moveDirectory discardStagedTimezone isSymlink? isDir? pathExists? pathBasename pathDirectory dirMatch dirRecursiveFiles dirContent copyFile copyDirectory moveFile createDirectory deleteDirectory deleteFile createSymlink createFile addMissingFileContent replaceFileText replaceMatchingFileLine replaceFileTextAtLine deleteFileLine writeFile appendToFile appendFromFile replaceTextInFiles deleteMatchingFiles)
       Package          = %w(requestConfigurationAddition requestConfigurationUpdate requestConfigurationRemoval downloadAddition prepareOpenrcServiceInstallation declareDefaultSymlink option component get variableExists? activeOptionNames extraCxxFlags linkerFlags architecture isGreatestVersion softwareIsInstalled version versionName name passEnabled majorVersion minorVersion patchVersion softwareVersion softwareMajorVersion softwareMinorVersion softwarePatchVersion dependencyVersion dependencyMajorVersion dependencyMinorVersion dependencyPatchVersion showInfo showInfoCode)
       Paths            = %w(stagedPath rootPath toolsPath sourcesPath workPath sourcePath buildPath stagingPath)
-      Settings         = %w(securityId autoBuildKernel autoDeployServices makeOptions handleChroot chrootSystemTarget systemTarget systemTargetArchitecture systemTargetOs systemTargetAbi systemId systemName systemFullName systemRelease systemVersion systemVersionId systemVariant systemVariantId systemBuildId systemCodeName systemCpeName systemAnsiColor systemDescription systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl mainKernelName mainKernelVersion kernelSelected)
+      Settings         = %w(securityId autoBuildKernel autoDeployServices buildJobs handleChroot chrootSystemTarget systemTarget systemTargetArchitecture systemTargetOs systemTargetAbi systemId systemName systemFullName systemRelease systemVersion systemVersionId systemVariant systemVariantId systemBuildId systemCodeName systemCpeName systemAnsiColor systemDescription systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl mainKernelName mainKernelVersion kernelSelected)
       Restricted       = %w(recordHandleChroot recordCrossToolchainAsFullyBuilt prepareChrootFileSystem runAlsactlCommand runGdkPixbufQueryLoadersCommand runGlibCompileSchemasCommand runGtkQueryImmodules3Command runGtkUpdateIconCacheCommand runXmlCatalogCommand runInstallCatalogCommand runPwconvCommand runGrpconvCommand runRcUpdateCommand runUdevadmCommand runUpdateDesktopDatabaseCommand runSshKeygenCommand runInstallInfoCommand runDepmodCommand runDircolorsCommand runDbusUuidgenCommand runMakeCaCommand)
       Exceptions       = %w(
         @DisplayManagers-Main:Display-Manager-Init-1.1.2/deploy/runRcUpdateCommand
@@ -130,10 +131,10 @@ module ISM
       InvalidHook      = "Only lifecycle hooks and helper-prefixed methods may be defined"
       InvalidState     = "Only installer build settings and local constants are accessible"
       PhaseCommands = {
-        "prepare" => %w(runAutoconfCommand runAutoreconfCommand runConfigureCommand runMakeCommand runPerlMakefileCommand),
-        "configure" => %w(getLocalToolOutput runAutoconfCommand runAutoreconfCommand runConfigureCommand runCmakeCommand runMesonCommand runQmakeCommand runLocalTool runPythonCommand),
-        "build" => %w(localToolPath runCargoCommand runCmakeCommand runCrystalCommand runGccCommand runLocalTool runMakeCommand runMakeinfoCommand runMesonCommand runNinjaCommand runPerlMakefileCommand runPythonCommand runXargoCommand),
-        "prepareInstallation" => %w(runCmakeCommand runGunzipCommand runLocalTool runMakeCommand runMesonCommand runNinjaCommand runPythonCommand),
+        "prepare" => %w(runLocalTool runAutoconfCommand runAutoreconfCommand runMakeCommand),
+        "configure" => %w(getLocalToolOutput runAutoconfCommand runAutoreconfCommand runCmakeCommand runMesonCommand runQmakeCommand runLocalTool),
+        "build" => %w(localToolPath runCargoCommand runCmakeCommand compileCSource runLocalTool runMakeCommand runMesonCommand runNinjaCommand),
+        "prepareInstallation" => %w(runCmakeCommand decompressFile runLocalTool runMakeCommand runMesonCommand runNinjaCommand),
       }
       PhaseDenied      = "Command unavailable in this installer phase"
       NamedOnly        = "Use named arguments for installer operations"

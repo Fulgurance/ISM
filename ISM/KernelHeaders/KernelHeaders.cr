@@ -34,9 +34,9 @@ module ISM
                 chroot = command.targetSystemInformation.handleChroot
                 output = chroot ? "/#{Path::TemporaryDirectory}#{name}" : scratch
 
-                options = chroot ? command.settings.chrootMakeOptions : command.settings.makeOptions
+                options = chroot ? command.settings.chrootBuildJobs : command.settings.buildJobs
 
-                jobs = options.split.select { |option| /\A-j[1-9][0-9]*\z/.matches?(option) }.join(" ")
+                jobs = "-j#{options.to_i}"
                 arch = KernelOptionCatalog.makeArchitecture(command.kernelConfigurationArchitecture)
                 arguments = "#{jobs} -C #{Process.quote(sources)} ARCH=#{Process.quote(arch)} O=#{Process.quote(output)} headers"
                 result = command.runSystemCommand(command: "make #{arguments}", installerOutput: true)

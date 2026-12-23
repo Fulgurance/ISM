@@ -9,7 +9,7 @@ module ISM
                 Usage = "#{CommandLine::Default::Name} settings [command]"
                 Examples = Array(String){
                     "#{CommandLine::Default::Name} settings show",
-                    "#{CommandLine::Default::Name} settings system setmakeoptions -j8",
+                    "#{CommandLine::Default::Name} settings system setbuildjobs 8",
                     "#{CommandLine::Default::Name} settings chroot setname \"My Linux\""
                 }
                 Options = Array(CommandLine::Option){

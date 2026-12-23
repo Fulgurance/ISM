@@ -2,6 +2,7 @@ module ISM
     class Software
 
         @toolPhase = String.new
+        getter generatedTools = Hash(String, String).new
         @triplets = Hash(String, String).new
 
         def withToolPhase(*, phase : String, &)
@@ -9,7 +10,35 @@ module ISM
             @toolPhase = phase
 
             begin
-                yield
+                if LocalTools::Default::Phases.includes?(phase)
+                    generated = LocalTools.parse(@information.resources[LocalTools::Default::Section]?).values.select do |entry|
+                        entry[LocalTools::Default::BuildPhase]? == phase &&
+                            (!entry.has_key?(LocalTools::Default::PassField) ||
+                             entry[LocalTools::Default::PassField].split.includes?(@information.getEnabledPass))
+                    end
+
+                    generated.each do |entry|
+                        physical = workspaceFile(path: toolLocation(entry))
+
+                        if File.info?(physical, follow_symlinks: false)
+                            raise ArgumentError.new(LocalTools::Default::UnexpectedTool)
+                        end
+                    end
+
+                    Ism.withBuildNetworkDisabled { yield }
+
+                    generated.each do |entry|
+                        physical = workspaceFile(path: toolLocation(entry))
+
+                        if !File.file?(physical) || !File::Info.executable?(physical)
+                            raise ArgumentError.new(LocalTools::Default::UnexpectedTool)
+                        end
+
+                        @generatedTools[entry[LocalTools::Default::Name]] = InstallationCheckpoint.digest(physical)
+                    end
+                else
+                    yield
+                end
             ensure
                 @toolPhase = previous
             end
@@ -51,31 +80,74 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def localToolPath(*, name : String) : String
-            tool = toolDeclaration(name: name)
-
-            if name == LocalTools::Default::Guess || tool[LocalTools::Default::Kind] == LocalTools::Default::Setup
-                raise ArgumentError.new(LocalTools::Default::Rejected % name)
+        private def matchesSequence(sequence : String, values : Array(String)) : Bool
+            if sequence.includes?(LocalTools::Default::TripletToken) && @triplets.empty?
+                return false
             end
 
-            paths = [sourcePathNoChroot, sourcePath]
+            expanded = sequence.gsub(LocalTools::Default::Placeholder) do |_, field|
+                value = case field[1]
+                        when "version"            then version
+                        when "versionName"        then versionName
+                        when "majorVersion"       then majorVersion.to_s
+                        when "systemName"         then systemName
+                        when "rootPath"           then rootPath
+                        when "toolsPath"          then toolsPath
+                        when "buildPath"          then buildPath
+                        when "stagedPath"         then stagedPath
+                        when "buildJobs"          then buildJobs
+                        when "chrootSystemTarget" then chrootSystemTarget
+                        when "python"             then get(variable: LocalTools::Default::PythonVariable)
+                        when "triplet"            then getLocalToolOutput(name: LocalTools::Default::Guess)
+                        when "multilibList"
+                            values.map(&.split('=').last).find { |item| LocalTools::Default::ArchList.includes?(item) } || String.new
+                        when "glibcVersion"
+                            values.map(&.split('=').last).find { |item| LocalTools::Default::VersionValue.matches?(item) } || String.new
+                        else
+                            raise ArgumentError.new(LocalTools::Default::InvalidRule)
+                        end
+
+                if value.empty? || value.includes?(LocalTools::Default::OpenChoice)
+                    raise ArgumentError.new(LocalTools::Default::InvalidRule)
+                end
+
+                value
+            end
+
+            return LocalTools.matchArguments(expanded, values)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        private def toolLocation(tool : LocalTools::Tool) : String
             relative = tool[LocalTools::Default::PathField]
 
             if tool[LocalTools::Default::Location] == LocalTools::Default::Build
                 relative = File.join(@buildDirectoryNames[Default::MainBuildDirectoryEntry], relative)
             end
 
-            source = File.join(paths.first, relative)
-            workspaceFile(path: File.join(paths.last, relative))
-            root = File.realpath(paths.first)
+            return File.join(sourcePath, relative)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
 
-            executable = tool[LocalTools::Default::Kind] == LocalTools::Default::ShellScript || File::Info.executable?(source)
+        def localToolPath(*, name : String) : String
+            tool = toolDeclaration(name: name)
+            path = toolLocation(tool)
+            physical = workspaceFile(path: path)
+            executable = tool.has_key?(LocalTools::Default::Interpreter) ||
+                         tool[LocalTools::Default::Kind] == LocalTools::Default::ShellScript || File::Info.executable?(physical)
 
-            if !File.file?(source) || !executable || File.realpath(source) != File.join(root, relative)
+            if name == LocalTools::Default::Guess || !File.file?(physical) || !executable ||
+               !File.realpath(physical).starts_with?(File.realpath(sourcePathNoChroot) + Default::Separator)
                 raise ArgumentError.new(LocalTools::Default::Rejected % name)
             end
 
-            return File.join(paths.last, relative)
+            if tool.has_key?(LocalTools::Default::BuildPhase) && @generatedTools[name]? != InstallationCheckpoint.digest(physical)
+                raise ArgumentError.new(LocalTools::Default::UnexpectedTool)
+            end
+
+            return path
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

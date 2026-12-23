@@ -27,12 +27,16 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def self.analyse(software, path, lines)
+    def self.analyse(software, path, lines, generated = false)
       if lines.sum(0_i64) { |line| line.bytesize.to_i64 + 1 } > Default::SourceLimit
         raise Rejected.new(software, path, Default::InvalidFile, Default::InvalidParse)
       end
 
       root = Crystal::Parser.parse(lines.join('\n'))
+      if !generated && root.is_a?(Crystal::ClassDef) && Default::LanguagePackages.includes?(root.superclass.to_s)
+        raise Rejected.new(software, path, root.superclass.to_s, Default::InvalidClass)
+      end
+
       new(software, path).validate(root)
       root
     rescue error : Rejected
@@ -44,6 +48,10 @@ module ISM
     def validate(root)
       unless root.is_a?(Crystal::ClassDef) && root.name.to_s == Default::Target && Default::Parents.includes?(root.superclass.to_s) && !root.struct? && !root.abstract? && !root.type_vars
         deny(root, root.class.name, Default::InvalidClass)
+      end
+
+      if Default::LanguagePackages.includes?(root.superclass.to_s) && !root.body.is_a?(Crystal::Nop)
+        deny(root, root.superclass.to_s, Default::InvalidClass)
       end
 
       methods = [] of Crystal::Def

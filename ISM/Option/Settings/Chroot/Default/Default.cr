@@ -10,7 +10,7 @@ module ISM
                     Usage = "#{CommandLine::Default::Name} settings chroot [command]"
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} settings chroot setname \"My Linux\"",
-                        "#{CommandLine::Default::Name} settings chroot setmakeoptions -j4"
+                        "#{CommandLine::Default::Name} settings chroot setbuildjobs 4"
                     }
                     Options = Array(CommandLine::Option){
                         Chroot::SetSecuritySeverity.new,
@@ -22,7 +22,7 @@ module ISM
                         Chroot::DisableAutoBuildKernel.new,
                         Chroot::EnableAutoDeployServices.new,
                         Chroot::DisableAutoDeployServices.new,
-                        Chroot::SetMakeOptions.new,
+                        Chroot::SetBuildJobs.new,
                         Chroot::SetBuildOptions.new,
                         Chroot::SetTargetArchitecture.new,
                         Chroot::SetTargetVendor.new,

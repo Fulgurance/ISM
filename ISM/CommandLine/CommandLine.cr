@@ -2273,6 +2273,21 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        @offlineBuild = false
+
+        def withBuildNetworkDisabled(&)
+            previous = @offlineBuild
+            @offlineBuild = true
+
+            begin
+                yield
+            ensure
+                @offlineBuild = previous
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         private def runTasks(   tasks : String,
                         asRoot = false,
                         viaChroot = false,
@@ -2317,6 +2332,12 @@ module ISM
 
                     arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @settings.rootPath, command] + arguments
                     command = Default::CommandFile::Chroot.find! { |path| File::Info.executable?(path) }
+                end
+
+                if @offlineBuild
+                    flags = viaChroot || asRoot || LibC.geteuid == 0 ? Default::CommandFile::Network : Default::CommandFile::UserNetwork
+                    arguments = flags + [command] + arguments
+                    command = Default::CommandFile::Unshare
                 end
 
                 return Core::Security.runAsSuperUser(validCondition: viaChroot || asRoot) do
@@ -3877,7 +3898,7 @@ module ISM
             end
 
             makeArchitecture = KernelOptionCatalog.makeArchitecture(architecture: architecture)
-            return "make #{@settings.makeOptions} ARCH=#{makeArchitecture}"
+            return "make -j#{@settings.buildJobs} ARCH=#{makeArchitecture}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

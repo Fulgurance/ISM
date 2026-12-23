@@ -460,35 +460,54 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def localEnvironment(name : String, environment : Hash(String, String))
-            if name.empty?
-                return environment
+        private def commandSettings(environment : Hash(String, String))
+            settings = environment.dup
+
+            if settings.keys.any? { |key| Default::ForbiddenEnvironment.includes?(key) }
+                raise ArgumentError.new(Default::Refused)
             end
 
-            tool = toolDeclaration(name: name)
-
-            if name != LocalTools::Default::EnvironmentName || tool[LocalTools::Default::Kind] != LocalTools::Default::Setup ||
-               tool[LocalTools::Default::PathField] != LocalTools::Default::SetupFile
-                raise ArgumentError.new(LocalTools::Default::Rejected % name)
+            Default::JobsEnvironment.each do |key|
+                settings[key] = Ism.effectiveBuildJobs
             end
 
-            SourceVerification.read(root: sourcePathNoChroot, path: LocalTools::Default::SetupFile)
+            @information.providedEnvironment.each do |variable|
+                if variable.scope == ProvidedEnvironmentVariable::Default::Local
+                    settings[variable.name] = variable.expand(@information).sub(ProvidedEnvironmentVariable::Default::SourceToken, sourcePath)
+                end
+            end
 
-            return environment.merge(Default::KbuildPaths.transform_values { |item| File.join(sourcePath, item) })
+            return settings
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def runLocalTool(*, name : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, environmentTool = String.new)
+        def runLocalTool(*, name : String, path : String, arguments = String.new, environment = Hash(String, String).new)
             tool = toolDeclaration(name: name)
             program = [localToolPath(name: name)]
+            settings = commandSettings(environment)
+            values = Process.parse_arguments(arguments)
+            rules = LocalTools.sequences(@information.resources, name, @toolPhase)
 
-            if tool[LocalTools::Default::Kind] == LocalTools::Default::ShellScript
+            if @toolPhase == LocalTools::Default::Prepare
+                checkBootstrap(operation: LocalTools::Default::Configure)
+            end
+
+            unless rules.empty? ? values.empty? : rules.any? { |rule| matchesSequence(rule, values) }
+                raise ArgumentError.new(LocalTools::Default::ArgumentDenied % {name, @toolPhase})
+            end
+
+            if tool.has_key?(LocalTools::Default::Interpreter)
+                program.unshift(get(variable: LocalTools::Default::PythonVariable))
+            elsif tool[LocalTools::Default::Kind] == LocalTools::Default::ShellScript
                 program.unshift(LocalTools::Default::Shell)
             end
 
-            command = Process.quote(program) + " " + arguments
-            settings = localEnvironment(name: environmentTool, environment: environment)
+            if !File.directory?(workspaceFile(path: path))
+                raise ArgumentError.new(Default::Refused)
+            end
+
+            command = Process.quote(program + values)
             process = Ism.runSystemCommand(command: checkedCommand(command: command, path: path, api: {{@def.name.stringify}}), path: path, environment: settings, installerOutput: true)
 
             if !process.success?
@@ -527,6 +546,105 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        private def validateBuildArguments(api : String, values : Array(String), path : String)
+            case api
+            when Default::CargoAPI
+                if values != Default::FrozenBuild
+                    raise ArgumentError.new(Default::Refused)
+                end
+            when Default::AutoconfAPI
+                unless values.empty?
+                    raise ArgumentError.new(Default::Refused)
+                end
+            when Default::AutoreconfAPI
+                unless Default::Regenerate.includes?(values)
+                    raise ArgumentError.new(Default::Refused)
+                end
+            when Default::QmakeAPI
+                unless Default::Projects.includes?(values)
+                    raise ArgumentError.new(Default::Refused)
+                end
+            when Default::MesonAPI
+                if values.first? == Default::SetupAction
+                    if values.select(&.starts_with?(Default::WrapFlag)) != [Default::NoFallback] ||
+                       values.any? { |value| Default::MesonOverrides.matches?(value) }
+                        raise ArgumentError.new(Default::Refused)
+                    end
+                elsif !Default::MesonActions.includes?(values)
+                    raise ArgumentError.new(Default::Refused)
+                end
+            when Default::CmakeAPI
+                if Default::CmakeActions.includes?(values.first?)
+                    if values.size != 2 || !File.directory?(workspaceFile(path: values.last))
+                        raise ArgumentError.new(Default::Refused)
+                    end
+                elsif values.any? { |value| Default::CmakeForbidden.matches?(value) }
+                    raise ArgumentError.new(Default::Refused)
+                end
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        private def parallelArguments(arguments : String, path : String, ninja : Bool)
+            limit = Ism.effectiveBuildJobs.to_i
+            jobs = limit
+            reduced = false
+            selected = false
+            directory = false
+            values = Process.parse_arguments(arguments)
+            result = Array(String).new
+
+            until values.empty?
+                item = values.shift
+
+                if match = Default::JobsOption.match(item)
+                    number = match[1]? || values.shift?
+
+                    if reduced || !number || !CommandLine::Settings::Default::BuildJobsFilter.matches?(number) || number.to_i > limit
+                        raise ArgumentError.new(Default::Refused)
+                    end
+
+                    jobs = number.to_i
+                    reduced = true
+                    next
+                end
+
+                if ninja
+                    if item != Default::InstallAction
+                        raise ArgumentError.new(Default::Refused)
+                    end
+                elsif match = Default::MakeInput.match(item)
+                    folder = Default::FolderOptions.includes?(match[1])
+                    file = match[2]? || values.shift?
+
+                    if !file || !LocalTools.safeRelative(path: file) || selected || directory
+                        raise ArgumentError.new(Default::Refused)
+                    end
+
+                    actual = workspaceFile(path: File.join(path, file))
+
+                    unless folder ? File.directory?(actual) : File.file?(actual)
+                        raise ArgumentError.new(Default::Refused)
+                    end
+
+                    directory = folder
+                    selected = !folder
+                    result << (folder ? Default::ChangePath : Default::Makefile)
+                    result << file
+                    next
+                elsif item.starts_with?('-') || Default::MakeOverride.matches?(item)
+                    raise ArgumentError.new(Default::Refused)
+                end
+
+                result << item
+            end
+
+            return Process.quote([Default::JobsPrefix + jobs.to_s] + result)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         private def checkedCommand(command : String, path : String, api : String)
             if Default::Operators.matches?(command)
                 raise ArgumentError.new(Default::Refused)
@@ -539,9 +657,7 @@ module ISM
                 raise ArgumentError.new(Default::Refused)
             end
 
-            if executable == Default::MakeExecutable && parts[1..].any? { |part| part.starts_with?(Default::BuildFlag) }
-                raise ArgumentError.new(Default::Refused)
-            end
+            validateBuildArguments(api, parts[1..], path)
 
             status = Ism.runSystemCommand(command: Default::CheckTool % Process.quote(executable), path: path, quiet: true)
 

@@ -4,6 +4,7 @@ module ISM
 
         def restoreBuildState(state : InstallationCheckpoint, additions : Array(Information))
             @buildDirectory = state.separateBuild
+            @generatedTools = state.generatedTools.dup
             @buildDirectoryNames = state.directories
             @mainSourceDirectoryName = state.source
             @additionRequests = state.requests

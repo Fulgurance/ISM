@@ -10,7 +10,7 @@ module ISM
                     Usage = "#{CommandLine::Default::Name} settings system [command]"
                     Examples = Array(String){
                         "#{CommandLine::Default::Name} settings system setname MyLinux",
-                        "#{CommandLine::Default::Name} settings system setmakeoptions -j8"
+                        "#{CommandLine::Default::Name} settings system setbuildjobs 8"
                     }
                     Options = Array(CommandLine::Option){
                         System::SetSecuritySeverity.new,
@@ -22,7 +22,7 @@ module ISM
                         System::DisableAutoBuildKernel.new,
                         System::EnableAutoDeployServices.new,
                         System::DisableAutoDeployServices.new,
-                        System::SetMakeOptions.new,
+                        System::SetBuildJobs.new,
                         System::SetBuildOptions.new,
                         System::SetTargetArchitecture.new,
                         System::SetTargetVendor.new,

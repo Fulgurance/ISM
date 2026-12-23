@@ -37,7 +37,7 @@ module ISM
             Failed = "Could not apply patch %s"
             NotFound = "Local patch not found at %s"
             Unsupported = "No source patch phase is available for %s"
-            NoSourceTypes = %w(VirtualSoftware SemiVirtualSoftware KernelSoftware PythonPackageSoftware)
+            NoSourceTypes = %w(VirtualSoftware SemiVirtualSoftware KernelSoftware)
             PatchExtension = ".patch"
             DescriptorExtension = ".inf"
 

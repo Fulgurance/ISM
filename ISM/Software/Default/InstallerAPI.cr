@@ -13,13 +13,39 @@ module ISM
             Wildcard = '*'
             Refused = "Unauthorised installer path or operation"
             Separator = "/"
-            KbuildPaths = {"KBUILD_PATH" => "kBuild", "KBUILD_DEVTOOLS" => "tools", "PATH_KBUILD" => "kBuild", "PATH_DEVTOOLS" => "tools"}
             Linker = "LDFLAGS"
             Worker = "CRYSTAL_WORKERS"
             CxxFlags = "CXXFLAGS"
             ForbiddenOptions = %w(--eval --plugin -fplugin -specs -wrapper --specs)
-            MakeExecutable = "make"
-            BuildFlag = "-E"
+            CargoJobs = "CARGO_BUILD_JOBS"
+            CmakeJobs = "CMAKE_BUILD_PARALLEL_LEVEL"
+            ForbiddenEnvironment = %w(MAKEFLAGS GNUMAKEFLAGS MFLAGS MAKEFILES BASH_ENV ENV LD_PRELOAD LD_AUDIT)
+            JobsEnvironment = [CargoJobs, CmakeJobs]
+            CompilerOutput = "Compiler input or output is outside the build workspace"
+            CargoAPI = "runCargoCommand"
+            AutoconfAPI = "runAutoconfCommand"
+            AutoreconfAPI = "runAutoreconfCommand"
+            QmakeAPI = "runQmakeCommand"
+            MesonAPI = "runMesonCommand"
+            CmakeAPI = "runCmakeCommand"
+            FrozenBuild = %w(build --release --frozen)
+            Regenerate = [%w(-fiv), %w(-fi), %w(-f -i)]
+            Projects = [%w(..), %w(PREFIX=/usr LIBDIR=/usr/lib ..)]
+            SetupAction = "setup"
+            InstallAction = "install"
+            MesonActions = [%w(compile), %w(install)]
+            WrapFlag = "--wrap"
+            NoFallback = "--wrap-mode=nofallback"
+            MesonOverrides = /\A(?:--(?:cross-file|native-file|force-fallback-for)|-D(?:wrap_mode|force_fallback_for))/
+            CmakeActions = %w(--install --build)
+            CmakeForbidden = /\A(?:-P|-E|-C|--|-D(?:CMAKE_(?:PROJECT_.*INCLUDE|TOOLCHAIN_FILE|MAKE_PROGRAM|.*_LAUNCHER)|FETCHCONTENT_))/i
+            JobsOption = /\A(?:-j|--jobs)(?:=?([0-9]+))?\z/
+            JobsPrefix = "-j"
+            MakeInput = /\A(-f|-C|--file|--makefile|--directory)(?:=?(.+))?\z/
+            FolderOptions = %w(-C --directory)
+            Makefile = "-f"
+            ChangePath = "-C"
+            MakeOverride = /\A(?:SHELL|MAKE|MAKEFILES|MAKEFLAGS|GNUMAKEFLAGS|MFLAGS|\.SHELLFLAGS)[:+?!]*=/
             CheckTool = "command -v -- %s >/dev/null 2>&1"
             Operators = /[\x00\r\n`]|\$\(/
             MissingHeading = "Required command unavailable"

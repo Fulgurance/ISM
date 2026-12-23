@@ -14,6 +14,7 @@ module ISM
             property archiveDigest = ""
             property seconds = 0
             property separateBuild = false
+            property generatedTools = Hash(String, String).new
             property directories = Hash(String, String).new
             property source = ""
             property requests = Array(String).new

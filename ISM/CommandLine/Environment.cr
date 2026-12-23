@@ -7,12 +7,14 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def effectiveMakeOptions
-      if crossContext?
-        @settings.chrootMakeOptions
-      else
-        @settings.makeOptions
+    def effectiveBuildJobs
+      jobs = crossContext? ? @settings.chrootBuildJobs : @settings.buildJobs(relatedToChroot: false)
+
+      if !Settings::Default::BuildJobsFilter.matches?(jobs)
+        raise ArgumentError.new(Settings::Default::ErrorBuildJobsInvalidValueAdviceText)
       end
+
+      return jobs
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

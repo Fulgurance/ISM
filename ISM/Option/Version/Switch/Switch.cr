@@ -52,7 +52,7 @@ module ISM
                         end
 
                         showStep(label: Default::Switch, success: process.success?)
-                        process = Process.run(  "CRYSTAL_WORKERS=#{Ism.settings.makeOptions[2..-1]} crystal build --release Main.cr -o #{"#{Ism.settings.rootPath}#{Path::BinaryDirectory}#{Filename::IsmBinary}"}",
+                        process = Process.run(  "CRYSTAL_WORKERS=#{Ism.settings.buildJobs} crystal build --release Main.cr -o #{"#{Ism.settings.rootPath}#{Path::BinaryDirectory}#{Filename::IsmBinary}"}",
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
 

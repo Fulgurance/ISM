@@ -4,7 +4,7 @@ module ISM
             module Parser
 
                 SectionKeywords = { :components => "COMPONENTS", :provides => "PROVIDES",
-                                    :configurationFiles => Configuration::Lifecycle::Default::Files, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
+                                    :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -413,6 +413,11 @@ module ISM
                     information.conditions = baseBlock.conditions
 
                     unless resources.empty?
+                        if !installed && resources.has_key?(Information::Default::LanguageSection) &&
+                           File.info?(File.join(File.dirname(path), Filename::Installer), follow_symlinks: false)
+                            raise ArgumentError.new(Information::Default::InvalidLanguage)
+                        end
+
                         information.resources = resources
                         information.validateDeclarations
                     end

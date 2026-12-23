@@ -6,12 +6,12 @@ module ISM
                 FailedToGenerateTheConfigurationFileAtText = "Failed to generate the configuration file at %s"
 
                 ErrorInvalidValueText = "Invalid value detected: "
-                ErrorMakeOptionsInvalidValueAdviceText = "Use -jX, where X is the number of jobs to run in parallel."
-                ErrorChrootMakeOptionsInvalidValueAdviceText = "Use -jX, where X is the number of jobs to run in parallel."
+                ErrorBuildJobsInvalidValueAdviceText = "Enter a positive job count."
+                ErrorChrootBuildJobsInvalidValueAdviceText = "Enter a positive job count."
                 ErrorChrootPathNotSetText = "The root path for the new system is not set. Please set it first."
 
                 #Class related
-                MakeOptionsFilter = /-j[0-9]/
+                BuildJobsFilter = /\A[1-9][0-9]{0,4}\z/
                 SettingsFilePath = "#{Path::SettingsDirectory}#{Filename::Settings}"
 
                 #Generic parameters
@@ -25,7 +25,7 @@ module ISM
                 KernelConfigTargets = { :initial => "defconfig",
                                         :normalize => "olddefconfig"}
                 AutoDeployServices = true
-                MakeOptions = "-j1"
+                BuildJobs = "1"
                 BuildOptions = "-march=native -O2 -pipe"
 
                 #Host related parameters
