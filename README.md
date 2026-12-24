@@ -325,7 +325,31 @@ The linear bound applies to finding graph components. Resolving complex option c
 
 ### Installing multiple versions
 
-A recipe can declare `MULTIPLEVERSIONS` to allow one release per major version, one per minor series or multiple full versions. For example, Python declares `minor`, so Python 3.12 and 3.13 can coexist. Without this declaration, ISM allows a single release. Filesystem ownership checks still apply.
+Each software directory contains one `Versions.inf`. The provider lists families and releases from oldest to newest. Keep every published release in its original family and relative order, even after removing its installer. Insert missing releases between existing entries. A historical entry can serve as a dependency boundary without being installable.
+
+```text
+MULTIPLEVERSIONS
+    Family
+VERSIONS
+    name: 3.12
+    releases:
+        3.12.0
+        3.12.7
+
+    name: 3.13
+    releases:
+        3.13.0
+```
+
+The release directory and `VERSION` in `Information.inf` use the same public spelling. For example, `Openssh/9.9p1/` uses `Openssh-9.9p1.tar.xz` with the main directory `Openssh-9.9p1/`. Use ASCII letters or digits first. The remaining characters can also include dots, underscores, plus signs and hyphens. A release is limited to 200 bytes and cannot end in a dot. Case-only duplicates are rejected.
+
+| Policy | Releases that can coexist |
+| --- | --- |
+| Single | One release of the software |
+| Family | One release in each family |
+| Full | Each distinct release |
+
+Automatic updates stay in the installed family. Select another family explicitly by installing its public release. Filesystem ownership checks still apply. A dependency such as `@ProgrammingLanguages-Main:Python[3.12]>=3.12.0` accepts only releases in the 3.12 family at or above the listed boundary. Omit the comparison to select the entire family.
 
 ### Precompiled dependency graphs
 

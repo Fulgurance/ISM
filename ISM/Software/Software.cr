@@ -2247,14 +2247,14 @@ module ISM
                 return
             end
 
-            current = SemanticVersion.parse(@information.version)
+            current = @information.versionRank
             replacedName = Ism.replacedVersion(software: @information).try { |entry| entry.fullVersionName }
 
             installedVersions = Ism.completedInstalledSoftwares.select do |software|
                 software.fullName == @information.fullName && software.fullVersionName != replacedName
-            end.map { |software| SemanticVersion.parse(software.version) }
+            end
 
-            currentSeries = [current.major.to_s, (ISM::Software::Default::MajorMinorVersionSeriesFormat % {current.major, current.minor})]
+            currentSeries = [@information.versionFamily, @information.versionFamily.partition('.').first]
 
             stagedRootPrefix = "#{stagedRoot}#{File::SEPARATOR_STRING}"
 
@@ -2264,7 +2264,7 @@ module ISM
                 end
 
                 newerRelease = installedVersions.any? do |version|
-                    version > current && (series.nil? || series == version.major.to_s || series == (ISM::Software::Default::MajorMinorVersionSeriesFormat % {version.major, version.minor}))
+                    version.versionRank > current && (series.nil? || series == version.versionFamily || series == version.versionFamily.partition('.').first)
                 end
 
                 if !newerRelease
@@ -2324,12 +2324,12 @@ module ISM
                     software.installedFilePaths.includes?(path)
                 end
 
-                currentVersion = SemanticVersion.parse(@information.version)
+                currentVersion = @information.versionRank
                 replacedName = Ism.replacedVersion(software: @information).try { |entry| entry.fullVersionName }
 
                 allowed = owners.all? do |owner|
                     owner.fullName == @information.fullName &&
-                        (SemanticVersion.parse(owner.version) <= currentVersion || owner.fullVersionName == replacedName)
+                        (owner.versionRank <= currentVersion || owner.fullVersionName == replacedName)
                 end
 
                 existing = File.info?(destination, follow_symlinks: false)
@@ -3049,64 +3049,70 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        def versionFamily : String
+            @information.versionFamily
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         def majorVersion : Int32
-            return SemanticVersion.parse(@information.version).major
+            return @information.version.split('.')[0]?.to_s.to_i
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def minorVersion : Int32
-            return SemanticVersion.parse(@information.version).minor
+            return @information.version.split('.')[1]?.to_s.to_i
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def patchVersion : Int32
-            return SemanticVersion.parse(@information.version).patch
+            return @information.version.split('.')[2]?.to_s.to_i
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
-        def dependencyVersion(fullName : String) : SemanticVersion
-            return SemanticVersion.parse(dependency(fullName).version)
+        def dependencyVersion(fullName : String) : String
+            return dependency(fullName).version
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyMajorVersion(fullName : String) : Int32
-            return SemanticVersion.parse(dependency(fullName).version).major
+            return dependency(fullName).version.split('.')[0]?.to_s.to_i
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyMinorVersion(fullName : String) : Int32
-            return SemanticVersion.parse(dependency(fullName).version).minor
+            return dependency(fullName).version.split('.')[1]?.to_s.to_i
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Internal use only
         def dependencyPatchVersion(fullName : String) : Int32
-            return SemanticVersion.parse(dependency(fullName).version).patch
+            return dependency(fullName).version.split('.')[2]?.to_s.to_i
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def softwareVersion(fullName : String) : SemanticVersion
+        def softwareVersion(fullName : String) : String
             # Keep provider moves aligned with an explicitly pinned addition.
             additions = @additions.select { |entry| entry.fullName == fullName }
 
             if additions.size == 1
-                return SemanticVersion.parse(additions.first.version)
+                return additions.first.version
             end
 
             if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
                 return dependencyVersion(fullName)
             else
-                return SemanticVersion.parse(Ism.getSoftwareInformation(fullName).version)
+                return Ism.getSoftwareInformation(fullName).version
             end
 
             rescue exception
@@ -3117,7 +3123,7 @@ module ISM
             if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
                 return dependencyMajorVersion(fullName)
             else
-                return SemanticVersion.parse(Ism.getSoftwareInformation(fullName).version).major
+                return Ism.getSoftwareInformation(fullName).version.split('.')[0]?.to_s.to_i
             end
 
             rescue exception
@@ -3128,7 +3134,7 @@ module ISM
             if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
                 return dependencyMinorVersion(fullName)
             else
-                return SemanticVersion.parse(Ism.getSoftwareInformation(fullName).version).minor
+                return Ism.getSoftwareInformation(fullName).version.split('.')[1]?.to_s.to_i
             end
 
             rescue exception
@@ -3139,7 +3145,7 @@ module ISM
             if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
                 return dependencyPatchVersion(fullName)
             else
-                return SemanticVersion.parse(Ism.getSoftwareInformation(fullName).version).patch
+                return Ism.getSoftwareInformation(fullName).version.split('.')[2]?.to_s.to_i
             end
 
             rescue exception

@@ -2,7 +2,7 @@ module ISM
     class Software
         class Information
             ShellRegistryPath = "etc/shells"
-            ResourceSections = {Configuration::Lifecycle::Default::Files, Default::LanguageSection, LocalTools::Default::Arguments, LocalTools::Default::Section, "LOCALEGENERATOR", "STRIPPING", "GROUPS", "USERS", "SHELLS", "LOGINDENIALPROGRAMS", "COMPONENTS", "PROVIDES", "MULTIPLEVERSIONS", "COLLECTCOMPONENTS", "PORTCOMMIT"}
+            ResourceSections = {Configuration::Lifecycle::Default::Files, Default::LanguageSection, LocalTools::Default::Arguments, LocalTools::Default::Section, "LOCALEGENERATOR", "STRIPPING", "GROUPS", "USERS", "SHELLS", "LOGINDENIALPROGRAMS", "COMPONENTS", "PROVIDES", "COLLECTCOMPONENTS", "PORTCOMMIT"}
             getter resources = Hash(String, Array(String)).new
             getter accounts = Array(AccountPlan).new
             getter shells = Array(String).new

@@ -58,9 +58,6 @@ module ISM
                 if constraint.starts_with?('=') && constraint.includes?('~')
                     raise ArgumentError.new(Default::InvalidDependency % entry.inspect)
                 end
-                constraint.split(" ~ ").each do |part|
-                    SemanticVersion.parse(part.tr("<>=", ""))
-                end
                 return Information::Parser.parseDependencyDescriptor(entry)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

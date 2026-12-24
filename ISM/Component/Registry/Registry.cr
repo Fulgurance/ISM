@@ -180,6 +180,29 @@ module ISM
         ISM::Error.propagate(ismFailure)
       end
 
+      private def matchesApi(api : String, requirement : String)
+        version = SemanticVersion.parse(api)
+
+        if requirement.empty?
+          return true
+        end
+
+        requirement.split(Software::Versions::Default::Range).all? do |part|
+          match = Software::Versions::Default::Bound.match(part) || raise ArgumentError.new(requirement)
+          boundary = SemanticVersion.parse(match[2])
+
+          case match[1]?
+          when ">" then version > boundary
+          when ">=" then version >= boundary
+          when "<" then version < boundary
+          when "<=" then version <= boundary
+          else version == boundary
+          end
+        end
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
       def choices(key)
         @selection[key] ||= begin
           file = path(key)
@@ -187,7 +210,13 @@ module ISM
           if File.file?(file)
             File.read_lines(file).reject(&.blank?)
           elsif @definitions[key]["SELECTION"]? == ["automatic"]
-            candidates(key).reject { |s| Ism.blocked?(s) }.max_by? { |s| SemanticVersion.parse(s.version) }.try { |s| [s.fullName] } || [] of String
+            available = candidates(key).reject { |s| Ism.blocked?(s) }.map(&.fullName).uniq
+
+            if available.size > 1
+              raise Software::ComponentCondition::Failure.new("Ambiguous dependency #{key}")
+            end
+
+            available
           else
             [] of String
           end
@@ -452,9 +481,11 @@ module ISM
           section = component ? "COMPONENTS" : "PROVIDES"
 
           eligible = pool.reject { |s| Ism.blocked?(s) || !s.architectures.includes?(@architecture ||= Ism.settings.systemTargetArchitecture) }.select do |s|
-            version = s.declarations(section)[dep.name]["version"]? || s.version
-            probe = Package.new(version: version)
-            !Software::DependencyGraph.matches(AvailableSoftware.new(s.port, s.name, [probe]), dep.versionDescriptor).empty?
+            if api = s.declarations(section)[dep.name]["version"]?
+              matchesApi(api, dep.versionDescriptor)
+            else
+              !Software::DependencyGraph.matches(AvailableSoftware.new(s.port, s.name, [s]), dep.versionDescriptor).empty?
+            end
           end
 
           groups = eligible.group_by(&.fullName)
@@ -494,7 +525,7 @@ module ISM
           end
 
           versions = groups.values.first
-          choice = versions.max_by { |s| SemanticVersion.parse(s.version) }
+          choice = versions.max_by { |s| s.versionRank }
 
           requirement = versions.size == Ism.getAvailableSoftware(choice.fullName).versions.size && versions.none? { |s| s.declarations(section)[dep.name].has_key?("version") } ? dep.versionDescriptor : "=#{choice.version}"
           Dep.new(choice.port, choice.name, requirement, dep.options.dup)

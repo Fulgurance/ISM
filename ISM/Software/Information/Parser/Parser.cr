@@ -4,7 +4,7 @@ module ISM
             module Parser
 
                 SectionKeywords = { :components => "COMPONENTS", :provides => "PROVIDES",
-                                    :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :multipleVersions => "MULTIPLEVERSIONS", :collect => "COLLECTCOMPONENTS",
+                                    :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -47,7 +47,7 @@ module ISM
 
                 PortFilter = /\A[\w-]+\z/
                 NameFilter = /\A[\w-]+\z/
-                VersionFilter = /\A[\w.-]+\z/
+                VersionFilter = Versions::Default::Identifier
                 ArchitecturesFilter = /\A\w+\z/
                 DescriptionFilter = /\A[\s\S]+\z/
                 WebsiteFilter = /\A[\s\S]+\z/
@@ -55,8 +55,8 @@ module ISM
                 VersionDescriptorFilter = /((#{ComparatorGroupFilter})[\w.\-\+]+(\s\~\s(#{ComparatorGroupFilter})[\w.\-\+]+)?)/
                 OptionsFilter = /(\([\w.-]*(,[\w.-]*)*\))?/
                 DependencyFilter = /\A@[\w-]+:[\w-]+\z/
-                DependencyVersionFilter = /\A@[\w-]+:[\w-]+#{VersionDescriptorFilter}\z/
-                DependencyVersionWithOptionsFilter = /\A@[\w-]+:[\w-]+#{VersionDescriptorFilter}#{OptionsFilter}\z/
+                DependencyVersionFilter = /\A@[\w-]+:[\w-]+(?:\[[\w.+-]+\](?:#{VersionDescriptorFilter})?|#{VersionDescriptorFilter})\z/
+                DependencyVersionWithOptionsFilter = /\A@[\w-]+:[\w-]+(?:\[[\w.+-]+\](?:#{VersionDescriptorFilter})?|#{VersionDescriptorFilter})#{OptionsFilter}\z/
 
                 KernelDependenciesFilter = KernelConfiguration::Default::Patterns::RecipeKernelRequirement
 
@@ -549,7 +549,7 @@ module ISM
                     end
 
                     port = descriptor[1..-1].partition(':').first
-                    name = descriptor.gsub("@#{port}:","").partition(/[>=<]+/).first
+                    name = descriptor.lchop("@#{port}:").partition(/[>=<(\[]/).first
                     options = descriptor.partition('(').last.gsub(")","").split(",").reject { |entry| entry.empty? }
 
                     version = descriptor.gsub("@#{port}:#{name}","").partition('(').first

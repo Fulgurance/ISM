@@ -336,12 +336,12 @@ module ISM
                 # Preserve exact requests and the ordinary winner when no safer release qualifies.
                 # Example: a minimum of 3.12.0 must never select 3.11.9.
                 def prefer(available : AvailableSoftware, selected : Software::Information, requirement : String = "",
-                           options : Array(String) = Array(String).new, minimum : SemanticVersion? = nil) : Software::Information
+                           options : Array(String) = Array(String).new, minimum : Int32? = nil) : Software::Information
                     if !selected.isValid || catalogue(software: selected).empty?
                         return selected
                     end
 
-                    if !requirement.empty? && !requirement.includes?('>') && !requirement.includes?('<')
+                    if !requirement.empty? && !requirement.starts_with?('[') && !requirement.includes?('>') && !requirement.includes?('<')
                         return selected
                     end
 
@@ -351,10 +351,10 @@ module ISM
                         candidates = available.getVersionsByCondition(condition: requirement)
                     end
 
-                    ordered = candidates.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse
+                    ordered = candidates.sort_by { |entry| entry.versionRank }.reverse
                     ordered.unshift(selected)
                     ordered.uniq { |entry| entry.version }.each do |candidate|
-                        if minimum && SemanticVersion.parse(candidate.version) <= minimum
+                        if minimum && candidate.versionRank <= minimum
                             next
                         end
 

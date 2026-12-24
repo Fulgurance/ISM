@@ -336,6 +336,11 @@ module ISM
                     raise ArgumentError.new("Unexpected unversioned entry in #{softwarePath}")
                 end
 
+                destination = File.join(checkoutPath, softwareName)
+                Dir.mkdir_p(destination)
+                history = Software::Versions::Default::Filename
+                File.write(File.join(destination, history), PatchInformation.readRegular(path: File.join(softwarePath, history)))
+
                 advisory = Core::Security::Vulnerability::Default::Filename
                 catalogue = File.join(softwarePath, advisory)
 
@@ -416,6 +421,20 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        private def validateHistories(previous : String, candidate : String)
+            Dir.children(previous).each do |name|
+                file = Software::Versions::Default::Filename
+                source = File.join(previous, name, file)
+
+                if !name.starts_with?(".") && File.file?(source)
+                    old = Software::Versions.read(source)
+                    old.validateSuccessor(Software::Versions.read(File.join(candidate, name, file)))
+                end
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         private def validateTree(root)
             kind = Component.descriptor(root, @name, "Port")["TYPE"].first
 
@@ -433,12 +452,20 @@ module ISM
                     if File.exists?(File.join(path, Filename::Information))
                         raise ArgumentError.new("Unexpected unversioned entry in #{path}")
                     end
+                    history = Software::Versions.read(File.join(path, Software::Versions::Default::Filename))
+                    advisory = File.join(path, Core::Security::Vulnerability::Default::Filename)
+
+                    if File.info?(advisory, follow_symlinks: false)
+                        Core::Security::Vulnerability.readCatalogue(path: advisory)
+                    end
+
                     Dir.children(path).each do |version|
                         folder = File.join(path, version)
 
                         unless localDirectoryEntry?(folder)
                             next
                         end
+                        history.rank(version)
                         validateLocalRecipe(folder, entry, version)
                     end
                 else
@@ -465,7 +492,6 @@ module ISM
                 raise ArgumentError.new(Default::LocalRecipeIdentityMismatch)
             end
 
-            SemanticVersion.parse(version)
 
             installer = File.info?(File.join(path, Filename::Installer), follow_symlinks: false)
 
@@ -740,6 +766,7 @@ module ISM
             begin
                 checkout = File.join(staging, @name)
                 stageLocalDirectory(checkoutPath: checkout)
+                validateHistories(directoryPath, checkout)
                 keyring = Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
                 newEntries = approvePublicKeys(checkoutPath: checkout, keyring: keyring)
 
@@ -819,6 +846,7 @@ module ISM
             begin
                 runSynchronizationGit(path: path, arguments: ["worktree", "add", "--detach", candidate, nextRevision])
                 validateTree(candidate)
+                validateHistories(path, candidate)
             ensure
                 if File.exists?(File.join(candidate, ".git"))
                     runSynchronizationGit(path: path, arguments: ["worktree", "remove", "--force", candidate])

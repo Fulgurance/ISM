@@ -145,7 +145,7 @@ module ISM
 
                     shared = software.dependencies(unsorted: true).reject(&.passEnabled).group_by(&.fullName)
 
-                    ranked = [] of Tuple(SemanticVersion, String)
+                    ranked = [] of Tuple(Int32, String)
 
                     branches.each_with_index do |branch, index|
                         version = nil
@@ -162,7 +162,7 @@ module ISM
                                 candidates = candidates.select { |release| dependency.options.all? { |name| release.optionExist(name) } }
                             end
                             if key == common.first
-                                version = candidates.max_of? { |release| SemanticVersion.parse(release.version) }
+                                version = candidates.max_of? { |release| release.versionRank }
                             end
                             !candidates.empty?
                         end

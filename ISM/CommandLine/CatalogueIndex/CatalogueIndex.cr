@@ -60,9 +60,10 @@ module ISM
 
             def stamp(port : String, name : String, version : String)
                 directory = File.join(@directory, port, name, version)
+                history = identity(File.join(File.dirname(directory), Software::Versions::Default::Filename))
                 recipe = identity(File.join(directory, ISM::Filename::Information))
 
-                unless recipe
+                unless recipe && history
                     return nil
                 end
 
@@ -72,7 +73,7 @@ module ISM
                 if !code && (File.exists?(installer) || File.symlink?(installer))
                     return nil
                 end
-                "#{port}/#{name}/#{version}\t#{recipe}\t#{code}"
+                "#{port}/#{name}/#{version}\t#{recipe}\t#{code}\t#{history}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

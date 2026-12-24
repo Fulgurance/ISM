@@ -121,7 +121,7 @@ module ISM
                             next false
                         end
 
-                        release = matches.max_by { |candidate| SemanticVersion.parse(candidate.version) }
+                        release = matches.max_by { |candidate| candidate.versionRank }
 
                         if Ism.securityAssessment.try(&.exposed(software: release, installed: false))
                             next false

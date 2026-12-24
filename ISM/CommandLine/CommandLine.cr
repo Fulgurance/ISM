@@ -296,6 +296,7 @@ module ISM
             @preferences.clear
             @blacklistSelections.clear
 
+            Software::Versions.reset
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
             index = CatalogueIndex.new(@settings.rootPath, writable: !@readOnly)
@@ -321,6 +322,12 @@ module ISM
                     softwaresInformations = Array(Software::Information).new
 
                     versionDirectories.delete(Core::Security::Vulnerability::Default::Filename)
+                    versionDirectories.delete(Software::Versions::Default::Filename)
+                    history = Software::Versions.current(portDirectory, softwareDirectory)
+
+                    versionDirectories.each { |version| history.rank(version) }
+                    versionDirectories.sort_by! { |version| history.rank(version) }
+
                     if versionDirectories.empty?
                         next
                     end
@@ -1674,7 +1681,7 @@ module ISM
             previous = replacedVersion(software: software)
 
             if previous
-                if SemanticVersion.parse(software.version) < SemanticVersion.parse(previous.version)
+                if software.versionRank < previous.versionRank
                     return Default::InstallationType::Downgrade
                 end
 
@@ -1794,7 +1801,7 @@ module ISM
             if latest.version.empty? || information.fullName != latest.fullName
                 return false
             end
-            SemanticVersion.parse(information.version) >= SemanticVersion.parse(latest.version)
+            information.versionRank >= latest.versionRank
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

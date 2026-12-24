@@ -29,7 +29,7 @@ module ISM
                         if root.port.empty? || root.name.empty? || root.version.empty?
                             raise ArgumentError.new(Default::Missing)
                         end
-                        SemanticVersion.parse(root.version)
+                        ISM::Software::Versions.read(File.join(File.dirname(File.dirname(source)), ISM::Software::Versions::Default::Filename)).rank(root.version)
                     else
                         root = ISM::Option::Software::ShowPatches.resolve(request: request)
                         source = root.filePath

@@ -89,6 +89,7 @@ module ISM
                 value = case field[1]
                         when "version"            then version
                         when "versionName"        then versionName
+                        when "versionFamily"      then versionFamily
                         when "majorVersion"       then majorVersion.to_s
                         when "systemName"         then systemName
                         when "rootPath"           then rootPath

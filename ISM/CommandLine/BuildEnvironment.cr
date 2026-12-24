@@ -14,7 +14,7 @@ module ISM
             requirements.each do |dependency|
                 condition = dependency.versionDescriptor
 
-                if condition.includes?('>') || condition.includes?('<')
+                if condition.starts_with?('[') || condition.includes?('>') || condition.includes?('<')
                     candidates = AvailableSoftware.new(versions: candidates).getVersionsByCondition(condition)
                 elsif !condition.empty?
                     candidates.select! { |item| item.version == condition.lchop('=') }
@@ -22,8 +22,7 @@ module ISM
             end
             if !scope.empty?
                 candidates.select! do |item|
-                    version = SemanticVersion.parse(item.version)
-                    scope == (PythonDependency::Default::SeriesFormat % {version.major, version.minor})
+                    scope == item.versionFamily
                 end
             end
 
@@ -33,7 +32,7 @@ module ISM
                 candidates.select! { |item| consumer.providerSelections[key]? == item.version }
             end
 
-            selected = candidates.max_by? { |item| SemanticVersion.parse(item.version) }
+            selected = candidates.max_by? { |item| item.versionRank }
 
             if !selected
                 conditions = requirements.map(&.versionDescriptor).concat(options).join(", ")

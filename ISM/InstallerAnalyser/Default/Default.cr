@@ -8,7 +8,7 @@ module ISM
       Hooks            = %w(download check extract patch prepare configure build prepareInstallation install deploy clean showInformations)
       Build            = %w(runMakeCommand runAutoconfCommand runAutoreconfCommand runCmakeCommand runQmakeCommand runMesonCommand runNinjaCommand compileCSource runCargoCommand decompressFile getLocalToolOutput localToolPath runLocalTool)
       Files            = %w(fileExtension fileStem pathNormalize pathAbsolute? pathRelative? pathParts pathParent pathParents pathJoin pathSibling pathRelativeTo pathExpand isFile? fileExists? dirExists? dirEmpty? linkTarget filePermissions fileModificationTime fileEmpty? fileReadable? fileExecutable? fileWritable? fileSize fileSame? fileSameContent? dirSymlinks dirFiles dirDirectories dirEach createHardLink moveDirectory discardStagedTimezone isSymlink? isDir? pathExists? pathBasename pathDirectory dirMatch dirRecursiveFiles dirContent copyFile copyDirectory moveFile createDirectory deleteDirectory deleteFile createSymlink createFile addMissingFileContent replaceFileText replaceMatchingFileLine replaceFileTextAtLine deleteFileLine writeFile appendToFile appendFromFile replaceTextInFiles deleteMatchingFiles)
-      Package          = %w(requestConfigurationAddition requestConfigurationUpdate requestConfigurationRemoval downloadAddition prepareOpenrcServiceInstallation declareDefaultSymlink option component get variableExists? activeOptionNames extraCxxFlags linkerFlags architecture isGreatestVersion softwareIsInstalled version versionName name passEnabled majorVersion minorVersion patchVersion softwareVersion softwareMajorVersion softwareMinorVersion softwarePatchVersion dependencyVersion dependencyMajorVersion dependencyMinorVersion dependencyPatchVersion showInfo showInfoCode)
+      Package          = %w(requestConfigurationAddition requestConfigurationUpdate requestConfigurationRemoval downloadAddition prepareOpenrcServiceInstallation declareDefaultSymlink option component get variableExists? activeOptionNames extraCxxFlags linkerFlags architecture isGreatestVersion softwareIsInstalled version versionName name passEnabled versionFamily majorVersion minorVersion patchVersion softwareVersion softwareMajorVersion softwareMinorVersion softwarePatchVersion dependencyVersion dependencyMajorVersion dependencyMinorVersion dependencyPatchVersion showInfo showInfoCode)
       Paths            = %w(stagedPath rootPath toolsPath sourcesPath workPath sourcePath buildPath stagingPath)
       Settings         = %w(securityId autoBuildKernel autoDeployServices buildJobs handleChroot chrootSystemTarget systemTarget systemTargetArchitecture systemTargetOs systemTargetAbi systemId systemName systemFullName systemRelease systemVersion systemVersionId systemVariant systemVariantId systemBuildId systemCodeName systemCpeName systemAnsiColor systemDescription systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl mainKernelName mainKernelVersion kernelSelected)
       Restricted       = %w(recordHandleChroot recordCrossToolchainAsFullyBuilt prepareChrootFileSystem runAlsactlCommand runGdkPixbufQueryLoadersCommand runGlibCompileSchemasCommand runGtkQueryImmodules3Command runGtkUpdateIconCacheCommand runXmlCatalogCommand runInstallCatalogCommand runPwconvCommand runGrpconvCommand runRcUpdateCommand runUdevadmCommand runUpdateDesktopDatabaseCommand runSshKeygenCommand runInstallInfoCommand runDepmodCommand runDircolorsCommand runDbusUuidgenCommand runMakeCaCommand)
@@ -25,9 +25,9 @@ module ISM
         @GraphicsLibraries-Main:Gdk-Pixbuf-2.42.10/install/runGdkPixbufQueryLoadersCommand
         @GraphicsLibraries-Main:Gdk-Pixbuf-2.42.12/install/runGdkPixbufQueryLoadersCommand
         @GraphicsLibraries-Main:Gdk-Pixbuf-2.44.4/install/runGdkPixbufQueryLoadersCommand
-        @GraphicsLibraries-Main:Gsettings-Desktop-Schemas-44.0.0/install/runGlibCompileSchemasCommand
-        @GraphicsLibraries-Main:Gsettings-Desktop-Schemas-47.1.0/install/runGlibCompileSchemasCommand
-        @GraphicsLibraries-Main:Gsettings-Desktop-Schemas-49.1.0/install/runGlibCompileSchemasCommand
+        @GraphicsLibraries-Main:Gsettings-Desktop-Schemas-44.0/install/runGlibCompileSchemasCommand
+        @GraphicsLibraries-Main:Gsettings-Desktop-Schemas-47.1/install/runGlibCompileSchemasCommand
+        @GraphicsLibraries-Main:Gsettings-Desktop-Schemas-49.1/install/runGlibCompileSchemasCommand
         @GraphicsLibraries-Main:Gtk-3.24.38/deploy/runGlibCompileSchemasCommand
         @GraphicsLibraries-Main:Gtk-3.24.38/deploy/runGtkQueryImmodules3Command
         @GraphicsLibraries-Main:Gtk-3.24.51/deploy/runGlibCompileSchemasCommand
@@ -45,8 +45,8 @@ module ISM
         @MultimediaSoftwares-Main:Vlc-3.0.21/install/runUpdateDesktopDatabaseCommand
         @MultimediaSoftwares-Main:Vlc-3.0.22/install/runGtkUpdateIconCacheCommand
         @MultimediaSoftwares-Main:Vlc-3.0.22/install/runUpdateDesktopDatabaseCommand
-        @NetworkingSoftwares-Main:Bluez-5.79.0/deploy/runRcUpdateCommand
-        @NetworkingSoftwares-Main:Bluez-5.84.0/deploy/runRcUpdateCommand
+        @NetworkingSoftwares-Main:Bluez-5.79/deploy/runRcUpdateCommand
+        @NetworkingSoftwares-Main:Bluez-5.84/deploy/runRcUpdateCommand
         @NetworkingSoftwares-Main:Dhcpcd-10.1.0/deploy/runRcUpdateCommand
         @NetworkingSoftwares-Main:Dhcpcd-10.3.0/deploy/runRcUpdateCommand
         @NetworkingSoftwares-Main:Dnsmasq-2.90.0/deploy/runRcUpdateCommand
@@ -54,14 +54,14 @@ module ISM
         @NetworkingSoftwares-Main:NetworkManager-1.50.0/deploy/runRcUpdateCommand
         @NetworkingSoftwares-Main:NetworkManager-1.54.2/deploy/runRcUpdateCommand
         @NetworkingSoftwares-Main:Nordvpn-3.17.0/deploy/runRcUpdateCommand
-        @NetworkingSoftwares-Main:Openssh-10.2.0/deploy/runRcUpdateCommand
-        @NetworkingSoftwares-Main:Openssh-10.2.0/install/runSshKeygenCommand
-        @NetworkingSoftwares-Main:Openssh-9.9.0-p1/deploy/runRcUpdateCommand
-        @NetworkingSoftwares-Main:Openssh-9.9.0-p1/install/runSshKeygenCommand
+        @NetworkingSoftwares-Main:Openssh-10.2/deploy/runRcUpdateCommand
+        @NetworkingSoftwares-Main:Openssh-10.2/install/runSshKeygenCommand
+        @NetworkingSoftwares-Main:Openssh-9.9p1/deploy/runRcUpdateCommand
+        @NetworkingSoftwares-Main:Openssh-9.9p1/install/runSshKeygenCommand
         @NetworkingSoftwares-Main:Wpa-Supplicant-2.11.0/deploy/runRcUpdateCommand
         @NetworkingSoftwares-Main:Wpa-Supplicant-2.11.0/install/runUpdateDesktopDatabaseCommand
-        @OfficeSoftwares-Main:Libreoffice-24.8.4-r2/install/runUpdateDesktopDatabaseCommand
-        @OfficeSoftwares-Main:Libreoffice-25.8.3-r2/install/runUpdateDesktopDatabaseCommand
+        @OfficeSoftwares-Main:Libreoffice-24.8.4.2/install/runUpdateDesktopDatabaseCommand
+        @OfficeSoftwares-Main:Libreoffice-25.8.3.2/install/runUpdateDesktopDatabaseCommand
         @SecuritySoftwares-Main:Cryptsetup-2.7.5/deploy/runRcUpdateCommand
         @SecuritySoftwares-Main:Cryptsetup-2.8.1/deploy/runRcUpdateCommand
         @SecuritySoftwares-Main:Make-Ca-1.16.0/prepareInstallation/runMakeCaCommand
@@ -80,7 +80,7 @@ module ISM
         @SystemBase-Main:SystemBase-0.2.0/deploy/recordCrossToolchainAsFullyBuilt
         @Utilities-Main:Acpid-2.0.34/deploy/runRcUpdateCommand
         @Utilities-Main:Chrony-4.6.1/deploy/runRcUpdateCommand
-        @Utilities-Main:Chrony-4.8.0/deploy/runRcUpdateCommand
+        @Utilities-Main:Chrony-4.8/deploy/runRcUpdateCommand
         @Utilities-Main:Cronie-1.7.2/deploy/runRcUpdateCommand
         @Utilities-Main:Cups-2.4.11/deploy/runRcUpdateCommand
         @Utilities-Main:Cups-2.4.14/deploy/runRcUpdateCommand
@@ -90,8 +90,8 @@ module ISM
         @Utilities-Main:Dbus-1.16.2/install/runDbusUuidgenCommand
         @Utilities-Main:Elogind-255.17.0/deploy/runRcUpdateCommand
         @Utilities-Main:Elogind-255.22.0/deploy/runRcUpdateCommand
-        @Utilities-Main:Power-Profiles-Daemon-0.23.0/deploy/runRcUpdateCommand
-        @Utilities-Main:Power-Profiles-Daemon-0.30.0/deploy/runRcUpdateCommand
+        @Utilities-Main:Power-Profiles-Daemon-0.23/deploy/runRcUpdateCommand
+        @Utilities-Main:Power-Profiles-Daemon-0.30/deploy/runRcUpdateCommand
         @Utilities-Main:Seatd-0.9.1/deploy/runRcUpdateCommand
         @Utilities-Main:Sysklogd-2.7.1/deploy/runRcUpdateCommand
         @Utilities-Main:Sysklogd-2.7.2/deploy/runRcUpdateCommand

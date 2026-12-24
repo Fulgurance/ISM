@@ -65,10 +65,14 @@ module ISM
                     return @value
                 end
 
-                release = SemanticVersion.parse(software.version)
+                release = software.version.split('.')
                 path = @value.gsub("${version}", software.version).gsub("${name}", software.name)
-                path = path.gsub("${majorVersion}", release.major.to_s).gsub("${minorVersion}", release.minor.to_s)
-                path = path.gsub("${patchVersion}", release.patch.to_s)
+                path = path.gsub("${majorVersion}", release[0]).gsub("${minorVersion}", (release[1]? || "0"))
+                path = path.gsub("${patchVersion}", (release[2]? || "0"))
+                if path.includes?("${versionFamily}")
+                    path = path.gsub("${versionFamily}", software.versionFamily)
+                end
+
                 scalar = Default::Executables.includes?(@name) || Default::Directories.includes?(@name)
                 search = Default::SearchPaths.includes?(@name)
                 valid = (scalar && @operation == Default::Set) ||

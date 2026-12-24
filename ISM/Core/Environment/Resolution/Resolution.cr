@@ -21,7 +21,7 @@ module ISM::Core::Environment
                     end
                 end
 
-                selected = (preferred.empty? ? versions : preferred).max_by { |item| SemanticVersion.parse(item.version) }
+                selected = (preferred.empty? ? versions : preferred).max_by { |item| item.versionRank }
 
                 check = ISM::Core::BuildEnvironment.new
 

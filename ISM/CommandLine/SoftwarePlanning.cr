@@ -647,7 +647,7 @@ module ISM
                 index += 1
 
                 if previous = installedByName[incoming.fullName]?
-                    incomingVersion = SemanticVersion.parse(incoming.version)
+                    incomingVersion = incoming.versionRank
 
                     previous.each do |provider|
                         selected = @versionReplacements[incoming.fullVersionName]?
@@ -656,7 +656,7 @@ module ISM
                             next
                         end
 
-                        if !selected && SemanticVersion.parse(provider.version) > incomingVersion
+                        if !selected && provider.versionRank > incomingVersion
                             next
                         end
 
@@ -921,7 +921,7 @@ module ISM
                 end
             end
             @installedSoftwares.select { |item| retainedIds.includes?(item.fullName) || !@registry.labels(item).empty? }.group_by(&.fullName).values.map do |items|
-                items.max_by { |item| SemanticVersion.parse(item.version) }
+                items.max_by { |item| item.versionRank }
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -945,7 +945,7 @@ module ISM
 
             requirement = dependency.versionDescriptor.lchop('=')
 
-            if requirement.includes?('<') || requirement.includes?('>')
+            if requirement.starts_with?('[') || requirement.includes?('<') || requirement.includes?('>')
                 available = AvailableSoftware.new(port: dependency.port, name: dependency.name, versions: versions)
                 versions = available.getVersionsByCondition(condition: requirement)
             elsif !requirement.empty?
@@ -1001,7 +1001,7 @@ module ISM
                 unless prior && prior.version != incoming.version
                     next
                 end
-                if automatic && SemanticVersion.parse(prior.version) > SemanticVersion.parse(incoming.version)
+                if automatic && prior.versionRank > incoming.versionRank
                     next
                 end
 
@@ -1112,18 +1112,25 @@ module ISM
                     next
                 end
 
-                latest = releases.max_by { |entry| SemanticVersion.parse(entry.version) }
+                latest = releases.max_by { |entry| entry.versionRank }
 
+                eligible.select! { |candidate| candidate.versionFamily == latest.versionFamily }
+
+                if eligible.empty?
+                    next
+                end
+
+                available = AvailableSoftware.new(available.port, available.name, eligible)
                 greatest = available.greatestVersion
                 review = @securityAssessment
 
                 if review
-                    greatest = review.prefer(available: available, selected: greatest, minimum: SemanticVersion.parse(latest.version))
+                    greatest = review.prefer(available: available, selected: greatest, minimum: latest.versionRank)
                 end
 
                 upgrading = false
 
-                if SemanticVersion.parse(latest.version) < SemanticVersion.parse(greatest.version) && !softwareIsInstalled(greatest)
+                if latest.versionRank < greatest.versionRank && !softwareIsInstalled(greatest)
                     if getRequiredDependencies([greatest], allowSkipUnavailable: true).empty?
                         skippedUpdates = true
                     else

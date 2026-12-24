@@ -55,7 +55,7 @@ module ISM
         Stripping.new(@resources["STRIPPING"]?)
         declarations("COMPONENTS")
         declarations("PROVIDES")
-        {"MULTIPLEVERSIONS" => /\A(major|minor|full)\z/, "COLLECTCOMPONENTS" => /\Atrue\z/, "PORTCOMMIT" => /\A([a-f0-9]{40}|[a-f0-9]{64})\z/}.each do |key, pattern|
+        {"COLLECTCOMPONENTS" => /\Atrue\z/, "PORTCOMMIT" => /\A([a-f0-9]{40}|[a-f0-9]{64})\z/}.each do |key, pattern|
           unless lines = @resources[key]?
             next
           end
@@ -68,12 +68,25 @@ module ISM
       end
 
       def slot
-        case field("MULTIPLEVERSIONS")
-        when "major" then version.split('.').first
-        when "minor" then version.split('.')[0, 2].join('.')
-        when "full"  then version
-        else              ""
-        end
+        history.slot(version)
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def history
+        Versions.current(port, name)
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def versionFamily
+        history.family(version)
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      def versionRank
+        history.rank(version)
       rescue ismFailure
         ISM::Error.propagate(ismFailure)
       end

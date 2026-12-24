@@ -24,7 +24,7 @@ module ISM
             def self.matches(available : AvailableSoftware, requirement : String)
                 if available.versions.empty? || requirement.empty? || requirement == ">=0.0.0"
                     return available.versions
-                elsif requirement.includes?('>') || requirement.includes?('<')
+                elsif requirement.starts_with?('[') || requirement.includes?('>') || requirement.includes?('<')
                     return available.getVersionsByCondition(condition: requirement)
                 end
                 return available.versions.select { |entry| entry.version == requirement.lchop('=') }
@@ -72,7 +72,7 @@ module ISM
 
                     if !row || row[0] != inventory
                         candidates = DependencyGraph.matches(available, key[1])
-                        ordered = candidates.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
+                        ordered = candidates.sort_by { |entry| entry.versionRank }.reverse!
                         row = {inventory, ordered.map(&.version).join(",")}
                     end
 

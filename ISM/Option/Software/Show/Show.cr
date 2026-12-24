@@ -26,7 +26,7 @@ module ISM
                     puts
 
                     if available
-                        View.field(label: Default::Available, value: available.versions.sort_by { |item| SemanticVersion.parse(str: item.version) }.reverse.map(&.version).join("   "), colour: Paint::White)
+                        View.field(label: Default::Available, value: available.versions.sort_by { |item| item.versionRank }.reverse.map(&.version).join("   "), colour: Paint::White)
                     end
 
                     if installed.empty?

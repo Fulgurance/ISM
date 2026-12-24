@@ -24,11 +24,17 @@ module ISM
         end
 
         private def latestSources(name : String, excluding = Set(String).new)
-            kernelSources.select do |item|
+            eligible = kernelSources.select do |item|
                 (name.empty? || item.fullName.compare(name, case_insensitive: true) == 0) &&
                     item.architectures.includes?(@settings.systemTargetArchitecture) && !blocked?(item) &&
                     !excluding.includes?(item.fullVersionName) && !@pendingSoftwareInstallations.includes?(item.fullVersionName)
-            end.max_by? { |item| SemanticVersion.parse(item.version) }
+            end
+
+            if eligible.map(&.fullName).uniq.size > 1
+                raise IO::Error.new("Multiple kernel sources available. Select a header provider.")
+            end
+
+            eligible.max_by?(&.versionRank)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -38,9 +44,15 @@ module ISM
 
             replacedVersion(incoming).try { |item| excluded << item.fullVersionName }
 
-            latest = latestSources("", excluded)
+            if owner = headerOwner
+                if owner.fullName != incoming.fullName && !excluded.includes?(owner.fullVersionName)
+                    return owner
+                end
+            end
 
-            if latest && SemanticVersion.parse(latest.version) > SemanticVersion.parse(incoming.version)
+            latest = latestSources(incoming.fullName, excluded)
+
+            if latest && latest.versionRank > incoming.versionRank
                 return latest
             end
             incoming

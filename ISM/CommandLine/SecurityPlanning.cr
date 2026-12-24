@@ -241,7 +241,7 @@ module ISM
                 return available.versions.find { |entry| entry.version == releases.first } || Software::Information.new
             end
 
-            versions = available.versions.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
+            versions = available.versions.sort_by { |entry| entry.versionRank }.reverse!
             permitted = versions.reject { |entry| blocked?(software: entry) }
 
             if review
@@ -346,8 +346,8 @@ module ISM
             end
 
             unless entry.fixedVersions.empty?
-                branch = version.split('.').first(2)
-                fixes = entry.fixedVersions.select { |release| release.split('.').first(2) == branch }
+                branch = entry.history.family(version)
+                fixes = entry.fixedVersions.select { |release| entry.history.family(release) == branch }
 
                 if fixes.empty?
                     fixes = entry.fixedVersions

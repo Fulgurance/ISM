@@ -45,7 +45,7 @@ module ISM
                             unless entry
                                 break
                             end
-                            if !result.empty? && SemanticVersion.parse(result.last.version) <= SemanticVersion.parse(version)
+                            if !result.empty? && result.last.versionRank <= entry.versionRank
                                 break
                             end
                             result << entry
@@ -54,7 +54,7 @@ module ISM
                             return result
                         end
                     end
-                    matches.sort_by { |entry| SemanticVersion.parse(entry.version) }.reverse!
+                    matches.sort_by { |entry| entry.versionRank }.reverse!
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end

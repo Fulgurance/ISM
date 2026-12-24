@@ -106,7 +106,7 @@ module ISM
         if !update && (existing = installed[dep.fullName]?)
           matches = Software::DependencyGraph.matches(AvailableSoftware.new(dep.port, dep.name, existing), dep.versionDescriptor)
 
-          if compatible = matches.reject { |item| blocked?(item) }.max_by? { |item| SemanticVersion.parse(item.version) }
+          if compatible = matches.reject { |item| blocked?(item) }.max_by? { |item| item.versionRank }
             dep.providerVersion = compatible.version
           end
         end

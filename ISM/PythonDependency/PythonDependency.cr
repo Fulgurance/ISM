@@ -11,9 +11,8 @@ module ISM
         def initialize(software : ISM::Software::Information, versionSeries : String = String.new)
             selected = ISM::Error.guard { resolveDependency(software: software, versionSeries: versionSeries) }
 
-            release = ISM::Error.guard { SemanticVersion.parse(selected.version) }
+            series = ISM::Error.guard { selected.versionFamily }
 
-            series = ISM::PythonDependency::Default::SeriesFormat % {release.major, release.minor}
             prefix = ISM::PythonDependency::Default::PrivatePrefixFormat % {selected.version}
             privateBin = File.join(prefix, ISM::PythonDependency::Default::BinDirectory)
             privateExecutable = File.join(privateBin, ISM::PythonDependency::Default::InterpreterFormat % {series})
@@ -29,7 +28,7 @@ module ISM
                 return
             end
 
-            majorExecutable = ISM::PythonDependency::Default::GlobalMajorExecutableFormat % {release.major}
+            majorExecutable = ISM::PythonDependency::Default::GlobalMajorExecutableFormat % {series.partition('.').first}
             candidates = [majorExecutable, minorExecutable, ISM::PythonDependency::Default::GlobalExecutable]
             linked = candidates.find { |candidate| linkTargets?(path: candidate, target: privateExecutable) }
 
@@ -63,7 +62,7 @@ module ISM
 
                 condition = requirement.versionDescriptor
 
-                if condition.includes?('<') || condition.includes?('>')
+                if condition.starts_with?('[') || condition.includes?('<') || condition.includes?('>')
                     candidates = ISM::AvailableSoftware.new(versions: candidates).getVersionsByCondition(condition)
                 elsif !condition.empty?
                     candidates.select! { |entry| entry.version == condition.lchop('=') }
@@ -84,13 +83,11 @@ module ISM
             end
             if !versionSeries.empty?
                 candidates.select! do |entry|
-                    release = SemanticVersion.parse(entry.version)
-                    versionSeries == release.major.to_s ||
-                        versionSeries == (ISM::PythonDependency::Default::SeriesFormat % {release.major, release.minor})
+                    versionSeries == entry.versionFamily || versionSeries == entry.versionFamily.partition('.').first
                 end
             end
 
-            return candidates.max_by? { |entry| SemanticVersion.parse(entry.version) } ||
+            return candidates.max_by? { |entry| entry.versionRank } ||
                    raise IO::Error.new(ISM::PythonDependency::Default::MissingInstallationText % {software.fullVersionName})
         rescue ismFailure
             ISM::Error.propagate(ismFailure)

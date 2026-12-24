@@ -1002,7 +1002,7 @@ module ISM
                 versions.each_with_index do |previous, index|
                     action = Default::UpgradeText
 
-                    if SemanticVersion.parse(incoming.version) < SemanticVersion.parse(previous.version)
+                    if incoming.versionRank < previous.versionRank
                         action = Default::DowngradeText
                     end
 
