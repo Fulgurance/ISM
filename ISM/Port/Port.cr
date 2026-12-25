@@ -338,8 +338,10 @@ module ISM
 
                 destination = File.join(checkoutPath, softwareName)
                 Dir.mkdir_p(destination)
-                history = Software::Versions::Default::Filename
-                File.write(File.join(destination, history), PatchInformation.readRegular(path: File.join(softwarePath, history)))
+                filename = Software::Versions::Default::Filename
+                historyPath = File.join(destination, filename)
+                File.write(historyPath, PatchInformation.readRegular(path: File.join(softwarePath, filename)))
+                history = Software::Versions.read(path: historyPath)
 
                 advisory = Core::Security::Vulnerability::Default::Filename
                 catalogue = File.join(softwarePath, advisory)
@@ -368,7 +370,7 @@ module ISM
 
                     stagedVersion = File.join(checkoutPath, softwareName, version)
                     copyLocalRecipe(source: versionPath, destination: stagedVersion)
-                    validateLocalRecipe(path: stagedVersion, softwareName: softwareName, version: version)
+                    validateLocalRecipe(path: stagedVersion, softwareName: softwareName, version: version, history: history)
                     count += 1
                 end
             end
@@ -465,8 +467,8 @@ module ISM
                         unless localDirectoryEntry?(folder)
                             next
                         end
-                        history.rank(version)
-                        validateLocalRecipe(folder, entry, version)
+
+                        validateLocalRecipe(path: folder, softwareName: entry, version: version, history: history)
                     end
                 else
                     if Dir.children(path).any? { |name| localDirectoryEntry?(File.join(path, name)) }
@@ -485,8 +487,10 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def validateLocalRecipe(path : String, softwareName : String, version : String)
-            information = Software::Information.loadConfiguration(File.join(path, Filename::Information))
+        private def validateLocalRecipe(path : String, softwareName : String, version : String, history : Software::Versions)
+            # Resolve substitutions against this candidate, even when a different revision is open.
+            family = history.family(version: version)
+            information = Software::Information::Parser.fromInformationFile(path: File.join(path, Filename::Information), versionFamily: family)
 
             if information.port != @name || information.name != softwareName || information.version != version
                 raise ArgumentError.new(Default::LocalRecipeIdentityMismatch)

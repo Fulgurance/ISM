@@ -13,7 +13,7 @@ module ISM
             def initialize(@name, @value, @operation, @scope = Default::Dependency)
             end
 
-            def self.parse(lines : Array(String), software : Information)
+            def self.parse(lines : Array(String), software : Information, versionFamily : String? = nil)
                 error = ArgumentError.new(Default::Invalid % software.fullVersionName)
                 seen = Set(String).new
                 pending = lines.dup
@@ -48,14 +48,15 @@ module ISM
                     unless seen.add?(scope + variable.name)
                         raise error
                     end
-                    variable.expand(software)
+
+                    variable.expand(software: software, versionFamily: versionFamily)
                     software.providedEnvironment << variable
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def expand(software : Information) : String
+            def expand(software : Information, versionFamily : String? = nil) : String
                 if @scope == Default::Local
                     if @operation != Default::Set || !Default::LocalName.matches?(@name) || !Default::LocalValue.matches?(@value) ||
                        (@name == Default::Offline && @value != Default::Enabled)
@@ -69,8 +70,9 @@ module ISM
                 path = @value.gsub("${version}", software.version).gsub("${name}", software.name)
                 path = path.gsub("${majorVersion}", release[0]).gsub("${minorVersion}", (release[1]? || "0"))
                 path = path.gsub("${patchVersion}", (release[2]? || "0"))
+
                 if path.includes?("${versionFamily}")
-                    path = path.gsub("${versionFamily}", software.versionFamily)
+                    path = path.gsub("${versionFamily}", versionFamily || software.versionFamily)
                 end
 
                 scalar = Default::Executables.includes?(@name) || Default::Directories.includes?(@name)

@@ -73,7 +73,7 @@ module ISM
 
                 AllowCodependenciesFilter = DependencyFilter
 
-                def self.fromInformationFile(path : String) : Information
+                def self.fromInformationFile(path : String, versionFamily : String? = nil) : Information
                     path = File.expand_path(path)
                     file = PatchInformation.readRegular(path: path).lines
 
@@ -431,7 +431,7 @@ module ISM
                         if providedLines.empty?
                             raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path)
                         end
-                        ProvidedEnvironmentVariable.parse(providedLines, information)
+                        ProvidedEnvironmentVariable.parse(lines: providedLines, software: information, versionFamily: versionFamily)
                     end
 
                     information.builtExcludedDependencies = builtExcludedDependencies

@@ -386,8 +386,9 @@ module ISM
             loadSettingsFiles
             loadSystemInformationFile
             loadBaseDirectories
-            # A damaged checkout must not prevent its own refresh or removal.
-            if option.is_a?(ISM::Option::Port::Synchronize) || option.is_a?(ISM::Option::Port::Close)
+
+            # Port operations validate their own checkout. Opening a port needs no software inventory.
+            if option.is_a?(ISM::Option::Port::Open) || option.is_a?(ISM::Option::Port::Synchronize) || option.is_a?(ISM::Option::Port::Close)
                 loadPortsDatabase
                 executeOption(option: option)
                 return

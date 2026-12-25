@@ -45,6 +45,11 @@ module ISM
                     source = ARGV[2]
                     port = portFromSource(source: source)
                     result = port.open
+
+                    if result.failed?
+                        Ism.exitProgram(code: ISM::Core::ExitCode::PortOpenFailure)
+                    end
+
                     status = Core::Interface::Default::Same
 
                     if result.opened?
