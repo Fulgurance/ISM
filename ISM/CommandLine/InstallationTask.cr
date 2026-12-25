@@ -73,10 +73,6 @@ module ISM
             requiredTargetOptionsResult << "\n"
             targetLines = Array(String).new
 
-            additionalInformationNumber = 0
-            indexResult = String::Builder.new
-            indexResult << "targetsAdditionalInformationIndex = ["
-
             neededSoftwares.each_with_index do |software, index|
                 if software.declarative?
                     declarative << index
@@ -128,41 +124,13 @@ module ISM
                 sourceMap.appendInstaller(software: software, lines: fileContent, index: index,
                                           firstLine: firstLine + targetLines.size, output: targetLines)
 
-                fileContent.each do |line|
-                    #GENERATE ADDITIONAL INFORMATION INDEX ARRAY
-                    if line.includes?("def showInformations")
-
-                        if additionalInformationNumber >= 1
-                            indexResult << ",\n"
-                        end
-
-                        if additionalInformationNumber == 0
-                            indexResult << "\t#{index}"
-                        elsif index != neededSoftwares.size-1
-                            indexResult << "\t\t\t#{index}"
-                        else
-                            indexResult << "\t\t\t#{index}"
-                        end
-
-                        additionalInformationNumber += 1
-                    end
-
-                end
-
                 targetLines << String.new
             end
-
-            indexResult << "]\n"
 
             return String.build do |output|
                 targetLines.join(output, "\n")
                 output << '\n' << requiredTargetArrayResult.to_s << requiredTargetOptionsResult.to_s
 
-                if additionalInformationNumber == 0
-                    output << "targetsAdditionalInformationIndex = Array(Int32).new\n"
-                else
-                    output << indexResult.to_s
-                end
             end
 
             rescue exception
@@ -322,6 +290,8 @@ module ISM
                         targetSoftware.information
                     end
 
+                    ISM::Software::Publication.plan(software: Ism.softwarePlannedForInstallation)
+
                     freshBuilds = Array(Tuple(String, String)).new#{freshBuilds.map { |entry| " << #{entry.inspect}" }.join}
                     declarativeItems = Set(Int32).new#{declarative.map { |item| " << #{item}" }.join}
                     limit = targets.size
@@ -462,6 +432,7 @@ module ISM
                             begin
                                 target.withToolPhase(phase: ISM::Software::LocalTools::Default::Stage) do
                                     target.prepareInstallation
+                                    target.stageServices
                                 end
                             rescue exception
                                 ISM::Error.reportStep(exception, ISM::Error::Default::Step::PrepareInstallation, information.colouredFullVersionName, colouredFullVersionName)
@@ -484,7 +455,7 @@ module ISM
                             manager.request(ISM::Core::TaskChannel::Operation::BeginInstallation)
                             Ism.notePendingInstallation(information)
                             target.withToolPhase(phase: ISM::Software::LocalTools::Default::Install) do
-                                target.install
+                                target.publish
                             end
                             ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
                         rescue exception
@@ -498,7 +469,7 @@ module ISM
                         end
 
                         begin
-                            target.clean
+                            target.releaseWorkspace
                         rescue exception
                             ISM::Error.reportStep(exception, ISM::Error::Default::Step::Clean, information.colouredFullVersionName, colouredFullVersionName)
                         end
@@ -518,13 +489,12 @@ module ISM
                     end
 
                     ISM::Core::InstallationOutput.signalTaskNotification(event: "packages-complete")
+                    ISM::Software::Publication.flush
                     manager.request(ISM::Core::TaskChannel::Operation::CheckKernel)
                     manager.close
                     libraryReport = Ism.verifyInstalledLibraries
 
-                    targetsAdditionalInformationIndex.each do |index|
-                        targets[index].showInformations
-                    end
+                    ISM::Software::Publication.notices(software: Ism.softwarePlannedForInstallation)
 
                     restartReport = Ism.libraryRestarts.report(root: File.realpath(Ism.settings.rootPath))
                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "report")

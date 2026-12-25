@@ -203,11 +203,26 @@ module ISM
         ISM::Error.propagate(ismFailure)
       end
 
+      def hidden?(key)
+        @definitions[key]["HIDDEN"]? == ["true"]
+      rescue failure
+        ISM::Error.propagate(failure)
+      end
+
       def choices(key)
         @selection[key] ||= begin
           file = path(key)
 
-          if File.file?(file)
+          if hidden?(key: key)
+            available = candidates(key).reject { |item| Ism.blocked?(item) }.map(&.fullName).uniq
+            pinned = applied[key]?
+
+            if available.size != 1 || (pinned && pinned != available)
+              raise Software::ComponentCondition::Failure.new("Missing, changed or ambiguous hidden provider for #{key}")
+            end
+
+            available
+          elsif File.file?(file)
             File.read_lines(file).reject(&.blank?)
           elsif @definitions[key]["SELECTION"]? == ["automatic"]
             available = candidates(key).reject { |s| Ism.blocked?(s) }.map(&.fullName).uniq
@@ -307,6 +322,10 @@ module ISM
       end
 
       def change(key, action, query)
+        if hidden?(key: key)
+          raise ArgumentError.new("Component selection is managed internally")
+        end
+
         id = find(key, query)
         query = readable(key, id)
         fields = @definitions[key]

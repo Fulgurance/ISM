@@ -58,15 +58,14 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def recordCrossToolchainAsFullyBuilt
-            Ism.systemInformation.setCrossToolchainFullyBuilt(true)
+        protected def recordCrossToolchainAsFullyBuilt
             @finishBootstrapSecurityMaps = true
             @removeCrossToolchain = File.realpath(Ism.settings.rootPath) != "/"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def recordHandleChroot
+        protected def recordHandleChroot
             Ism.systemInformation.setHandleChroot(true)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -242,7 +241,7 @@ module ISM
         end
 
         # Keep successful mounts available to later tasks. Roll back only mounts created here.
-        def prepareChrootFileSystem
+        protected def prepareChrootFileSystem
             mounts = ChrootMounts.new(root: Ism.settings.rootPath)
             mounts.checkTargets
 
@@ -1478,101 +1477,6 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runPwconvCommand(arguments = String.new)
-            requestedCommands = "pwconv #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runPwconvCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGrpconvCommand(arguments = String.new)
-            requestedCommands = "grpconv #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGrpconvCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runUdevadmCommand(arguments : String)
-            requestedCommands = "udevadm #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runUdevadmCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runDbusUuidgenCommand(arguments = String.new)
-            requestedCommands = "dbus-uuidgen #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runDbusUuidgenCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runInstallInfoCommand(arguments : String)
-            requestedCommands = "install-info #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runInstallInfoCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         def runAutoconfCommand(arguments = String.new, path = String.new, environment = Hash(String, String).new)
             requestedCommands = "autoconf #{arguments}"
 
@@ -1632,7 +1536,29 @@ module ISM
 
         # Run the staged program with a private trust configuration supplied by the port.
         # An empty anchor directory must not expose certificates from the running system.
-        def runMakeCaCommand(executable : String, arguments : Array(String), configuration : String, requiredFiles : Array(String))
+        def prepareCertificateStore(*, configuration : String, nss : Bool)
+            stage = stagedPath
+            executable = File.join(stage, Publication::Default::CertificateProgram)
+            arguments = ["-D", stage, "-C", File.join(configuration, Publication::Default::CertificateData)]
+            requiredFiles = Publication::Default::CertificateFiles.dup
+
+            unless @toolPhase == LocalTools::Default::Stage
+                raise ArgumentError.new(Default::Refused)
+            end
+
+            workspaceFile(path: configuration)
+            workspaceFile(path: arguments.last)
+            workspaceFile(path: executable)
+
+            if !handleChroot && rootPath != "/"
+                arguments << "-l" << File.join(rootPath, Publication::Default::LocalCertificates)
+            end
+            if nss
+                arguments << "-n"
+                requiredFiles.concat(Publication::Default::NssFiles)
+            end
+
+
             environment = ["/usr/bin/env", "-i", "PATH=/usr/bin:/usr/sbin:/bin:/sbin",
                            "HOME=#{configuration}", "XDG_CONFIG_HOME=#{configuration}"]
             checkedCommand(command: Process.quote(executable), path: Default::Separator, api: {{@def.name.stringify}})
@@ -1649,7 +1575,7 @@ module ISM
 
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runMakeCaCommand",
+                                functionName: "prepareCertificateStore",
                                 errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: Default::MakeCaFailure,
                                 failedProcess: process)
@@ -1662,149 +1588,6 @@ module ISM
                 if !File.file?(path) || File.size(path) == 0
                     raise IO::Error.new(Default::MissingCertificateOutput % relative)
                 end
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runInstallCatalogCommand(arguments : String)
-            parts = Process.parse_arguments(arguments)
-
-            if parts.first? == Default::CatalogRemove && !File.file?(File.join(Ism.settings.rootPath, parts[1]))
-                return
-            end
-
-
-            requestedCommands = "install-catalog #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runInstallCatalogCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runXmlCatalogCommand(arguments : String)
-            parts = Process.parse_arguments(arguments)
-
-            if parts.includes?(Default::CatalogCreate) && File.exists?(File.join(Ism.settings.rootPath, parts.last))
-                return
-            end
-
-
-            requestedCommands = "xmlcatalog #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runXmlCatalogCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGtkQueryImmodules2Command(arguments = String.new)
-            requestedCommands = "gtk-query-immodules-2.0 #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGtkQueryImmodules2Command",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGtkQueryImmodules3Command(arguments = String.new)
-            requestedCommands = "gtk-query-immodules-3.0 #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGtkQueryImmodules3Command",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGlibCompileSchemasCommand(arguments = String.new)
-            requestedCommands = "glib-compile-schemas #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGlibCompileSchemasCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGdkPixbufQueryLoadersCommand(arguments = String.new)
-            requestedCommands = "gdk-pixbuf-query-loaders #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGdkPixbufQueryLoadersCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runUpdateMimeDatabaseCommand(arguments = String.new)
-            requestedCommands = "update-mime-database #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runUpdateMimeDatabaseCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -1857,82 +1640,6 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def runRcUpdateCommand(arguments = String.new)
-            requestedCommands = "rc-update #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runRcUpdateCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runAlsactlCommand(arguments = String.new)
-            requestedCommands = "alsactl #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runAlsactlCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runGtkUpdateIconCacheCommand(arguments = String.new)
-            requestedCommands = "gtk-update-icon-cache #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runGtkUpdateIconCacheCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runUpdateDesktopDatabaseCommand(arguments = String.new)
-            requestedCommands = "update-desktop-database #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runUpdateDesktopDatabaseCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         def runZicCommand(arguments : String, path = String.new)
             requestedCommands = "zic #{arguments}"
 
@@ -1951,21 +1658,6 @@ module ISM
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
-        end
-
-        def prepareOpenrcServiceInstallation(path : String, name : String)
-            servicesPath = "/etc/init.d/"
-
-            createDirectory("#{stagingPath}#{Ism.settings.rootPath}#{servicesPath}")
-            moveFile(path,"#{stagingPath}#{Ism.settings.rootPath}#{servicesPath}#{name}")
-            service = File.join(stagingPathNoChroot, Ism.settings.rootPath, servicesPath, name)
-
-            if File.info?(service, follow_symlinks: false).try(&.file?)
-                File.chmod(service, Default::ServiceMode)
-            end
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
         end
 
         def configure
@@ -1990,61 +1682,6 @@ module ISM
             if !process.success?
                 ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
                                 functionName: "runPerlMakefileCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runDircolorsCommand(arguments = String.new)
-            requestedCommands = "dircolors #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runDircolorsCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runDepmodCommand(arguments = String.new)
-            requestedCommands = "depmod #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand( command: requestedCommands,
-                                            installerOutput: true,
-                                            asRoot: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runDepmodCommand",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def runSshKeygenCommand(arguments = String.new)
-            requestedCommands = "ssh-keygen #{arguments}"
-
-            requestedCommands = checkedCommand(command: requestedCommands, path: Default::Separator, api: {{@def.name.stringify}})
-            process = Ism.runSystemCommand(command: requestedCommands, installerOutput: true)
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "runSshKeygenCommand",
                                 errorTitle: ISM::Error::Default::ExecutionTitle,
                                 error: ISM::Error::Default::ExecutionReason,
                                 failedProcess: process)
@@ -2123,12 +1760,6 @@ module ISM
             ISM::Core::Notification.updateSystemCache
 
             Ism.refreshLibraryCache
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def deploy
-            ISM::Core::Notification.deploy
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -2342,7 +1973,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def install(preserveLibtoolArchives = false)
+        def publish(preserveLibtoolArchives = false)
             ISM::Core::Notification.install(@information)
 
             handleChroot = Ism.targetSystemInformation.handleChroot
@@ -2556,7 +2187,7 @@ module ISM
                 end
 
                 if securityMap
-                    # An exact rule can also describe a path created by the deploy hook.
+                    # An exact rule can also describe a path created by internal maintenance.
                     securityMap.descriptors.each do |descriptor|
                         target = securityMap.exactTarget(descriptor)
 
@@ -2570,12 +2201,13 @@ module ISM
             #Update library cache
             updateSystemCache
 
-            # Make recorded paths available if deploy triggers bootstrap replay.
             @bootstrapInstalledPaths = installedPaths.keys
-
-            withToolPhase(phase: LocalTools::Default::Deploy) do
-                deploy
+            if predecessor && !@information.passEnabled
+                Publication.withdraw(software: predecessor, removed: previousFiles.keys - installedPaths.keys)
             end
+
+            publishOperations(paths: installedPaths.keys, previous: previousFiles.keys)
+            maintainTarget
 
             finishBootstrap = targetRoot != "/" && @finishBootstrapSecurityMaps
 
@@ -2902,7 +2534,7 @@ module ISM
         end
 
         # Captures the final installed files after stripping and post-installation changes.
-        # Example: if a deploy hook rewrites a file, the new contents are hashed.
+        # Example: if internal maintenance rewrites a file, the new contents are hashed.
         private def captureInstalledFiles(installedPaths : Hash(String, String)) : Array(Software::Information::InstalledFile)
             records = Array(Software::Information::InstalledFile).new
 
@@ -2984,18 +2616,19 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
         
-        # The final SystemBase deploy requests removal. Pass1 and Pass2 leave the tools available.
+        # Remove temporary tools only after the verified final transition.
         protected def cleanCrossToolchain
             if @removeCrossToolchain
                 Core::Notification.runningSubProcess(Core::Notification::Default::RemoveCrossToolchainText)
                 Ism.removeCrossToolchain
+                Ism.systemInformation.setCrossToolchainFullyBuilt(true)
                 @removeCrossToolchain = false
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def clean
+        def releaseWorkspace
             ISM::Core::Notification.clean(@information)
             cleanCrossToolchain
 
@@ -3015,13 +2648,6 @@ module ISM
 
             rescue exception
                 ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def showInformations
-            puts
-            ISM::Core::Notification.informationsTitle(@information.name,@information.version)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
         end
 
         def option(name : String) : Bool
@@ -3166,18 +2792,6 @@ module ISM
 
         def kernelSelected : Bool
             return kernelIsSelected
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def showInfo(message : String)
-            ISM::Core::Notification.information(message)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def showInfoCode(message : String)
-            ISM::Core::Notification.informationCode(message)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

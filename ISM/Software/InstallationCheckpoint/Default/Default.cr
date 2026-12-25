@@ -4,7 +4,7 @@ module ISM
             module Default
                 Record = "Checkpoint.inf"
                 Archive = "Build.tar"
-                LateSteps = %w(prepareInstallation recordInstallationInformation install recordNeededKernelOptions clean)
+                LateSteps = %w(prepareInstallation recordInstallationInformation publish recordNeededKernelOptions)
                 Final = "Final"
                 Build = "build"
                 Prepare = "prepareInstallation"

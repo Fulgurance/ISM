@@ -36,7 +36,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def clean
+        def releaseWorkspace
             if @removeCrossToolchain
                 Core::Notification.clean(@information)
                 cleanCrossToolchain

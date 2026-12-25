@@ -128,22 +128,20 @@ module ISM
 
       case receiver
       when Nil
+        if name == Default::Certificate && @phase != Default::Stage
+          deny(node, name, Default::PhaseDenied)
+        end
+
         if Default::Build.includes?(name) && !Default::PhaseCommands[@phase]?.try(&.includes?(name))
           deny(node, name, Default::PhaseDenied)
         end
 
-        if (Default::API.includes?(name) || Default::Restricted.includes?(name)) && !node.args.empty?
+        if Default::API.includes?(name) && !node.args.empty?
           deny(node, name, Default::NamedOnly)
         end
 
-        allowed = Default::API.includes?(name) || (Default::Restricted.includes?(name) && Default::Exceptions.includes?("#{@software}/#{@phase}/#{name}")) || @helpers.includes?(name) || (@hook && name == Default::ParentCall && node.args.empty? && !node.named_args && !node.block)
+        allowed = Default::API.includes?(name) || @helpers.includes?(name) || (@hook && name == Default::ParentCall && node.args.empty? && !node.named_args && !node.block)
       when Crystal::Path
-        operation = receiver.to_s + "." + name
-
-        if operation == Default::Propagate && node.args.size == 1 && node.args.first.is_a?(Crystal::Var) && !node.block && !node.named_args
-          return false
-        end
-
         allowed = (@constants.includes?(receiver.to_s) && Default::Values.includes?(name)) || (receiver.to_s == Default::StringType && name == Default::StringNew && node.args.empty? && !node.named_args && !node.block)
       when Crystal::InstanceVar
         if receiver.name == Default::Info
@@ -194,7 +192,7 @@ module ISM
            Crystal::ArrayLiteral, Crystal::HashLiteral, Crystal::TupleLiteral, Crystal::RangeLiteral,
            Crystal::If, Crystal::Unless, Crystal::While, Crystal::Until, Crystal::Case, Crystal::When,
            Crystal::Not, Crystal::Or, Crystal::And, Crystal::Block, Crystal::Return, Crystal::Next,
-           Crystal::Break, Crystal::OpAssign, Crystal::RegexLiteral, Crystal::ExceptionHandler, Crystal::Rescue
+           Crystal::Break, Crystal::OpAssign, Crystal::RegexLiteral
       else
         deny(node, node.class.name)
       end

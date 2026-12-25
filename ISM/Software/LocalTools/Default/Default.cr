@@ -4,7 +4,6 @@ module ISM
             module Default
                 Section = "ALLOWEDLOCALTOOLS"
                 Install = "Install"
-                Deploy = "Deploy"
                 Make = "Make"
                 Prepare = "Prepare"
                 Configure = "Configure"

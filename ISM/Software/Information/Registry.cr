@@ -46,6 +46,7 @@ module ISM
       def validateDeclarations
         Configuration::Lifecycle.declared(software: self)
         LocalTools.validate(@resources)
+        Publication.validate(software: self)
 
         if gen = @resources["LOCALEGENERATOR"]?
           unless gen == ["    localedef"] && declarations("COMPONENTS").has_key?("C-Library")

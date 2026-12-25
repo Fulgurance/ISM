@@ -1,8 +1,7 @@
 module ISM
     class KernelSoftware < ISM::VirtualSoftware
 
-        def deploy
-            super
+        protected def maintainTarget
 
             if manager = Ism.installationManager
                 manager.request(Core::TaskChannel::Operation::InstallKernel)

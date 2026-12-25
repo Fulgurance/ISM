@@ -41,7 +41,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def clean
+        def releaseWorkspace
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

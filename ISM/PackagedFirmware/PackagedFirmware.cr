@@ -1,10 +1,9 @@
 module ISM
     class PackagedFirmware < ISM::PackagedSoftware
 
-        def deploy
-            super
+        protected def maintainTarget
 
-            runDepmodCommand("#{mainKernelVersion}")
+            Publication.modules(version: mainKernelVersion)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

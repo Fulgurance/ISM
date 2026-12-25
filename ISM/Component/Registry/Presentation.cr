@@ -346,7 +346,7 @@ module ISM::Component
     end
 
     def display(kind, query = nil, action = nil, provider = nil)
-      keys = @definitions.keys.select { |key| key.starts_with?("#{kind}:") && (!query || key.downcase == "#{kind}:#{query}".downcase) }.sort
+      keys = @definitions.keys.select { |key| !hidden?(key: key) && key.starts_with?("#{kind}:") && (!query || key.downcase == "#{kind}:#{query}".downcase) }.sort
 
       unless query
         return overview(keys, kind)

@@ -11,7 +11,7 @@ module ISM
         getter libraryProviders = Core::LibraryProviders.new
         getter retiringLibraries = Hash(String, String).new
         getter versionReplacements = Hash(String, String).new
-        setter softwarePlannedForInstallation : Array(Software::Information)
+        property softwarePlannedForInstallation : Array(Software::Information)
         getter options : Array(CommandLine::Option)
         property installationManager : Core::TaskChannel?
         property systemAccessNeedsRestore : Bool = false
@@ -864,13 +864,24 @@ module ISM
                 directories = Set(String).new
 
                 packages.each_with_index do |software, index|
+                    root = File.realpath(@settings.rootPath)
+                    removed = removalPlan[index].map { |path| "/" + path.lchop(root).lchop('/') }
+
+                    Software::Publication.withdraw(software: software, removed: removed)
+                    indexes, remaining = removed.partition { |path| path.matches?(Software::Publication::Default::Info) }
+
+                    Software::Publication.collect(paths: indexes, removal: true)
+                    Software::Publication.flush
                     uninstallRecordedSoftware(software: software, paths: removalPlan[index],
                                               directories: directories, index: index, total: packages.size)
+                    Software::Publication.collect(paths: remaining, removal: true)
 
                     if index < packages.size - 1
                         ISM::Core::Notification.separator
                     end
                 end
+
+                Software::Publication.flush
 
                 Core::Security.runAsSuperUser do
                     removeEmptyUninstallDirectories(directories: directories)
