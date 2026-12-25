@@ -19,6 +19,7 @@ module ISM
                 end
             end
 
+            bootstrapStates = Set(Tuple(Set(String), Hash(String, String))).new
             cache = ExpansionCache.new
             resolvedVersions = Hash(Tuple(String, String, Array(String)), String).new
             reused = Hash(PackageChoices::OptionPlan::Request, String).new
@@ -59,6 +60,26 @@ module ISM
                     resolvedVersions.merge!(reused)
                     choices = selected
                     next
+                end
+
+                if @dependencyGraph && checkPackageChoices && !allowDeepSearch
+                    begin
+                        if refreshBootstrap(plan: plan, edges: optionPlan.edges)
+                            unless bootstrapStates.add?({@bootstrapMembers, @bootstrapVersions})
+                                return rejectPackageChoice(conflict: Default::BootstrapCycle, allowSkipUnavailable: allowSkipUnavailable)
+                            end
+
+                            # Re-expand from the roots. A changed release can remove a whole branch.
+                            cache = ExpansionCache.new
+                            resolvedVersions.clear
+                            choices.clear
+                            reused.clear
+                            visited.clear
+                            next
+                        end
+                    rescue conflict : BootstrapConflict
+                        return rejectPackageChoice(conflict: conflict.message.to_s, allowSkipUnavailable: allowSkipUnavailable)
+                    end
                 end
 
                 conflict = optionPlan.conflict
@@ -246,12 +267,12 @@ module ISM
         private def expandBranch(node, key, cache, deep, includeInstalled)
             @dependencyGraph.try(&.register(node))
             # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
-            unless includeInstalled && @planningSoftware
-                return node.dependencies(deep, includeInstalled: includeInstalled)
+            unless includeInstalled && @dependencyGraph && !deep
+                return node.dependencies(allowDeepSearch: deep, includeInstalled: includeInstalled)
             end
 
-            signature = {bindingKey(node, key), node.providerFingerprint}
-            cache.branches[signature] ||= node.dependencies(deep, includeInstalled: true).map(&.clone)
+            signature = {bindingKey(node: node, key: key), node.providerFingerprint}
+            cache.branches[signature] ||= installationBranch(node: node, key: key)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -450,6 +471,12 @@ module ISM
                     end
                 end.uniq!
 
+                if boundary = @bootstrapBoundary
+                    unless @bootstrapMembers.includes?(key)
+                        links[key] << boundary
+                    end
+                end
+
                 links[key].each { |target| ids[target] ||= ids.size }
                 progress.try &.treeBuilt
             end
@@ -592,6 +619,9 @@ module ISM
             rescue exception
                 ISM::Error.report(exception)
             ensure
+                @bootstrapMembers.clear
+                @bootstrapVersions.clear
+                @bootstrapBoundary = nil
                 @orderedBranches = nil
                 @dependencyGraph = nil
                 stopSoftwareCalculation

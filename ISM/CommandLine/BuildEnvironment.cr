@@ -28,6 +28,12 @@ module ISM
 
             key = "#{available.fullName}/#{scope}"
 
+            if !pinned && @bootstrapMembers.includes?(consumer.hiddenName)
+                if selectedVersion = @bootstrapVersions[available.fullName]?
+                    candidates.select! { |item| item.version == selectedVersion }
+                end
+            end
+
             if pinned
                 candidates.select! { |item| consumer.providerSelections[key]? == item.version }
             end

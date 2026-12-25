@@ -2663,6 +2663,10 @@ module ISM
         def dependency(fullName : String) : Software::Information
             @information.dependencies(unsorted: true).each do |entry|
                 if entry.fullName == fullName
+                    if version = @information.bootstrapReleases[fullName]?
+                        return entry.information(resolvedVersion: version)
+                    end
+
                     return entry.information
                 end
             end

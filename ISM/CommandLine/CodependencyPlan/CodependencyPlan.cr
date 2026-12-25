@@ -14,7 +14,7 @@ module ISM
             def initialize(@manager : CommandLine, @members : Array(Info))
                 @targets = @members.to_h { |node| {node.hiddenName, node} }
 
-                @requirements = @members.to_h { |node| {node.hiddenName, node.dependencies(includeInstalled: true)} }
+                @requirements = @members.to_h { |node| {node.hiddenName, @manager.installationBranch(node: node, key: node.hiddenName)} }
 
                 @installed = @manager.completedInstalledSoftwares.to_h { |node| {node.hiddenName, node} }
             end
@@ -86,7 +86,7 @@ module ISM
                 @manager.resolveBuildEnvironment(candidate)
                 original = @requirements[node.hiddenName]
 
-                candidate.dependencies(includeInstalled: true).each do |request|
+                @manager.installationBranch(node: candidate, key: candidate.hiddenName).each do |request|
                     if missing?(request, ready)
                         return nil
                     end

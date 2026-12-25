@@ -16,6 +16,9 @@ module ISM
             property builtAdditionalDependencies = Array(String).new
             property buildEnvironmentDigest = String.new
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
+            @[ISM::Core::Data::Ignore]
+            getter bootstrapReleases = Hash(String, String).new
+
             getter providerSelections = Hash(String, String).new
             property providerFingerprint = String.new
 
@@ -415,7 +418,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def dependencies(allowDeepSearch = false, unsorted = false, includeInstalled = false) : Array(Software::Dependency)
+            def dependencies(allowDeepSearch = false, unsorted = false, includeInstalled = false, includePasses = true) : Array(Software::Dependency)
                 #Now we can sort everything if needed
                 if unsorted
                     return baseDependencies
@@ -438,11 +441,11 @@ module ISM
                                 end
                             end
                         else
-                            if option.active || option.isPass
+                            if option.active || (includePasses && option.isPass)
                                 dependenciesArray.concat(option.dependencies(allowDeepSearch, includeInstalled))
                             end
 
-                            if !option.active && option.isPass
+                            if includePasses && !option.active && option.isPass
                                 requiredPassDependency = self.toSoftwareDependency
                                 requiredPassDependency.options.push(option.name)
                                 dependenciesArray.push(requiredPassDependency)

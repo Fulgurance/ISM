@@ -88,6 +88,10 @@ module ISM
                     requiredTargetArrayResult << "] }"
                 end
 
+                software.bootstrapReleases.each do |name, release|
+                    requiredTargetOptionsResult << "targets[#{index}].information.bootstrapReleases[#{name.inspect}] = #{release.inspect}\n"
+                end
+
                 software.providerSelections.each do |key, version|
                     requiredTargetOptionsResult << "targets[#{index}].information.providerSelections[#{key.inspect}] = #{version.inspect}\n"
                 end

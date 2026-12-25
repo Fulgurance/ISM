@@ -2,6 +2,9 @@ module ISM
     class CommandLine
         module Default
 
+            BootstrapConflict = "No compatible bootstrap release for %s (%s). Check version constraints and recorded passes."
+            BootstrapScope = "Bootstrap passes must belong to the selected bootstrap provider: %s"
+            BootstrapCycle = "Bootstrap release selection did not converge."
             SourceImport = /^require "\.\/(.+)"$/
             SourceSuffix = ".cr"
             FinalInstallationPass = "Final"

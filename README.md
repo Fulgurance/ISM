@@ -205,6 +205,10 @@ The animation starts with an empty disk. It skips ahead after opening ports to a
 
 The plan takes the place of the former `SystemConfiguration` package. ISM tracks your desired choices separately from the last configuration it applied. Components contribute requirements, while the actual software appears in the installation list.
 
+During the initial system build, ISM schedules temporary passes only for the selected Bootstrap provider and its dependencies. It uses one compatible release per tool, ordered by the port’s version history. A completed temporary pass keeps that release selected when you resume. Conflicting requirements stop the plan before compilation.
+
+For example, if the base system needs Python 3.13 and an application also needs Python 3.12, only Python 3.13 runs its temporary pass. ISM builds Python 3.12 normally after the native toolchain is ready. Both releases must be allowed to coexist.
+
 | Command | When to use it |
 | --- | --- |
 | `ism plan show` | Inspect selections, explicitly requested software and pending changes. |
