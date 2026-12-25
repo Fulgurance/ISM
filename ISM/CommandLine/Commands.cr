@@ -47,7 +47,7 @@ module ISM
                 subjectProvided = false
 
                 # A component or software name may precede its action.
-                # Example: component DisplayManager activate Sddm.
+                # Example: component DisplayManager enable Sddm.
                 if !option && index + 1 < arguments.size
                     action = arguments[index + 1]
                     option = options.find { |entry| entry.subjectFirst && entry.matches(argument: action) }
@@ -193,7 +193,7 @@ module ISM
             when ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
                  ISM::Option::Software::SelectDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Component::Activate, ISM::Option::Component::Deactivate, ISM::Option::Component::Select
+            when ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Plan::Clean,
@@ -298,6 +298,21 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        private def requirePorts
+            folder = File.join(@settings.rootPath, Path::SoftwaresDirectory)
+
+            if Dir.exists?(folder) && Dir.children(folder).any? do |entry|
+                !entry.starts_with?(".") && !entry.starts_with?(ISM::Port::Default::OpeningDirectoryPrefix) &&
+                    File.file?(File.join(folder, entry, Filename::Information))
+            end
+                return
+            end
+
+            raise ArgumentError.new(Component::Registry::Default::NoPorts)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         def start(option : Option)
             @settings = Settings.loadConfiguration(createMissing: false)
 
@@ -320,6 +335,12 @@ module ISM
 
                     return
                 end
+            end
+
+            case option
+            when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
+                 ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault
+                requirePorts
             end
 
             if option.is_a?(ISM::Option::Plan::Resolve) || option.is_a?(ISM::Option::Software::Install) || option.is_a?(ISM::Option::Software::Update) || option.is_a?(ISM::Option::Plan::Update)

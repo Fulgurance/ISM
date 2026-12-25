@@ -12,14 +12,14 @@ module ISM
       Missing         = "Missing selections"
       Required        = "System plan requires resolution"
       Action          = "Run ism plan resolve before retrying."
-      NoRoots         = "Open the component port and select the required components."
+      NoRoots         = "Open the component port and enable the required components."
       Question        = "Apply the selected system configuration?"
       Completed       = "\n  System configuration applied\n"
       Compare         = "Comparing selected and applied components"
       Calculation     = "System plan: "
       Instruction     = "\n    Run ism plan resolve to apply the changes."
-      Activates       = "activates"
-      Deactivates     = "deactivates"
+      Enables       = "enables"
+      Disables     = "disables"
       KeyPattern      = /\AComponent:[\w-]+\z/
     end
   end

@@ -52,7 +52,7 @@ If a required mount disappears, ISM stops publication. For plain partitions it c
 Suppose you want to add Btrfs tools to an existing desktop. You can make the selection, compare it with the last applied configuration and then apply it.
 
 ```sh
-ism component FileSystem activate Btrfs
+ism component FileSystem enable Btrfs
 ism plan show
 ism plan resolve
 ```
@@ -61,9 +61,9 @@ The first command saves a choice. The second shows the pending change. The third
 
 | Concept | What it means | Example |
 | --- | --- | --- |
-| **[Component](#components)** | A system choice you control | Select Glibc for `C-Library` or activate several filesystem tools. |
+| **[Component](#components)** | A system choice you control | Enable Glibc for `C-Library` or enable several filesystem tools. |
 | **[Implementation](#implementations)** | A capability that software requires | A recipe asks for `Argp`. ISM finds a compatible provider. |
-| **[Plan](#the-system-plan)** | The difference between your selections and the last applied configuration | Review a pending Btrfs activation and apply it. |
+| **[Plan](#the-system-plan)** | The difference between your selections and the last applied configuration | Review a request to enable Btrfs and apply it. |
 | **[Software](#individual-software)** | A package you can install, configure or update directly | Install Firefox or rebuild a particular version of GCC. |
 
 [Build checkpoints](#build-checkpoints) · [Security policy](#decide-how-to-handle-vulnerabilities) · [Unified configuration](#unified-configuration) · [Kernel settings](#build-the-kernel-your-software-needs) · [Maintenance](#maintain-the-system)
@@ -83,57 +83,71 @@ A port explains how to build a release. ISM combines those instructions with the
 | Kernel and boot preparation | ISM collects kernel requirements and manages exported headers independently of the running kernel. |
 | Installation | Source checks, installer analysis, build checkpoints, staging, stripping and installation records follow a shared workflow. |
 
-For example, selecting English/UK changes the desired language. After you resolve the plan, the Language component owns `/etc/locale.conf`. Bash reads that file when a login session starts. An installer that compiles a package still receives the build locale requested by the component.
+For example, making English/UK the default changes the desired language. After you resolve the plan, the Language component owns `/etc/locale.conf`. Bash reads that file when a login session starts. An installer that compiles a package still receives the build locale requested by the component.
 
 ## Components
 
 Start with `ism component show` to see the available components. Inspect a single one with `ism component C-Library show`. Its descriptor defines how many choices are allowed and which requirements apply.
 
-### Select one provider
+Use **enable** for every component. With one permitted choice it schedules a replacement. With several it adds a choice. A full set requires an explicit removal first. **Disable** cannot remove a mandatory last choice or a filesystem required by registered storage. Disabling a choice leaves installed software in place.
+
+```sh
+ism component shell enable bash
+ism component shell setDefault bash
+ism plan show
+ism plan resolve
+```
+
+For components declaring `DEFAULT` as `true`, the first enabled choice becomes the default. Use `setDefault` to promote another enabled choice before disabling the current default. Shell records ISM’s preference and leaves account login shells unchanged. Language controls the default locale. Repeating a choice leaves the settings file untouched.
+
+![Preview of enabling a component and choosing a default](Documentation/README/Components.gif)
+
+### Enable one provider
 
 On a fresh x86-64 target, these commands choose the architecture, kernel sources, C library, init system and bootloader.
 
 ```sh
-ism component Architecture select X86
-ism component Kernel select Linux-Kernel-Sources
-ism component C-Library select Glibc
-ism component Init select Openrc
-ism component Bootloader select Grub
+ism component Architecture enable X86
+ism component Kernel enable Linux-Kernel-Sources
+ism component C-Library enable Glibc
+ism component Init enable Openrc
+ism component Bootloader enable Grub
 ```
 
 Choose the C library before building the system. ISM prevents a direct switch between Glibc and Musl on an installed system because existing binaries depend on their runtime and dynamic linker.
 
-### Activate several providers
+### Enable several providers
 
 A system can use multiple shells or filesystem tools. You can also choose the desktop, window manager and login screen independently.
 
 ```sh
-ism component Shell activate Bash
-ism component FileSystem activate Ext4
-ism component FileSystem activate Btrfs
-ism component GraphicalServer activate Wayland-Protocols
-ism component GraphicalServer activate Xwayland
-ism component DesktopEnvironment activate Plasma-Desktop
-ism component WindowManager activate Kwin
-ism component DisplayManager activate Display-Manager-Init
-ism component DisplayManager activate Sddm
+ism component Shell enable Bash
+ism component FileSystem enable Ext4
+ism component FileSystem enable Btrfs
+ism component GraphicalServer enable Wayland-Protocols
+ism component GraphicalServer enable Xwayland
+ism component DesktopEnvironment enable Plasma-Desktop
+ism component WindowManager enable Kwin
+ism component DisplayManager enable Display-Manager-Init
+ism component DisplayManager enable Sddm
 ```
 
-Use `ism component GraphicalServer deactivate Xwayland` to withdraw that selection. Another package may still require Xwayland. Review unused packages separately with `ism plan clean`.
+Use `ism component GraphicalServer disable Xwayland` to withdraw that selection. Another package may still require Xwayland. Review unused packages separately with `ism plan clean`.
 
 ### Choose a default locale and time zone
 
 ```sh
 ism component Language search english
-ism component Language select English/UK
-ism component Language activate French/France
+ism component Language enable English/UK
+ism component Language enable French/France
+ism component Language setDefault French/France
 ism component Timezone search europe/p
-ism component Timezone select Europe/Paris
+ism component Timezone enable Europe/Paris
 ```
 
-Use `-s` for `show`, `-se` for `search` and `-sel` for `select`. Search requires a term. Language and timezone names are case-insensitive. The default encoding is UTF-8, so `english/uk` and `English/UK-UTF-8` select the same locale. Use `ism component Language show` to check your selections.
+Use `-s` for `show`, `-se` for `search`, `-e` for `enable`, `-d` for `disable` and `-sd` for `setDefault`. Search requires a term. Language and timezone names are case-insensitive. The default encoding is UTF-8, so `english/uk` and `English/UK-UTF-8` select the same locale. Use `ism component Language show` to check your selections.
 
-Here, British English is the default, French is also available, and the clock follows Paris time. The Language and Timezone components manage `/etc/locale.conf` and `/etc/localtime`. ISM tracks ownership so an unrelated package cannot silently replace those files.
+Here, French is the default, British English is also available, and the clock follows Paris time. The Language and Timezone components manage `/etc/locale.conf` and `/etc/localtime`. ISM tracks ownership so an unrelated package cannot silently replace those files.
 
 ## Implementations
 
@@ -181,9 +195,13 @@ PROVIDES
     name: Obstack
 ```
 
-A consumer can use `Component:C-Library` to depend on the selected C library. For a capability such as argument parsing, it can request `Implementation:Argp`. A reference to a multi-selection component such as `Component:FileSystem` would be ambiguous. The system plan collects the activated providers.
+A consumer can use `Component:C-Library` to depend on the selected C library. For a capability such as argument parsing, it can request `Implementation:Argp`. A reference to a multi-selection component such as `Component:FileSystem` would be ambiguous. The system plan collects the enabled providers.
 
 ## The system plan
+
+The animation starts with an empty disk. It skips ahead after opening ports to an installed base system, then follows a complete two-package installation. Times and sizes are illustrative.
+
+![Simulated installation from a component choice through the final summary](Documentation/README/Resolve.gif)
 
 The plan takes the place of the former `SystemConfiguration` package. ISM tracks your desired choices separately from the last configuration it applied. Components contribute requirements, while the actual software appears in the installation list.
 

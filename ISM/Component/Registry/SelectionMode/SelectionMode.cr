@@ -3,7 +3,6 @@ module ISM
     class Registry
       private enum SelectionMode
         Automatic
-        Locale
         Single
         Multiple
       end

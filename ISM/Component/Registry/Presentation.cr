@@ -73,7 +73,7 @@ module ISM::Component
 
       if key == Keys::Architecture
         suffix = Default::AbiLabel
-      elsif qualifier && key == Keys::Language
+      elsif qualifier && supportsDefault?(key: key)
         suffix = Default::DefaultLabel
       end
 
@@ -128,7 +128,7 @@ module ISM::Component
 
       if first = found.first?
         puts
-        View.field(Default::Choose, Default::SelectCommand % {name, readable(key, first)})
+        View.field(Default::Choose, Default::EnableCommand % {name, readable(key, first)})
       end
       puts
     rescue ismFailure
@@ -213,17 +213,22 @@ module ISM::Component
       puts
 
       if kind == Default::ComponentKind
-        View.field(Default::Selected, current.map { |id| formatted(key, id, Paint::Green) }.join(", "))
+        if supportsDefault?(key: key)
+          View.field(Default::DefaultChoice, current.first?.try { |id| readable(key, id) }, Paint::Green)
+          View.field(Default::Additional, current.skip(1).map { |id| readable(key, id) }.join(", "), Paint::Green)
+        else
+          View.field(Default::Selected, current.map { |id| formatted(key, id, Paint::Green) }.join(", "))
+        end
+
         View.field(Default::Choices, (available(key) - current).map { |id| readable(key, id) }.join(", "))
         puts
 
-        case selectionMode(key)
-        when .multiple?
-          View.field(Default::ActionsLabel, Default::MultiAction, Paint::Amber)
-        when .automatic?
+        if selectionMode(key).automatic?
           View.field(View::Default::Action, Default::AutomaticActions)
         else
-          View.field(View::Default::Action, Default::SelectAction, Paint::Amber)
+          actions = supportsDefault?(key: key) ? Default::DefaultActions : Default::MultiAction
+
+          View.field(Default::ActionsLabel, actions, Paint::Amber)
         end
       else
         label = Default::Providers
@@ -239,7 +244,7 @@ module ISM::Component
       ISM::Error.propagate(ismFailure)
     end
 
-    private def confirmation(key, id, action, changed)
+    private def confirmation(key, id, action, changed, previous)
       View.title(key.split(':').last, Paint::Purple)
       puts
       current = choices(key)
@@ -247,16 +252,20 @@ module ISM::Component
       colour = Paint::Green
       span = View::Default::LabelWidth
 
+      if changed && action == Default::Enable && selectionMode(key: key).single? && !previous.empty?
+        View.field(Default::Previous, readable(key: key, id: previous.first), Paint::White)
+      end
+
       case action
-      when Default::Activate
-        label = Default::Activated
+      when Default::Enable
+        label = Default::Enabled
 
         unless changed
           label = Default::AlreadyOn
         end
-      when Default::Deactivate
+      when Default::Disable
         colour = Paint::Red
-        label = Default::Deactivated
+        label = Default::Disabled
 
         unless changed
           label = Default::AlreadyOff
@@ -266,10 +275,14 @@ module ISM::Component
 
       text = formatted(key, id, colour)
 
-      if key == Keys::Language && action == Default::Select
+      if action == Default::SetDefault
         label = Default::DefaultChoice
-        text += " (#{Keys::UTF8})".colorize(Paint::Amber).to_s
+
+        if key == Keys::Language
+          text += " (#{Keys::UTF8})".colorize(Paint::Amber).to_s
+        end
       end
+
       View.field(label, text, span: span)
 
       unless changed
@@ -281,18 +294,18 @@ module ISM::Component
       others = current - [id]
       secondary = Default::Selected
 
-      if action == Default::Activate
+      if action == Default::Enable
         secondary = Default::Also
       end
 
-      if key == Keys::Language
+      if supportsDefault?(key: key)
         secondary = Default::Additional
 
-        if action != Default::Select && !current.empty?
+        if action != Default::SetDefault && !current.empty? && current.first != id
           View.field(Default::DefaultChoice, readable(key, current.first), Paint::Green)
           others = others - [current.first]
 
-          if action == Default::Activate
+          if action == Default::Enable
             secondary = Default::AlsoActive
           end
         end
@@ -314,12 +327,7 @@ module ISM::Component
       end
 
       if id = available(key).first?
-        command = Default::SelectCommand
-
-        if selectionMode(key).multiple?
-          command = Default::AddSelection
-        end
-        return command % {name, readable(key, id)}
+        return Default::EnableCommand % {name, readable(key, id)}
       end
       Default::InspectSelection % name
     rescue ismFailure
@@ -346,6 +354,10 @@ module ISM::Component
     end
 
     def display(kind, query = nil, action = nil, provider = nil)
+      if @definitions.empty?
+        raise ArgumentError.new(Default::NoPorts)
+      end
+
       keys = @definitions.keys.select { |key| !hidden?(key: key) && key.starts_with?("#{kind}:") && (!query || key.downcase == "#{kind}:#{query}".downcase) }.sort
 
       unless query
@@ -361,8 +373,10 @@ module ISM::Component
 
         value = userChoice(key, provider)
         id = find(key, value)
-        changed = change(key, action, id)
-        confirmation(key, id, action, changed)
+        previous = choices(key: key)
+        changed = change(key: key, action: action, query: id)
+
+        confirmation(key: key, id: id, action: action, changed: changed, previous: previous)
       else
         detail(key, kind)
       end

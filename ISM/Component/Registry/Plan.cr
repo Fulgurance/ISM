@@ -71,7 +71,7 @@ module ISM
           name = readable(key,item)
           suffix = ""
 
-          if key == Keys::Language && index == 0 && !values.empty?
+          if supportsDefault?(key: key) && index == 0 && !values.empty?
             suffix = Default::DefaultLabel
           elsif key == Keys::Architecture
             suffix = Default::AbiLabel
@@ -85,7 +85,7 @@ module ISM
           print "    ", column.ljust(22).colorize(Core::Colour::Default::Purple)
           if !values.includes?(item)
             puts "- #{name}".colorize(:red).to_s + suffix.colorize(Paint::Amber).to_s
-          elsif !old.includes?(item) || (key == Component::Managed::Default::Language && index == 0 && old.first? != item)
+          elsif !old.includes?(item) || (supportsDefault?(key: key) && index == 0 && old.first? != item)
             puts "+ #{name}".colorize(:green).to_s + suffix.colorize(Paint::Amber).to_s
           else
             puts "  #{name}".colorize(:white).to_s + suffix.colorize(Paint::Amber).to_s

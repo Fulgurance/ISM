@@ -4,8 +4,8 @@ module ISM
 
             def initialize
                 super(shortText: Component::Default::Short, longText: Component::Default::Name, description: Component::Default::Description,
-                            options: [Show.new, Search.new, Select.new, Activate.new, Deactivate.new] of CommandLine::Option,
-                            usage: Component::Default::Usage, examples: [Component::Default::ListExample, Component::Default::SearchExample, Component::Default::SelectExample])
+                            options: [Show.new, Search.new, Enable.new, Disable.new, SetDefault.new] of CommandLine::Option,
+                            usage: Component::Default::Usage, examples: [Component::Default::ListExample, Component::Default::SearchExample, Component::Default::EnableExample, Component::Default::SetDefaultExample])
             end
 
             def showHelp

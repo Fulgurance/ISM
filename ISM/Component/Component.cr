@@ -12,7 +12,7 @@ module ISM
         allowed << "TYPE"
       end
       if kind == "Component"
-        allowed.concat(%w(TYPE MINIMUM MAXIMUM HIDDEN CRITICAL REBOOT DEPENDENCIES SELECTION FILES VALUES PROVIDEDENVIRONMENT))
+        allowed.concat(%w(TYPE MINIMUM MAXIMUM DEFAULT HIDDEN CRITICAL REBOOT DEPENDENCIES SELECTION FILES VALUES PROVIDEDENVIRONMENT))
       end
       PatchInformation.readRegular(path: path).each_line do |line|
         if line.blank?
@@ -46,10 +46,14 @@ module ISM
         if min < 0 || (max != "unlimited" && max.to_i < Math.max(1, min))
           raise ArgumentError.new("Invalid limits in #{path}")
         end
-        {"HIDDEN" => %w(true false), "CRITICAL" => %w(true false), "REBOOT" => %w(required recommended), "SELECTION" => %w(manual automatic), "TYPE" => %w(C-Library Kernel Bootloader Architecture Language Timezone FileSystem)}.each do |k, choices|
+        {"DEFAULT" => %w(true false), "HIDDEN" => %w(true false), "CRITICAL" => %w(true false), "REBOOT" => %w(required recommended), "SELECTION" => %w(manual automatic), "TYPE" => %w(C-Library Kernel Bootloader Architecture Language Timezone FileSystem)}.each do |k, choices|
           if data.has_key?(k) && !choices.includes?(data[k].first)
             raise ArgumentError.new("Invalid #{k} in #{path}")
           end
+        end
+
+        if data["DEFAULT"]? == ["true"] && (max == "1" || data["SELECTION"]? == ["automatic"])
+          raise ArgumentError.new("Invalid default policy in #{path}")
         end
 
         role = data["TYPE"]?.try(&.first) || ""

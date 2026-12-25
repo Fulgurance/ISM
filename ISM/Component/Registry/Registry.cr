@@ -318,15 +318,17 @@ module ISM
           return SelectionMode::Automatic
         end
 
-        if key == Managed::Default::Language && @values.has_key?(key)
-          return SelectionMode::Locale
-        end
-
         if fields[Default::MaximumField] == [Default::SingleMaximum]
           return SelectionMode::Single
         end
 
         SelectionMode::Multiple
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      private def supportsDefault?(key)
+        @definitions[key][Default::DefaultField]? == ["true"]
       rescue ismFailure
         ISM::Error.propagate(ismFailure)
       end
@@ -341,45 +343,58 @@ module ISM
         fields = @definitions[key]
         mode = selectionMode(key)
         single = mode.single?
-        language = mode.locale?
         name = key.split(':').last
 
         if mode.automatic?
           raise SelectionError.new(Default::AutomaticReason % name, Default::InspectSelection % name)
         end
 
-        if single && action != Default::Select
-          correction = Default::InspectSelection % name
+        previous = choices(key)
+        inspectAction = Default::InspectSelection % name
+        minimum = fields["MINIMUM"].first.to_i
+        maximum = fields[Default::MaximumField].first.to_i?
 
-          if action == Default::Activate
-            correction = Default::ReplaceSelection % {name, query}
+        case action
+        when Default::Enable
+          nextSet = single ? [id] : previous | [id]
+
+          if maximum && nextSet.size > maximum
+            raise SelectionError.new(Default::MaximumReason % {name, maximum}, inspectAction)
+          end
+        when Default::Disable
+          unless previous.includes?(id)
+            return false
           end
 
-          raise SelectionError.new(Default::SingleReason % name, correction)
+          nextSet = previous - [id]
+
+          if nextSet.size < minimum
+            raise SelectionError.new(Default::MinimumReason % {name, minimum}, inspectAction)
+          end
+
+          if supportsDefault?(key: key) && previous.first? == id && !nextSet.empty?
+            raise SelectionError.new(Default::ChangeDefault % name, inspectAction)
+          end
+        when Default::SetDefault
+          unless supportsDefault?(key: key)
+            raise SelectionError.new(Default::NoDefault % name, inspectAction)
+          end
+
+          unless previous.includes?(id)
+            raise SelectionError.new(Default::EnableFirst % query, Default::EnableCommand % {name, query})
+          end
+
+          nextSet = [id] | previous
+        else
+          raise ArgumentError.new(Default::InvalidAction)
         end
 
-        if mode.multiple? && action == Default::Select
-          raise SelectionError.new(Default::MultipleReason % name, Default::AddSelection % {name, query})
-        end
-
-        previous = choices(key)
-
-        if language && action == Default::Deactivate && previous.first? == id
-          raise ArgumentError.new(Default::SelectAnotherLanguage)
+        if nextSet == previous
+          return false
         end
 
         if fields["TYPE"]? == ["C-Library"]
           CLibrary.validate(Ism.installedSoftwares, fields["NAME"].first, id)
-        end
-
-        if single
-          nextSet = [id]
-        elsif language && action == Default::Select
-          nextSet = [id] | previous
-        elsif action == Default::Activate
-          nextSet = previous | [id]
-        else
-          nextSet = previous - [id]
         end
 
         if key == Storage::Default::FSKey && !(Storage::Requirements.filesystems - nextSet).empty?
@@ -393,18 +408,6 @@ module ISM
         rescue failure
           @selection[key] = previous
           raise failure
-        end
-
-        if nextSet == previous
-          return false
-        end
-
-        kernel = fields["TYPE"]? == ["Kernel"]
-
-        if kernel && Ism.installedSoftwares.any? { |s| s.fullName == id && s.isKernelSources }
-          Ism.selectKernelSources(id)
-        elsif kernel
-          File.delete?(CommandLine::KernelSettings.path)
         end
 
         file = path(key)

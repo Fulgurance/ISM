@@ -73,10 +73,10 @@ module ISM
         item = (plan + completedInstalledSoftwares).find { |s| s.fullName == provider }
 
         requirements = item.try(&.kernelDependencies).try(&.join(", ")) || ""
-        action = Component::Registry::Default::Deactivates
+        action = Component::Registry::Default::Disables
 
         if values.includes?(provider)
-          action = Component::Registry::Default::Activates
+          action = Component::Registry::Default::Enables
         end
 
         cause = "#{key} #{action} #{provider}"
@@ -202,6 +202,22 @@ module ISM
       unless getUserAgreement
         return
       end
+      changes.each do |key, values|
+        unless @registry.definitions[key]["TYPE"]? == ["Kernel"]
+          next
+        end
+
+        if id = values.first?
+          if Ism.installedSoftwares.any? { |s| s.fullName == id && s.isKernelSources }
+            selectKernelSources(name: id)
+          else
+            File.delete?(KernelSettings.path)
+          end
+        else
+          File.delete?(KernelSettings.path)
+        end
+      end
+
       if plan.empty?
         if @settings.autoBuildKernel && kernelIsSelected
           rebuildKernelForInstalledRequirements

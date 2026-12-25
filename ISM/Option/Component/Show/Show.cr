@@ -4,7 +4,7 @@ module ISM
             class Show < CommandLine::Option
                 def initialize
                     super(shortText: Component::Default::ShowShort, longText: Component::Default::Show, description: Component::Default::ShowDescription,
-                                usage: Component::Default::ShowUsage, examples: [Component::Default::ListExample, Component::Default::SearchExample, Component::Default::SelectExample],
+                                usage: Component::Default::ShowUsage, examples: [Component::Default::ListExample, Component::Default::SearchExample, Component::Default::EnableExample],
                                 subjectFirst: true, optionalSubject: true)
                 end
 
