@@ -12,6 +12,10 @@ module ISM
 
                 #Class related
                 BuildJobsFilter = /\A[1-9][0-9]{0,4}\z/
+                UnsafeDirectory = "Unsafe ISM settings directory or parent at %s"
+                RootOwner = "0"
+                SharedWriteMask = 0o022
+                HostDirectoryMode = 0o755
                 SettingsFilePath = "#{Path::SettingsDirectory}#{Filename::Settings}"
 
                 #Generic parameters

@@ -94,12 +94,65 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.generateConfiguration(path = filePath)
-                finalPath = path.chomp(path[path.rindex("/")..-1])
+            private def self.checkDirectory(path : String, owner : String)
+                info = File.info(path: path, follow_symlinks: false)
 
-                if !Dir.exists?(finalPath)
-                    Dir.mkdir_p(finalPath)
+                unless info.directory? && info.owner_id == owner && (info.permissions.to_i & Default::SharedWriteMask).zero?
+                    raise IO::Error.new(message: Default::UnsafeDirectory % path)
                 end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            # First use can precede both a mounted target and the catalogue.
+            # Elevate only for missing directories below a protected, root-owned parent.
+            private def self.prepareDirectory(path : String)
+                directory = File.dirname(path: path)
+
+                if path != filePath
+                    unless Dir.exists?(directory)
+                        Dir.mkdir_p(directory)
+                    end
+
+                    return
+                end
+
+                runtime = File.dirname(path: directory)
+                service = Core::Security::Default::Id
+                parent = File.dirname(path: runtime)
+
+                checkDirectory(path: parent, owner: Default::RootOwner)
+
+                if File.info?(path: runtime, follow_symlinks: false).try(&.owner_id) == service.to_s
+                    checkDirectory(path: runtime, owner: service.to_s)
+
+                    unless File.info?(path: directory, follow_symlinks: false)
+                        Dir.mkdir(path: directory, mode: Default::HostDirectoryMode)
+                    end
+                else
+                    unless File.info?(path: runtime, follow_symlinks: false)
+                        Core::Security.runAsSuperUser(propagate: true) do
+                            Dir.mkdir(path: runtime, mode: Default::HostDirectoryMode)
+                        end
+                    end
+
+                    checkDirectory(path: runtime, owner: Default::RootOwner)
+
+                    unless File.info?(path: directory, follow_symlinks: false)
+                        Core::Security.runAsSuperUser(propagate: true) do
+                            Dir.mkdir(path: directory, mode: Default::HostDirectoryMode)
+                            File.chown(path: directory, uid: service, gid: service)
+                        end
+                    end
+                end
+
+                checkDirectory(path: directory, owner: service.to_s)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.generateConfiguration(path = filePath)
+                prepareDirectory(path: path)
 
                 Core::OperationGuard.publishConfiguration(path: path, configuration: self.new)
 
@@ -168,11 +221,7 @@ module ISM
                                         systemVariant : String,
                                         systemVariantId : String)
 
-                finalPath = path.chomp(path[path.rindex("/")..-1])
-
-                if !Dir.exists?(finalPath)
-                    Dir.mkdir_p(finalPath)
-                end
+                prepareDirectory(path: path)
 
                 settings = self.new(#Generic parameters
                             rootPath: rootPath,
