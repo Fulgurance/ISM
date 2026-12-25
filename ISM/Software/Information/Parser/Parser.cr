@@ -3,7 +3,7 @@ module ISM
         class Information
             module Parser
 
-                SectionKeywords = { :notices => "NOTICES", :services => "SERVICES", :bootstrap => "BOOTSTRAP", :serviceManager => "SERVICEMANAGER", :catalogues => "CATALOGUES", :components => "COMPONENTS", :provides => "PROVIDES",
+                SectionKeywords = { :notices => "NOTICES", :services => "SERVICES", :bootstrap => "BOOTSTRAP", :serviceManager => "SERVICEMANAGER", :catalogues => "CATALOGUES", :components => "COMPONENTS", :provides => "PROVIDES", :capabilities => Storage::Default::Section,
                                     :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",

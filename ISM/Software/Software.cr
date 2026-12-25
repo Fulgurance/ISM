@@ -1974,6 +1974,10 @@ module ISM
         end
 
         def publish(preserveLibtoolArchives = false)
+            unless Ism.installationManager
+                Storage::Registry.verify
+            end
+
             ISM::Core::Notification.install(@information)
 
             handleChroot = Ism.targetSystemInformation.handleChroot

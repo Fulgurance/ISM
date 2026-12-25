@@ -85,7 +85,13 @@ module ISM
         ISM::Error.propagate(ismFailure)
       end
 
+      @storageProviders = Hash(String, Array(Package)).new
+
       def add(item : Package)
+        item.declarations(section: Storage::Default::Section).each_key do |name|
+          (@storageProviders[name] ||= [] of Package) << item
+        end
+
         {"COMPONENTS" => "Component", "PROVIDES" => "Implementation"}.each do |section, kind|
           item.declarations(section).each_key do |name|
             (@providers["#{kind}:#{name}"] ||= [] of Package) << item
@@ -213,7 +219,11 @@ module ISM
         @selection[key] ||= begin
           file = path(key)
 
-          if hidden?(key: key)
+          if key == Storage::Default::FSKey
+            selected = File.file?(file) ? File.read_lines(file).reject(&.blank?) : [] of String
+
+            selected | Storage::Requirements.filesystems
+          elsif hidden?(key: key)
             available = candidates(key).reject { |item| Ism.blocked?(item) }.map(&.fullName).uniq
             pinned = applied[key]?
 
@@ -372,6 +382,10 @@ module ISM
           nextSet = previous - [id]
         end
 
+        if key == Storage::Default::FSKey && !(Storage::Requirements.filesystems - nextSet).empty?
+          raise ArgumentError.new("The registered storage requires this filesystem")
+        end
+
         @selection[key] = nextSet
 
         begin
@@ -466,7 +480,24 @@ module ISM
           if choices(key).empty?
             next
           end
-          unless @values.has_key?(key)
+          if key == Storage::Default::FSKey
+            layers = Storage::Registry.read(target: Storage::Registry.root, name: Storage::Default::Layers)
+            requirements = choices(key).map { |name| Storage::Default::FS + name } + (layers.try(&.keys) || [] of String)
+
+            requirements.each do |name|
+              pool = (@storageProviders[name]? || [] of Package).select do |provider|
+                provider.architectures.includes?(Ism.settings.systemTargetArchitecture) && !Ism.blocked?(provider)
+              end
+
+              unless pool.map(&.fullName).uniq.size == 1
+                raise ArgumentError.new("Missing or ambiguous provider for #{name}")
+              end
+
+              provider = pool.max_by(&.versionRank)
+
+              result << Package::Parser.parseDependencyDescriptor("#{provider.fullName}=#{provider.version}")
+            end
+          elsif !@values.has_key?(key)
             choices(key).each { |id| result << Package::Parser.parseDependencyDescriptor("#{id}>=0.0.0") }
           end
           fields["DEPENDENCIES"]?.try &.each { |text| result.concat(expand([Package::Parser.parseDependencyDescriptor(text)])) }

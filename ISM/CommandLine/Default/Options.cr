@@ -5,6 +5,7 @@ module ISM
                 [ ISM::Option::Version.new,
                   ISM::Option::Software.new,
                   ISM::Option::Plan.new,
+                  ISM::Option::Storage.new,
                   ISM::Option::Environment.new,
                   ISM::Option::Component.new,
                   ISM::Option::Implementation.new,

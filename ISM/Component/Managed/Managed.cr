@@ -15,6 +15,14 @@ module ISM::Component
 
     def self.catalogue(folder, role, fields, registry = nil)
       case role
+      when Storage::Default::Role
+        names = fields["VALUES"]
+
+        unless names.uniq == names && names.all? { |name| Storage::Default::FileSystems.has_key?(name) }
+          raise ArgumentError.new("Invalid filesystem catalogue")
+        end
+
+        names
       when Managed::Default::ArchitectureRole
         unless fields["VALUES"]? == ["X86"]
           raise ArgumentError.new("Expected X86")

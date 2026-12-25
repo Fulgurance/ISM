@@ -186,6 +186,8 @@ module ISM
         end
 
         def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false)
+            Storage::Registry.verify
+
             @registry.reboot
             if !neededSoftwares.empty? && neededSoftwares.all?(&.declarative?)
                 neededSoftwares.each_with_index do |software, index|
@@ -830,6 +832,8 @@ module ISM
                 when .register_software?
                     registerSoftware(software)
                 when .open_publication?
+                    Storage::Registry.verify
+
                     unless File.info(pendingSoftwareInstallationPath(identity), follow_symlinks: false).file?
                         raise IO::Error.new("Missing installation marker for #{identity}")
                     end

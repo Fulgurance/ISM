@@ -841,10 +841,12 @@ module ISM
             #Setter methods
 
             #   Generic
-            def setRootPath(@rootPath)
+            def setRootPath(@rootPath, initialise = true)
                 writeSystemConfiguration
 
-                Ism.loadBaseDirectories
+                if initialise
+                    Ism.loadBaseDirectories
+                end
 
                 rescue exception
                     ISM::Error.report(exception)

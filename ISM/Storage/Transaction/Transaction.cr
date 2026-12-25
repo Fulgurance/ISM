@@ -1,0 +1,422 @@
+module ISM
+    module Storage
+        module Transaction
+            alias Run = Discovery
+
+            def self.check(target, disk, layout)
+                if Registry.read(target: target, name: Default::Journal)
+                    raise ArgumentError.new("Storage recovery required")
+                end
+
+                if layout.sanitise
+                    raise ArgumentError.new("No validated sanitisation method for this device. No changes made.")
+                end
+
+                unless target.starts_with?("/mnt/") && Discovery.canonical(path: target) == target && Discovery.mounts(root: target).empty? && Dir.empty?(target)
+                    raise ArgumentError.new("Choose an empty, unmounted installation directory under /mnt")
+                end
+
+                current = target
+
+                until current == "/"
+                    info = File.info(current, follow_symlinks: false)
+
+                    unless info.directory? && info.owner_id == "0" && info.permissions.value & 0o022 == 0
+                        raise ArgumentError.new("Use a root-owned target without writable parent directories")
+                    end
+
+                    current = File.dirname(current)
+                end
+
+                if Registry.read(target: target, name: Default::ActiveFile)
+                    raise ArgumentError.new("A registered system already uses this target")
+                end
+
+                Run.safeDisk(disk: disk, replace: layout.wipe)
+                available = File.read("/proc/filesystems").lines.map(&.split.last)
+
+                layout.volumes.each do |volume|
+                    unless Default::FileSystems.has_key?(volume.fs)
+                        next
+                    end
+
+                    kind = volume.fs == "Fat32" ? "vfat" : volume.fs.downcase
+
+                    unless available.includes?(kind)
+                        Run.run(name: "modprobe", args: ["--dry-run", kind])
+                    end
+                end
+
+                commands = %w(sfdisk mount umount lsblk findmnt blkid wipefs)
+
+                if layout.encryption
+                    commands << "cryptsetup"
+                end
+
+                if layout.lvm
+                    commands << "lvm"
+                end
+
+                if layout.swapFile > 0 || layout.volumes.any? { |v| v.fs == "Swap" }
+                    commands << "mkswap"
+                end
+
+                layout.volumes.each do |v|
+                    if tool = Default::FileSystems[v.fs]?
+                        commands << tool
+                    end
+                end
+
+                commands.uniq.each { |name| Run.tool(name: name) }
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.inspectPlan
+                fields = Registry.pending || raise ArgumentError.new("No pending storage plan")
+                disk = Run.select(path: fields["path"])
+                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"))
+
+                if fields["identity"] != Run.identity(item: disk) || fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json) || fields["boot"] != layout.boot || layout.simulate
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
+                {disk, layout}
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.preview
+                disk, layout = inspectPlan
+
+                View.plan(disk: disk, layout: layout, target: Registry.root)
+                puts "    #{Default::Pending}"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.secret(label)
+                bytes = [] of UInt8
+
+                print "    #{label.ljust(16)}"
+                STDOUT.flush
+
+                STDIN.raw do |tty|
+                    loop do
+                        value = tty.read_byte || raise IO::EOFError.new
+
+                        case value
+                        when 3, 4, 27
+                            raise ArgumentError.new("Passphrase cancelled")
+                        when 10, 13
+                            break
+                        when 8, 127
+                            unless bytes.empty?
+                                bytes.pop
+                                print "\b \b"
+                            end
+                        when 32..126
+                            if bytes.size < 512
+                                bytes << value
+                                print "*"
+                            else
+                                raise ArgumentError.new("Passphrase too long")
+                            end
+                        else
+                            raise ArgumentError.new("Use printable ASCII characters")
+                        end
+
+                        STDOUT.flush
+                    end
+                end
+
+                puts
+
+                if bytes.empty?
+                    raise ArgumentError.new("Empty passphrase")
+                end
+
+                String.new(bytes.to_unsafe, bytes.size)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            ensure
+                bytes.try &.fill(0_u8)
+            end
+
+            def self.resolve
+                target = Registry.root
+                disk, layout = inspectPlan
+
+                check(target: target, disk: disk, layout: layout)
+                View.plan(disk: disk, layout: layout, target: target)
+                Requirements.review(layout: layout)
+
+                unless STDIN.tty? && STDOUT.tty?
+                    raise ArgumentError.new("Storage execution requires an interactive terminal")
+                end
+
+                puts "    Writing the partition table can destroy data on this disk".colorize(:yellow)
+                View.ask(text: "Apply this system plan?")
+
+                unless Ism.getUserAgreement
+                    return
+                end
+
+                path = disk["path"].as_s
+
+                print "    Type #{path} to confirm the disk   "
+                STDOUT.flush
+
+                unless STDIN.gets == path
+                    return
+                end
+
+                if layout.wipe
+                    View.ask(text: "Erase the existing layout on #{path}?")
+
+                    unless Ism.getUserAgreement
+                        return
+                    end
+                end
+
+                password = ""
+
+                if layout.encryption
+                    password = secret(label: "Passphrase")
+
+                    unless password == secret(label: "Confirm")
+                        raise ArgumentError.new("Passphrases do not match")
+                    end
+                end
+
+                Core::Security.runAsSuperUser(propagate: true) do
+                    fresh, _ = inspectPlan
+
+                    check(target: target, disk: fresh, layout: layout)
+                    execute(target: target, disk: fresh, layout: layout, password: password)
+                end
+
+                Registry.verify(target: target)
+                puts "    Storage configured".colorize(:green)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.partition(path, number)
+                device = path + (path[-1].ascii_number? ? "p" : "") + number.to_s
+
+                50.times do
+                    if File.exists?(device) && File.info(device, follow_symlinks: false).type.block_device?
+                        return device
+                    end
+
+                    sleep 100.milliseconds
+                end
+
+                raise IO::Error.new("Missing partition #{device}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.execute(target, disk, layout, password)
+                path = disk["path"].as_s
+                id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
+                group = "ism" + id
+                mapping = "crypt" + id
+                mounted = [] of String
+                opened = false
+                activated = false
+                committed = false
+                fixed = layout.volumes.select { |v| %w(BiosBoot Fat32).includes?(v.fs) || (layout.encryption || layout.lvm) && v.point == "/boot" }
+                data = layout.volumes - fixed
+                lines = ["label: gpt"]
+                fstab = [] of String
+                crypttab = ""
+                devices = Hash(String, String).new
+
+                if layout.encryption && !layout.lvm && data.size > 1
+                    raise ArgumentError.new("Multiple encrypted volumes require withLvm")
+                end
+
+                if File.exists?("/dev/#{group}") || File.exists?("/dev/mapper/#{mapping}")
+                    raise ArgumentError.new("Storage name already in use")
+                end
+
+                (fixed + data).each_with_index do |v, i|
+                    if (layout.encryption || layout.lvm) && i == fixed.size
+                        total = data.sum(&.bytes) + 64 * Default::MiB
+                        kind = layout.encryption ? "CA7D7CCB-63ED-4C53-861C-1742536059CC" : "E6D6D379-F507-44C2-A23C-238F2A3DF928"
+
+                        lines << "size=#{total // Default::MiB}MiB, type=#{kind}"
+                        break
+                    end
+
+                    type = {"Fat32" => "U", "BiosBoot" => "21686148-6449-6E6F-744E-656564454649", "Swap" => "S"}.fetch(v.fs, "L")
+
+                    lines << "size=#{v.bytes // Default::MiB}MiB, type=#{type}"
+                end
+
+                unless File.realpath(path) == path && File.info(path).type.block_device?
+                    raise ArgumentError.new(Default::Unsafe)
+                end
+
+                signatures = Run.run(name: "wipefs", args: ["--noheadings", "--output", "TYPE", path])
+
+                if !layout.wipe && !signatures.strip.empty?
+                    raise ArgumentError.new("Existing signatures protected")
+                end
+
+                script = lines.join("\n") + "\n"
+                wipe = layout.wipe ? "always" : "never"
+                flags = ["--lock=nonblock", "--wipe", wipe, "--wipe-partitions", wipe, path]
+
+                Run.run(name: "sfdisk", args: ["--no-act"] + flags, input: script)
+                latest = Run.select(path: path)
+
+                unless latest == disk && Run.identity(item: latest) == Run.identity(item: disk)
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
+                Run.safeDisk(disk: latest, replace: layout.wipe)
+                Registry.save(target: target, name: Default::Journal, fields: {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script})
+                Run.run(name: "sfdisk", args: flags, input: script)
+
+                unless Run.run(name: "blkid", args: ["-p", "-s", "PTTYPE", "-o", "value", path]).strip == "gpt"
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
+                fixed.each_with_index { |v, i| devices[v.point] = partition(path: path, number: i + 1) }
+
+                if layout.encryption || layout.lvm
+                    container = partition(path: path, number: fixed.size + 1)
+
+                    if layout.encryption
+                        Run.run(name: "cryptsetup", args: ["luksFormat", "--batch-mode", "--type", "luks2", "--key-file", "-", container], input: password)
+                        uuid = Run.run(name: "cryptsetup", args: ["luksUUID", container]).strip
+                        crypttab = "#{mapping} UUID=#{uuid} none luks\n"
+
+                        Run.run(name: "cryptsetup", args: ["open", "--key-file", "-", container, mapping], input: password)
+
+                        opened = true
+                        container = "/dev/mapper/#{mapping}"
+                    end
+
+                    if layout.lvm
+                        Run.run(name: "lvm", args: ["pvcreate", "--yes", container])
+                        Run.run(name: "lvm", args: ["vgcreate", group, container])
+
+                        activated = true
+
+                        data.each_with_index do |v, i|
+                            name = "volume#{i}"
+
+                            Run.run(name: "lvm", args: ["lvcreate", "-L", "#{v.bytes // Default::MiB}M", "-n", name, group, "-y"])
+
+                            devices[v.point] = "/dev/#{group}/#{name}"
+                        end
+                    else
+                        devices["/"] = container
+                    end
+                else
+                    data.each_with_index { |v, i| devices[v.point] = partition(path: path, number: fixed.size + i + 1) }
+                end
+
+                layout.volumes.sort_by(&.point).each do |v|
+                    if v.fs == "BiosBoot"
+                        next
+                    end
+
+                    dev = devices[v.point]
+                    fs = v.fs.downcase
+
+                    if v.fs == "Swap"
+                        Run.run(name: "mkswap", args: [dev])
+                    elsif v.fs == "Fat32"
+                        fs = "vfat"
+
+                        Run.run(name: "mkfs.fat", args: ["-F", "32", dev])
+                    else
+                        Run.run(name: Default::FileSystems[v.fs], args: [dev])
+                    end
+
+                    uuid = Run.run(name: "blkid", args: ["-p", "-s", "UUID", "-o", "value", dev]).strip
+
+                    unless uuid.matches?(/\A[\da-fA-F-]+\z/)
+                        raise ArgumentError.new(Default::Mismatch)
+                    end
+
+                    if v.point == "swap"
+                        fstab << "UUID=#{uuid} none swap sw 0 0"
+                        next
+                    end
+
+                    dest = File.join(target, v.point).rstrip('/')
+                    opts = fs == "vfat" ? "umask=0077" : "defaults"
+
+                    Dir.mkdir_p(dest)
+
+                    unless File.realpath(dest) == dest
+                        raise ArgumentError.new(Default::Unsafe)
+                    end
+
+                    Run.run(name: "mount", args: ["-t", fs, "-o", opts, dev, dest])
+                    mounted << dest
+
+                    unless Run.run(name: "findmnt", args: ["-rn", "-M", dest, "-o", "UUID"]).strip == uuid
+                        raise ArgumentError.new(Default::Mismatch)
+                    end
+
+                    fstab << "UUID=#{uuid} #{v.point} #{fs} #{opts} 0 #{fs == "ext4" ? (v.point == "/" ? 1 : 2) : 0}"
+                end
+
+                if layout.swapFile > 0
+                    swap = File.join(target, "swapfile")
+
+                    File.open(swap, "wx", 0o600) do |file|
+                        zeros = Bytes.new(Default::MiB.to_i, 0_u8)
+
+                        (layout.swapFile // Default::MiB).times { file.write(zeros) }
+                        file.fsync
+                    end
+
+                    Run.run(name: "mkswap", args: [swap])
+                    fstab << "/swapfile none swap sw 0 0"
+                end
+
+                Dir.mkdir_p(File.join(target, "etc"))
+                File.write(File.join(target, "etc/fstab"), fstab.join("\n") + "\n")
+
+                unless crypttab.empty?
+                    File.write(File.join(target, "etc/crypttab"), crypttab)
+                end
+
+                actual = Run.mounts(root: target)
+
+                unless actual.size == mounted.size && actual.has_key?("/")
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
+                Registry.save(target: target, name: Default::Layers, fields: Requirements.layers(layout: layout))
+                Registry.save(target: target, name: Default::ActiveFile, fields: actual)
+                Registry.remove(target: target, name: Default::PendingFile)
+                Registry.remove(target: target, name: Default::Journal)
+
+                committed = true
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            ensure
+                unless committed
+                    mounted.try &.reverse_each { |dir| Run.run(name: "umount", args: [dir]) }
+
+                    if activated && group
+                        Run.run(name: "lvm", args: ["vgchange", "-an", group])
+                    end
+
+                    if opened && mapping
+                        Run.run(name: "cryptsetup", args: ["close", mapping])
+                    end
+                end
+            end
+        end
+    end
+end

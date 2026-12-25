@@ -1,0 +1,181 @@
+module ISM
+    module Storage
+        module Discovery
+            def self.tool(name : String)
+                Default::Environment["PATH"].split(':').each do |dir|
+                    path = File.join(dir, name)
+
+                    if File.file?(path) && File::Info.executable?(path)
+                        return path
+                    end
+                end
+
+                raise ArgumentError.new("Missing storage tool #{name}")
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.run(name : String, args : Array(String), input = "")
+                result = IO::Memory.new
+                status = Process.run(chdir: "/", command: tool(name: name), args: args, input: IO::Memory.new(input), output: result, error: STDERR, env: Default::Environment, clear_env: true)
+
+                unless status.success?
+                    raise IO::Error.new("#{name} failed (#{status})")
+                end
+
+                result.to_s
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.inventory
+                text = Core::Security.runAsSuperUser(propagate: true) do
+                    run(name: "lsblk", args: %w(--json --tree --bytes --output NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,RO,MAJ:MIN,UUID,PARTUUID,FSTYPE,MOUNTPOINTS,PTTYPE))
+                end
+
+                devices = JSON.parse(text)["blockdevices"].as_a
+
+                devices.each do |device|
+                    serial = "/sys/dev/block/#{device["maj:min"]}/serial"
+
+                    if device["serial"].to_s.empty? && File.file?(serial)
+                        device.as_h["serial"] = JSON::Any.new(File.read(serial).strip)
+                    end
+                end
+
+                devices.select do |item|
+                    item["type"].as_s == "disk" && item["size"].as_i64 > 0 && !item["path"].as_s.starts_with?("/dev/zram")
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.nodes(item : JSON::Any) : Array(JSON::Any)
+                list = [item]
+
+                item["children"]?.try &.as_a.each do |child|
+                    list.concat(nodes(item: child))
+                end
+
+                list
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.identity(item)
+                id = item["wwn"].to_s.presence || item["serial"].to_s.presence || raise ArgumentError.new("Disk lacks a persistent identifier")
+
+                sequence = "/sys/dev/block/#{item["maj:min"]}/diskseq"
+
+                [id, item["size"].to_s, item["model"].to_s, File.file?(sequence) ? File.read(sequence).strip : ""].to_json
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.select(path : String, disks = inventory)
+                disk = disks.find { |item| item["path"].as_s == path } || raise ArgumentError.new("Unknown disk")
+                key = identity(item: disk)
+
+                unless path.matches?(Default::DiskPath) && disks.count { |d| (d["wwn"].to_s.presence || d["serial"].to_s.presence) && identity(item: d) == key } == 1
+                    raise ArgumentError.new("Ambiguous disk identity")
+                end
+
+                disk
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.safeDisk(disk, replace : Bool)
+                points = File.read(Default::Mounts).lines.map(&.split[2])
+                children = nodes(item: disk)
+
+                children.each do |item|
+                    device = item["maj:min"].as_s
+
+                    if item["ro"].as_bool || points.includes?(device) || item["mountpoints"].as_a.any? { |m| !m.raw.nil? } || !%w(disk part).includes?(item["type"].as_s) || !Dir.children("/sys/dev/block/#{device}/holders").empty?
+                        raise ArgumentError.new("Read-only, mounted or active storage cannot be prepared")
+                    end
+                end
+
+                if !replace && (children.size > 1 || !disk["pttype"].to_s.empty? || !disk["fstype"].to_s.empty?)
+                    raise ArgumentError.new("Existing layout protected. Review the disk before requesting reinitialisation.")
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.mounts(root : String)
+                result = Hash(String, String).new
+                lines = File.read(Default::Mounts).lines
+                base = root == "/" ? "" : root
+
+                lines.each do |line|
+                    fields = line.split
+                    path = fields[4]
+
+                    unless path == root || path.starts_with?(base + "/")
+                        next
+                    end
+
+                    point = path.lchop(base).presence || "/"
+                    kind, source = line.partition(" - ")[2].split
+                    persistent = source.starts_with?("/dev/") && !%w(tmpfs devtmpfs).includes?(kind)
+
+                    unless point == "/" || persistent
+                        next
+                    end
+
+                    if root == "/" && point.matches?(%r{\A/(?:run|media|mnt|dev|proc|sys)(?:/|$)})
+                        next
+                    end
+
+                    if result.has_key?(point) || !point.matches?(Default::Destination)
+                        raise ArgumentError.new("Ambiguous mount at #{point}")
+                    end
+
+                    if fields[5].split(',').includes?("ro")
+                        raise ArgumentError.new("Read-only installation mount #{point}")
+                    end
+
+                    id = ""
+
+                    if persistent
+                        id = Core::Security.runAsSuperUser(propagate: true) do
+                            run(name: "findmnt", args: ["-rn", "-M", path, "-o", "UUID"]).strip
+                        end
+                    end
+
+                    if persistent && id.empty?
+                        raise ArgumentError.new("Cannot verify filesystem identity for #{point}")
+                    end
+
+                    if point == "/" && root != "/" && !persistent
+                        raise ArgumentError.new(Default::NoTarget)
+                    end
+
+                    result[point] = [kind, fields[3], id.presence || source].to_json
+                end
+
+                result
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.canonical(path)
+                root = File.expand_path(path).rstrip('/').presence || "/"
+
+                unless root == path.rstrip('/') || root == "/" && path == "/"
+                    raise ArgumentError.new(Default::Unsafe)
+                end
+
+                unless root.matches?(Default::Destination) && File.realpath(root) == root && Dir.exists?(root)
+                    raise ArgumentError.new(Default::Unsafe)
+                end
+
+                root
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+        end
+    end
+end

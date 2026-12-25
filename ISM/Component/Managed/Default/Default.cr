@@ -36,7 +36,7 @@ module ISM::Component
       ArchitectureRole  = "Architecture"
       TimezoneRole      = "Timezone"
       Catalogues        = {LanguageRole => LocaleCatalogue, TimezoneRole => ZoneCatalogue}
-      Roles             = [ArchitectureRole, LanguageRole, TimezoneRole]
+      Roles             = [ArchitectureRole, LanguageRole, TimezoneRole, Storage::Default::Role]
       ZonePattern       = /\A[A-Za-z0-9_+-]+(\/[A-Za-z0-9_+-]+)*\z/
       LocalePattern     = /\A[a-zA-Z0-9_]+\.UTF-8(@[a-zA-Z0-9]+)?\z/
       LocaleEnvironment = {"LC_ALL" => "C"}

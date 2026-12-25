@@ -2,7 +2,7 @@
 
 # ISM · Ingenius System Manager
 
-[Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
+[Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
 **Build a Linux system from source, from the first compiler to the desktop.** Choose your C library, kernel, init system and desktop. ISM works out which packages can satisfy those choices, shows what will change and asks before starting the build.
 
@@ -15,12 +15,44 @@ Run `ism help` for the command list. Use `ism help software` to see its actions 
 
 ![ISM help with shortcut, action and purpose columns](Documentation/README/Commands.png)
 
+## Plan storage before installation
+
+Start with `ism storage show` to match a Linux device path to a model and capacity. Use the detail view to check the serial number and current mounts. This example previews a **disposable VM disk**. Substitute your own path only after checking the device.
+
+```sh
+ism storage show
+ism storage show /dev/nvme0n1
+ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB simulate
+```
+
+![Preview of saving a storage plan and reviewing it before disk changes](Documentation/README/Storage.gif)
+
+**Choose the target.** Run `ism settings setrootpath /mnt/ism` with an existing directory. ISM offers to register an already mounted system without formatting it. For a new system use an empty, unmounted, root-owned directory below `/mnt` whose parents are protected against group and other writes. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
+
+**Save the proposal.** Remove `simulate` and confirm the plan. ISM stores one pending layout per target. The disk stays unchanged. Review it with `ism plan show`. While a storage proposal is pending, `ism plan clean` offers to discard it. A different proposal requires confirmation to replace the first one.
+
+**Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM checks the target and device again, displays the plan and asks you to confirm and type the device path. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. This step returns after storage preparation. Open the target ports and resolve the software plan separately. Preparing storage alone does not make a bootable system.
+
+| Choice | Behaviour |
+| --- | --- |
+| Default | One disk, GPT, detected boot mode, Ext4 on `/` using the remaining space. Home shares the root filesystem. Swap, encryption and LVM start disabled. |
+| `withBootMode=Uefi`, `withEfiSize=1GiB` | FAT32 at `/boot/efi`. `withBootMode=Bios` reserves a BIOS boot partition instead. |
+| `withFileSystem=Btrfs` | Set the default for data volumes. Creation supports Ext4 and Btrfs. |
+| `withMountPoint=/home:Btrfs:8GiB` | Repeat for different paths. `/` is the system root. `/root` is the administrator’s home. Unspecified sizes share the remaining space. Use whole MiB, GiB or TiB. |
+| `withEncryption=Luks2`, `withLvm` | Create an unencrypted boot volume. LUKS2 prompts twice with asterisks. Use LVM for multiple encrypted volumes. |
+| `withSwap=4GiB` or `withSwapFile=4GiB` | Choose one. A swap file requires Ext4 on `/`. |
+| `withReinitialisation` | Allows replacement of an inactive layout after an extra warning. **All data can be lost.** Secure device sanitisation is unavailable. |
+
+Use `ism -st -s` for the overview and `ism -st -p` for planning. Full option names have no leading dash. Preparation needs Linux, util-linux tools, the matching filesystem utilities and, when requested, cryptsetup or LVM2. The target plan uses `FileSystem` names and the ports’ `CAPABILITIES` declarations. Missing or ambiguous providers block resolution. Check bootloader, kernel and initramfs support before relying on a new layout.
+
+If a required mount disappears, ISM stops publication. For plain partitions it created, ISM can offer to remount a uniquely identified filesystem after checking its UUID, type and destination. Restore imported, encrypted or LVM mounts manually. A failed partitioning operation may leave a partial layout. Inspect the disk and the transaction record before recovery. ISM cannot restore erased contents. The next storage priority is creation across multiple disks. Automatic resizing, dual boot and additional filesystem backends remain future work.
+
 ## How ISM builds your system
 
 Suppose you want to add Btrfs tools to an existing desktop. You can make the selection, compare it with the last applied configuration and then apply it.
 
 ```sh
-ism component FileSystem activate Btrfs-Progs
+ism component FileSystem activate Btrfs
 ism plan show
 ism plan resolve
 ```
@@ -77,8 +109,8 @@ A system can use multiple shells or filesystem tools. You can also choose the de
 
 ```sh
 ism component Shell activate Bash
-ism component FileSystem activate E2fsprogs
-ism component FileSystem activate Btrfs-Progs
+ism component FileSystem activate Ext4
+ism component FileSystem activate Btrfs
 ism component GraphicalServer activate Wayland-Protocols
 ism component GraphicalServer activate Xwayland
 ism component DesktopEnvironment activate Plasma-Desktop
@@ -167,8 +199,8 @@ For example, after adding Btrfs tools, part of `ism plan show` might look like t
 ```text
   System configuration
 
-    FileSystem              E2fsprogs
-                          + Btrfs-Progs
+    FileSystem              Ext4
+                          + Btrfs
 
     Status                  Pending changes
 
@@ -179,7 +211,7 @@ A green `+` marks an addition and a red `-` marks a withdrawal. **Missing select
 
 ### What happens to a direct request?
 
-Suppose you enable Btrfs support in Udisks while the filesystem change is pending. If that change affects the installation, ISM explains the dependency and asks you to resolve the plan first. An unrelated request such as installing Nano can still proceed.
+Suppose you enable Btrfs support in Udisks while a filesystem component change is pending. If that change affects the installation, ISM explains the dependency and asks you to resolve the plan first. An unrelated request such as installing Nano can still proceed.
 
 ## Individual software
 
@@ -411,13 +443,27 @@ Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on th
 
 ## Installation checks and security boundaries
 
-1. **Review the plan.** Check the exact releases and advisories. Advisory policy controls how ISM handles outstanding findings.
-2. **Analyse the installer.** The [installer analyser](ISM/InstallerAnalyser/InstallerAnalyser.cr) parses Crystal syntax before confirmation. It checks permitted calls, rejects direct access to restricted interfaces and reports the source location. ISM reuses the reviewed installer snapshot for task generation.
-3. **Check inputs.** ISM checks source and patch evidence during installation. Declaring a CVE on a local patch alone cannot establish that a correction is trusted. Review the patch and the advisory together.
-4. **Build in the workspace.** Installer helpers distinguish source, work, build and staged paths. Local tools require declarations. Command checks report missing tools in the execution environment. Build preferences are kept out of privileged helper exports.
-5. **Check ownership before publication.** ISM checks the target path and existing ownership, applies security metadata and records installed files. Configuration editing checks for changes before saving. Resource locks coordinate readers and writers.
+These controls apply at different stages. A successful check in one stage does not establish that later code is safe.
 
-**Limits.** A permitted compiler, Makefile or source script can still execute code. The analyser cannot establish that downloaded code is safe. Some commands still use shell execution and version-specific exceptions. Full build isolation and independent approval of local security corrections remain open work. Use trusted ports and disposable test targets. A build checkpoint cannot restore a damaged operating system.
+| Area | What ISM checks or protects |
+| --- | --- |
+| Access and privileges | The CLI rejects direct root invocation and checks membership in the ISM group. It clears supplementary groups, drops to the ISM account and restores elevated access around privileged work. Restrict membership to trusted administrators. |
+| Concurrent operations | A writer lock serialises changes. Resource locks coordinate queries and updates. Generated tasks inherit the locks needed to protect active work. |
+| Trusted inputs | The keyring checks imported key descriptions and constrains remote imports. For signed source archives, ISM verifies the signature over the SHA-512 checksum and compares the digest with the downloaded bytes. Verify the provider’s identity before accepting a key. |
+| Ports and dependencies | Descriptor validation checks identity, version history, target architecture, options and component selections. The resolver checks dependency constraints, blocked releases and protected component replacements. Local rules and provider changes deserve the same review as upstream recipes. |
+| Advisories | The security audit and installation plan evaluate version-specific findings against the selected severity threshold and policy. Results depend on the advisories supplied by the ports. |
+| Installers | The [installer analyser](ISM/InstallerAnalyser/InstallerAnalyser.cr) checks Crystal syntax and permitted calls before confirmation. Task generation uses the reviewed snapshot. ISM controls publication, bootstrap transitions and post-install maintenance. |
+| Patches and local tools | Patch checks bind local changes to source evidence. A CVE declaration alone cannot demonstrate a fix. Local tools have phase, pass, path and argument constraints. ISM checks the declared checksum for the system-triplet helper. |
+| Build environment | ISM separates source, work, build and staged paths, checks executable availability and restricts environment exports to privileged helpers. The task workspace checks trusted directory ownership and permissions. Cleanup uses reduced privileges. |
+| Storage | Planning checks disk identity, capacity, existing signatures and active users. Execution rechecks the saved proposal, requires a terminal and checks the resulting mounts. An unfinished transaction blocks normal reuse. Registration checks filesystem identity before installation and publication. |
+| Secrets | LUKS2 input is masked and passed to cryptsetup on standard input. The plan and mount records contain no passphrase. The number of asterisks reveals the input length. |
+| Publication | Destination and ownership checks protect existing files and symlinks. ISM records installed paths, processes account and service declarations and coordinates shared cache updates. |
+| File security | Security maps describe owners, groups, modes, ACLs, Linux capabilities and SELinux labels. Application depends on the target filesystem and enabled system support. Mount checks protect metadata operations from unexpected filesystems. |
+| Configuration | ISM validates staged setting requests, tracks ownership, preserves administrator choices and checks for concurrent edits. Configuration history supports review. |
+| Recovery and diagnostics | Build checkpoints record completed work. Task recovery and diagnostic logs help locate failures. A checkpoint cannot undo publication or recover an erased disk. |
+
+**Limits.** Treat ports, compilers, build scripts and downloaded source as trusted inputs. Permitted commands can execute other code. The analyser does not provide complete process, filesystem or network isolation. Independent approval of local security fixes remains open work. Test unfamiliar recipes and storage layouts in disposable systems.
+
 
 ## Decide how to handle vulnerabilities
 

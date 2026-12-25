@@ -46,7 +46,7 @@ module ISM
         if min < 0 || (max != "unlimited" && max.to_i < Math.max(1, min))
           raise ArgumentError.new("Invalid limits in #{path}")
         end
-        {"HIDDEN" => %w(true false), "CRITICAL" => %w(true false), "REBOOT" => %w(required recommended), "SELECTION" => %w(manual automatic), "TYPE" => %w(C-Library Kernel Bootloader Architecture Language Timezone)}.each do |k, choices|
+        {"HIDDEN" => %w(true false), "CRITICAL" => %w(true false), "REBOOT" => %w(required recommended), "SELECTION" => %w(manual automatic), "TYPE" => %w(C-Library Kernel Bootloader Architecture Language Timezone FileSystem)}.each do |k, choices|
           if data.has_key?(k) && !choices.includes?(data[k].first)
             raise ArgumentError.new("Invalid #{k} in #{path}")
           end
@@ -61,7 +61,7 @@ module ISM
             raise ArgumentError.new("Missing required environment declarations in #{path}")
           end
         end
-        if %w(Architecture Language Timezone).includes?(role)
+        if %w(Architecture Language Timezone FileSystem).includes?(role)
           unless role == expected
             raise ArgumentError.new("Invalid component role #{role}")
           end

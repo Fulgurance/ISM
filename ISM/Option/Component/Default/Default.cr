@@ -28,12 +28,12 @@ module ISM
                 ActivateShort = "-a"
                 ActivateDescription = "Enable an additional choice."
                 ActivateUsage = "ism component [name] activate [value]"
-                ActivateExample = "ism component FileSystem activate Btrfs-Progs"
+                ActivateExample = "ism component FileSystem activate Btrfs"
                 Deactivate = "deactivate"
                 DeactivateShort = "-d"
                 DeactivateDescription = "Disable a choice."
                 DeactivateUsage = "ism component [name] deactivate [value]"
-                DeactivateExample = "ism component FileSystem deactivate Btrfs-Progs"
+                DeactivateExample = "ism component FileSystem deactivate Btrfs"
             end
         end
     end

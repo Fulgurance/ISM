@@ -23,7 +23,13 @@ module ISM
                         end
 
                         previous = Ism.settings.rootPath
-                        Ism.settings.setRootPath(path)
+                        active = ISM::Storage::Registry.register(target: path)
+
+                        if active.nil?
+                            return
+                        end
+
+                        Ism.settings.setRootPath(rootPath: path, initialise: active)
                         Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.rootPath, chroot: false)
                     end
                 rescue ismFailure

@@ -94,7 +94,8 @@ module ISM
                 return nil
             end
 
-            if (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
+            if (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
+               (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
                (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
                 option.showHelp
@@ -134,6 +135,10 @@ module ISM
 
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
+            if option.is_a?(ISM::Option::Storage::Plan) && ARGV[3..].includes?("simulate")
+                return [Core::OperationGuard::Default::Resource::Settings]
+            end
+
             case option
             when ISM::Option::Environment::Action
                 if {ISM::Option::Environment::Default::Show, ISM::Option::Environment::Default::Search}.includes?(option.longText)
@@ -149,7 +154,7 @@ module ISM
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
+            when ISM::Option::Storage::Show, ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
             when ISM::Option::Security::Keyring::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Keyring]
@@ -168,7 +173,7 @@ module ISM
         def writeOperationResources(option : CommandLine::Option?, arguments : Array(String)) : Array(ISM::Core::OperationGuard::Default::Resource)
             firstArgument = arguments.first?
 
-            if firstArgument == ISM::Option::Settings::Default::ShortText || firstArgument == ISM::Option::Settings::Default::LongText
+            if option.is_a?(ISM::Option::Storage::Plan) || firstArgument == ISM::Option::Settings::Default::ShortText || firstArgument == ISM::Option::Settings::Default::LongText
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
             end
 
@@ -193,7 +198,7 @@ module ISM
             when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Plan::Clean,
                  ISM::Option::Kernel::Change
-                return [ISM::Core::OperationGuard::Default::Resource::Kernel]
+                return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Security::LockSystem, ISM::Option::Security::UnlockSystem
                 return Array(ISM::Core::OperationGuard::Default::Resource).new
             when ISM::Option::Security::Keyring::Add, ISM::Option::Security::Keyring::Delete
@@ -220,6 +225,11 @@ module ISM
             when ISM::Option::Environment::Action
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Plan::Show
+                if Storage::Registry.pending
+                    Storage::Transaction.preview
+                    return
+                end
+
                 loadConfigurationOwners
                 loadFavouriteSelection
             when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
@@ -289,6 +299,41 @@ module ISM
         end
 
         def start(option : Option)
+            @settings = Settings.loadConfiguration(createMissing: false)
+
+            case option
+            when ISM::Option::Storage::Plan, ISM::Option::Settings::SetRootPath
+                executeOption(option: option)
+                return
+            when ISM::Option::Plan::Resolve
+                if Storage::Registry.pending
+                    Storage::Transaction.resolve
+                    return
+                end
+            when ISM::Option::Plan::Clean
+                if Storage::Registry.pending
+                    Storage::View.ask(text: "Discard pending storage changes?")
+
+                    if getUserAgreement
+                        Storage::Registry.remove(target: Storage::Registry.root, name: Storage::Default::PendingFile)
+                    end
+
+                    return
+                end
+            end
+
+            if option.is_a?(ISM::Option::Plan::Resolve) || option.is_a?(ISM::Option::Software::Install) || option.is_a?(ISM::Option::Software::Update) || option.is_a?(ISM::Option::Plan::Update)
+                if Storage::Registry.pending
+                    raise ArgumentError.new(Storage::Default::Pending)
+                end
+
+                unless Storage::Registry.register(target: Storage::Registry.root)
+                    return
+                end
+            end
+
+            Storage::Registry.verify
+
             case option
             when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
                 @settings = Settings.loadConfiguration
@@ -349,7 +394,8 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Software::ReviewConfiguration) || option.is_a?(ISM::Option::Software::ShowConfigurationHistory) ||
+            if option.is_a?(ISM::Option::Storage::Plan) || option.is_a?(ISM::Option::Storage::Show) || option.is_a?(ISM::Option::Settings::SetRootPath) ||
+               option.is_a?(ISM::Option::Software::ReviewConfiguration) || option.is_a?(ISM::Option::Software::ShowConfigurationHistory) ||
                option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||

@@ -56,6 +56,13 @@ module ISM
         Stripping.new(@resources["STRIPPING"]?)
         declarations("COMPONENTS")
         declarations("PROVIDES")
+        declarations(section: Storage::Default::Section).each do |name, fields|
+          valid = name.starts_with?(Storage::Default::FS) && Storage::Default::FileSystems.has_key?(name.lchop(Storage::Default::FS))
+
+          unless fields.empty? && (valid || {Storage::Default::Lvm, Storage::Default::Encryption}.includes?(name))
+            raise ArgumentError.new("Invalid storage capability for #{fullName}")
+          end
+        end
         {"COLLECTCOMPONENTS" => /\Atrue\z/, "PORTCOMMIT" => /\A([a-f0-9]{40}|[a-f0-9]{64})\z/}.each do |key, pattern|
           unless lines = @resources[key]?
             next

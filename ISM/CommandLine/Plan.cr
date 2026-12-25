@@ -7,6 +7,11 @@ module ISM
     end
 
     def showPlan
+      if Storage::Registry.pending
+        Storage::Transaction.preview
+        return
+      end
+
       startCalculationAnimation(Component::Registry::Default::Calculation, Component::Registry::Default::Compare)
       loadSoftwareDatabase
       playCalculationAnimation(Component::Registry::Default::Compare)
