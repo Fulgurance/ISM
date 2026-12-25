@@ -19,6 +19,35 @@ module ISM
                 ISM::Error.propagate(failure)
             end
 
+            private def self.appendCode(result : Array(String), text : String)
+                margin = " " * Core::InstallationOutput::Default::ViewSideMargin
+                width = Core::Notification.outputTerminalSize.first - margin.size * 2
+
+                if width < 2 || !Colorize.enabled?
+                    result << margin + text
+                    return
+                end
+
+                row = ""
+
+                text.each_grapheme do |cluster|
+                    value = cluster.to_s
+
+                    if Core::Terminal.displayWidth(text: row + value) > width
+                        result << margin + Core::Terminal.padded(text: row, width: width).colorize(Default::NoticeCode).back(Paint::BuildOutputBackground).to_s
+                        row = ""
+                    end
+
+                    row += value
+                end
+
+                padded = Core::Terminal.padded(text: row, width: width)
+
+                result << margin + padded.colorize(Default::NoticeCode).back(Paint::BuildOutputBackground).to_s
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.noticeLines(software : Information)
                 lines = software.resources[Default::Notices]? || return [] of String
                 result = [] of String
@@ -44,10 +73,11 @@ module ISM
 
                         words.each do |word|
                             if (row + " " + word).gsub(Default::Tags) { |_, match| match[2] }.size > 58 && !row.empty?
-                                result << "    " + label.ljust(16).colorize(:white).to_s + highlight(text: row)
+                                result << "    " + label.ljust(16).colorize(Default::NoticeLabel).to_s + highlight(text: row)
                                 label = ""
                                 row = ""
                             end
+
                             row = (row + " " + word).strip
                         end
 
@@ -55,13 +85,13 @@ module ISM
                             raise ArgumentError.new(Default::Invalid % software.fullName)
                         end
 
-                        result << "    " + label.ljust(16).colorize(:white).to_s + highlight(text: row)
+                        result << "    " + label.ljust(16).colorize(Default::NoticeLabel).to_s + highlight(text: row)
                         title = ""
                     elsif line == Default::Code && title.empty? && !result.empty? && !code
                         result << ""
                         code = true
                     elsif code && line.starts_with?("        ") && line.size <= 82
-                        result << "    " + line[8..].colorize(:light_cyan).to_s
+                        appendCode(result: result, text: line[8..])
                     else
                         raise ArgumentError.new(Default::Invalid % software.fullName)
                     end

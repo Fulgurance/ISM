@@ -16,6 +16,8 @@ module ISM
                 Levels = "/etc/runlevels/"
                 Manager = "SERVICEMANAGER"
                 Backend = "Openrc"
+                NoticeLabel = :light_cyan
+                NoticeCode = :light_green
                 Notices = "NOTICES"
                 Heading = "  Installation notices"
                 Title = "    title: "
