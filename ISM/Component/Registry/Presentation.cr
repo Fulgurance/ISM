@@ -99,6 +99,10 @@ module ISM::Component
       selected = choices(key)
       found = available(key).select { |id| readable(key, id).downcase.includes?(query.downcase) }.sort_by { |id| readable(key, id).downcase }
 
+      if key == Keys::Timezone
+        return timezoneResults(query: query, found: found, selected: selected)
+      end
+
       entries = found.map do |id|
         if selected.includes?(id)
           suffix = Default::SelectedSuffix
@@ -131,6 +135,91 @@ module ISM::Component
         View.field(label: Default::Choose, value: Default::EnableCommand % {name, readable(key: key, id: first)}, colour: Paint::Green)
       end
       puts
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    private def timezoneResults(query, found, selected)
+      width = View.width
+      label = Core::Display.safe(text: query).split('/').map(&.capitalize).join("/")
+      name = Keys::Timezone.lchop(Default::ComponentPrefix)
+      count = "#{found.size} #{found.size == 1 ? Default::Match : Default::Matches}"
+      heading = name.colorize(Paint::Purple).to_s + Default::ZoneTitle
+      room = width - View::Default::ColumnGap - View.size(text: heading) - Default::ZoneCountGap.size - count.size
+      parts = Core::Display.wrap(text: label, width: Math.max(1, room))
+
+      if parts.size > 1
+        label = parts.first.rchop + "…"
+      end
+
+      View.title(label: heading + label.colorize(Paint::White).to_s + Default::ZoneCountGap + count.colorize(Paint::Amber).to_s, colour: Paint::White)
+
+      groups = found.group_by { |id| id.includes?('/') ? id.partition('/').first : Default::ZoneStandalone }
+
+      groups.each do |region, ids|
+        View.title(label: region, colour: Default::ZoneHeading)
+        puts
+        timezoneColumns(ids: ids, selected: selected, width: width)
+      end
+
+      if example = found.find { |id| !selected.includes?(id) }
+        puts
+        View.field(label: Default::ZoneExample, value: Default::ZoneCommand % example, colour: Paint::Green, span: Default::ZoneExampleWidth)
+      end
+
+      puts
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    private def timezoneColumns(ids, selected, width)
+      margin = View::Default::Margin
+      room = width - margin.size
+      gap = View::Default::ColumnGap
+      entries = ids.map do |id|
+        location = id.includes?('/') ? id.partition('/').last : id
+        active = selected.includes?(id)
+        colour = active ? Paint::Green : Paint::White
+        suffix = active ? Default::SelectedSuffix : String.new
+        text = location.colorize(colour).to_s
+
+        if active
+          text += suffix.colorize(Paint::Amber).to_s
+        end
+
+        {text, location, suffix, colour}
+      end
+
+      longest = entries.max_of { |entry| View.size(text: entry.first) }
+      columns = (room // (longest + gap)).clamp(1, Default::ZoneColumns)
+      span = (room - gap * (columns - 1)) // columns
+      rows = (entries.size + columns - 1) // columns
+
+      rows.times do |row|
+        line = margin
+
+        (row...entries.size).step(rows) do |index|
+          text, location, suffix, colour = entries[index]
+
+          if View.size(text: text) > room
+            Core::Display.wrap(text: location, width: room).each do |part|
+              puts margin + part.colorize(colour).to_s
+            end
+
+            unless suffix.empty?
+              puts margin + suffix.strip.colorize(Paint::Amber).to_s
+            end
+
+            line = String.new
+          else
+            line += View.pad(text: text, width: span)
+          end
+        end
+
+        unless line.empty?
+          puts line.rstrip
+        end
+      end
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

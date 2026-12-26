@@ -32,6 +32,15 @@ module ISM::Component
       Disabled        = "Disabled"
       Also               = "Also selected"
       AlsoActive         = "Also enabled"
+      ZoneColumns        = 3
+      ZoneHeading        = :light_cyan
+      ZoneExample        = "Example"
+      ZoneExampleWidth   = 12
+      ZoneCommand        = "ism component timezone setdefault %s"
+      ZoneStandalone     = "Other"
+      ZoneTitle          = "  /  "
+      ZoneCountGap       = "   "
+      Match              = "match"
       Matches            = "matches"
       SelectedSuffix     = " (selected)"
       Choose             = "Enable"
