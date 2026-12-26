@@ -14,8 +14,13 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.ask(text)
-                print "\n  #{text.colorize(Paint::Green)} #{"[y/N]".colorize(Paint::Amber)} "
+            def self.ask(text, warning = false)
+                background = warning ? Paint::WarningBackground : Paint::Green
+                label = Colorize.enabled? ? " #{text} ".colorize(Paint::WarningForeground).back(background).to_s : text
+                yes = CommandLine::Default::YesShortReplyOption.colorize(Paint::Green)
+                no = CommandLine::Default::NoShortReplyOption.colorize(Paint::Red)
+
+                print "\n  #{label} #{yes} #{"/".colorize(Paint::White)} #{no} "
                 STDOUT.flush
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -30,7 +35,7 @@ module ISM
             def self.device(item)
                 Display.field(label: "Device", value: safe(value: item["path"]), colour: :light_blue)
                 Display.field(label: "Model", value: safe(value: item["model"]), colour: :white)
-                Display.field(label: "Identity", value: safe(value: item["serial"].to_s.presence || item["wwn"]), colour: :white)
+                Display.field(label: "Identity", value: safe(value: item["serial"].to_s.presence || item["wwn"]), colour: Paint::Red)
                 Display.field(label: "Size", value: amount(bytes: item["size"].as_i64), colour: :light_yellow)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -40,7 +45,7 @@ module ISM
                 Display.heading(text: "Storage plan")
                 Display.field(label: "Target", value: target, colour: :light_blue)
                 device(item: disk)
-                Display.field(label: "Boot", value: layout.boot + " / GPT", colour: Paint::Amber)
+                Display.field(label: "Boot", value: layout.boot + Default::Table, colour: Paint::Amber)
                 Display.field(label: "Existing data", value: layout.sanitise ? "Sanitise" : layout.wipe ? "Reinitialise" : "Preserve", colour: Paint::Amber)
 
                 if layout.wipe
@@ -51,6 +56,36 @@ module ISM
                     end
                 end
 
+                volumes(layout: layout)
+                Display.field(label: "Unallocated", value: amount(bytes: layout.free), colour: :light_yellow)
+                puts
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            # Read the saved proposal even when the device has since been disconnected.
+            def self.discard(fields, target)
+                identity = Array(String).from_json(fields["identity"])
+                capacity = identity[1].to_i64
+                model = safe(value: identity[2]).presence || Default::UnknownModel
+                path = safe(value: fields["path"])
+                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: capacity, efi: fields["boot"] == Default::AutomaticEfi)
+
+                Display.heading(text: Default::PendingTitle)
+                Display.field(label: "Target", value: target, colour: :light_blue)
+                print "    #{"Device".ljust(16).colorize(Paint::White)}#{path.colorize(:light_blue)}"
+                puts "    #{model[0, 25].colorize(Paint::White)}    #{amount(bytes: capacity).colorize(:light_yellow)}"
+                Display.field(label: Default::PlannedAction, value: layout.wipe ? Default::Reinitialise : Default::PrepareDisk, colour: Paint::Amber)
+                Display.field(label: "Boot", value: layout.boot + Default::Table, colour: Paint::Amber)
+                volumes(layout: layout)
+                puts Default::DiscardScope
+                puts Default::Preserved
+                ask(text: Default::Discard)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.volumes(layout)
                 if layout.encryption
                     Display.field(label: "Encryption", value: "Luks2", colour: Paint::Green)
                 end
@@ -62,7 +97,7 @@ module ISM
                 puts "\n    Mount point              File system      Size"
 
                 layout.volumes.each do |v|
-                    puts "    #{v.point.ljust(25).colorize(:light_cyan)}#{v.fs.ljust(17).colorize(:green)}#{amount(bytes: v.bytes).colorize(:light_yellow)}"
+                    puts "    #{v.point.ljust(25).colorize(Paint::Purple)}#{v.fs.ljust(17).colorize(:green)}#{amount(bytes: v.bytes).colorize(:light_yellow)}"
                 end
 
                 puts
@@ -70,25 +105,61 @@ module ISM
                 if layout.swapFile > 0
                     Display.field(label: "Swap file", value: amount(bytes: layout.swapFile), colour: :light_yellow)
                 end
-
-                Display.field(label: "Unallocated", value: amount(bytes: layout.free), colour: :light_yellow)
-                puts
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.register(target, mounts)
+            def self.differences(target, expected, actual)
+                Display.heading(text: actual.empty? ? Default::Recovery : Default::Changed)
+                Display.field(label: "Target", value: target, colour: :light_blue)
+
+                (expected.keys | actual.keys).sort.each do |point|
+                    if expected[point]? == actual[point]?
+                        next
+                    end
+
+                    if value = expected[point]?
+                        fs, _, uuid = Array(String).from_json(value)
+                        state = actual.has_key?(point) ? "Expected" : "Missing"
+
+                        puts "    #{state.ljust(10).colorize(Paint::Amber)}#{point.ljust(15).colorize(Paint::Purple)}#{safe(value: fs).ljust(9).colorize(:green)}#{safe(value: uuid).colorize(Paint::Red)}"
+                    end
+
+                    if value = actual[point]?
+                        fs, _, uuid = Array(String).from_json(value)
+
+                        puts "    #{"Mounted".ljust(10).colorize(Paint::Red)}#{point.ljust(15).colorize(Paint::Purple)}#{safe(value: fs).ljust(9).colorize(:green)}#{safe(value: uuid).colorize(Paint::Red)}"
+                    end
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.recovery
+                puts
+                Default::Actions.each_with_index do |action, index|
+                    puts "    #{(index + 1).to_s.colorize(Paint::Amber)}    #{action}"
+                end
+
+                print "\n  #{Default::Action.colorize(Paint::Green)} #{Default::CancelChoice.colorize(Paint::Amber)} "
+                STDOUT.flush
+                STDIN.gets.try(&.strip)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.register(target, mounts, replacing = false)
                 Display.heading(text: "Existing storage")
                 Display.field(label: "Target", value: target, colour: :light_blue)
 
                 mounts.each do |point, value|
                     fs, _, id = Array(String).from_json(value)
 
-                    puts "    #{point.ljust(16).colorize(:light_cyan)}#{safe(value: fs).ljust(10).colorize(:green)}#{safe(value: id)}"
+                    puts "    #{point.ljust(16).colorize(Paint::Purple)}#{safe(value: fs).ljust(10).colorize(:green)}#{safe(value: id).colorize(Paint::Red)}"
                 end
 
                 puts "\n    Existing files and partitions will stay unchanged."
-                ask(text: "Register this storage for the selected root path?")
+                ask(text: replacing ? Default::Adopt : Default::Register, warning: replacing)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -123,7 +194,7 @@ module ISM
                     Discovery.nodes(item: item).each do |node|
                         points = node["mountpoints"].as_a.map { |v| safe(value: v) }.join(", ")
 
-                        puts "    #{safe(value: node["path"]).ljust(22).colorize(:light_blue)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).ljust(14).colorize(:light_yellow)}#{points.colorize(:light_cyan)}"
+                        puts "    #{safe(value: node["path"]).ljust(22).colorize(:light_blue)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).ljust(14).colorize(:light_yellow)}#{points.colorize(Paint::Purple)}"
                     end
                 else
                     puts "\n    Device              Model                     Size         Status"
@@ -132,7 +203,7 @@ module ISM
                         nodes = Discovery.nodes(item: item)
                         points = nodes.flat_map { |n| n["mountpoints"].as_a }.compact_map(&.as_s?)
                         status = points.includes?("/") ? "System disk" : points.empty? ? "Unmounted" : "Mounted"
-                        model = safe(value: item["model"]).presence || "Unknown"
+                        model = safe(value: item["model"]).presence || Default::UnknownModel
 
                         puts "    #{safe(value: item["path"]).ljust(20).colorize(:light_blue)}#{model[0, 25].ljust(26)}#{amount(bytes: item["size"].as_i64).ljust(13).colorize(:light_yellow)}#{status.colorize(Paint::Amber)}"
                     end

@@ -153,10 +153,28 @@ module ISM
                         raise ArgumentError.new(Default::NoTarget)
                     end
 
-                    result[point] = [kind, fields[3], id.presence || source].to_json
+                    identity = [kind, fields[3], id.presence || source]
+                    restrictions = Default::MountFlags & fields[5].split(',')
+
+                    unless restrictions.empty?
+                        identity << restrictions.join(',')
+                    end
+
+                    result[point] = identity.to_json
                 end
 
                 result
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.vacant(target)
+                target.starts_with?("/mnt/") && canonical(path: target) == target && Dir.empty?(target) &&
+                    File.read(Default::Mounts).lines.none? do |line|
+                        path = line.split[4]
+
+                        path == target || path.starts_with?(target + "/")
+                    end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

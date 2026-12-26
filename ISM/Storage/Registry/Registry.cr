@@ -92,20 +92,55 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.register(target)
+            def self.register(target, configuring = false)
                 root = Discovery.canonical(path: target)
 
                 if read(target: root, name: Default::Journal) || read(target: root, name: Default::PendingFile)
                     raise ArgumentError.new("Review pending storage before registering this target")
                 end
 
-                if expected = read(target: root, name: Default::ActiveFile)
-                    Activation.offer(target: root, expected: expected)
+                mounts = Discovery.mounts(root: root)
+                expected = read(target: root, name: Default::ActiveFile)
+
+                if expected
+                    if mounts == expected
+                        return true
+                    end
+
+                    View.differences(target: root, expected: expected, actual: mounts)
+
+                    if mounts.any? { |point, id| expected[point]? != id }
+                        unless configuring && STDIN.tty? && STDOUT.tty? && root.starts_with?("/mnt/") && mounts.has_key?("/") &&
+                               (expected.keys - mounts.keys).empty? && !read(target: root, name: Default::Layers)
+                            raise ArgumentError.new(Default::Mismatch)
+                        end
+
+                        return adopt(root: root, mounts: mounts, expected: expected)
+                    end
+
+                    unless configuring && STDIN.tty? && STDOUT.tty?
+                        raise ArgumentError.new(Default::Missing)
+                    end
+
+                    if mounts.empty? && Discovery.vacant(target: root)
+                        case View.recovery
+                        when "2"
+                            puts Default::Prepare
+                            return false
+                        when "1"
+                            # Continue with device and mount checks below.
+                        else
+                            return nil
+                        end
+                    end
+
+                    unless Activation.offer(target: root, expected: expected)
+                        return nil
+                    end
+
                     verify(target: root)
                     return true
                 end
-
-                mounts = Discovery.mounts(root: root)
 
                 unless mounts.has_key?("/")
                     unless mounts.empty? && Dir.empty?(root)
@@ -116,13 +151,23 @@ module ISM
                     return false
                 end
 
-                View.register(target: root, mounts: mounts)
+                adopt(root: root, mounts: mounts, expected: expected)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            private def self.adopt(root, mounts, expected)
+                if Default::FatTypes.includes?(Array(String).from_json(mounts["/"]).first)
+                    raise ArgumentError.new(Default::InvalidRoot)
+                end
+
+                View.register(target: root, mounts: mounts, replacing: !expected.nil?)
 
                 unless Ism.getUserAgreement
                     return nil
                 end
 
-                unless mounts == Discovery.mounts(root: root)
+                unless mounts == Discovery.mounts(root: root) && read(target: root, name: Default::ActiveFile) == expected
                     raise ArgumentError.new(Default::Mismatch)
                 end
 
@@ -138,6 +183,15 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.registration(target)
+                active = read(target: target, name: Default::ActiveFile)
+                layers = read(target: target, name: Default::Layers)
+
+                Digest::SHA256.hexdigest([active, layers].to_json)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
             def self.plan(args)
                 target = root
                 disk = Discovery.select(path: args.first)
@@ -146,14 +200,11 @@ module ISM
 
                 View.plan(disk: disk, layout: layout, target: target)
 
-                if layout.simulate
-                    puts "    Simulation only"
-                    return
-                end
-
                 Transaction.check(target: target, disk: disk, layout: layout)
                 fields = {"path" => args.first, "identity" => Discovery.identity(item: disk), "snapshot" => Digest::SHA256.hexdigest(disk.to_json), "args" => options.to_json, "boot" => layout.boot}
+                fields[Default::Registration] = registration(target: target)
                 previous = pending
+                active = read(target: target, name: Default::ActiveFile)
 
                 if fields == previous
                     puts "    No changes needed"
@@ -161,7 +212,13 @@ module ISM
                 end
 
                 puts "    Confirmation saves the plan. The disk stays unchanged."
-                View.ask(text: previous ? "Replace the pending storage plan?" : "Confirm this storage plan?")
+
+                if active
+                    View.differences(target: target, expected: active, actual: Discovery.mounts(root: target))
+                    View.ask(text: Default::Replace, warning: true)
+                else
+                    View.ask(text: previous ? Default::Revise : Default::Confirm, warning: !previous.nil?)
+                end
 
                 if Ism.getUserAgreement
                     save(target: target, name: Default::PendingFile, fields: fields)

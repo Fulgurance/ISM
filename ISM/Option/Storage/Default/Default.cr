@@ -12,7 +12,7 @@ module ISM::Option::Storage::Default
     Plan = "plan"
     PlanDescription = "Save a storage layout for ism plan resolve."
     PlanUsage = "ism storage plan device [withMountPoint=path:filesystem:size] [options]"
-    ExampleHome = "ism storage plan /dev/sda withMountPoint=/home:Btrfs:8GiB simulate"
-    ExampleCrypt = "ism storage plan /dev/sda withEncryption=Luks2 withLvm simulate"
-    Example = "ism storage plan /dev/sda withMountPoint=/:Ext4:100GiB simulate"
+    ExampleHome = "ism storage plan /dev/sda withMountPoint=/home:Btrfs:8GiB"
+    ExampleCrypt = "ism storage plan /dev/sda withEncryption=Luks2 withLvm"
+    Example = "ism storage plan /dev/sda withMountPoint=/:Ext4:100GiB"
 end

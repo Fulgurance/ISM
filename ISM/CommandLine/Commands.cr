@@ -135,10 +135,6 @@ module ISM
 
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
-            if option.is_a?(ISM::Option::Storage::Plan) && ARGV[3..].includes?("simulate")
-                return [Core::OperationGuard::Default::Resource::Settings]
-            end
-
             case option
             when ISM::Option::Environment::Action
                 if {ISM::Option::Environment::Default::Show, ISM::Option::Environment::Default::Search}.includes?(option.longText)
@@ -326,10 +322,14 @@ module ISM
                     return
                 end
             when ISM::Option::Plan::Clean
-                if Storage::Registry.pending
-                    Storage::View.ask(text: "Discard pending storage changes?")
+                if proposal = Storage::Registry.pending
+                    Storage::View.discard(fields: proposal, target: Storage::Registry.root)
 
                     if getUserAgreement
+                        unless Storage::Registry.pending == proposal
+                            raise ArgumentError.new(Storage::Default::Mismatch)
+                        end
+
                         Storage::Registry.remove(target: Storage::Registry.root, name: Storage::Default::PendingFile)
                     end
 

@@ -17,19 +17,19 @@ Run `ism help` for the command list. Use `ism help software` to see its actions 
 
 ## Plan storage before installation
 
-Start with `ism storage show` to match a Linux device path to a model and capacity. Use the detail view to check the serial number and current mounts. This example previews a **disposable VM disk**. Substitute your own path only after checking the device.
+Start with `ism storage show` to match a Linux device path to a model and capacity. Use the detail view to check the serial number and current mounts. This example proposes a layout for a **disposable VM disk**. Substitute your own path only after checking the device.
 
 ```sh
 ism storage show
 ism storage show /dev/nvme0n1
-ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB simulate
+ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 ```
 
 ![Preview of saving a storage plan and reviewing it before disk changes](Documentation/README/Storage.gif)
 
 **Choose the target.** Run `ism settings setrootpath /mnt/ism` with an existing directory. ISM offers to register an already mounted system without formatting it. For a new system use an empty, unmounted, root-owned directory below `/mnt` whose parents are protected against group and other writes. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
 
-**Save the proposal.** Remove `simulate` and confirm the plan. ISM stores one pending layout per target. The disk stays unchanged. Review it with `ism plan show`. While a storage proposal is pending, `ism plan clean` offers to discard it. A different proposal requires confirmation to replace the first one.
+**Save the proposal.** Review the proposed layout. Answer `n` to leave the plan unchanged or `y` to save it. ISM stores one pending layout per target. The disk stays unchanged. Review it with `ism plan show`. While a storage proposal is pending, `ism plan clean` shows the saved device, planned action, boot mode and mount points before asking whether to discard the proposal. Existing partitions, files and storage registration stay unchanged. A different proposal requires confirmation to replace the first one.
 
 **Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM checks the target and device again, displays the plan and asks you to confirm and type the device path. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. This step returns after storage preparation. Open the target ports and resolve the software plan separately. Preparing storage alone does not make a bootable system.
 
@@ -45,7 +45,9 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB simulate
 
 Use `ism -st -s` for the overview and `ism -st -p` for planning. Full option names have no leading dash. Preparation needs Linux, util-linux tools, the matching filesystem utilities and, when requested, cryptsetup or LVM2. The target plan uses `FileSystem` names and the ports’ `CAPABILITIES` declarations. Missing or ambiguous providers block resolution. Check bootloader, kernel and initramfs support before relying on a new layout.
 
-If a required mount disappears, ISM stops publication. For plain partitions it created, ISM can offer to remount a uniquely identified filesystem after checking its UUID, type and destination. Restore imported, encrypted or LVM mounts manually. A failed partitioning operation may leave a partial layout. Inspect the disk and the transaction record before recovery. ISM cannot restore erased contents. The next storage priority is creation across multiple disks. Automatic resizing, dual boot and additional filesystem backends remain future work.
+If a required mount disappears, ISM stops publication. Run `ism settings setrootpath /mnt/ism` again to review missing mounts. ISM can restore plain Ext4, FAT and top-level Btrfs partitions, including manually registered ones. Check the displayed mount options before confirming. Restore custom subvolumes, encrypted volumes, LVM or special mount options manually. A complete replacement set of manually mounted filesystems requires explicit registration.
+
+When the target is empty and unmounted, choose **Prepare a new storage configuration** to keep the path without mounting the old system. Use `ism storage plan` to propose a replacement. Existing partitions are protected unless you request `withReinitialisation`, which authorises loss of their data after confirmation during resolution. Cancelling a pending proposal leaves the registration in place. A failed partitioning operation may leave a partial layout. Inspect the disk and the transaction record before recovery. ISM cannot restore erased contents. The next storage priority is creation across multiple disks. Automatic resizing, dual boot and additional filesystem backends remain future work.
 
 ## How ISM builds your system
 

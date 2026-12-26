@@ -23,7 +23,7 @@ module ISM
                         end
 
                         previous = Ism.settings.rootPath
-                        active = ISM::Storage::Registry.register(target: path)
+                        active = ISM::Storage::Registry.register(target: path, configuring: true)
 
                         if active.nil?
                             return

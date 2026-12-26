@@ -4,52 +4,84 @@ module ISM
             def self.offer(target, expected)
                 layers = Registry.read(target: target, name: Default::Layers)
 
-                unless layers && layers.empty? && target.starts_with?("/mnt/") && STDIN.tty? && STDOUT.tty?
-                    return
+                unless (!layers || layers.empty?) && target.starts_with?("/mnt/") && STDIN.tty? && STDOUT.tty?
+                    raise ArgumentError.new(Default::Manual)
                 end
 
                 actual = Discovery.mounts(root: target)
 
                 if actual == expected || actual.any? { |point, id| expected[point]? != id }
-                    return
+                    raise ArgumentError.new(Default::Manual)
+                end
+
+                if !actual.empty? && !actual.has_key?("/")
+                    raise ArgumentError.new(Default::Manual)
                 end
 
                 devices = Discovery.inventory.flat_map { |disk| Discovery.nodes(item: disk) }
                 actions = [] of Tuple(String, String, String)
 
                 (expected.keys - actual.keys).sort.each do |point|
-                    fs, subvolume, uuid = Array(String).from_json(expected[point])
+                    identity = Array(String).from_json(expected[point])
+                    fs, subvolume, uuid = identity
+
+                    unless subvolume == "/" && Default::MountOptions.has_key?(fs) && uuid.matches?(/\A[0-9a-fA-F-]+\z/) && point.matches?(Default::Destination)
+                        raise ArgumentError.new(Default::Manual)
+                    end
+
                     paths = Core::Security.runAsSuperUser(propagate: true) do
                         Discovery.run(name: "blkid", args: ["-c", "/dev/null", "-t", "UUID=#{uuid}", "-o", "device"]).lines
                     end
 
                     matches = devices.select { |node| paths.includes?(node["path"].as_s) }
 
-                    unless subvolume == "/" && %w(vfat ext4 btrfs).includes?(fs) && matches.size == 1 && paths.size == 1
-                        return
+                    unless matches.size == 1 && paths.size == 1
+                        raise ArgumentError.new(Default::Manual)
                     end
 
                     node = matches.first
                     path = node["path"].as_s
 
                     unless node["type"].as_s == "part" && path.matches?(Default::DiskPath) && node["mountpoints"].as_a.all? { |entry| entry.raw.nil? }
-                        return
+                        raise ArgumentError.new(Default::Manual)
                     end
 
                     actions << {path, point, fs}
                 end
 
                 actions.each do |path, point, fs|
-                    puts "    #{path.colorize(:light_blue)}    #{point.colorize(:light_cyan)}    #{fs.colorize(:green)}"
+                    opts = options(fs: fs, value: expected[point])
+
+                    puts "    #{path.colorize(:light_blue)}    #{point.colorize(Core::Colour::Default::Purple)}    #{fs.colorize(:green)}    #{opts}"
                 end
 
                 View.ask(text: "Mount the registered filesystems?")
 
-                if Ism.getUserAgreement
-                    Core::Security.runAsSuperUser(propagate: true) do
-                        activate(target: target, expected: expected, actions: actions)
-                    end
+                unless Ism.getUserAgreement
+                    return false
                 end
+
+                Core::Security.runAsSuperUser(propagate: true) do
+                    unless Registry.read(target: target, name: Default::ActiveFile) == expected && Discovery.mounts(root: target) == actual
+                        raise ArgumentError.new(Default::Mismatch)
+                    end
+
+                    activate(target: target, expected: expected, actions: actions)
+                end
+
+                true
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def self.options(fs, value)
+                flags = Array(String).from_json(value)[3]?.try(&.split(',')) || [] of String
+
+                unless (flags - Default::MountFlags).empty?
+                    raise ArgumentError.new(Default::Unsafe)
+                end
+
+                ([Default::MountOptions[fs]] + flags).join(',')
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -72,16 +104,17 @@ module ISM
                         parent = File.dirname(parent)
                     end
 
-                    uuid = Array(String).from_json(expected[point]).last
+                    uuid = Array(String).from_json(expected[point])[2]
                     found = Discovery.run(name: "blkid", args: ["-p", "-s", "UUID", "-o", "value", path]).strip
 
                     kind = Discovery.run(name: "blkid", args: ["-p", "-s", "TYPE", "-o", "value", path]).strip
 
-                    unless kind == fs && uuid == found && File.realpath(path) == path && Dir.empty?(dest) && !Discovery.mounts(root: target).has_key?(point)
+                    unless kind == fs && uuid == found && File.realpath(path) == path && File.info(path).type.block_device? &&
+                           File.realpath(dest) == dest && Discovery.vacant(target: dest)
                         raise ArgumentError.new(Default::Mismatch)
                     end
 
-                    opts = fs == "vfat" ? "umask=0077" : "defaults"
+                    opts = options(fs: fs, value: expected[point])
 
                     Discovery.run(name: "mount", args: ["-t", fs, "-o", opts, path, dest])
                     mounted << dest

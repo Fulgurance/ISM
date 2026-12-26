@@ -12,7 +12,7 @@ module ISM
                     raise ArgumentError.new("No validated sanitisation method for this device. No changes made.")
                 end
 
-                unless target.starts_with?("/mnt/") && Discovery.canonical(path: target) == target && Discovery.mounts(root: target).empty? && Dir.empty?(target)
+                unless Discovery.vacant(target: target)
                     raise ArgumentError.new("Choose an empty, unmounted installation directory under /mnt")
                 end
 
@@ -26,10 +26,6 @@ module ISM
                     end
 
                     current = File.dirname(current)
-                end
-
-                if Registry.read(target: target, name: Default::ActiveFile)
-                    raise ArgumentError.new("A registered system already uses this target")
                 end
 
                 Run.safeDisk(disk: disk, replace: layout.wipe)
@@ -72,12 +68,15 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.inspectPlan
-                fields = Registry.pending || raise ArgumentError.new("No pending storage plan")
+            def self.inspectPlan(fields = Registry.pending)
+                unless fields && fields[Default::Registration]? == Registry.registration(target: Registry.root)
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
                 disk = Run.select(path: fields["path"])
                 layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"))
 
-                if fields["identity"] != Run.identity(item: disk) || fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json) || fields["boot"] != layout.boot || layout.simulate
+                if fields["identity"] != Run.identity(item: disk) || fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json) || fields["boot"] != layout.boot
                     raise ArgumentError.new(Default::Mismatch)
                 end
 
@@ -145,11 +144,17 @@ module ISM
 
             def self.resolve
                 target = Registry.root
-                disk, layout = inspectPlan
+                reviewed = Registry.pending
+                disk, layout = inspectPlan(fields: reviewed)
 
                 check(target: target, disk: disk, layout: layout)
                 View.plan(disk: disk, layout: layout, target: target)
                 Requirements.review(layout: layout)
+
+                if active = Registry.read(target: target, name: Default::ActiveFile)
+                    View.differences(target: target, expected: active, actual: Discovery.mounts(root: target))
+                    puts Default::Notice
+                end
 
                 unless STDIN.tty? && STDOUT.tty?
                     raise ArgumentError.new("Storage execution requires an interactive terminal")
@@ -172,7 +177,7 @@ module ISM
                 end
 
                 if layout.wipe
-                    View.ask(text: "Erase the existing layout on #{path}?")
+                    View.ask(text: "Erase the existing layout on #{path}?", warning: true)
 
                     unless Ism.getUserAgreement
                         return
@@ -190,10 +195,14 @@ module ISM
                 end
 
                 Core::Security.runAsSuperUser(propagate: true) do
-                    fresh, _ = inspectPlan
+                    unless Registry.pending == reviewed
+                        raise ArgumentError.new(Default::Mismatch)
+                    end
+
+                    fresh, _ = inspectPlan(fields: reviewed)
 
                     check(target: target, disk: fresh, layout: layout)
-                    execute(target: target, disk: fresh, layout: layout, password: password)
+                    execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed)
                 end
 
                 Registry.verify(target: target)
@@ -218,7 +227,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.execute(target, disk, layout, password)
+            def self.execute(target, disk, layout, password, reviewed)
                 path = disk["path"].as_s
                 id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
                 group = "ism" + id
@@ -278,6 +287,11 @@ module ISM
                 end
 
                 Run.safeDisk(disk: latest, replace: layout.wipe)
+
+                unless reviewed && Registry.pending == reviewed && reviewed[Default::Registration] == Registry.registration(target: target) && Discovery.vacant(target: target)
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
                 Registry.save(target: target, name: Default::Journal, fields: {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script})
                 Run.run(name: "sfdisk", args: flags, input: script)
 

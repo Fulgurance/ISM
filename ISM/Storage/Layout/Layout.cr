@@ -7,7 +7,6 @@ module ISM
             getter lvm = false
             getter wipe = false
             getter sanitise = false
-            getter simulate = false
             getter swapFile = 0_i64
             getter free = 0_i64
 
@@ -44,12 +43,11 @@ module ISM
                     end
                 end
 
-                @boot = options.fetch("withBootMode", efi ? "Uefi" : "Bios")
+                @boot = options.fetch("withBootMode", efi ? Default::AutomaticEfi : "Bios")
                 @encryption = options.has_key?("withEncryption")
                 @lvm = options.has_key?("withLvm")
                 @wipe = options.has_key?("withReinitialisation")
                 @sanitise = options.has_key?("withSanitisation")
-                @simulate = options.has_key?("simulate")
 
                 unless %w(Uefi Bios).includes?(@boot) && options.fetch("withPartitionTable", "Gpt") == "Gpt" && options.fetch("withEncryption", "Luks2") == "Luks2"
                     raise ArgumentError.new("Expected Uefi or Bios, Gpt and Luks2")
