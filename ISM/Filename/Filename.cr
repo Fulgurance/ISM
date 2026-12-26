@@ -2,7 +2,6 @@ module ISM
     module Filename
 
         IsmBinary = CommandLine::Default::Name
-        TraceLog = "TraceLog.log"
         RequiredLibraries = "RequiredLibraries.cr"
         SystemInformation = "SystemInformation.inf"
         Information = "Information.inf"

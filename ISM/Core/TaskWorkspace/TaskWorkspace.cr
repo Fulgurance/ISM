@@ -152,7 +152,7 @@ module ISM
 
             private def attributes(path : String, immutable : Bool)
                 diagnostics = IO::Memory.new
-                status = Process.run(Security::Default::AttributeCommand, [immutable ? "+i" : "-i", path],
+                status = ISM::Log.run(command: Security::Default::AttributeCommand, args: [immutable ? "+i" : "-i", path],
                                      env: {"LC_ALL" => "C"}, clear_env: true, error: diagnostics)
 
                 if status.success?
@@ -304,7 +304,7 @@ module ISM
                         entries.each_slice(64) do |batch|
                             arguments = ["--clear-groups", "--reuid=#{id}", "--regid=#{id}", "--no-new-privs",
                                          Default::Remove, "-rf", "--one-file-system", "--"] + batch
-                            status = Process.run(utility, arguments, env: Default::Environment, clear_env: true)
+                            status = ISM::Log.run(command: utility, args: arguments, env: Default::Environment, clear_env: true)
 
                             unless status.success?
                                 raise IO::Error.new("Cannot clean compiler directory")

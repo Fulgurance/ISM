@@ -332,6 +332,12 @@ module ISM
                 event = message[prefix.size..]
 
                 case event
+                when .starts_with?(ISM::Log::Default::Forward)
+                    status, _, detail = event.lchop(ISM::Log::Default::Forward).partition(' ')
+
+                    if {ISM::Log::Default::Started, ISM::Log::Default::Completed, ISM::Log::Default::Failed}.includes?(status)
+                        ISM::Log.event(kind: ISM::Log::Default::Command, status: status, detail: detail)
+                    end
                 when .starts_with?(Default::LocalPatchEvent)
                     @localPatches << event.lchop(Default::LocalPatchEvent)
                 when .starts_with?(Default::TracePart)

@@ -194,6 +194,8 @@ module ISM
                 end
 
                 output = IO::Memory.new
+                ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::Guess)
+
                 process = Process.new(command: Default::Timeout, args: Default::Isolation, shell: false, clear_env: true,
                                      env: Default::Environment, input: IO::Memory.new(script), error: Process::Redirect::Close, output: Process::Redirect::Pipe)
 
@@ -202,6 +204,8 @@ module ISM
                 ensure
                     process.output.close
                     status = process.wait
+
+                    ISM::Log.event(kind: ISM::Log::Default::Command, status: status.success? ? ISM::Log::Default::Completed : ISM::Log::Default::Failed, detail: ISM::Log::Default::Guess)
                 end
 
                 triplet = output.to_s.chomp

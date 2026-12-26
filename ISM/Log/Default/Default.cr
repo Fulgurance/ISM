@@ -1,0 +1,42 @@
+module ISM::Log::Default
+    Parent = "/var/log"
+    Root = "/var/log/ism"
+    Sessions = "Sessions"
+    Information = "Information.inf"
+    Events = "Events.inf"
+    Output = "Output.log"
+    Day = "%F"
+    Clock = "%H%M%S"
+    Id = /\A\d{4}-\d\d-\d\d\/\d{6}-[a-f0-9]{12}\z/
+    Unavailable = "    Warning: ISM could not save the complete session log."
+    RetentionWarning = "    Warning: ISM could not complete log maintenance."
+    Invalid = "Unsafe log directory"
+    Truncated = "[Output limit reached. See individual build logs.]"
+    Redacted = "[Sensitive line omitted]"
+    Sensitive = /(?:password|passphrase|passwd|secret|token|authorization|cookie|api[_-]?key|private[_-]?key|credential|bearer\s|:\/\/[^\s\/]+@|[?&]\w+=)/i
+    KeyStart = /-----BEGIN .*PRIVATE KEY-----/
+    KeyEnd = /-----END .*PRIVATE KEY-----/
+    MaxLine = 16384
+    MaxOutput = 32_i64 * 1024 * 1024
+    MaxEvents = 16_i64 * 1024 * 1024
+    Budget = 1024_i64 * 1024 * 1024
+    SuccessAge = 30.days
+    FailureAge = 90.days
+    CompressAge = 1.day
+    Screen = /\e\[[0-9;?]*[ABCDEFGHJKsu]|\r(?!\n)/
+    BuildTask = "Installation task"
+    Compiler = "Task compiler"
+    Guess = "Build triplet"
+    Tool = /\A[\w.+-]+\z/
+    Hint = "Log: "
+    Forward = "session-event:"
+    Started = "Started"
+    Completed = "Completed"
+    Failed = "Failed"
+    Session = "Session"
+    Command = "Command"
+    Approval = "Confirmation"
+    Storage = "Storage"
+    Report = "Diagnostic"
+    Gzip = ".gz"
+end

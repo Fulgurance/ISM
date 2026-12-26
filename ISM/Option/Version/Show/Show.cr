@@ -16,7 +16,7 @@ module ISM
 
                 private def revision(arguments : Array(String)) : String?
                     buffer = IO::Memory.new
-                    result = Process.run("git", arguments, chdir: "/#{Path::LibraryDirectory}",
+                    result = ISM::Log.run(command: "git", args: arguments, chdir: "/#{Path::LibraryDirectory}",
                                          output: buffer, error: Process::Redirect::Close)
 
                     if result.success?

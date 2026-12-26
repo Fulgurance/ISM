@@ -83,7 +83,7 @@ module ISM
                 errors = IO::Memory.new
                 arguments = versions ? Default::RuntimeArguments : Default::ReadelfArguments
 
-                status = Process.run(ISM::Core::LibraryDependencies::Default::ReadelfCommand,
+                status = ISM::Log.run(command: ISM::Core::LibraryDependencies::Default::ReadelfCommand,
                     args: arguments + paths,
                     env: {ISM::Core::LibraryDependencies::Default::EnvironmentVariable => ISM::Core::LibraryDependencies::Default::InspectionLocale},
                     output: output, error: errors)
@@ -638,7 +638,7 @@ module ISM
 
                 if resolved = resolveFile(cache)
                     output = IO::Memory.new
-                    status = Process.run(ISM::Core::LibraryDependencies::Default::LoaderCacheCommand,
+                    status = ISM::Log.run(command: ISM::Core::LibraryDependencies::Default::LoaderCacheCommand,
                         args: ISM::Core::LibraryDependencies::Default::LoaderCacheArguments + [resolved],
                         output: output, error: Process::Redirect::Close)
 

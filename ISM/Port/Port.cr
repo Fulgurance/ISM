@@ -192,10 +192,7 @@ module ISM
         end
 
         def isAvailable : Bool
-            process = Process.new(  "git ls-remote",
-                                    shell: true,
-                                    chdir: directoryPath)
-            result = process.wait
+            result = ISM::Log.run(command: "git ls-remote", shell: true, chdir: directoryPath)
 
             return result.success?
 
@@ -206,11 +203,11 @@ module ISM
         def setup
             Dir.mkdir_p(directoryPath)
 
-            Process.run("git init",
+            ISM::Log.run(command: "git init",
                         shell: true,
                         chdir: directoryPath)
 
-            Process.run("git remote add origin #{@url}",
+            ISM::Log.run(command: "git remote add origin #{@url}",
                         shell: true,
                         chdir: directoryPath)
         rescue ismFailure
@@ -720,7 +717,7 @@ module ISM
                 return false
             end
 
-            result = Process.run(command: "git", args: ["rev-parse", "--verify", "HEAD^{commit}"],
+            result = ISM::Log.run(command: "git", args: ["rev-parse", "--verify", "HEAD^{commit}"],
                                  chdir: directoryPath, output: Process::Redirect::Close,
                                  error: Process::Redirect::Close)
             return result.success?
@@ -937,7 +934,7 @@ module ISM
         private def runSynchronizationGit(path : String, arguments : Array(String), output = Process::Redirect::Close, failure : String? = nil) : Bool
             diagnostics = failure ? IO::Memory.new : nil
 
-            result = Process.run(command: "git", args: arguments, chdir: path, output: output, error: diagnostics || Process::Redirect::Close)
+            result = ISM::Log.run(command: "git", args: arguments, chdir: path, output: output, error: diagnostics || Process::Redirect::Close)
 
             if failure && diagnostics && !result.success?
                 detail = gitFailureDetail(diagnostics: diagnostics.to_s, exitCode: result.exit_code)

@@ -17,10 +17,28 @@ module ISM
 
             def self.run(name : String, args : Array(String), input = "")
                 result = IO::Memory.new
-                status = Process.run(chdir: "/", command: tool(name: name), args: args, input: IO::Memory.new(input), output: result, error: STDERR, env: Default::Environment, clear_env: true)
+                errors = IO::Memory.new
+                status = ISM::Log.run(chdir: "/", command: tool(name: name), args: args, input: IO::Memory.new(input), output: result, error: errors, env: Default::Environment, clear_env: true)
+                details = String.new
+
+                unless errors.empty? || name == "cryptsetup"
+                    details = errors.to_s.lines.map { |line| ISM::Log::Session.safe(text: line) }.join("\n").strip
+
+                    if status.success?
+                        STDERR.puts details
+                    else
+                        ISM::Log.current.try &.diagnostic(report: details)
+                    end
+                end
 
                 unless status.success?
-                    raise IO::Error.new("#{name} failed (#{status})")
+                    reason = "#{name} failed (#{status})"
+
+                    unless details.empty?
+                        reason += " " + details.lines.first[0, 240]
+                    end
+
+                    raise IO::Error.new(message: reason)
                 end
 
                 result.to_s

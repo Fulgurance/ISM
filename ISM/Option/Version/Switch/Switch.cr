@@ -30,7 +30,7 @@ module ISM
 
                         processResult = IO::Memory.new
 
-                        process = Process.run(  "git describe --all",
+                        process = ISM::Log.run(command: "git describe --all",
                                                 output: processResult,
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
@@ -41,23 +41,23 @@ module ISM
                         Core::Display.field(label: Default::Previous, value: previousVersion, colour: Core::Colour::Default::DarkGray)
                         Core::Display.field(label: Default::Requested, value: currentVersion, colour: Core::Colour::Default::Green)
                         puts
-                        process = Process.run(  "git switch --detach #{currentVersion}",
+                        process = ISM::Log.run(command: "git switch --detach #{currentVersion}",
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
 
                         if !process.success?
-                            process = Process.run(  "git switch #{currentVersion}",
+                            process = ISM::Log.run(command: "git switch #{currentVersion}",
                                                     shell: true,
                                                     chdir: "/#{Path::LibraryDirectory}")
                         end
 
                         showStep(label: Default::Switch, success: process.success?)
-                        process = Process.run(  "CRYSTAL_WORKERS=#{Ism.settings.buildJobs} crystal build --release Main.cr -o #{"#{Ism.settings.rootPath}#{Path::BinaryDirectory}#{Filename::IsmBinary}"}",
+                        process = ISM::Log.run(command: "CRYSTAL_WORKERS=#{Ism.settings.buildJobs} crystal build --release Main.cr -o #{"#{Ism.settings.rootPath}#{Path::BinaryDirectory}#{Filename::IsmBinary}"}",
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
 
                         showStep(label: Default::Rebuild, success: process.success?)
-                        process = Process.run(  "git update-ref -d /refs/heads/#{previousVersion}",
+                        process = ISM::Log.run(command: "git update-ref -d /refs/heads/#{previousVersion}",
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
                     end

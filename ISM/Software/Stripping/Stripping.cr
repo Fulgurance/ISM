@@ -185,7 +185,7 @@ module ISM
             end
           end
 
-          status = Process.run(Default::Tool, [@option, "--"] + copies, env: Default::Environment,
+          status = ISM::Log.run(command: Default::Tool, args: [@option, "--"] + copies, env: Default::Environment,
             clear_env: true, error: STDERR)
 
           unless status.success? && copies.all? { |copy| eligible?(copy, verify: true) }

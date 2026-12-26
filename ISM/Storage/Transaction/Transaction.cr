@@ -4,9 +4,7 @@ module ISM
             alias Run = Discovery
 
             def self.check(target, disk, layout)
-                if Registry.read(target: target, name: Default::Journal)
-                    raise ArgumentError.new("Storage recovery required")
-                end
+                Registry.checkJournal(target: target)
 
                 if layout.sanitise
                     raise ArgumentError.new("No validated sanitisation method for this device. No changes made.")
@@ -99,6 +97,9 @@ module ISM
             def self.secret(label)
                 bytes = [] of UInt8
 
+                STDOUT.flush
+                ISM::Log.hidden = true
+
                 print "    #{label.ljust(16)}"
                 STDOUT.flush
 
@@ -141,11 +142,14 @@ module ISM
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             ensure
+                ISM::Log.hidden = false
                 bytes.try &.fill(0_u8)
             end
 
             def self.resolve(proposal, &)
                 target = Registry.root
+                Registry.checkJournal(target: target)
+
                 reviewed = Registry.pending
 
                 unless reviewed == proposal
@@ -227,6 +231,39 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            private def self.checkpoint(target, journal, step)
+                if previous = journal[Default::Step]?
+                    journal[Default::Last] = previous
+                end
+
+                journal[Default::Step] = step
+
+                Registry.save(target: target, name: Default::Journal, fields: journal)
+                ISM::Log.event(kind: ISM::Log::Default::Storage, status: ISM::Log::Default::Started, detail: step, durable: true)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            private def self.recordFailure(target, journal, failure)
+                reason = ISM::Log::Session.safe(text: failure.message.to_s)[0, 280]
+
+                ISM::Log.event(kind: ISM::Log::Default::Storage, status: ISM::Log::Default::Failed, detail: reason, durable: true)
+
+                if Registry.read(target: target, name: Default::Journal) == journal
+                    journal[Default::Failure] = reason
+
+                    Registry.save(target: target, name: Default::Journal, fields: journal)
+                end
+            rescue
+                STDERR.puts Default::JournalError
+            end
+
+            private def self.cleanup(name, args)
+                Run.run(name: name, args: args)
+            rescue failure
+                STDERR.puts Default::CleanupError % ISM::Log::Session.safe(text: failure.message.to_s)
+            end
+
             def self.execute(target, disk, layout, password, reviewed)
                 path = disk["path"].as_s
                 id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
@@ -294,9 +331,17 @@ module ISM
 
                 Core::Display.heading(text: Default::Preparing)
                 puts "#{Default::CreatingTable}#{path.colorize(Core::Colour::Default::Purple)}"
-                Registry.save(target: target, name: Default::Journal, fields: {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script})
+
+                journal = {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script}
+
+                if session = ISM::Log.current
+                    journal[Default::Session] = session.id
+                end
+
+                checkpoint(target: target, journal: journal, step: Default::Partitioning % path)
                 Run.run(name: "sfdisk", args: flags, input: script)
 
+                checkpoint(target: target, journal: journal, step: Default::PartitionCheck)
                 unless Run.run(name: "blkid", args: ["-p", "-s", "PTTYPE", "-o", "value", path]).strip == "gpt"
                     raise ArgumentError.new(Default::Mismatch)
                 end
@@ -307,6 +352,7 @@ module ISM
                     container = partition(path: path, number: fixed.size + 1)
 
                     if layout.encryption
+                        checkpoint(target: target, journal: journal, step: Default::EncryptionStep)
                         Run.run(name: "cryptsetup", args: ["luksFormat", "--batch-mode", "--type", "luks2", "--key-file", "-", container], input: password)
                         uuid = Run.run(name: "cryptsetup", args: ["luksUUID", container]).strip
                         crypttab = "#{mapping} UUID=#{uuid} none luks\n"
@@ -318,6 +364,7 @@ module ISM
                     end
 
                     if layout.lvm
+                        checkpoint(target: target, journal: journal, step: Default::VolumeStep)
                         Run.run(name: "lvm", args: ["pvcreate", "--yes", container])
                         Run.run(name: "lvm", args: ["vgcreate", group, container])
 
@@ -345,6 +392,7 @@ module ISM
                     dev = devices[v.point]
                     fs = v.fs.downcase
 
+                    checkpoint(target: target, journal: journal, step: Default::Formatting % dev)
                     if v.fs == "Swap"
                         Run.run(name: "mkswap", args: [dev])
                     elsif v.fs == "Fat32"
@@ -375,9 +423,11 @@ module ISM
                         raise ArgumentError.new(Default::Unsafe)
                     end
 
+                    checkpoint(target: target, journal: journal, step: Default::Mounting % dev)
                     Run.run(name: "mount", args: ["-t", fs, "-o", opts, dev, dest])
                     mounted << dest
 
+                    checkpoint(target: target, journal: journal, step: Default::Verifying % dev)
                     unless Run.run(name: "findmnt", args: ["-rn", "-M", dest, "-o", "UUID"]).strip == uuid
                         raise ArgumentError.new(Default::Mismatch)
                     end
@@ -388,6 +438,7 @@ module ISM
                 if layout.swapFile > 0
                     swap = File.join(target, "swapfile")
 
+                    checkpoint(target: target, journal: journal, step: Default::SwapStep)
                     File.open(swap, "wx", 0o600) do |file|
                         zeros = Bytes.new(Default::MiB.to_i, 0_u8)
 
@@ -399,6 +450,7 @@ module ISM
                     fstab << "/swapfile none swap sw 0 0"
                 end
 
+                checkpoint(target: target, journal: journal, step: Default::ConfigurationStep)
                 Dir.mkdir_p(File.join(target, "etc"))
                 File.write(File.join(target, "etc/fstab"), fstab.join("\n") + "\n")
 
@@ -406,6 +458,7 @@ module ISM
                     File.write(File.join(target, "etc/crypttab"), crypttab)
                 end
 
+                checkpoint(target: target, journal: journal, step: Default::RegisterStep)
                 actual = Run.mounts(root: target)
 
                 unless actual.size == mounted.size && actual.has_key?("/")
@@ -428,18 +481,25 @@ module ISM
                 Registry.remove(target: target, name: Default::Journal)
 
                 committed = true
+                ISM::Log.event(kind: ISM::Log::Default::Storage, status: ISM::Log::Default::Completed, detail: path, durable: true)
             rescue ismFailure
+                ISM::Log.storageFailure = true
+
+                if journal && path
+                    recordFailure(target: target, journal: journal, failure: ismFailure)
+                end
+
                 ISM::Error.propagate(ismFailure)
             ensure
                 unless committed
-                    mounted.try &.reverse_each { |dir| Run.run(name: "umount", args: [dir]) }
+                    mounted.try &.reverse_each { |dir| cleanup(name: "umount", args: [dir]) }
 
                     if activated && group
-                        Run.run(name: "lvm", args: ["vgchange", "-an", group])
+                        cleanup(name: "lvm", args: ["vgchange", "-an", group])
                     end
 
                     if opened && mapping
-                        Run.run(name: "cryptsetup", args: ["close", mapping])
+                        cleanup(name: "cryptsetup", args: ["close", mapping])
                     end
                 end
             end

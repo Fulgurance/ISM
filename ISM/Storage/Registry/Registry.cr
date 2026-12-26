@@ -62,12 +62,19 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.checkJournal(target)
+                if journal = read(target: target, name: Default::Journal)
+                    View.interrupted(target: target, journal: journal)
+                    Ism.exitProgram(code: Core::ExitCode::ExecutionFailure)
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.verify(target = root)
                 expected = read(target: target, name: Default::ActiveFile)
 
-                if read(target: target, name: Default::Journal)
-                    raise ArgumentError.new("Interrupted storage transaction. Inspect the disk before recovery.")
-                end
+                checkJournal(target: target)
 
                 if expected
                     actual = Discovery.mounts(root: Discovery.canonical(path: target))
@@ -103,9 +110,7 @@ module ISM
 
                 root = Discovery.canonical(path: target)
 
-                if read(target: root, name: Default::Journal)
-                    raise ArgumentError.new("Interrupted storage transaction. Inspect the disk before recovery.")
-                end
+                checkJournal(target: root)
 
                 if proposal = read(target: root, name: Default::PendingFile)
                     if configuring && Discovery.vacant(target: root)
@@ -254,6 +259,9 @@ module ISM
 
             def self.plan(args)
                 target = root
+
+                checkJournal(target: target)
+
                 previous = pending
 
                 if previous && !manageProposal(fields: previous, target: target, args: args)

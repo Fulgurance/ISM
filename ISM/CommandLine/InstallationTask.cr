@@ -579,6 +579,8 @@ module ISM
                 mask = LibC.umask(0o077)
 
                 begin
+                    ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::Compiler)
+
                     compiler = Process.new(command: Core::TaskWorkspace::Default::Compiler,
                                            args: ["build", workspace.source, "--no-color", "--error-trace", "-o", workspace.output],
                                            env: environment, clear_env: true, error: compilerOutput, chdir: workspace.directory)
@@ -598,6 +600,8 @@ module ISM
                 end
 
                 status = compiler.wait
+
+                ISM::Log.event(kind: ISM::Log::Default::Command, status: status.success? ? ISM::Log::Default::Completed : ISM::Log::Default::Failed, detail: ISM::Log::Default::Compiler)
                 success = status.success?
                 return {status, compilerOutput.to_s}
             ensure
@@ -909,6 +913,8 @@ module ISM
                 begin
                     status = UNIXSocket.pair do |parent, child|
                         channel = Core::TaskChannel.new(parent)
+                        ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::BuildTask)
+
                         process = workspace.launch(digest, writer, child)
                         writer.close
                         result = Channel(Exception?).new(1)
@@ -924,6 +930,8 @@ module ISM
                         begin
                             display.readTask(input: reader, replies: process.input)
                             outcome = process.wait
+
+                            ISM::Log.event(kind: ISM::Log::Default::Command, status: outcome.success? ? ISM::Log::Default::Completed : ISM::Log::Default::Failed, detail: ISM::Log::Default::BuildTask)
                         ensure
                             channel.close
                             fault = result.receive

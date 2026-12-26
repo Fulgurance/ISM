@@ -303,6 +303,48 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.interrupted(target, journal)
+                failed = journal.has_key?(Default::Failure)
+
+                puts
+                puts Core::Notification.errorHeading(title: Default::RecoveryTitle, installation: true)
+                puts
+                Display.field(label: "Device", value: safe(value: journal["disk"]), colour: Paint::Purple)
+                Display.field(label: "Target", value: safe(value: target), colour: Paint::Purple)
+
+                if step = journal[Default::Step]?
+                    Display.field(label: failed ? Default::StepLabel : Default::LastStep, value: safe(value: step), colour: Paint::Amber)
+                end
+
+                Display.field(label: Default::FailureLabel, value: safe(value: journal[Default::Failure]? || Default::NoDetail), colour: Paint::SoftRed)
+                puts
+                puts Default::NoChange
+                puts "  #{Core::Interface.hint(text: Default::Inspect)}"
+                puts
+                original(journal: journal)
+                ISM::Log.current.try &.notified = true
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            private def self.original(journal)
+                if id = journal[Default::Session]?
+                    if ISM::Log::Default::Id.matches?(id)
+                        path = File.join(ISM::Log::Default::Root, ISM::Log::Default::Sessions, id, ISM::Log::Default::Output)
+                        available = Core::Security.runAsSuperUser(propagate: true) { File.file?(path) && File.realpath(path) == path }
+
+                        if available
+                            puts "  #{Default::Original}#{path.colorize(Paint::Green)}"
+                            return
+                        end
+                    end
+                end
+
+                puts Default::MissingLog.colorize(Paint::Amber)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.show(path)
                 target = Registry.root
                 disks = Discovery.inventory
@@ -310,7 +352,9 @@ module ISM
                 Display.heading(text: "Storage")
                 Display.field(label: "Target", value: target, colour: Paint::Purple)
 
-                if Registry.read(target: target, name: Default::Journal)
+                journal = Registry.read(target: target, name: Default::Journal)
+
+                if journal
                     Display.field(label: "Status", value: "Interrupted transaction", colour: Paint::Red)
                 elsif expected = Registry.read(target: target, name: Default::ActiveFile)
                     actual = Discovery.mounts(root: target)
@@ -321,7 +365,9 @@ module ISM
                     Display.field(label: "Status", value: Discovery.mounts(root: target).has_key?("/") ? "Detected" : "Unconfigured", colour: Paint::Amber)
                 end
 
-                if Registry.pending
+                if journal
+                    original(journal: journal)
+                elsif Registry.pending
                     puts "    #{Core::Interface.hint(text: Default::Pending, colour: Paint::Amber)}"
                 end
 

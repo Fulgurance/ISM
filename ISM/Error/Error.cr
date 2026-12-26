@@ -83,6 +83,17 @@ module ISM
 
         # A pre-task failure has no package log. Keep its diagnostics in a private file.
         def self.diagnosticLog(report : String) : String?
+            if session = ISM::Log.current
+                session.diagnostic(report: report)
+
+                if session.broken?
+                    return nil
+                end
+
+                session.notified = true
+                return session.path
+            end
+
             directory = File.join(Ism.settings.rootPath, Path::LogsDirectory)
 
             unless Dir.exists?(directory)
@@ -157,6 +168,13 @@ module ISM
                 Exit code: #{errorCode}
                 REPORT
                 logPath = diagnosticLog(report)
+            end
+
+            if ISM::Log.storageFailure
+                summary = ISM::Log::Session.safe(text: reason)
+
+                Core::Notification.error(summary, nil, title: Storage::Default::FailedTitle, action: Storage::Default::Inspect, logPath: logPath)
+                Ism.exitProgram(code: errorCode)
             end
 
             conflict = Core::Interface.conflictReport(reason, logPath)

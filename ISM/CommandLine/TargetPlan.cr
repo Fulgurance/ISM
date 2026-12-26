@@ -204,6 +204,8 @@ module ISM
                     return true
                 end
             when ISM::Option::Plan::Resolve
+                TargetRegistry.checkJournal(target: target)
+
                 if target != "/" && (TargetRegistry.pending || pendingSettings(target: target) || profilePending?(target: target))
                     return resolveTarget(target: target)
                 end

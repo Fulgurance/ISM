@@ -156,8 +156,8 @@ module ISM
           status = IO::Memory.new
 
           if Dir.exists?(File.join(root, ".git")) &&
-             Process.run("git", ["-C", root, "status", "--porcelain", "--untracked-files=all"], output: status).success? &&
-             status.size == 0 && Process.run("git", ["-C", root, "rev-parse", "--verify", "HEAD"], output: output).success?
+             ISM::Log.run(command: "git", args: ["-C", root, "status", "--porcelain", "--untracked-files=all"], output: status).success? &&
+             status.size == 0 && ISM::Log.run(command: "git", args: ["-C", root, "rev-parse", "--verify", "HEAD"], output: output).success?
             output.to_s.strip
           else
             ""

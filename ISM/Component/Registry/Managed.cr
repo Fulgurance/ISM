@@ -77,7 +77,7 @@ module ISM::Component
           # Only the trusted manager supplies the command and target. Locale
           # identifiers have already been checked against the port catalogue.
           args = [root, Managed::Default::LocaleTool, Managed::Default::NoArchive, Managed::Default::Input, id.sub(Managed::Default::LocaleSuffix, ""), Managed::Default::Encoding, Managed::Default::UTF8, id]
-          status = Process.run(CommandLine::Default::CommandFile::Chroot.find! { |p| File::Info.executable?(p) }, args,
+          status = ISM::Log.run(command: CommandLine::Default::CommandFile::Chroot.find! { |p| File::Info.executable?(p) }, args: args,
             clear_env: true, env: Managed::Default::LocaleEnvironment, error: STDERR)
 
           unless status.success? && File.file?(category) && File.size(category) > 0

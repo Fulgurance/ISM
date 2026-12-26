@@ -2073,7 +2073,11 @@ module ISM
                 STDOUT.flush
                 userInput = STDIN.gets.to_s
 
-                if userInput.downcase == Default::YesReplyOption.downcase || userInput.downcase == Default::YesShortReplyOption.downcase
+                approved = userInput.downcase == Default::YesReplyOption.downcase || userInput.downcase == Default::YesShortReplyOption.downcase
+
+                ISM::Log.event(kind: ISM::Log::Default::Approval, status: approved.to_s)
+
+                if approved
                     return true
                 elsif userInput.downcase == Default::NoReplyOption.downcase || userInput.downcase == Default::NoShortReplyOption.downcase
                     return false
@@ -2364,7 +2368,7 @@ module ISM
 
                 return Core::Security.runAsSuperUser(validCondition: viaChroot || asRoot) do
                     script.close_on_exec = false
-                    Process.run(command: command, args: arguments, shell: false,
+                    ISM::Log.run(command: command, args: arguments, shell: false,
                                 env: viaChroot ? {"HOME" => "/var/lib/#{Default::Name}"} : nil,
                                 input: quiet ? Process::Redirect::Close : input,
                                 output: quiet ? Process::Redirect::Close : output,
@@ -2396,7 +2400,7 @@ module ISM
             end
 
             status = Core::Security.runAsSuperUser do
-                Process.run(command: executable, args: arguments, input: :close, output: :inherit,
+                ISM::Log.run(command: executable, args: arguments, input: :close, output: :inherit,
                             error: error, env: {"LC_ALL" => "C"}, shell: false)
             end
 
@@ -2421,7 +2425,7 @@ module ISM
                              capture : IO? = nil) : Process::Status
             destination = quiet ? Process::Redirect::Close : Process::Redirect::Inherit
 
-            return Process.run(command: executable, args: arguments, chdir: path, input: input,
+            return ISM::Log.run(command: executable, args: arguments, chdir: path, input: input,
                                output: capture || destination, error: destination, shell: false)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -2524,18 +2528,6 @@ module ISM
 
                 Core::InstallationOutput.signalTaskNotification(event: outputEvent)
             end
-
-            #TRACELOG-------------------------------------------------------------
-            ISM::TraceLog.record(   accessor:   "CommandLine",
-                                    function:   "runSystemCommand",
-                                    message:    <<-TEXT
-                                    Running command:
-                                    #{@buildVariables.empty? && @providedBuild.entries.empty? ? tasks : Default::PreferenceText::Redacted}
-                                    asRoot: #{rootMode}
-                                    viaChroot: #{chrootAvailable && viaChroot}
-                                    TEXT
-            )
-            #-------------------------------------------------------------TRACELOG
 
             return process
 

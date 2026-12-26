@@ -102,7 +102,7 @@ module ISM
                 end
 
                 status = Core::Security.runAsSuperUser do
-                    Process.run(command: executable, args: argv, env: Default::Environment, clear_env: true,
+                    ISM::Log.run(command: executable, args: argv, env: Default::Environment, clear_env: true,
                                 input: :close, output: :inherit, error: :inherit, shell: false, chdir: "/")
                 end
 

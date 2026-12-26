@@ -1,4 +1,5 @@
 require "./RequiredLibraries"
+require "./IO/FileDescriptor/Session"
 
 Ism = ISM::Error.startup { ISM::CommandLine.new }
 
@@ -10,6 +11,10 @@ begin
         ISM::Core::Notification.notRanAsMemberOfIsmGroupError
         Ism.exitProgram(code: ISM::Core::ExitCode::MissingIsmGroupMembership)
     else
+        command = Ism.options.find { |item| item.matches(argument: ARGV.first?.to_s) }.try(&.longText) || ISM::CommandLine::Default::Name
+
+        ISM::Log.start(command: command)
+
         option = Ism.operationOption(arguments: ARGV)
 
         if option
