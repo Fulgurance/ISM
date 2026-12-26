@@ -14,10 +14,9 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.ask(text, warning = false, destructive = false)
-                background = destructive ? Paint::ErrorBackground : warning ? Paint::WarningBackground : Paint::Green
-                foreground = destructive ? Paint::White : Paint::WarningForeground
-                label = Colorize.enabled? ? " #{text} ".colorize(foreground).back(background).to_s : text
+            def self.ask(text, warning = false)
+                background = warning ? Paint::WarningBackground : Paint::Green
+                label = Colorize.enabled? ? " #{text} ".colorize(Paint::WarningForeground).back(background).to_s : text
                 yes = CommandLine::Default::YesShortReplyOption.colorize(Paint::Green)
                 no = CommandLine::Default::NoShortReplyOption.colorize(Paint::Red)
 

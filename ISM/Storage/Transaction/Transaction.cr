@@ -185,7 +185,7 @@ module ISM
                 path = disk["path"].as_s
                 question = layout.wipe ? Default::EraseQuestion % path : Default::ApplyQuestion
 
-                View.ask(text: question, destructive: layout.wipe)
+                View.ask(text: question, warning: layout.wipe)
 
                 unless Ism.getUserAgreement
                     return false
