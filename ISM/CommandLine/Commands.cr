@@ -217,15 +217,14 @@ module ISM
                 @settings = Settings.loadConfiguration
             end
 
+            if targetQuery(option: option)
+                return
+            end
+
             case option
             when ISM::Option::Environment::Action
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Plan::Show
-                if Storage::Registry.pending
-                    Storage::Transaction.preview
-                    return
-                end
-
                 loadConfigurationOwners
                 loadFavouriteSelection
             when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration
@@ -316,25 +315,10 @@ module ISM
             when ISM::Option::Storage::Plan, ISM::Option::Settings::SetRootPath
                 executeOption(option: option)
                 return
-            when ISM::Option::Plan::Resolve
-                if Storage::Registry.pending
-                    Storage::Transaction.resolve
-                    return
-                end
-            when ISM::Option::Plan::Clean
-                if proposal = Storage::Registry.pending
-                    Storage::View.discard(fields: proposal, target: Storage::Registry.root)
+            end
 
-                    if getUserAgreement
-                        unless Storage::Registry.pending == proposal
-                            raise ArgumentError.new(Storage::Default::Mismatch)
-                        end
-
-                        Storage::Registry.remove(target: Storage::Registry.root, name: Storage::Default::PendingFile)
-                    end
-
-                    return
-                end
+            if targetCommand(option: option)
+                return
             end
 
             case option

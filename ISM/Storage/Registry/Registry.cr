@@ -2,7 +2,7 @@ module ISM
     module Storage
         module Registry
             def self.root
-                File.expand_path(Ism.settings.rootPath).rstrip('/').presence || "/"
+                File.expand_path(Ism.planningRoot || Ism.settings.rootPath).rstrip('/').presence || "/"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -103,7 +103,16 @@ module ISM
 
                 root = Discovery.canonical(path: target)
 
-                if read(target: root, name: Default::Journal) || read(target: root, name: Default::PendingFile)
+                if read(target: root, name: Default::Journal)
+                    raise ArgumentError.new("Interrupted storage transaction. Inspect the disk before recovery.")
+                end
+
+                if proposal = read(target: root, name: Default::PendingFile)
+                    if configuring && Discovery.vacant(target: root)
+                        View.proposal(fields: proposal, target: root)
+                        return false
+                    end
+
                     raise ArgumentError.new("Review pending storage before registering this target")
                 end
 
@@ -200,15 +209,67 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            private def self.manageProposal(fields, target, args)
+                View.proposal(fields: fields, target: target)
+
+                unless STDIN.tty? && STDOUT.tty?
+                    return false
+                end
+
+                case View.recovery(actions: Default::ProposalActions, cancel: Default::ProposalCancel)
+                when Default::KeepChoice
+                    Transaction.preview
+                when Default::PlanChoice
+                    if args.empty?
+                        puts Default::ReplaceHint
+                        replacement = STDIN.gets.try(&.split)
+
+                        unless replacement && !replacement.empty?
+                            return false
+                        end
+
+                        args.concat(replacement)
+                    end
+
+                    return true
+                when Default::RemoveChoice
+                    puts Default::DiscardScope
+                    puts Default::Preserved
+                    View.ask(text: Default::Discard, warning: true)
+
+                    if Ism.getUserAgreement
+                        unless pending == fields
+                            raise ArgumentError.new(Default::Mismatch)
+                        end
+
+                        remove(target: target, name: Default::PendingFile)
+                        puts Default::Removed
+                    end
+                end
+
+                false
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.plan(args)
                 target = root
+                previous = pending
+
+                if previous && !manageProposal(fields: previous, target: target, args: args)
+                    return
+                end
+
+                if args.empty?
+                    raise ArgumentError.new(Default::ChooseDisk)
+                end
+
                 disk = Discovery.select(path: args.first)
                 options = args[1..]
                 existing = Discovery.existingLayout?(disk: disk)
                 layout = Layout.new.parse(args: options, capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"), replace: existing)
-                previous = pending
 
-                if existing && !View.replacement?(disk: disk, pending: previous)
+                if existing && !(previous && previous["identity"] == Discovery.identity(item: disk) && Layout.replacement?(fields: previous)) && !View.replacement?(disk: disk, pending: previous)
                     return
                 end
 

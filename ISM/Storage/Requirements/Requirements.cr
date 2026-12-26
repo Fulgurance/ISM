@@ -2,6 +2,11 @@ module ISM
     module Storage
         module Requirements
             def self.filesystems
+                if Ism.planningRoot && (pending = Registry.pending)
+                    _, layout = Transaction.inspectPlan(fields: pending)
+                    return layout.volumes.map(&.fs).select { |fs| Default::FileSystems.has_key?(fs) }.uniq
+                end
+
                 mounts = Registry.read(target: Registry.root, name: Default::ActiveFile)
 
                 unless mounts

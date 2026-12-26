@@ -485,6 +485,11 @@ module ISM
           end
           if key == Storage::Default::FSKey
             layers = Storage::Registry.read(target: Storage::Registry.root, name: Storage::Default::Layers)
+
+            if Ism.planningRoot && (proposal = Storage::Registry.pending)
+                _, layout = Storage::Transaction.inspectPlan(fields: proposal)
+                layers = Storage::Requirements.layers(layout: layout)
+            end
             requirements = choices(key).map { |name| Storage::Default::FS + name } + (layers.try(&.keys) || [] of String)
 
             requirements.each do |name|

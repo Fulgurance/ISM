@@ -506,12 +506,38 @@ module ISM
             raise ArgumentError.new(Default::InvalidLocalRecipe % {path, exception.message})
         end
 
+        private def sharedCheckoutSource
+            unless Ism.planningRoot
+                return @url
+            end
+
+            cache = File.join(File.dirname(CommandLine::Settings.filePath), Storage::Default::Catalogue, Digest::SHA256.hexdigest(@url))
+
+            Dir.mkdir_p(path: cache, mode: Storage::Default::PrivateMode)
+
+            unless File.realpath(cache) == cache && File.info(cache).owner_id == LibC.geteuid.to_s
+                raise ArgumentError.new(Storage::Default::Unsafe)
+            end
+
+            runSynchronizationGit(path: cache, arguments: ["init", "--bare", "--quiet"], failure: Default::CouldNotInitializeTheGitCheckoutText)
+            runSynchronizationGit(path: cache, arguments: ["fetch", "--depth", "1", "--no-tags", "--no-recurse-submodules", "--", @url, "+refs/heads/master:refs/heads/master"], failure: Default::CouldNotCloneMasterText)
+            cache
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         # Clones only the master branch into the private staging directory.
         # Example: a local port URL uses the same shallow checkout as an HTTPS URL.
         private def cloneOpeningCheckout(staging : String, checkoutPath : String)
+            source = sharedCheckoutSource
             arguments = ["clone", "--quiet", "--no-local", "--depth", "1", "--single-branch",
-                         "--no-tags", "--no-recurse-submodules", "--branch", "master", "--", @url, checkoutPath]
+                         "--no-tags", "--no-recurse-submodules", "--branch", "master", "--", source, checkoutPath]
+
             runSynchronizationGit(path: staging, arguments: arguments, failure: ISM::Port::Default::CouldNotCloneMasterText)
+
+            if source != @url
+                runSynchronizationGit(path: checkoutPath, arguments: ["remote", "set-url", "origin", @url], failure: Default::CouldNotCloneMasterText)
+            end
 
             # Git also accepts a tag named master for --branch, which would leave detached HEAD.
             branch = IO::Memory.new

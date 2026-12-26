@@ -30,17 +30,30 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 
 **Choose the target.** Run `ism settings setrootpath /mnt/ism` to choose the installation directory. ISM offers to register an already mounted system without formatting it. For an empty target directly under `/mnt`, root path setup and storage planning offer to create a missing directory or correct unsafe ownership and permissions. Confirming immediately sets the directory to `root:root` and `0755`. Disk preparation still requires `ism plan resolve`. ISM never repairs the parent, follows symlinks, or changes mounted or populated targets. Automatic correction is limited to directories owned by you, root or the ISM account. Selecting an existing mounted system only records the host settings and registration. During bootstrap, ISM assigns the roots of newly formatted Ext4 and Btrfs filesystems to `ism:ism`. The underlying mount directory stays root-owned. Chroot preparation returns the system tree to root while preserving ISM work areas. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
 
-**Upgrading with a pending storage plan?** Review it with your previous ISM and discard it with `ism plan clean` before upgrading. Recreate it after the upgrade so the saved plan records the disk operation. Existing storage registrations remain valid.
+**Configure before mounting.** System settings apply to the host immediately. Chroot settings are saved for the selected target and stay pending even when it is mounted. Check the proposed values before resolving.
+
+```sh
+ism settings system setbuildjobs 12
+ism settings chroot setbuildjobs 16
+ism settings chroot setname Fulgurance
+ism plan show
+```
+
+Open the ports you need and choose components before preparing the disk. ISM shares a Git cache across new targets and keeps each target’s choices separate. After preparation, the new system receives independent checkouts. Choose origins the new system can reach for future synchronisation.
 
 **Review existing storage.** On an inactive disk with partitions, a partition table or a detected filesystem, ISM displays the existing layout. A blank disk goes straight to the proposed layout. Mounted, read-only and active devices remain protected.
 
 1. **Keep the existing layout** leaves the disk untouched and exits planning. To use existing filesystems, mount them and register the target with `ism settings setrootpath`.
 2. **Prepare a replacement plan** previews a new layout. Saving it does not write to the disk.
-3. **Cancel** is the default. Both cancel and keep leave any previously saved proposal in place. Use `ism plan clean` to discard it.
+3. **Cancel** is the default. Both cancel and keep leave any previously saved proposal in place.
 
-**Save the proposal.** Review the proposed layout. Answer `n` to leave the plan unchanged or `y` to save it. ISM stores one pending layout per target. The disk stays unchanged. Review it with `ism plan show`. While a storage proposal is pending, `ism plan clean` shows the saved device, planned action, boot mode and mount points before asking whether to discard the proposal. Existing partitions, files and storage registration stay unchanged. A different proposal requires confirmation to replace the first one.
+**Save the proposal.** Review the proposed layout. Answer `n` to leave the plan unchanged or `y` to save it. ISM stores one pending layout per target. The disk stays unchanged. Review it with `ism plan show`.
 
-**Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM displays the disk identity and proposed layout. **Answering yes to the single replacement question authorises erasing the named disk, including all its partitions and data.** There is no second prompt to type the path. Answering no keeps the plan pending. ISM rechecks the target and disk before writing. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. This step returns after storage preparation. Open the target ports and resolve the software plan separately. Preparing storage alone does not make a bootable system.
+**Change a saved proposal.** Run `ism storage plan` without a device. ISM shows the saved disk identity, planned action and mount points before asking what to do. Review checks the live disk. Replace accepts a device and options. Remove asks for confirmation and clears only the proposal. Cancel is the default. Your settings, ports and component choices survive removal. Use `ism plan clean` only for unneeded installed software.
+
+![Preview of the saved layout, removal question and remaining requests](Documentation/README/Pending.gif)
+
+**Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM displays the disk identity and proposed layout. **Answering yes to the single replacement question authorises erasing the named disk, including all its partitions and data.** There is no second prompt to type the path. Answering no keeps the plan pending. ISM rechecks the target and disk before writing. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. If you requested components, ISM checks the software plan before disk preparation and continues installation in the same resolution. A storage-only request needs no open ports. Preparing storage alone does not make a bootable system.
 
 | Choice | Behaviour |
 | --- | --- |

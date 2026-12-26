@@ -221,8 +221,6 @@ module ISM
                                         systemVariant : String,
                                         systemVariantId : String)
 
-                prepareDirectory(path: path)
-
                 settings = self.new(#Generic parameters
                             rootPath: rootPath,
                             defaultMirror: defaultMirror,
@@ -259,6 +257,12 @@ module ISM
                             systemVariantId: systemVariantId)
 
 
+                if path != filePath && Ism.requestedConfiguration
+                    Ism.requestedConfiguration = settings
+                    return
+                end
+
+                prepareDirectory(path: path)
                 Core::OperationGuard.publishConfiguration(path: path, configuration: settings)
 
                 rescue exception
@@ -400,6 +404,10 @@ module ISM
             end
 
             private def chrootConfiguration
+                if requested = Ism.requestedConfiguration
+                    return requested
+                end
+
                 path = "#{@rootPath}#{Default::SettingsFilePath}"
 
                 return self.class.loadConfiguration(path)
@@ -891,6 +899,19 @@ module ISM
 
             #   Generic
             # Selection records host settings only. Installation initializes its own directories.
+            def forPlanning(root : String)
+                copy = dup
+                copy.planningPath = root
+                copy
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            protected def planningPath=(@rootPath : String)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def setRootPath(@rootPath)
                 writeSystemConfiguration
             rescue failure
@@ -909,6 +930,10 @@ module ISM
             def targetSecuritySettings : Settings
                 if @rootPath == "/"
                     return self
+                end
+
+                if requested = Ism.requestedConfiguration
+                    return requested
                 end
 
                 return self.class.loadConfiguration(path: "#{@rootPath}#{Default::SettingsFilePath}", createMissing: false)

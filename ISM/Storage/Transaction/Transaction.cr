@@ -169,7 +169,7 @@ module ISM
                 View.ask(text: question, warning: layout.wipe)
 
                 unless Ism.getUserAgreement
-                    return
+                    return false
                 end
 
                 password = ""
@@ -195,6 +195,7 @@ module ISM
 
                 Registry.verify(target: target)
                 puts "    Storage configured".colorize(:green)
+                true
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

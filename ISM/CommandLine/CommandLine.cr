@@ -3,6 +3,8 @@ module ISM
 
         # Retain the real caller before the command drops to the service account.
         getter storageCaller = LibC.getuid.to_s
+        property requestedConfiguration : Settings?
+        property planningRoot : String?
         getter systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
         @neededKernelOptions : Array(ISM::NeededKernelOption)

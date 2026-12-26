@@ -104,7 +104,7 @@ module ISM
             end
 
             # Read the saved proposal even when the device has since been disconnected.
-            def self.discard(fields, target)
+            def self.proposal(fields, target)
                 identity = Array(String).from_json(fields["identity"])
                 capacity = identity[1].to_i64
                 model = safe(value: identity[2]).presence || Default::UnknownModel
@@ -118,9 +118,8 @@ module ISM
                 Display.field(label: Default::PlannedAction, value: layout.wipe ? Default::Reinitialise : Default::PrepareDisk, colour: Paint::Amber)
                 Display.field(label: "Boot", value: layout.boot + Default::Table, colour: Paint::Amber)
                 volumes(layout: layout)
-                puts Default::DiscardScope
-                puts Default::Preserved
-                ask(text: Default::Discard)
+                Display.field(label: Default::SavedIdentity, value: safe(value: identity.first), colour: Paint::SoftRed)
+                Display.field(label: "Unallocated", value: amount(bytes: layout.free), colour: :light_yellow)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -228,7 +227,7 @@ module ISM
                 ISM::Error.propagate(failure)
             end
 
-            def self.recovery(actions = Default::Actions, hint = nil)
+            def self.recovery(actions = Default::Actions, hint = nil, cancel = Default::CancelChoice)
                 puts
 
                 actions.each_with_index do |action, index|
@@ -240,7 +239,7 @@ module ISM
                     puts hint
                 end
 
-                print "\n  #{Default::Action.colorize(Paint::Green)} #{Default::CancelChoice.colorize(Paint::Amber)} "
+                print "\n  #{Default::Action.colorize(Paint::Green)} #{cancel.colorize(Paint::Amber)} "
                 STDOUT.flush
                 STDIN.gets.try(&.strip)
             rescue ismFailure

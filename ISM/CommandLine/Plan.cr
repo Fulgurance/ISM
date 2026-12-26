@@ -193,15 +193,37 @@ module ISM
         Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
       end
       @registry.showPlan(@favouriteGroups.flat_map(&.softwares).uniq)
-      if plan.empty?
-        Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
-      else
+      unless plan.empty?
         analyseInstallers(plan: plan)
-        Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
       end
-      unless getUserAgreement
+
+      packages = plan.map(&.hiddenName)
+
+      if @planningRoot
+        @reviewedPackages = packages
         return
       end
+
+      if reviewed = @reviewedPackages
+        unless reviewed == packages
+          raise ArgumentError.new(Storage::Default::Mismatch)
+        end
+      else
+        if plan.empty?
+          Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
+        else
+          Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
+        end
+
+        unless getUserAgreement
+          return
+        end
+      end
+
+      if fields = @resolutionDraft
+        applyDraft(target: TargetRegistry.root, fields: fields)
+      end
+
       changes.each do |key, values|
         unless @registry.definitions[key]["TYPE"]? == ["Kernel"]
           next

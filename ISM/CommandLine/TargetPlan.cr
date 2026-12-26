@@ -1,0 +1,438 @@
+module ISM
+    class CommandLine
+        alias TargetDefaults = Storage::Default
+        alias TargetRegistry = Storage::Registry
+
+        private def targetMounted?
+            target = TargetRegistry.root
+
+            target == "/" || (Dir.exists?(target) && Storage::Discovery.mounts(root: target).has_key?("/"))
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def currentTargetSettings
+            if TargetRegistry.pending || !targetMounted?
+                return Settings.new
+            end
+
+            TargetRegistry.verify
+            path = File.join(TargetRegistry.root, Settings::Default::SettingsFilePath)
+
+            if File.exists?(path) && File.realpath(path) != path
+                raise ArgumentError.new(TargetDefaults::Unsafe)
+            end
+
+            Settings.loadConfiguration(path: path, createMissing: false)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def pendingSettings(target)
+            TargetRegistry.read(target: target, name: TargetDefaults::Draft)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def readDraft(fields)
+            settings = Settings.fromData(content: fields[TargetDefaults::DraftBody], source: TargetDefaults::Draft)
+
+            unless settings.rootPath == "/" && Settings::Default::BuildJobsFilter.matches?(settings.buildJobs)
+                raise ArgumentError.new(TargetDefaults::Edited)
+            end
+
+            settings.validateSecurity(policy: settings.securityPolicy, severity: settings.securitySeverity)
+            settings
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def configureTarget(option)
+            target = TargetRegistry.root
+
+            if target == "/"
+                raise ArgumentError.new(Settings::Default::ErrorChrootPathNotSetText)
+            end
+
+            previous = pendingSettings(target: target)
+            baseline = previous.try { |record| record[TargetDefaults::Baseline] } || currentTargetSettings.toData
+            @requestedConfiguration = previous ? readDraft(fields: previous) : Settings.fromData(content: baseline, source: TargetDefaults::Draft)
+            before = @requestedConfiguration.not_nil!.toData
+
+            executeOption(option: option)
+            body = @requestedConfiguration.not_nil!.toData
+
+            if before == body
+                return
+            end
+
+            if baseline == body
+                TargetRegistry.remove(target: target, name: TargetDefaults::Draft)
+                return
+            end
+
+            registration = TargetRegistry.registration(target: target)
+
+            if previous && previous[TargetDefaults::Registration] != registration
+                raise ArgumentError.new(TargetDefaults::Mismatch)
+            end
+
+            fields = {TargetDefaults::DraftBody => body, TargetDefaults::Baseline => baseline, TargetDefaults::Registration => registration}
+
+            readDraft(fields: fields)
+            TargetRegistry.save(target: target, name: TargetDefaults::Draft, fields: fields)
+            puts TargetDefaults::Saved.colorize(Core::Colour::Default::Amber)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def showDraft(fields)
+            baseline = fields[TargetDefaults::Baseline].lines
+
+            Core::Display.heading(text: TargetDefaults::Requested)
+            readDraft(fields: fields).toData.each_line do |line|
+                unless baseline.includes?(line)
+                    label, _, value = line.strip.partition(':')
+                    Core::Display.field(label: label.underscore.tr("_", " ").capitalize, value: Storage::View.safe(value: value.strip), colour: Core::Colour::Default::Green)
+                end
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def applyDraft(target, fields)
+            TargetRegistry.verify(target: target)
+
+            unless pendingSettings(target: target) == fields && currentTargetSettings.toData == fields[TargetDefaults::Baseline]
+                raise ArgumentError.new(TargetDefaults::Edited)
+            end
+
+            directory = File.join(target, Path::SettingsDirectory).rstrip('/')
+            path = File.join(directory, Filename::Settings)
+
+            ensureTargetDirectory(path: directory)
+
+            unless File.realpath(directory) == directory && (!File.exists?(path) || File.realpath(path) == path)
+                raise ArgumentError.new(TargetDefaults::Unsafe)
+            end
+
+            Core::OperationGuard.publishConfiguration(path: path, configuration: readDraft(fields: fields))
+            TargetRegistry.remove(target: target, name: TargetDefaults::Draft)
+            @requestedConfiguration = nil
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def targetQuery(option)
+            target = TargetRegistry.root
+
+            case option
+            when ISM::Option::Settings::Show
+                if target != "/"
+                    fields = pendingSettings(target: target)
+                    @requestedConfiguration = fields ? readDraft(fields: fields) : currentTargetSettings
+                    executeOption(option: option)
+
+                    if fields
+                        showDraft(fields: fields)
+                    end
+
+                    return true
+                end
+            when ISM::Option::Plan::Show
+                proposal = TargetRegistry.pending
+                fields = pendingSettings(target: target)
+
+                if proposal
+                    Storage::View.proposal(fields: proposal, target: target)
+                end
+
+                if fields
+                    showDraft(fields: fields)
+                end
+
+                if target != "/" && (proposal || !targetMounted?)
+                    showProfile(target: target)
+                    return true
+                end
+
+                if fields && (!Dir.exists?(File.join(target, Path::SoftwaresDirectory)) || Dir.empty?(File.join(target, Path::SoftwaresDirectory)))
+                    return true
+                end
+            when ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show, ISM::Option::Port::Search
+                if offlineTarget?
+                    useProfile(target: target, create: false)
+                end
+            end
+
+            false
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def targetCommand(option)
+            if {ISM::Option::Settings::Default::LongText, ISM::Option::Settings::Default::ShortText}.includes?(ARGV.first?)
+                case ARGV[1]?
+                when ISM::Option::Settings::System::Default::LongText, ISM::Option::Settings::System::Default::ShortText
+                    executeOption(option: option)
+                    return true
+                when ISM::Option::Settings::Chroot::Default::LongText, ISM::Option::Settings::Chroot::Default::ShortText
+                    configureTarget(option: option)
+                    return true
+                end
+            end
+
+            target = TargetRegistry.root
+
+            case option
+            when ISM::Option::Plan::Clean
+                if target != "/" && !targetMounted? && !TargetRegistry.read(target: target, name: TargetDefaults::ActiveFile)
+                    Core::Notification.noCleaningRequired
+                    return true
+                end
+            when ISM::Option::Plan::Resolve
+                if target != "/" && (TargetRegistry.pending || pendingSettings(target: target) || profilePending?(target: target))
+                    return resolveTarget(target: target)
+                end
+            when ISM::Option::Port::Open, ISM::Option::Port::Close, ISM::Option::Port::Synchronize,
+                 ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault
+                if offlineTarget?
+                    useProfile(target: target, create: true)
+
+                    case option
+                    when ISM::Option::Port::Open, ISM::Option::Port::Close, ISM::Option::Port::Synchronize
+                        loadPortsDatabase
+                    else
+                        requirePorts
+                        loadSoftwareDatabase
+                    end
+
+                    executeOption(option: option)
+                    return true
+                end
+            end
+
+            false
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        @reviewedPackages : Array(String)?
+        @resolutionDraft : Hash(String, String)?
+
+        private def offlineTarget?
+            TargetRegistry.root != "/" && (!!TargetRegistry.pending || !targetMounted?)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def profileRoot(target)
+            File.join(File.dirname(Settings.filePath), TargetDefaults::Targets, Digest::SHA256.hexdigest(target)) + "/"
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def profileEntries(root, directory)
+            path = File.join(root, directory)
+
+            if Dir.exists?(path)
+                return Dir.children(path).select { |name| name.ends_with?(".inf") }.sort
+            end
+
+            [] of String
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def profilePending?(target)
+            root = profileRoot(target: target)
+
+            !profileEntries(root: root, directory: Path::PortsDirectory).empty? || !profileEntries(root: root, directory: Path::SettingsComponentsDirectory).empty?
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def showProfile(target)
+            root = profileRoot(target: target)
+            ports = profileEntries(root: root, directory: Path::PortsDirectory)
+            selections = profileEntries(root: root, directory: Path::SettingsComponentsDirectory)
+
+            unless ports.empty?
+                Core::Display.heading(text: TargetDefaults::Repositories)
+
+                ports.each do |entry|
+                    puts "    #{Storage::View.safe(value: entry.rchop(".inf")).colorize(Core::Colour::Default::Green)}"
+                end
+            end
+
+            unless selections.empty?
+                Core::Display.heading(text: TargetDefaults::Choices)
+
+                selections.each do |entry|
+                    values = File.read_lines(File.join(root, Path::SettingsComponentsDirectory, entry)).join(", ")
+                    Core::Display.field(label: Storage::View.safe(value: entry.rchop(".inf")), value: Storage::View.safe(value: values), colour: Core::Colour::Default::Green)
+                end
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def useProfile(target, create)
+            root = profileRoot(target: target)
+            draft = pendingSettings(target: target)
+
+            if create
+                Settings.loadConfiguration
+                TargetDefaults::ProfileDirectories.each do |directory|
+                    path = File.join(root, directory).rstrip('/')
+                    Dir.mkdir_p(path: path, mode: TargetDefaults::PrivateMode)
+
+                    unless File.realpath(path) == path && File.info(path).owner_id == LibC.geteuid.to_s
+                        raise ArgumentError.new(TargetDefaults::Unsafe)
+                    end
+                end
+            end
+
+            @planningRoot = target
+            @settings = @settings.forPlanning(root: root)
+            @requestedConfiguration = draft ? readDraft(fields: draft) : Settings.new
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def ensureTargetDirectory(path)
+            unless File.info?(path, follow_symlinks: false)
+                ensureTargetDirectory(path: File.dirname(path))
+                Dir.mkdir(path: path)
+            end
+
+            unless Dir.exists?(path) && File.realpath(path) == path
+                raise ArgumentError.new(TargetDefaults::Unsafe)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def copyProfile(source, destination)
+            information = File.info(source, follow_symlinks: false)
+
+            if information.directory?
+                Dir.mkdir(path: destination)
+
+                Dir.each_child(source) do |entry|
+                    copyProfile(source: File.join(source, entry), destination: File.join(destination, entry))
+                end
+            elsif information.file?
+                FileUtils.cp(src_path: source, dest: destination)
+                File.chmod(destination, information.permissions.value & 0o755)
+            else
+                raise ArgumentError.new(TargetDefaults::Unsafe)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def transferProfile(target)
+            root = profileRoot(target: target)
+
+            TargetRegistry.verify(target: target)
+
+            TargetDefaults::TransferDirectories.each do |directory|
+                source = File.join(root, directory).rstrip('/')
+                destination = File.join(target, directory).rstrip('/')
+
+                unless Dir.exists?(source) && !Dir.empty?(source)
+                    next
+                end
+
+                parent = File.dirname(destination)
+
+                ensureTargetDirectory(path: parent)
+
+                unless File.realpath(parent) == parent && File.realpath(source) == source && !File.info?(destination, follow_symlinks: false)
+                    raise ArgumentError.new(TargetDefaults::Unsafe)
+                end
+
+                temporary = File.join(parent, ".#{Random::Secure.hex(16)}")
+
+                copyProfile(source: source, destination: temporary)
+                File.rename(temporary, destination)
+            end
+
+            FileUtils.rm_r(path: root.rstrip('/'))
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def resolveTarget(target)
+            fields = pendingSettings(target: target)
+            proposal = TargetRegistry.pending
+            profile = profilePending?(target: target)
+            components = !profileEntries(root: profileRoot(target: target), directory: Path::SettingsComponentsDirectory).empty?
+
+            if fields
+                showDraft(fields: fields)
+
+                unless TargetRegistry.registration(target: target) == fields[TargetDefaults::Registration] && currentTargetSettings.toData == fields[TargetDefaults::Baseline]
+                    raise ArgumentError.new(TargetDefaults::Edited)
+                end
+            end
+
+            if profile
+                showProfile(target: target)
+
+                unless proposal
+                    raise ArgumentError.new(TargetDefaults::NoTarget)
+                end
+
+                if components
+                    useProfile(target: target, create: true)
+                    requirePorts
+                    loadSoftwareDatabase
+                    resolvePlan(update: false)
+                    @planningRoot = nil
+                    @settings = Settings.loadConfiguration(createMissing: false)
+                    @requestedConfiguration = nil
+                    @requestedSoftwares.clear
+                    @ports.clear
+                end
+            end
+
+            if proposal
+                unless proposal == TargetRegistry.pending && Storage::Transaction.resolve
+                    return true
+                end
+            else
+                TargetRegistry.verify(target: target)
+                if fields && Dir.exists?(File.join(target, Path::SoftwaresDirectory))
+                    @requestedConfiguration = readDraft(fields: fields)
+                    loadSoftwareDatabase
+
+                    unless @registry.changes.empty?
+                        @resolutionDraft = fields
+                        return false
+                    end
+                end
+
+                Storage::View.ask(text: TargetDefaults::ApplySettings)
+
+                unless getUserAgreement
+                    return true
+                end
+            end
+
+            if profile
+                transferProfile(target: target)
+            end
+
+            if fields
+                TargetRegistry.verify(target: target)
+                applyDraft(target: target, fields: fields)
+            end
+
+            !components
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+    end
+end
