@@ -93,6 +93,14 @@ module ISM
             end
 
             def self.register(target, configuring = false)
+                candidate = target.rstrip('/')
+
+                if configuring && Default::Child.matches?(candidate)
+                    unless Target.prepare(path: candidate)
+                        return nil
+                    end
+                end
+
                 root = Discovery.canonical(path: target)
 
                 if read(target: root, name: Default::Journal) || read(target: root, name: Default::PendingFile)
@@ -197,6 +205,12 @@ module ISM
                 disk = Discovery.select(path: args.first)
                 options = args[1..]
                 layout = Layout.new.parse(args: options, capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"))
+
+                if Default::Child.matches?(target)
+                    unless Target.prepare(path: target)
+                        return
+                    end
+                end
 
                 View.plan(disk: disk, layout: layout, target: target)
 

@@ -32,10 +32,53 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.directory(path, info, parent = false)
+                Display.heading(text: Default::DirectoryHeading)
+
+                if parent
+                    Display.field(label: Default::UnsafeParent, value: path, colour: Paint::Purple)
+                else
+                    Display.field(label: "Target", value: path, colour: Paint::Purple)
+                    Display.field(label: "Status", value: info ? Default::Vacant : Default::Absent, colour: Paint::Amber)
+                end
+
+                puts
+
+                if info
+                    user = System::User.find_by?(id: info.owner_id).try(&.username) || info.owner_id
+                    group = System::Group.find_by?(id: info.group_id).try(&.name) || info.group_id
+                    owner = safe(value: "#{user}:#{group}")
+                    mode = Default::ModeText % info.permissions.value
+
+                    if parent
+                        Display.field(label: Default::Ownership, value: owner, colour: Paint::Green)
+                        Display.field(label: Default::Permissions, value: mode, colour: Paint::SoftRed)
+                        puts
+                        puts Default::ParentNotice
+                        return
+                    end
+
+                    puts Default::Comparison
+                    puts "    #{Default::Ownership.ljust(16)}#{owner.ljust(24).colorize(Paint::Green)}#{Default::RootOwner.colorize(Paint::Green)}"
+                    puts "    #{Default::Permissions.ljust(16)}#{mode.ljust(24).colorize(Paint::SoftRed)}#{(Default::ModeText % Default::Mode).colorize(Paint::SoftRed)}"
+                    puts
+                    puts Default::RepairNotice % path.colorize(Paint::Purple)
+                    ask(text: Default::RepairDirectory, warning: true)
+                else
+                    Display.field(label: Default::Ownership, value: Default::RootOwner, colour: Paint::Green)
+                    Display.field(label: Default::Permissions, value: Default::ModeText % Default::Mode, colour: Paint::SoftRed)
+                    puts
+                    puts Default::CreateNotice
+                    ask(text: Default::CreateDirectory)
+                end
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
             def self.device(item)
-                Display.field(label: "Device", value: safe(value: item["path"]), colour: :light_blue)
+                Display.field(label: "Device", value: safe(value: item["path"]), colour: Paint::Purple)
                 Display.field(label: "Model", value: safe(value: item["model"]), colour: :white)
-                Display.field(label: "Identity", value: safe(value: item["serial"].to_s.presence || item["wwn"]), colour: Paint::Red)
+                Display.field(label: "Identity", value: safe(value: item["serial"].to_s.presence || item["wwn"]), colour: Paint::SoftRed)
                 Display.field(label: "Size", value: amount(bytes: item["size"].as_i64), colour: :light_yellow)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -43,7 +86,7 @@ module ISM
 
             def self.plan(disk, layout, target)
                 Display.heading(text: "Storage plan")
-                Display.field(label: "Target", value: target, colour: :light_blue)
+                Display.field(label: "Target", value: target, colour: Paint::Purple)
                 device(item: disk)
                 Display.field(label: "Boot", value: layout.boot + Default::Table, colour: Paint::Amber)
                 Display.field(label: "Existing data", value: layout.sanitise ? "Sanitise" : layout.wipe ? "Reinitialise" : "Preserve", colour: Paint::Amber)
@@ -52,7 +95,7 @@ module ISM
                     puts "    Existing partitions and their data will be lost".colorize(:red)
 
                     Discovery.nodes(item: disk).each do |node|
-                        puts "    #{safe(value: node["path"]).ljust(22).colorize(:light_blue)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).colorize(:light_yellow)}"
+                        puts "    #{safe(value: node["path"]).ljust(22).colorize(Paint::Purple)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).colorize(:light_yellow)}"
                     end
                 end
 
@@ -72,8 +115,8 @@ module ISM
                 layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: capacity, efi: fields["boot"] == Default::AutomaticEfi)
 
                 Display.heading(text: Default::PendingTitle)
-                Display.field(label: "Target", value: target, colour: :light_blue)
-                print "    #{"Device".ljust(16).colorize(Paint::White)}#{path.colorize(:light_blue)}"
+                Display.field(label: "Target", value: target, colour: Paint::Purple)
+                print "    #{"Device".ljust(16).colorize(Paint::White)}#{path.colorize(Paint::Purple)}"
                 puts "    #{model[0, 25].colorize(Paint::White)}    #{amount(bytes: capacity).colorize(:light_yellow)}"
                 Display.field(label: Default::PlannedAction, value: layout.wipe ? Default::Reinitialise : Default::PrepareDisk, colour: Paint::Amber)
                 Display.field(label: "Boot", value: layout.boot + Default::Table, colour: Paint::Amber)
@@ -111,7 +154,7 @@ module ISM
 
             def self.differences(target, expected, actual)
                 Display.heading(text: actual.empty? ? Default::Recovery : Default::Changed)
-                Display.field(label: "Target", value: target, colour: :light_blue)
+                Display.field(label: "Target", value: target, colour: Paint::Purple)
 
                 (expected.keys | actual.keys).sort.each do |point|
                     if expected[point]? == actual[point]?
@@ -122,13 +165,13 @@ module ISM
                         fs, _, uuid = Array(String).from_json(value)
                         state = actual.has_key?(point) ? "Expected" : "Missing"
 
-                        puts "    #{state.ljust(10).colorize(Paint::Amber)}#{point.ljust(15).colorize(Paint::Purple)}#{safe(value: fs).ljust(9).colorize(:green)}#{safe(value: uuid).colorize(Paint::Red)}"
+                        puts "    #{state.ljust(10).colorize(Paint::Amber)}#{point.ljust(15).colorize(Paint::Purple)}#{safe(value: fs).ljust(9).colorize(:green)}#{safe(value: uuid).colorize(Paint::SoftRed)}"
                     end
 
                     if value = actual[point]?
                         fs, _, uuid = Array(String).from_json(value)
 
-                        puts "    #{"Mounted".ljust(10).colorize(Paint::Red)}#{point.ljust(15).colorize(Paint::Purple)}#{safe(value: fs).ljust(9).colorize(:green)}#{safe(value: uuid).colorize(Paint::Red)}"
+                        puts "    #{"Mounted".ljust(10).colorize(Paint::Red)}#{point.ljust(15).colorize(Paint::Purple)}#{safe(value: fs).ljust(9).colorize(:green)}#{safe(value: uuid).colorize(Paint::SoftRed)}"
                     end
                 end
             rescue ismFailure
@@ -150,12 +193,12 @@ module ISM
 
             def self.register(target, mounts, replacing = false)
                 Display.heading(text: "Existing storage")
-                Display.field(label: "Target", value: target, colour: :light_blue)
+                Display.field(label: "Target", value: target, colour: Paint::Purple)
 
                 mounts.each do |point, value|
                     fs, _, id = Array(String).from_json(value)
 
-                    puts "    #{point.ljust(16).colorize(Paint::Purple)}#{safe(value: fs).ljust(10).colorize(:green)}#{safe(value: id).colorize(Paint::Red)}"
+                    puts "    #{point.ljust(16).colorize(Paint::Purple)}#{safe(value: fs).ljust(10).colorize(:green)}#{safe(value: id).colorize(Paint::SoftRed)}"
                 end
 
                 puts "\n    Existing files and partitions will stay unchanged."
@@ -169,7 +212,7 @@ module ISM
                 disks = Discovery.inventory
 
                 Display.heading(text: "Storage")
-                Display.field(label: "Target", value: target, colour: :light_blue)
+                Display.field(label: "Target", value: target, colour: Paint::Purple)
 
                 if Registry.read(target: target, name: Default::Journal)
                     Display.field(label: "Status", value: "Interrupted transaction", colour: Paint::Red)
@@ -194,7 +237,7 @@ module ISM
                     Discovery.nodes(item: item).each do |node|
                         points = node["mountpoints"].as_a.map { |v| safe(value: v) }.join(", ")
 
-                        puts "    #{safe(value: node["path"]).ljust(22).colorize(:light_blue)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).ljust(14).colorize(:light_yellow)}#{points.colorize(Paint::Purple)}"
+                        puts "    #{safe(value: node["path"]).ljust(22).colorize(Paint::Purple)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).ljust(14).colorize(:light_yellow)}#{points.colorize(Paint::Purple)}"
                     end
                 else
                     puts "\n    Device              Model                     Size         Status"
@@ -205,7 +248,7 @@ module ISM
                         status = points.includes?("/") ? "System disk" : points.empty? ? "Unmounted" : "Mounted"
                         model = safe(value: item["model"]).presence || Default::UnknownModel
 
-                        puts "    #{safe(value: item["path"]).ljust(20).colorize(:light_blue)}#{model[0, 25].ljust(26)}#{amount(bytes: item["size"].as_i64).ljust(13).colorize(:light_yellow)}#{status.colorize(Paint::Amber)}"
+                        puts "    #{safe(value: item["path"]).ljust(20).colorize(Paint::Purple)}#{model[0, 25].ljust(26)}#{amount(bytes: item["size"].as_i64).ljust(13).colorize(:light_yellow)}#{status.colorize(Paint::Amber)}"
                     end
                 end
 

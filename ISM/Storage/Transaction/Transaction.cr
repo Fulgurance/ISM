@@ -21,7 +21,7 @@ module ISM
                 until current == "/"
                     info = File.info(current, follow_symlinks: false)
 
-                    unless info.directory? && info.owner_id == "0" && info.permissions.value & 0o022 == 0
+                    unless Target.protected?(info: info)
                         raise ArgumentError.new("Use a root-owned target without writable parent directories")
                     end
 
@@ -169,7 +169,7 @@ module ISM
 
                 path = disk["path"].as_s
 
-                print "    Type #{path} to confirm the disk   "
+                print "    Type #{path.colorize(Core::Colour::Default::Purple)} to confirm the disk   "
                 STDOUT.flush
 
                 unless STDIN.gets == path
@@ -408,6 +408,16 @@ module ISM
 
                 unless actual.size == mounted.size && actual.has_key?("/")
                     raise ArgumentError.new(Default::Mismatch)
+                end
+
+                # Only these volumes were freshly formatted and verified in this transaction.
+                mounted.reverse_each do |destination|
+                    point = destination.lchop(target).presence || "/"
+                    fs = Array(String).from_json(actual[point]).first
+
+                    if Default::Create.any? { |kind| kind.downcase == fs }
+                        File.chown(path: destination, uid: Core::Security::Default::Id, gid: Core::Security::Default::Id, follow_symlinks: false)
+                    end
                 end
 
                 Registry.save(target: target, name: Default::Layers, fields: Requirements.layers(layout: layout))

@@ -890,15 +890,11 @@ module ISM
             #Setter methods
 
             #   Generic
-            def setRootPath(@rootPath, initialise = true)
+            # Selection records host settings only. Installation initializes its own directories.
+            def setRootPath(@rootPath)
                 writeSystemConfiguration
-
-                if initialise
-                    Ism.loadBaseDirectories
-                end
-
-                rescue exception
-                    ISM::Error.report(exception)
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             #   Host

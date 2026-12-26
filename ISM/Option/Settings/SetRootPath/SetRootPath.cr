@@ -29,8 +29,8 @@ module ISM
                             return
                         end
 
-                        Ism.settings.setRootPath(rootPath: path, initialise: active)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.rootPath, chroot: false)
+                        Ism.settings.setRootPath(rootPath: path)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.rootPath, chroot: false, pathValue: true)
                     end
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)

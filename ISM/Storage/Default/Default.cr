@@ -1,6 +1,33 @@
 module ISM
     module Storage
         module Default
+            Parent = "/mnt"
+            Child = %r{\A/mnt/[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\z}
+            RootId = "0"
+            RootOwner = "root:root"
+            Mode = 0o755_u32
+            PrivateMode = 0o700
+            SharedWrite = 0o022
+            DirectoryFlags = LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_CLOEXEC | LibC::O_NONBLOCK | 0o200000
+            Attributes = {"system.posix_acl_access", "system.posix_acl_default"}
+            DirectoryHeading = "Installation directory"
+            UnsafeParent = "Unsafe parent"
+            Ownership = "Owner"
+            Permissions = "Permissions"
+            ModeText = "%04o"
+            CreateDirectory = "Create this directory?"
+            CreateNotice = "    Only the empty directory will be created."
+            RepairDirectory = "Update ownership and permissions?"
+            RepairNotice = "    Only %s will change. The disk will stay untouched."
+            Vacant = "Empty and unmounted"
+            Absent = "Missing"
+            Comparison = "                    Current                 Proposed"
+            ParentNotice = "    ISM will leave the parent directory unchanged."
+            ParentError = "The parent must belong to root and deny writes by group and others."
+            Restricted = "Automatic setup requires an empty unmounted directory owned by you, root or ism directly under /mnt."
+            CheckFailed = "Directory changed or unavailable. Check the target and retry."
+            CustomAccess = "Review the directory ACL or special permissions manually."
+            TerminalRequired = "An interactive terminal is required to confirm directory changes."
             State = "/var/lib/ism-storage"
             GiB = 1_i64 << 30
             MiB = 1_i64 << 20

@@ -169,12 +169,17 @@ module ISM
             end
 
             def self.vacant(target)
-                target.starts_with?("/mnt/") && canonical(path: target) == target && Dir.empty?(target) &&
-                    File.read(Default::Mounts).lines.none? do |line|
-                        path = line.split[4]
+                target.starts_with?(Default::Parent + "/") && canonical(path: target) == target && Dir.empty?(target) && !mounted(target: target)
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
 
-                        path == target || path.starts_with?(target + "/")
-                    end
+            def self.mounted(target)
+                File.read(Default::Mounts).lines.any? do |line|
+                    path = line.split[4]
+
+                    path == target || path.starts_with?(target + "/")
+                end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

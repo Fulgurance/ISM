@@ -213,7 +213,7 @@ module ISM::Core::Interface
     ISM::Error.propagate(ismFailure)
   end
 
-  def self.setting(*, label, previous, current, chroot : Bool)
+  def self.setting(*, label, previous, current, chroot : Bool, pathValue = false)
     heading = Default::Setting
 
     if chroot
@@ -221,17 +221,20 @@ module ISM::Core::Interface
     end
 
     Display.heading(text: heading)
+
     before = settingText(value: previous)
     after = settingText(value: current)
+    oldColour = pathValue ? Paint::Purple : Paint::DarkGray
+    newColour = pathValue ? Paint::Purple : Paint::Green
 
     if previous == current
-      field(label: label, value: after, colour: Paint::Green)
+      field(label: label, value: after, colour: newColour)
       paragraph(text: Default::Same)
     elsif size(text: before) + size(text: after) + Default::ChangeWidth + Default::Margin.size + Default::Arrow.size > width
-      field(label: label, value: before, colour: Paint::DarkGray)
-      field(label: Default::Changed, value: after, colour: Paint::Green)
+      field(label: label, value: before, colour: oldColour)
+      field(label: Default::Changed, value: after, colour: newColour)
     else
-      colour = Paint::Green
+      colour = newColour
 
       if current == false
         colour = Paint::SoftRed
@@ -242,7 +245,8 @@ module ISM::Core::Interface
       if Terminal.supportsUnicode
         arrow = Default::Arrow
       end
-      puts Default::Margin + label.ljust(Default::ChangeWidth) + before.colorize(Paint::DarkGray).to_s + arrow + after.colorize(colour).to_s
+
+      puts Default::Margin + label.ljust(Default::ChangeWidth) + before.colorize(oldColour).to_s + arrow + after.colorize(colour).to_s
     end
 
     puts

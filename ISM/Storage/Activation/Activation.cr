@@ -52,7 +52,7 @@ module ISM
                 actions.each do |path, point, fs|
                     opts = options(fs: fs, value: expected[point])
 
-                    puts "    #{path.colorize(:light_blue)}    #{point.colorize(Core::Colour::Default::Purple)}    #{fs.colorize(:green)}    #{opts}"
+                    puts "    #{path.colorize(Core::Colour::Default::Purple)}    #{point.colorize(Core::Colour::Default::Purple)}    #{fs.colorize(:green)}    #{opts}"
                 end
 
                 View.ask(text: "Mount the registered filesystems?")
@@ -89,6 +89,8 @@ module ISM
             def self.activate(target, expected, actions)
                 mounted = [] of String
                 complete = false
+                managed = Registry.read(target: target, name: Default::Layers)
+                service = Core::Security::Default::Id.to_s
 
                 actions.each do |path, point, fs|
                     dest = File.join(target, point).rstrip('/')
@@ -97,8 +99,16 @@ module ISM
                     until parent == "/"
                         info = File.info(parent, follow_symlinks: false)
 
-                        unless info.directory? && info.owner_id == "0" && info.permissions.value & 0o022 == 0
-                            raise ArgumentError.new(Default::Unsafe)
+                        unless Target.protected?(info: info)
+                            pointInTarget = parent.lchop(target).presence || "/"
+                            identity = expected[pointInTarget]?
+
+                            unless managed && identity && (parent == target || parent.starts_with?(target + "/")) &&
+                                   info.directory? && info.owner_id == service && info.group_id == service &&
+                                   (info.permissions.value & Default::SharedWrite).zero? &&
+                                   Discovery.mounts(root: target)[pointInTarget]? == identity
+                                raise ArgumentError.new(Default::Unsafe)
+                            end
                         end
 
                         parent = File.dirname(parent)

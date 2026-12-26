@@ -190,7 +190,12 @@ module ISM
                 raise IO::Error.new(Software::SecurityMetadata::MountGuard::Default::ProtectedDestination % root)
             end
 
+            Core::Security.runAsSuperUser(propagate: true) do
+                Storage::Target.finishBootstrap(root: root, guard: mountGuard)
+            end
+
             mountGuard.reportSweepExclusions
+
             mountExclusions = mountGuard.sweepExclusions.map do |path|
                 relativePath = ".#{path.lchop(root)}"
                 pattern = relativePath.gsub(/[\\*?\[\]]/) { |character| "\\#{character}" }
