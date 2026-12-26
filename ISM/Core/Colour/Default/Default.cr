@@ -25,6 +25,8 @@ module ISM
                 ErrorDetails = SoftRed
                 FileExtension = SoftRed
                 MessageBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(80, 80, 80), indexed: 239, basic: :blue)
+                FrameTitle = :light_green
+                FrameTitleBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(red: 42, green: 70, blue: 73), indexed: 238, basic: :dark_gray)
                 BuildOutputBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(27, 48, 52), indexed: 235, basic: :blue)
                 InstallationBandBackground = Colour.selectColour(rgb: Colorize::ColorRGB.new(36, 64, 60), indexed: 23, basic: :green)
 

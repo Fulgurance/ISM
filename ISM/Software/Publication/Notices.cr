@@ -52,6 +52,7 @@ module ISM
                 lines = software.resources[Default::Notices]? || return [] of String
                 result = [] of String
                 title = ""
+                frameTitle = ""
                 code = false
 
                 lines.each do |line|
@@ -86,11 +87,22 @@ module ISM
                         end
 
                         result << "    " + label.ljust(16).colorize(Default::NoticeLabel).to_s + highlight(text: row)
+                        frameTitle = title
                         title = ""
                     elsif line == Default::Code && title.empty? && !result.empty? && !code
                         result << ""
                         code = true
                     elsif code && line.starts_with?("        ") && line.size <= 82
+                        if !frameTitle.empty?
+                            width = Core::Notification.outputTerminalSize.first - Core::InstallationOutput::Default::ViewSideMargin * 2
+
+                            if width >= 2 && Colorize.enabled?
+                                result << Core::InstallationOutput.frameTitle(title: frameTitle, width: width)
+                            end
+
+                            frameTitle = ""
+                        end
+
                         appendCode(result: result, text: line[8..])
                     else
                         raise ArgumentError.new(Default::Invalid % software.fullName)

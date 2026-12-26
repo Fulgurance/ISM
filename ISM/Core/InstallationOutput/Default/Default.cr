@@ -8,6 +8,8 @@ module ISM
                 BuildLogPathPrefix = "Build log: %s"
                 UnexpectedInstallationEntryMessage = "The installation task reported more software entries than planned."
 
+                ViewTitle = "Installation output"
+                ViewTitleRows = 1
                 ViewRows = 10
                 ViewSideMargin = 1
                 RefreshInterval = 100.milliseconds

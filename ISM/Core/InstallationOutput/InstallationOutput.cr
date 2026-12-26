@@ -596,6 +596,16 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.frameTitle(title : String, width : Int32) : String
+                margin = " " * Default::ViewSideMargin
+                text = Terminal.padded(text: " #{title}", width: width)
+                bar = text.colorize(Colour::Default::FrameTitle).back(Colour::Default::FrameTitleBackground).bold
+
+                "#{margin}#{bar}"
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             # Draws the latest build lines with equal space on both sides of the pane.
             # Example: an 80-column terminal shows a 78-column pane.
             private def drawBuildView(columns : Int32, height : Int32)
@@ -604,7 +614,8 @@ module ISM
                 end
 
                 clearStageView(height: height)
-                rowCount = Math.min(Default::ViewRows, Math.max(height - 3, 0))
+                titleRows = Colorize.enabled? && columns >= 4 && height > 4 ? Default::ViewTitleRows : 0
+                rowCount = Math.min(Default::ViewRows, Math.max(height - 3 - titleRows, 0))
                 margin = " " * Default::ViewSideMargin
                 width = columns - Default::ViewSideMargin * 2
 
@@ -619,13 +630,19 @@ module ISM
                 end
 
                 STDOUT.puts
+
+                if titleRows > 0
+                    STDOUT.puts InstallationOutput.frameTitle(title: Default::ViewTitle, width: width)
+                end
+
                 rows.each do |line|
                     text = formatStageLine(line: line, width: width)
                     paneText = text.colorize(ISM::Core::Colour::Default::White).back(ISM::Core::Colour::Default::BuildOutputBackground)
                     STDOUT.puts "#{margin}#{paneText}"
                 end
 
-                @rowsDrawn = rows.size
+                @rowsDrawn = rows.size + titleRows
+
                 STDOUT.flush
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -663,7 +680,7 @@ module ISM
             end
 
             # Closes the shaded pane from the bottom up and leaves the cursor at its first row.
-            # Example: ten visible rows disappear in at most 350 milliseconds.
+            # Example: the title disappears after the last output line.
             private def animateStageClose
                 loop do
                     _, height = Notification.outputTerminalSize
