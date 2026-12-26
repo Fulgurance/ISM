@@ -79,7 +79,9 @@ module ISM
             TargetDifference = "Target %s | Check %s | Expected %s | Detected %s"
             MountFlags = %w(nodev noexec nosuid nosymfollow)
             MountOptions = {"vfat" => "umask=0077", "ext4" => "defaults", "btrfs" => "subvolid=5"}
-            SoftwareChanged = "The software list changed after confirmation. Review the plan again."
+            ProfileChanged = "Installation files changed in %s. Review the plan again."
+            ChoicesChanged = "Component selections changed. Review the plan again."
+            TargetInventoryChanged = "The newly prepared target already contains installed software. Review the plan again."
             DiskChanged = "The physical disk identity changed"
             GeometryChanged = "The partition layout changed"
             SignaturesChanged = "Filesystem signatures changed"

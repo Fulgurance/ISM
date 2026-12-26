@@ -241,7 +241,132 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        @reviewedPackages : Array(String)?
+        @preparedSelections = Hash(String, Array(String)).new
+        @preparedFiles = Hash(String, String).new
+        @preparedHost : String?
+        @preparedSettings : String?
+        @preparedTarget : String?
+        @preparedLayers = Hash(String, String).new
+
+        # Match the file modes retained by copyProfile. Empty transfer directories
+        # may be created by target initialisation instead of the transfer.
+        private def profileDigest(path : String) : String
+            info = File.info(path: path, follow_symlinks: false)
+
+            if info.file?
+                return {info.permissions.value & TargetDefaults::Mode, Digest::SHA256.new.file(path).hexfinal}.to_json
+            end
+
+            unless info.directory?
+                raise ArgumentError.new(TargetDefaults::Unsafe)
+            end
+
+            entries = Dir.children(path).sort.map do |entry|
+                {entry, profileDigest(path: File.join(path, entry))}
+            end
+
+            Digest::SHA256.hexdigest(entries.to_json)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def profileEvidence(root : String)
+            files = Hash(String, String).new
+
+            TargetDefaults::TransferDirectories.each do |directory|
+                path = File.join(root, directory).rstrip('/')
+
+                if File.info?(path, follow_symlinks: false)
+                    files[directory] = profileDigest(path: path)
+                else
+                    files[directory] = Digest::SHA256.hexdigest(([] of String).to_json)
+                end
+            end
+
+            trust = File.join(File.dirname(Settings.filePath), Core::Security::Assessment::Default::TrustFile)
+
+            if File.info?(trust, follow_symlinks: false)
+                files[trust] = profileDigest(path: trust)
+            end
+
+            files
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def verifyProfileEvidence(root : String)
+            actual = profileEvidence(root: root)
+
+            (@preparedFiles.keys | actual.keys).each do |directory|
+                unless @preparedFiles[directory]? == actual[directory]?
+                    raise ArgumentError.new(TargetDefaults::ProfileChanged % directory)
+                end
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def verifyPendingProfile
+            if @preparedPlan
+                target = TargetRegistry.root
+
+                unless target == @preparedTarget && Settings.loadConfiguration(createMissing: false).toData == @preparedHost
+                    raise ArgumentError.new(TargetDefaults::Edited)
+                end
+
+                draft = pendingSettings(target: target)
+                requested = draft ? readDraft(fields: draft) : Settings.new
+
+                unless requested.toData == @preparedSettings
+                    raise ArgumentError.new(TargetDefaults::Edited)
+                end
+
+                verifyProfileEvidence(root: profileRoot(target: target))
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def verifyPreparedPlan
+            target = TargetRegistry.root
+
+            TargetRegistry.verify(target: target)
+
+            unless target == @preparedTarget && @settings.toData == @preparedHost && currentTargetSettings.toData == @preparedSettings
+                raise ArgumentError.new(TargetDefaults::Edited)
+            end
+
+            unless @installedSoftwares.empty?
+                raise ArgumentError.new(TargetDefaults::TargetInventoryChanged)
+            end
+
+            verifyProfileEvidence(root: target)
+
+            current = reviewedSelections
+
+            unless current == @preparedSelections && TargetRegistry.read(target: target, name: TargetDefaults::Layers) == @preparedLayers
+                raise ArgumentError.new(TargetDefaults::ChoicesChanged)
+            end
+
+            @securityAssessment.try &.useTransferredProfile(root: @settings.rootPath)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def reviewedSelections
+            # Mount order may differ from partition order. Preserve every other component's default.
+            current = @registry.desired
+            key = TargetDefaults::FSKey
+
+            if filesystems = current[key]?
+                current[key] = filesystems.sort
+            end
+
+            current
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         @resolutionDraft : Hash(String, String)?
 
         private def offlineTarget?
@@ -363,7 +488,7 @@ module ISM
                 end
             elsif information.file?
                 FileUtils.cp(src_path: source, dest: destination)
-                File.chmod(destination, information.permissions.value & 0o755)
+                File.chmod(destination, information.permissions.value & TargetDefaults::Mode)
             else
                 raise ArgumentError.new(TargetDefaults::Unsafe)
             end
@@ -437,8 +562,16 @@ module ISM
                     review = {fields: fields, count: count, target: target, disk: disk, layout: layout}
 
                     if components
+                        @preparedHost = @settings.toData
+                        @preparedTarget = target
+                        @preparedLayers = Storage::Requirements.layers(layout: layout)
+
                         useProfile(target: target, create: true)
                         requirePorts
+
+                        @preparedSettings = @settings.targetSecuritySettings.toData
+                        @preparedFiles = profileEvidence(root: root)
+
                         loadSoftwareDatabase
                         resolvePlan(update: false, targetReview: review)
 
@@ -446,7 +579,6 @@ module ISM
                         @settings = Settings.loadConfiguration(createMissing: false)
                         @requestedConfiguration = nil
 
-                        @requestedSoftwares.clear
                         @ports.clear
                     else
                         showTargetReview(review: review)

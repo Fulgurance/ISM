@@ -1,9 +1,8 @@
 module ISM
     class CommandLine
 
-        # Require the API by its real path so Crystal preserves its file and line numbers.
-        # Example: a failure in Software.cr keeps that filename in the task backtrace.
-        @analysedInstallers = Hash(String, Tuple(Array(String), Hash(String, String))).new
+        # The same reviewed installer moves from the planning profile to the mounted target.
+        @analysedInstallers = Hash(Tuple(String, String, String), Tuple(Array(String), Hash(String, String))).new
 
         def analyseInstallers(*, plan : Array(Software::Information), visible : Bool = true)
             @analysedInstallers.clear
@@ -18,7 +17,7 @@ module ISM
             selected.each do |software|
                 file = software.requireFilePath
                 lines, tree = progress.snapshot(software: software.fullVersionName, path: file, generated: software.languageInstaller)
-                @analysedInstallers[file] = {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
+                @analysedInstallers[{software.port, software.name, software.version}] = {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
             end
 
             progress.finish
@@ -116,7 +115,7 @@ module ISM
                     next
                 end
 
-                fileContent, checksums = @analysedInstallers.fetch(software.requireFilePath) do
+                fileContent, checksums = @analysedInstallers.fetch({software.port, software.name, software.version}) do
                     lines = software.languageInstaller || PatchInformation.readRegular(path: software.requireFilePath).lines
                     tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: lines, generated: !software.languageClass.nil?)
                     {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}

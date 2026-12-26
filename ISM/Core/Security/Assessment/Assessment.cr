@@ -26,6 +26,13 @@ module ISM
                     @verified = Hash(Tuple(String, Array(String)), Array(PatchInformation::Applied)).new
                 end
 
+                # Keep the approved advisory decisions when the verified profile moves.
+                def useTransferredProfile(root : String)
+                    @root = root
+                rescue failure
+                    ISM::Error.propagate(failure)
+                end
+
                 # Optional administrator trust anchors live outside the downloaded ports.
                 # Each line under CATALOGUES contains a full software name, expiry date and SHA-512.
                 private def loadTrust(path : String)

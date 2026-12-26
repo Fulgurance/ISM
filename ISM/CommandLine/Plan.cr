@@ -1,5 +1,7 @@
 module ISM
   class CommandLine
+    @preparedPlan : Array(Software::Information)?
+
     def installedTargets(names)
       names.uniq.map { |name| favouriteTarget(name) }
     rescue ismFailure
@@ -103,6 +105,15 @@ module ISM
     end
 
     def resolvePlan(update : Bool, targetReview = nil)
+      if prepared = @preparedPlan
+        verifyPreparedPlan
+
+        @preparedPlan = nil
+
+        installResolvedPlan(plan: prepared, changes: @registry.changes)
+        return
+      end
+
       beginSecurityPlanning
       installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
 
@@ -188,48 +199,45 @@ module ISM
         validateVersionChanges(plan)
         verifyTaskCleanup(plan)
         approveSecurityPlan(plan)
-        statuses = getInstallationSoftwareStatuses(plan)
 
-        unless @reviewedPackages
-          Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
-        end
+        statuses = getInstallationSoftwareStatuses(softwares: plan)
+
+        Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
       end
 
-      unless @reviewedPackages
-        if targetReview
-          showTargetReview(review: targetReview)
-        end
-
-        @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, resolving: true)
+      if targetReview
+        showTargetReview(review: targetReview)
       end
+
+      @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, resolving: true)
 
       unless plan.empty?
-        analyseInstallers(plan: plan, visible: @reviewedPackages.nil?)
+        analyseInstallers(plan: plan, visible: true)
       end
 
-      packages = plan.map(&.hiddenName)
-
       if @planningRoot
-        @reviewedPackages = packages
+        @preparedPlan = plan
+        @preparedSelections = reviewedSelections
+
         return
       end
 
-      if reviewed = @reviewedPackages
-        unless reviewed == packages
-          raise ArgumentError.new(Storage::Default::SoftwareChanged)
-        end
+      if plan.empty?
+        Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
       else
-        if plan.empty?
-          Core::Notification.printQuestion(Component::Registry::Default::Question, highlight: true)
-        else
-          Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
-        end
-
-        unless getUserAgreement
-          return
-        end
+        Core::Notification.planQuestion(statuses, Core::Notification::Default::InstallQuestion, structural: true)
       end
 
+      unless getUserAgreement
+        return
+      end
+
+      installResolvedPlan(plan: plan, changes: changes)
+    rescue failure
+      ISM::Error.propagate(failure)
+    end
+
+    private def installResolvedPlan(plan, changes)
       if fields = @resolutionDraft
         applyDraft(target: TargetRegistry.root, fields: fields)
       end
@@ -255,7 +263,7 @@ module ISM
           rebuildKernelForInstalledRequirements
         end
       else
-        startInstallationProcess(plan)
+        startInstallationProcess(neededSoftwares: plan)
         loadSystemInformationFile
         @installedSoftwares.clear
         loadInstalledSoftwareDatabase

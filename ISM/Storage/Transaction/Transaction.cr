@@ -217,6 +217,8 @@ module ISM
                     return false
                 end
 
+                Ism.verifyPendingProfile
+
                 password = ""
 
                 if layout.encryption

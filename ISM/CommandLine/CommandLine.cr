@@ -304,7 +304,7 @@ module ISM
             path = "#{@settings.rootPath}#{Path::SoftwaresDirectory}"
 
             index = CatalogueIndex.new(@settings.rootPath, writable: !@readOnly)
-            portDirectories = Dir.children(path)
+            portDirectories = Dir.children(path).sort
 
             @registry = Component::Registry.new
 
@@ -319,7 +319,7 @@ module ISM
                     next
                 end
 
-                portSoftwareDirectories = Dir.children(root).select { |entry| !entry.starts_with?(".") && Dir.exists?(File.join(root, entry)) }
+                portSoftwareDirectories = Dir.children(root).sort.select { |entry| !entry.starts_with?(".") && Dir.exists?(File.join(root, entry)) }
 
                 portSoftwareDirectories.each do |softwareDirectory|
                     versionDirectories = Dir.children("#{path}#{portDirectory}/#{softwareDirectory}")
