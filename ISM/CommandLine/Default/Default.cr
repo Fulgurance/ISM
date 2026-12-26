@@ -2,7 +2,18 @@ module ISM
     class CommandLine
         module Default
 
-            BootstrapConflict = "No compatible bootstrap release for %s (%s). Check version constraints and recorded passes."
+            BootstrapConflict = "No single release can satisfy the temporary build requirements."
+            BootstrapAvailable = "Available releases"
+            BootstrapRequired = "Required by"
+            BootstrapRecorded = "Previously built passes"
+            BootstrapAny = "Any version"
+            BootstrapFamily = "Family %s"
+            BootstrapMinimum = "%s or newer"
+            BootstrapNone = "No available release for %s"
+            BootstrapIndent = "    "
+            BootstrapDetail = "      "
+            BootstrapSeparator = "  /  "
+            BootstrapNewline = "\n"
             BootstrapScope = "Bootstrap passes must belong to the selected bootstrap provider: %s"
             BootstrapCycle = "Bootstrap release selection did not converge."
             SourceImport = /^require "\.\/(.+)"$/

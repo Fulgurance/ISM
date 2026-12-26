@@ -30,7 +30,9 @@ module ISM
 
             if !pinned && @bootstrapMembers.includes?(consumer.hiddenName)
                 if selectedVersion = @bootstrapVersions[available.fullName]?
-                    candidates.select! { |item| item.version == selectedVersion }
+                    if requirements.all? { |dependency| bootstrapApplies(dependency: dependency, version: selectedVersion) }
+                        candidates.select! { |item| item.version == selectedVersion }
+                    end
                 end
             end
 

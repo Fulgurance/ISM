@@ -21,12 +21,16 @@ module ISM
 
             branch.each do |dependency|
                 if version = @bootstrapVersions[dependency.fullName]?
+                    unless bootstrapApplies(dependency: dependency, version: version)
+                        next
+                    end
+
                     dependency.providerVersion = version
                     node.bootstrapReleases[dependency.fullName] = version
                 end
             end
 
-            unless node.passEnabled
+            if !node.passEnabled && @bootstrapVersions[node.fullName]? == node.version
                 node.options.each do |option|
                     if option.isPass
                         temporary = node.toSoftwareDependency
@@ -41,9 +45,91 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        private def bootstrapRelease(name : String, requests : Array(Software::Dependency), recorded : Array(Software::Information)) : String?
+        # An explicit family in a separate installation slot can use its own final release.
+        # A temporary pass must always use the single bootstrap release.
+        private def bootstrapApplies(dependency : Software::Dependency, version : String) : Bool
+            if dependency.passEnabled
+                return true
+            end
+
+            selector = Software::Versions::Default::Selector.match(dependency.versionDescriptor)
+
+            unless selector
+                return true
+            end
+
+            history = Software::Versions.current(port: dependency.port, name: dependency.name)
+
+            history.policy == Software::Versions::Default::Single || history.family(version: version) == selector[1]
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private alias BootstrapRequest = Tuple(Software::Information, Software::Dependency)
+
+        private def bootstrapRequirement(dependency : Software::Dependency)
+            expression = dependency.versionDescriptor
+            parts = [] of String
+
+            if selector = Software::Versions::Default::Selector.match(expression)
+                parts << Default::BootstrapFamily % selector[1]
+                expression = expression.lchop(selector[0])
+            end
+
+            if expression.starts_with?(">=") && !expression.includes?(Software::Versions::Default::Range)
+                parts << Default::BootstrapMinimum % expression.lchop(">=")
+            elsif !expression.empty?
+                parts << expression
+            elsif parts.empty?
+                parts << Default::BootstrapAny
+            end
+
+            parts.concat(dependency.options).join(Default::BootstrapSeparator)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def bootstrapReason(available, sources, recorded)
+            lines = [Default::BootstrapConflict, String.new, Default::BootstrapAvailable.colorize(Core::Colour::Default::White).to_s]
+
+            if available.versions.empty?
+                lines << Default::BootstrapIndent + Default::BootstrapNone % available.fullName
+            end
+
+            available.versions.each do |item|
+                lines << Default::BootstrapIndent + item.colouredFullVersionName
+            end
+
+            lines << String.new << Default::BootstrapRequired.colorize(Core::Colour::Default::White).to_s
+            sources.group_by { |parent, _| parent.hiddenName }.each_value do |entries|
+                parent = entries.first[0]
+                label = parent.colouredFullVersionName
+
+                if parent.passEnabled
+                    label += Default::BootstrapSeparator + parent.getEnabledPass
+                end
+
+                lines << Default::BootstrapIndent + label
+                entries.map { |_, dependency| bootstrapRequirement(dependency: dependency) }.uniq.each do |text|
+                    lines << Default::BootstrapDetail + text.colorize(Core::Colour::Default::Amber).to_s
+                end
+            end
+
+            unless recorded.empty?
+                lines << String.new << Default::BootstrapRecorded.colorize(Core::Colour::Default::White).to_s
+                recorded.each do |item|
+                    lines << Default::BootstrapIndent + item.colouredFullVersionName + Default::BootstrapSeparator + item.getEnabledPass
+                end
+            end
+
+            lines.join(Default::BootstrapNewline)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def bootstrapRelease(name : String, sources : Array(BootstrapRequest), recorded : Array(Software::Information)) : String?
+            requests = sources.map(&.[1])
             available = permitted(available: getAvailableSoftware(userEntry: name))
-            options = requests.flat_map(&.options).uniq
             pins = recorded.map(&.version).uniq
             candidates = available.versions.select { |item| item.architectures.includes?(@settings.systemTargetArchitecture) }
 
@@ -51,25 +137,31 @@ module ISM
                 return nil
             end
 
-            requests.each do |dependency|
+            constraints = requests.map do |dependency|
                 matches = Software::DependencyGraph.matches(available: available, requirement: dependency.versionDescriptor).map(&.version)
-                candidates.select! { |item| matches.includes?(item.version) }
+                approved = @securityVersions[{name, dependency.versionDescriptor, dependency.options.sort}]?
 
-                if approved = @securityVersions[{name, dependency.versionDescriptor, dependency.options.sort}]?
-                    candidates.select! { |item| item.version == approved }
-                end
+                {dependency, matches, approved}
             end
 
             candidates.select! do |item|
-                pins.all? { |pin| pin == item.version } && options.all? { |option| item.optionExist(optionName: option) }
+                required = constraints.select { |dependency, _, _| bootstrapApplies(dependency: dependency, version: item.version) }
+
+                !required.empty? && pins.all? { |pin| pin == item.version } && required.all? do |dependency, matches, approved|
+                    matches.includes?(item.version) && (!approved || approved == item.version) &&
+                        dependency.options.all? { |option| item.optionExist(optionName: option) }
+                end
             end
 
             selected = candidates.max_by?(&.versionRank)
 
             unless selected
-                constraints = requests.map(&.versionDescriptor).uniq + pins + options
-                raise BootstrapConflict.new(message: Default::BootstrapConflict % {name, constraints.join(", ")})
+                message = bootstrapReason(available: available, sources: sources, recorded: recorded)
+
+                raise BootstrapConflict.new(message: message)
             end
+
+            options = requests.select { |dependency| bootstrapApplies(dependency: dependency, version: selected.version) }.flat_map(&.options).uniq
 
             if review = @securityAssessment
                 selected = review.prefer(available: AvailableSoftware.new(versions: candidates), selected: selected, options: options)
@@ -83,7 +175,7 @@ module ISM
         private def refreshBootstrap(plan, edges) : Bool
             members = Set(String).new
             versions = Hash(String, String).new
-            requirements = Hash(String, Array(Software::Dependency)).new
+            requirements = Hash(String, Array(BootstrapRequest)).new
             boundary = nil
 
             if @settings.rootPath != "/" && !@systemInformation.crossToolchainFullyBuilt
@@ -114,7 +206,7 @@ module ISM
                             synthetic = !parent.passEnabled && dependency.passEnabled && parent.fullName == dependency.fullName
 
                             unless synthetic
-                                (requirements[dependency.fullName] ||= [] of Software::Dependency) << dependency
+                                (requirements[dependency.fullName] ||= [] of BootstrapRequest) << {parent, dependency}
                             end
 
                             target = dependency.hiddenName
@@ -127,10 +219,10 @@ module ISM
 
                     recorded = completedInstalledSoftwares.select(&.passEnabled).group_by(&.fullName)
 
-                    (requirements[owner.fullName] ||= [] of Software::Dependency) << owner.toSoftwareDependency
+                    (requirements[owner.fullName] ||= [] of BootstrapRequest) << {owner, owner.toSoftwareDependency}
 
                     requirements.each do |name, requests|
-                        if release = bootstrapRelease(name: name, requests: requests, recorded: recorded[name]? || [] of Software::Information)
+                        if release = bootstrapRelease(name: name, sources: requests, recorded: recorded[name]? || [] of Software::Information)
                             versions[name] = release
                         end
                     end
