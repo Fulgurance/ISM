@@ -96,7 +96,6 @@ module ISM
 
             PendingInstallationFilename = /\A[0-9a-f]{64}\z/
             PendingInstallationTemporaryPrefix = ".installation-"
-            InstalledRecordTemporaryPrefix = ".ism-information-"
 
             Title = "Ingenius System Manager"
             Name = "ism"

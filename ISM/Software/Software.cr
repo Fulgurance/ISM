@@ -19,6 +19,7 @@ module ISM
                  loadNeededKernelOptions, generateKernelConfiguration, buildKernel,
                  installKernel, kernelSourcesPath, to: Ism
 
+        @integrityStage : String? = nil
         @finishBootstrapSecurityMaps = false
         @removeCrossToolchain = false
         @bootstrapInstalledPaths = Array(String).new
@@ -1983,6 +1984,12 @@ module ISM
                 Storage::Registry.verify
             end
 
+            @integrityStage = Publication.transition(software: @information)
+
+            if stage = @integrityStage
+                Ism.verifyBootstrapStage(stage: stage)
+            end
+
             ISM::Core::Notification.install(@information)
 
             handleChroot = Ism.targetSystemInformation.handleChroot
@@ -2009,6 +2016,7 @@ module ISM
 
                 fileList.reject! { |entry| entry == prefix || entry.starts_with?("#{prefix}/") }
             end
+            Integrity.guard(staged: stagedRoot, files: fileList)
             Ism.registry.guardFiles(targetRoot, stagedRoot, fileList, @information.fullVersionName)
             replaced = Ism.replacedVersion(software: @information)
             previousFiles = previousInstalledFiles(replaced: replaced)
@@ -2113,7 +2121,9 @@ module ISM
 
                     if (managed || recordedFilePath.starts_with?(Configuration::Lifecycle::Default::ConfigRoot)) && previousFile &&
                        previousFile.checksum && !File.info?(finalDestination, follow_symlinks: false)
-                        deleted << previousFile
+                        missing = previousFile.clone
+                        missing.kind = Integrity::Default::Missing
+                        deleted << missing
                         sharedPaths << recordedFilePath
                         next
                     end
@@ -2280,6 +2290,11 @@ module ISM
             end
             if replaced && self.is_a?(KernelSourcesSoftware)
                 Ism.refreshKernelSelection(replaced, @information)
+            end
+
+            if stage = @integrityStage
+                Ism.verifyBootstrapStage(stage: stage, transition: true)
+                @integrityStage = nil
             end
 
             if manager = Ism.installationManager
@@ -2628,8 +2643,10 @@ module ISM
         # Remove temporary tools only after the verified final transition.
         protected def cleanCrossToolchain
             if @removeCrossToolchain
+                Ism.verifyBootstrapStage(stage: Publication::Default::Stages.last)
                 Core::Notification.runningSubProcess(Core::Notification::Default::RemoveCrossToolchainText)
                 Ism.removeCrossToolchain
+                Ism.verifyBootstrapStage(stage: Publication::Default::Stages.last, finish: true)
                 Ism.systemInformation.setCrossToolchainFullyBuilt(true)
                 @removeCrossToolchain = false
             end

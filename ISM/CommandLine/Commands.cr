@@ -177,7 +177,7 @@ module ISM
             when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
+                 ISM::Option::Security::Verify, ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
@@ -259,6 +259,10 @@ module ISM
             end
 
             case option
+            when ISM::Option::Security::Verify
+                Storage::Registry.verify
+                loadConfigurationOwners
+                Integrity.checkInventory(softwares: @installedSoftwares)
             when ISM::Option::Environment::Action
                 loadReadOnlySoftwareDatabases
             when ISM::Option::Plan::Show

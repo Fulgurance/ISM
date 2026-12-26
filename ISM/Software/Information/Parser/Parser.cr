@@ -23,7 +23,6 @@ module ISM
                                     :configurationDefaults => "CONFIGURATIONDEFAULTS",
                                     :configurationHistory => "CONFIGURATIONHISTORY",
                                     :configurationChanges => "CONFIGURATIONCHANGES",
-                                    :installedFiles => "INSTALLEDFILES",
                                     :dependencies => "DEPENDENCIES",
                                     :kernelDependencies => "KERNELDEPENDENCIES",
                                     :options => "OPTIONS",
@@ -75,7 +74,8 @@ module ISM
 
                 def self.fromInformationFile(path : String, versionFamily : String? = nil) : Information
                     path = File.expand_path(path)
-                    file = PatchInformation.readRegular(path: path).lines
+                    content = PatchInformation.readRegular(path: path)
+                    file = content.lines
 
                     currentSection = String.new
 
@@ -114,7 +114,8 @@ module ISM
                     defaultLines = Array(String).new
                     historyLines = Array(String).new
                     changeLines = Array(String).new
-                    installedFiles = Array(InstalledFile).new
+                    evidence = installed ? Integrity.authenticate(path: path, content: content) : nil
+                    installedFiles = evidence.try(&.files) || Array(InstalledFile).new
                     dependencies = Array(Dependency).new
                     kernelDependencies = Array(String).new
                     options = Array(Option).new
@@ -263,8 +264,6 @@ module ISM
                                     historyLines << line
                                 when Parser::SectionKeywords[:configurationChanges]
                                     changeLines << line
-                                when Parser::SectionKeywords[:installedFiles]
-                                    parseInstalledFile(record: strippedLine, files: installedFiles, path: path, number: index + 1)
                                 when Parser::SectionKeywords[:dependencies]
                                     # Saved dependencies are already resolved. Their indentation has no scope.
                                     unless installed
@@ -409,6 +408,10 @@ module ISM
                                             selectedDependencies,
                                             allowCodependencies)
 
+                    if evidence && evidence.installationPass != information.getEnabledPass
+                        raise IO::Error.new(Integrity::Default::Invalid % path)
+                    end
+
                     information.installedRecord = installed
                     information.conditions = baseBlock.conditions
 
@@ -487,61 +490,6 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # Reads the path, checksum and installation pass.
-                private def self.parseInstalledFile(record : String, files : Array(InstalledFile), path : String, number : Int32)
-                    document = Core::Data.new(Array(Core::Data::Line).new, path)
-
-                    if record.starts_with?("path: ")
-                        value = document.scalar(Core::Data::Line.new(record.lchop("path: "), number))
-                        files << InstalledFile.new(path: value)
-                    elsif record.starts_with?("checksum: ")
-                        file = files.last?
-
-                        if !file || file.checksum
-                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installed file checksum"})
-                        end
-
-                        file.checksum = document.scalar(Core::Data::Line.new(record.lchop("checksum: "), number))
-                    elsif record == "generatedConfiguration: true" || record == "adoptedConfiguration: true"
-                        file = files.last? || raise ArgumentError.new(Configuration::Default::Invalid)
-
-                        if file.generatedConfiguration || file.adoptedConfiguration
-                            raise ArgumentError.new(Configuration::Default::Invalid)
-                        end
-
-                        file.generatedConfiguration = record.starts_with?("generated")
-                        file.adoptedConfiguration = !file.generatedConfiguration
-                    elsif record.starts_with?("distributedChecksum: ")
-                        file = files.last?
-
-                        if !file || file.distributedChecksum
-                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, Default::UnexpectedDistributedChecksum})
-                        end
-
-                        file.distributedChecksum = document.scalar(Core::Data::Line.new(record.lchop("distributedChecksum: "), number))
-                    elsif record.starts_with?(Default::RetiredSonameField)
-                        file = files.last?
-
-                        if !file || file.retiredSoname
-                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, Default::UnexpectedRetiredSoname})
-                        end
-
-                        file.retiredSoname = document.scalar(Core::Data::Line.new(record.lchop(Default::RetiredSonameField), number))
-                    elsif record.starts_with?("installationPass: ")
-                        file = files.last?
-
-                        if !file || file.installationPass
-                            raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Unexpected installation pass"})
-                        end
-
-                        file.installationPass = document.scalar(Core::Data::Line.new(record.lchop("installationPass: "), number))
-                    else
-                        raise Core::Data::ParseError.new(Core::Data::Default::InvalidData % {path, number, "Expected an installed file path"})
-                    end
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
                 AbstractReference = /\A(Component|Implementation):([\w-]+)((?:[><=]+[0-9][\w.-]*)?)(?:\(([\w,-]+)\))?\z/
                 def self.parseDependencyDescriptor(descriptor : String) : Dependency
                     if match = AbstractReference.match(descriptor)
@@ -559,12 +507,6 @@ module ISM
                     version = descriptor.gsub("@#{port}:#{name}","").partition('(').first
 
                     return Dependency.new(port,name,version,options)
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                def self.appendLineToFile(line : String, path : String)
-                    File.write(path,"#{line}\n", mode: "a")
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end

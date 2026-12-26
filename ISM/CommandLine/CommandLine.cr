@@ -404,22 +404,18 @@ module ISM
         end
 
         private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
-            begin
-                software = Software::Information.loadConfiguration("#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}")
-                software.installedRecord = true
-                return software
-            rescue
-                return Software::Information.new
-            end
+            path = File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory, port, name, version, Filename::Information)
 
-            rescue exception
-                ISM::Error.report(exception)
+            Software::Information.loadConfiguration(path: path)
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         def loadInstalledSoftwareDatabase
             path = "#{@settings.rootPath}#{Path::InstalledSoftwaresDirectory}"
 
             portDirectories = Dir.children(path)
+            authenticated = Array(Software::Information).new
 
             portDirectories.each do |portDirectory|
                 root = File.join(path, portDirectory)
@@ -434,19 +430,25 @@ module ISM
                     versionDirectories = Dir.children(  "#{path}#{portDirectory}/#{softwareDirectory}")
 
                     versionDirectories.each do |versionDirectory|
+                        descriptor = File.join(root, softwareDirectory, versionDirectory, Filename::Information)
+
+                        if !File.exists?(descriptor) && Integrity.retired?(path: descriptor)
+                            next
+                        end
 
                         item = loadInstalledSoftware(portDirectory, softwareDirectory, versionDirectory)
 
                         if item.name.empty?
                             raise IO::Error.new("Invalid record for #{portDirectory}/#{softwareDirectory}/#{versionDirectory}")
                         end
-                        @installedSoftwares << item
 
+                        authenticated << item
                     end
-
                 end
-
             end
+
+            Integrity.checkInventory(softwares: authenticated)
+            @installedSoftwares.concat(authenticated)
 
             rescue exception
                 ISM::Error.report(exception)
@@ -564,7 +566,7 @@ module ISM
                     files = software.installedFiles.dup
                     retireObsoleteFiles(previous: previous, installedFiles: files, privileged: unlock || @settings.rootPath == "/")
                     replaceInstalledFileList(software: software, remaining: files)
-                    File.delete(previous.installedFilePath)
+                    Integrity.retire(software: previous)
                     File.delete?(Software::Configuration::Lifecycle.descriptor(previous))
                     File.delete?(File.join(File.dirname(previous.installedFilePath), Software::Configuration::Default::Map))
                     directory = File.dirname(previous.installedFilePath)
@@ -637,15 +639,15 @@ module ISM
                 ISM::Error.report(exception)
         end
 
-        # Saves installed file ownership and checksums with the package record.
-        # Example: a completed install writes its file records into Information.inf.
+        # Publish authenticated evidence before making the package visible.
         def addInstalledSoftware(softwareInformation : Software::Information,
                                  installedFiles : Array(Software::Information::InstalledFile) = Array(Software::Information::InstalledFile).new,
                                  transferredSymlinks : Set(String) = Set(String).new)
             updateInstalledRecords do
                 softwareInformation.installedFiles = retainEarlierPassFiles(software: softwareInformation, installedFiles: installedFiles)
                 @registry.record(softwareInformation)
-                softwareInformation.writeConfiguration(softwareInformation.installedFilePath)
+                Integrity.publish(software: softwareInformation)
+
                 unless softwareInformation.passEnabled
                     Software::Configuration::Lifecycle.pin(softwareInformation)
                 end
@@ -718,23 +720,32 @@ module ISM
         # Publishes a complete replacement record after removing old ownership claims.
         # Example: a failed write leaves the original Information.inf available for retry.
         private def replaceInstalledFileList(software : Software::Information, remaining : Array(Software::Information::InstalledFile))
-            recordPath = software.installedFilePath
-            temporaryPath = File.tempname(ISM::CommandLine::Default::InstalledRecordTemporaryPrefix, nil, dir: File.dirname(recordPath))
             oldFiles = software.installedFiles
+            software.installedFiles = remaining
 
-            begin
-                software.installedFiles = remaining
-                software.toInformationFile(temporaryPath)
-                File.chmod(temporaryPath, File.info(recordPath).permissions)
-                File.rename(temporaryPath, recordPath)
-            rescue exception
+            Integrity.publish(software: software)
+        rescue failure
+            if oldFiles
                 software.installedFiles = oldFiles
-                raise exception
-            ensure
-                File.delete?(temporaryPath)
             end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
+
+            ISM::Error.propagate(failure)
+        end
+
+        def verifyBootstrapStage(stage, transition = false, finish = false)
+            updateInstalledRecords do
+                Integrity.advance(softwares: @installedSoftwares, stage: stage, transition: transition, finish: finish)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def recoverIntegrity
+            updateInstalledRecords do
+                Integrity.recover
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         # Cleans only recorded entries in the offline target after SystemBase finishes.
@@ -1500,6 +1511,7 @@ module ISM
 
             updateInstalledRecords do
                 Core::Security.runAsSuperUser do
+                    Integrity.retire(software: software)
                     FileUtils.rm_r(File.dirname(software.installedFilePath))
 
                     if Dir.empty?(software.installedDirectoryPath)

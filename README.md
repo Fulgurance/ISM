@@ -527,6 +527,14 @@ These controls apply at different stages. A successful check in one stage does n
 | Configuration | ISM validates staged setting requests, tracks ownership, preserves administrator choices and checks for concurrent edits. Configuration history supports review. |
 | Recovery and diagnostics | Build checkpoints record completed work. Task recovery and diagnostic logs help locate failures. A checkpoint cannot undo publication or recover an erased disk. |
 
+### Verify installed software
+
+Run `ism security verify` to check every installed package or `ism security -v NAME` to check one. A failed check leaves the installed files untouched. Review the reported paths and the session log before reinstalling. Administrator edits to tracked configuration files can also appear here. Use `ism security audit` separately for known vulnerabilities.
+
+ISM signs each `Integrity.inf` inventory with Ed25519 using OpenSSL 3. The signature covers the digest of `Information.inf`, file contents, symbolic link targets, owners, groups and modes. The host keeps the temporary bootstrap key outside the target. After verification, ISM signs the records with a separate installation key. Keep the root-only state under `/var/lib/ism-integrity` with its installation when backing up the system.
+
+Start with a fresh installation database. Unsigned records from older builds cannot be verified. The generation check depends on the protected local state. Restoring that state together with the entire filesystem can also restore an earlier generation.
+
 **Limits.** Treat ports, compilers, build scripts and downloaded source as trusted inputs. Permitted commands can execute other code. The analyser does not provide complete process, filesystem or network isolation. Independent approval of local security fixes remains open work. Test unfamiliar recipes and storage layouts in disposable systems.
 
 

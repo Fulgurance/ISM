@@ -208,6 +208,11 @@ module ISM
                     return true
                 end
 
+                if !TargetRegistry.pending && (target == "/" || targetMounted?)
+                    Storage::Registry.verify(target: target)
+                    recoverIntegrity
+                end
+
                 if target != "/" && (TargetRegistry.pending || pendingSettings(target: target) || profilePending?(target: target))
                     return resolveTarget(target: target)
                 end

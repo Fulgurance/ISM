@@ -74,7 +74,7 @@ module ISM
         end
 
         private def bootstrapTransition
-            stage = Publication.transition(software: @information)
+            stage = @integrityStage
 
             if stage.nil? || File.realpath(rootPath) == "/"
                 return
