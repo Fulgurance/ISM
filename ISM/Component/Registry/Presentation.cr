@@ -226,7 +226,7 @@ module ISM::Component
         if selectionMode(key).automatic?
           View.field(View::Default::Action, Default::AutomaticActions)
         else
-          actions = supportsDefault?(key: key) ? Default::DefaultActions : Default::MultiAction
+          actions = acceptsDefault?(key: key) ? Default::DefaultActions : Default::MultiAction
 
           View.field(label: Default::ActionsLabel, value: actions, colour: Paint::Amber)
         end
@@ -349,6 +349,32 @@ module ISM::Component
         end
       end
       puts
+    rescue ismFailure
+      ISM::Error.propagate(ismFailure)
+    end
+
+    def componentActions(subject)
+      requested = Default::ComponentPrefix + subject
+      key = @definitions.keys.find { |entry| entry.downcase == requested.downcase }
+      actions = [Default::Show]
+
+      if !key || hidden?(key: key)
+        return nil
+      end
+
+      if Keys::Supported.has_key?(key)
+        actions << Default::Search
+      end
+
+      unless selectionMode(key: key).automatic?
+        actions << Default::Enable << Default::Disable
+
+        if acceptsDefault?(key: key)
+          actions << Default::SetDefault
+        end
+      end
+
+      actions
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

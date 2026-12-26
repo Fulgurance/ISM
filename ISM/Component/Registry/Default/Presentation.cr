@@ -1,6 +1,7 @@
 module ISM::Component
   class Registry
     module Default
+      Show               = "show"
       Search             = "search"
       Unknown            = "Unknown %s %s"
       UnknownValue       = "Unknown selection %s. Use ism component %s search with a keyword."

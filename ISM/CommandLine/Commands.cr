@@ -25,7 +25,7 @@ module ISM
             Dir.cd("/")
         end
 
-        # Recognise help before acquiring privileges or loading the catalogue.
+        # Component help uses the read-only target profile to discover supported actions.
         # Example: "help plan clean" must never execute the cleanup action.
         def operationOption(arguments : Array(String)) : CommandLine::Option?
             command = arguments.first?
@@ -50,6 +50,10 @@ module ISM
                     action = arguments[index + 1]?
 
                     unless action
+                        if parent.is_a?(ISM::Option::Component)
+                            return ISM::Option::Component::Show.new(parent: parent, subject: argument)
+                        end
+
                         parent.showSubjectHelp(subject: argument)
                         return nil
                     end
@@ -58,11 +62,20 @@ module ISM
 
                     unless option
                         Core::Notification.unknownArgumentError(action)
+
+                        if parent.is_a?(ISM::Option::Component)
+                            return ISM::Option::Component::Show.new(parent: parent, subject: argument, invalid: true)
+                        end
+
                         parent.showSubjectHelp(subject: argument)
                         exitProgram(code: Core::ExitCode::InvalidArgument)
                     end
 
                     if explicitHelp || arguments.size - index - 1 < option.minimumArguments
+                        if parent.is_a?(ISM::Option::Component)
+                            return ISM::Option::Component::Show.new(parent: parent, subject: argument, selected: option)
+                        end
+
                         parent.showSubjectHelp(subject: argument, selected: option)
                         return nil
                     end
@@ -237,6 +250,11 @@ module ISM
             end
 
             if targetQuery(option: option)
+                return
+            end
+
+            if option.is_a?(ISM::Option::Component::Show) && option.contextual?
+                option.showContext(root: @settings.rootPath)
                 return
             end
 

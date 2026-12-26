@@ -333,6 +333,14 @@ module ISM
         ISM::Error.propagate(ismFailure)
       end
 
+      private def acceptsDefault?(key)
+        mode = selectionMode(key: key)
+
+        mode.single? || (mode.multiple? && supportsDefault?(key: key))
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
       def change(key, action, query)
         if hidden?(key: key)
           raise ArgumentError.new("Component selection is managed internally")
@@ -375,7 +383,7 @@ module ISM
             raise SelectionError.new(Default::ChangeDefault % name, inspectAction)
           end
         when Default::SetDefault
-          unless supportsDefault?(key: key)
+          unless acceptsDefault?(key: key)
             raise SelectionError.new(Default::NoDefault % name, inspectAction)
           end
 

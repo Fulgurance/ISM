@@ -29,9 +29,16 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def showSubjectHelp(subject : String, selected : Option? = nil)
+            def showSubjectHelp(subject : String, selected : Option? = nil, allowed : Array(String)? = nil)
                 name = Core::Display.safe(text: subject)
-                actions = selected ? [selected] : @options.select(&.subjectFirst)
+                actions = @options.select { |entry| entry.subjectFirst && (!allowed || allowed.includes?(entry.longText)) }
+
+                if selected && actions.includes?(selected)
+                    actions = [selected]
+                else
+                    selected = nil
+                end
+
                 width = actions.max_of(&.shortText.size) + Default::Padding.size
 
                 Core::Display.heading(text: Default::SubjectHeading % {@longText.capitalize, name[0, Default::SubjectWidth]})

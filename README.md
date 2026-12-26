@@ -125,6 +125,8 @@ ism plan show
 ism plan resolve
 ```
 
+For a manual component with a single slot, `setdefault` and `enable` select the same value. For example, `ism component timezone setdefault europe/london` selects `Europe/London`. Run `ism component timezone` to see the actions supported by the current target.
+
 For components declaring `DEFAULT` as `true`, the first enabled choice becomes the default. Use `setdefault` to enable an available choice and make it the default in one step. Components that allow multiple choices keep the previous default enabled. If all slots are occupied, disable a choice before adding another. Shell records ISM’s preference and leaves account login shells unchanged. Language controls the default locale. Repeating a choice leaves the settings file untouched.
 
 ![Preview of enabling a component and choosing a default](Documentation/README/Components.gif)

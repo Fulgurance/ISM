@@ -2,6 +2,8 @@ module ISM
     module Option
         class Component
             module Default
+                PortKind = "Port"
+                TypeField = "TYPE"
                 Kind = "Component"
                 Short = "-c"
                 Name = "component"
@@ -25,7 +27,7 @@ module ISM
                 SearchUsage = "ism component [name] search [query]"
                 SearchExample = "ism component Language search english"
                 Heading = "Components"
-                SetDefaultDescription = "Enable a choice and make it the default."
+                SetDefaultDescription = "Select the sole choice or enable a preferred choice."
                 SetDefaultUsage = "ism component [name] setDefault [value]"
                 SetDefaultExample = "ism component Language setDefault English/UK"
                 Enable = "enable"
