@@ -228,7 +228,7 @@ module ISM::Component
         else
           actions = supportsDefault?(key: key) ? Default::DefaultActions : Default::MultiAction
 
-          View.field(label: Default::ActionsLabel, value: actions, colour: Paint::Green)
+          View.field(label: Default::ActionsLabel, value: actions, colour: Paint::Amber)
         end
       else
         label = Default::Providers
