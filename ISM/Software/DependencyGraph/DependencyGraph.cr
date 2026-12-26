@@ -22,7 +22,7 @@ module ISM
 
             # Never evaluate a version expression supplied by a graph.
             def self.matches(available : AvailableSoftware, requirement : String)
-                if available.versions.empty? || requirement.empty? || requirement == ">=0.0.0"
+                if available.versions.empty? || requirement.empty?
                     return available.versions
                 elsif requirement.starts_with?('[') || requirement.includes?('>') || requirement.includes?('<')
                     return available.getVersionsByCondition(condition: requirement)

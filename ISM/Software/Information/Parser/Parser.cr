@@ -56,7 +56,7 @@ module ISM
                 OptionsFilter = /(\([\w.-]*(,[\w.-]*)*\))?/
                 DependencyFilter = /\A@[\w-]+:[\w-]+\z/
                 DependencyVersionFilter = /\A@[\w-]+:[\w-]+(?:\[[\w.+-]+\](?:#{VersionDescriptorFilter})?|#{VersionDescriptorFilter})\z/
-                DependencyVersionWithOptionsFilter = /\A@[\w-]+:[\w-]+(?:\[[\w.+-]+\](?:#{VersionDescriptorFilter})?|#{VersionDescriptorFilter})#{OptionsFilter}\z/
+                DependencyVersionWithOptionsFilter = /\A@[\w-]+:[\w-]+(?:\[[\w.+-]+\](?:#{VersionDescriptorFilter})?|#{VersionDescriptorFilter})?#{OptionsFilter}\z/
 
                 KernelDependenciesFilter = KernelConfiguration::Default::Patterns::RecipeKernelRequirement
 
@@ -545,7 +545,11 @@ module ISM
                 AbstractReference = /\A(Component|Implementation):([\w-]+)((?:[><=]+[0-9][\w.-]*)?)(?:\(([\w,-]+)\))?\z/
                 def self.parseDependencyDescriptor(descriptor : String) : Dependency
                     if match = AbstractReference.match(descriptor)
-                        return Dependency.new(":#{match[1]}", match[2], match[3].presence || ">=0.0.0", match[4]?.try(&.split(',')) || [] of String)
+                        return Dependency.new(
+                            port: ":#{match[1]}",
+                            name: match[2],
+                            version: match[3],
+                            options: match[4]?.try(&.split(',')) || [] of String)
                     end
 
                     port = descriptor[1..-1].partition(':').first

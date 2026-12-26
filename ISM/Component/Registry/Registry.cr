@@ -523,7 +523,7 @@ module ISM
               result << Package::Parser.parseDependencyDescriptor("#{provider.fullName}=#{provider.version}")
             end
           elsif !@values.has_key?(key)
-            choices(key).each { |id| result << Package::Parser.parseDependencyDescriptor("#{id}>=0.0.0") }
+            choices(key).each { |id| result << Package::Parser.parseDependencyDescriptor(descriptor: id) }
           end
           fields["DEPENDENCIES"]?.try &.each { |text| result.concat(expand([Package::Parser.parseDependencyDescriptor(text)])) }
         end

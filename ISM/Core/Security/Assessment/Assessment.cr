@@ -347,7 +347,7 @@ module ISM
 
                     candidates = available.versions
 
-                    if !requirement.empty? && requirement != ">=0.0.0"
+                    unless requirement.empty?
                         candidates = available.getVersionsByCondition(condition: requirement)
                     end
 

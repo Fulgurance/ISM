@@ -90,7 +90,7 @@ module ISM
 
         def greatestVersion(condition=String.new) : Software::Information
             if versions.size > 0
-                if condition == "" || condition == ">=0.0.0"
+                if condition.empty?
                     return versions.max_by {|entry| entry.versionRank}
                 else
                     return getVersionByCondition(condition: condition, returnGreatest: true, prioritizeInstalledVersion: true)

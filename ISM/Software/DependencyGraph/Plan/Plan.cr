@@ -66,7 +66,7 @@ module ISM
                     choices = @matches[{name, requirement, inventory}] ||= ordered(
                         DependencyGraph.matches(available, requirement), Reader.branch(@rows[{name, requirement}]?), inventory)
 
-                    if requirement != ">=0.0.0" && (requirement.includes?('>') || requirement.includes?('<'))
+                    if requirement.includes?('>') || requirement.includes?('<')
                         installed = choices.find { |entry| Ism.softwareIsInstalled(entry) }
 
                         if installed

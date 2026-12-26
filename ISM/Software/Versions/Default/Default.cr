@@ -15,7 +15,6 @@ module ISM
                 Selector = /\A\[([A-Za-z0-9][\w.+-]*)\]/
                 Bound = /\A(>=|<=|>|<|=)?([A-Za-z0-9][\w.+-]*)\z/
                 Range = " ~ "
-                Any = ">=0.0.0"
                 Invalid = "Invalid version history in %s"
                 Changed = "Published version order, family or coexistence policy changed in %s"
                 Missing = "Unknown release %s in %s"

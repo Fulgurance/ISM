@@ -14,7 +14,7 @@ module ISM
                 raise ArgumentError.new(Default::AdditionalDependency::SelfReference)
             end
 
-            constraint = match[2]? || Software::Settings::Default::AnyVersion
+            constraint = match[2]? || String.new
 
             unless target.version.empty?
                 if match[2]?
@@ -48,9 +48,6 @@ module ISM
                 dependency = Software::Settings.parseAdditionalDependency(entry)
                 names = [entry, entry.partition(':').last, dependency.fullName, dependency.name]
 
-                if dependency.versionDescriptor == Software::Settings::Default::AnyVersion
-                    names << entry.sub(dependency.versionDescriptor, "") << entry.partition(':').last.sub(dependency.versionDescriptor, "")
-                end
                 if dependency.versionDescriptor.starts_with?('=')
                     names << entry.sub('=', '-') << entry.partition(':').last.sub('=', '-')
                 end

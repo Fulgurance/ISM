@@ -143,7 +143,7 @@ module ISM
 
                 bounds = [] of Tuple(String, Int32)
 
-                unless requirement.empty? || requirement == Default::Any
+                unless requirement.empty?
                     requirement.split(Default::Range).each do |part|
                         match = Default::Bound.match(part) || raise ArgumentError.new(invalid)
                         bounds << {match[1]? || "=", rank(match[2])}

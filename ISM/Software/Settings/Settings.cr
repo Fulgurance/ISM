@@ -50,9 +50,9 @@ module ISM
                     raise ArgumentError.new(Default::InvalidDependency % entry.inspect)
                 end
 
-                constraint = match[2]?
+                constraint = match[2]? || String.new
 
-                unless constraint && Default::VersionConstraint.matches?(constraint)
+                unless Default::VersionConstraint.matches?(constraint)
                     raise ArgumentError.new(Default::InvalidDependency % entry.inspect)
                 end
                 if constraint.starts_with?('=') && constraint.includes?('~')
