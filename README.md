@@ -110,7 +110,7 @@ For example, making English/UK the default changes the desired language. After y
 
 ## Components
 
-Run `ism component setupall` or `ism component -sa` to fill unset components. ISM preserves existing choices and explicit disablement. Unavailable selections are marked in place. Open the relevant port and repeat the command to fill remaining gaps. Review pending changes with `ism plan show` before running `ism plan resolve`.
+Run `ism component setupall` or `ism component -sa` to fill unset components. ISM preserves existing choices and explicit disablement. Unavailable selections are marked in place. ISM remembers the original missing choices for this target. Opening the relevant port or successfully running `ism port synchronize` retries them automatically. Only newly enabled choices appear after the port summary. Manual choices take precedence, and disabling a pending choice cancels its retry. Without a previous setup request, port operations leave components alone. Review pending changes with `ism plan show` before running `ism plan resolve`.
 
 Providers list initial choices under `DEFAULTSELECTION` in the component descriptor, one per line. Use qualified software names or catalogue identifiers. For components with `DEFAULT` set to `true`, the first available choice becomes the preferred value. Omit the list to leave selection to the administrator.
 

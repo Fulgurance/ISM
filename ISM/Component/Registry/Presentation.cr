@@ -371,10 +371,35 @@ module ISM::Component
           return searchValues(key, provider)
         end
 
-        value = userChoice(key, provider)
+        requests = pendingDefaults
+
+        if action == Default::Disable && (pending = requests[key]?)
+          matches = (pending.first - pending.last).select do |value|
+            {value.downcase, value.split(':').last.downcase}.includes?(provider.downcase)
+          end
+
+          if matches.size == 1 && choices(key: key).none? { |id| id.split(':').last.downcase == provider.downcase }
+            if choices(key: key).empty? && !File.info?(path(key: key), follow_symlinks: false)
+              Managed.atomic(path: path(key: key), content: String.new)
+            end
+
+            cancelDefaults(key: key, requests: requests)
+            View.title(label: key.lchop(Default::ComponentPrefix), colour: Paint::Purple)
+            puts
+            View.field(label: Default::Cancelled, value: matches.first, colour: Paint::Red)
+            puts
+            return
+          end
+        end
+
+        value = userChoice(key: key, query: provider)
         id = find(key, value)
         previous = choices(key: key)
         changed = change(key: key, action: action, query: id)
+
+        if changed || action != Default::Disable
+          cancelDefaults(key: key, requests: requests)
+        end
 
         confirmation(key: key, id: id, action: action, changed: changed, previous: previous)
       else

@@ -200,14 +200,15 @@ module ISM
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Port::Open
-                return [ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Keyring]
-            when ISM::Option::Port::Close, ISM::Option::Port::Synchronize,
+                return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue,
+                        Core::OperationGuard::Default::Resource::Kernel, Core::OperationGuard::Default::Resource::Keyring]
+            when ISM::Option::Port::Close,
                  ISM::Option::Software::AddPatch, ISM::Option::Software::DeletePatch
                 return [ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
                  ISM::Option::Software::SelectDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault, ISM::Option::Component::SetupAll
+            when ISM::Option::Port::Synchronize, ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault, ISM::Option::Component::SetupAll
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Plan::Clean,
@@ -415,6 +416,22 @@ module ISM
                 ISM::Error.report(exception)
         end
 
+        private def retryComponentDefaults(port : String? = nil)
+            unless @registry.awaitingDefaults(port: port)
+                return
+            end
+
+            loadSoftwareDatabase
+
+            if !@planningRoot && Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+                loadInstalledSoftwareDatabase
+            end
+
+            @registry.setupAll(automatic: true)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
@@ -429,6 +446,15 @@ module ISM
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")
             end
             option.start
+
+            case option
+            when ISM::Option::Port::Open
+                if port = option.openedPort
+                    retryComponentDefaults(port: port)
+                end
+            when ISM::Option::Port::Synchronize
+                retryComponentDefaults
+            end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         ensure

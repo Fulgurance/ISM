@@ -3,6 +3,8 @@ module ISM
         class Port
             class Open < CommandLine::Option
 
+                getter openedPort : String?
+
                 def initialize
                     super(  Default::ShortText,
                             Default::LongText,
@@ -52,7 +54,10 @@ module ISM
 
                     status = Core::Interface::Default::Same
 
+                    @openedPort = nil
+
                     if result.opened?
+                        @openedPort = port.name
                         status = Core::Interface::Default::Open
                     end
                     Core::Interface.portResult(name: port.name, port: port, status: status)

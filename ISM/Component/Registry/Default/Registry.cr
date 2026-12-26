@@ -10,6 +10,9 @@ module ISM
         SetDefault = "setDefault"
         Enable = "enable"
         Disable = "disable"
+        PendingFile = ".pending-defaults"
+        PendingInvalid = "Invalid pending component selections"
+        Cancelled = "Cancelled default"
         InitialField = "DEFAULTSELECTION"
         InitialPattern = /\A(?:@[\w.-]+:[\w.+-]+|[\w][\w.+@\/-]*)\z/
         InitialMinimum = "MINIMUM"
