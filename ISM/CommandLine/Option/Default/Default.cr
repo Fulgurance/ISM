@@ -11,6 +11,8 @@ module ISM
                 Examples = "Examples"
                 Commands = "Commands:"
                 UnknownArgument = "Unknown argument %s"
+                SubjectHeading = "%s  /  %s"
+                SubjectWidth = 38
                 Placeholder = /\[[^\]]+\]/
 
             end

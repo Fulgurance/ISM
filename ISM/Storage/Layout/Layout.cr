@@ -38,7 +38,8 @@ module ISM
                 specs = Hash(String, Array(String)).new
 
                 args.each do |arg|
-                    key, equal, value = arg.partition('=')
+                    requested, equal, value = arg.partition('=')
+                    key = (Default::Flags + Default::Layout).find { |name| name.downcase == requested.downcase } || requested
 
                     if key == "withMountPoint"
                         fields = value.split(':')

@@ -29,10 +29,10 @@ module ISM
         # Example: "help plan clean" must never execute the cleanup action.
         def operationOption(arguments : Array(String)) : CommandLine::Option?
             command = arguments.first?
-            explicitHelp = command == ISM::Option::Help::Default::LongText || command == ISM::Option::Help::Default::ShortText
+            explicitHelp = command.try(&.downcase) == ISM::Option::Help::Default::LongText || command == ISM::Option::Help::Default::ShortText
             index = explicitHelp ? 1 : 0
 
-            if index == arguments.size || (explicitHelp && arguments[index] == ISM::Option::Help::Default::LongText)
+            if index == arguments.size || (explicitHelp && arguments[index].downcase == ISM::Option::Help::Default::LongText)
                 showCommandList
                 return nil
             end
@@ -46,20 +46,38 @@ module ISM
 
                 subjectProvided = false
 
-                # A component or software name may precede its action.
-                # Example: component DisplayManager enable Sddm.
-                if !option && index + 1 < arguments.size
-                    action = arguments[index + 1]
+                if !option && parent && !argument.empty? && !argument.starts_with?('-') && options.any?(&.subjectFirst)
+                    action = arguments[index + 1]?
+
+                    unless action
+                        parent.showSubjectHelp(subject: argument)
+                        return nil
+                    end
+
                     option = options.find { |entry| entry.subjectFirst && entry.matches(argument: action) }
 
-                    if option
-                        subjectProvided = true
-                        index += 1
+                    unless option
+                        Core::Notification.unknownArgumentError(action)
+                        parent.showSubjectHelp(subject: argument)
+                        exitProgram(code: Core::ExitCode::InvalidArgument)
                     end
+
+                    if explicitHelp || arguments.size - index - 1 < option.minimumArguments
+                        parent.showSubjectHelp(subject: argument, selected: option)
+                        return nil
+                    end
+
+                    subjectProvided = true
+                    index += 1
                 end
 
-                if !option
+                unless option
                     invalidCommand(parent: parent, argument: argument)
+                end
+
+                # Handlers and resource locks consume canonical names. Leave all values untouched.
+                if arguments[index] != option.shortText
+                    arguments[index] = option.longText
                 end
 
                 index += 1

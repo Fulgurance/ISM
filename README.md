@@ -168,6 +168,15 @@ ism component Timezone search europe/p
 ism component Timezone enable Europe/Paris
 ```
 
+Full command and action names accept lowercase or mixed case. Shortcuts keep their exact spelling. Run `ism component language` to see the action syntax without changing your selections. The same pattern works with `ism software Bash` and `ism implementation Argp`. ISM checks the supplied name when you run an action.
+
+```sh
+ism component language enable French/France
+ism component language setdefault French/France
+```
+
+![Preview of contextual help and lowercase actions](Documentation/README/ContextHelp.gif)
+
 Use `-s` for `show`, `-se` for `search`, `-e` for `enable`, `-d` for `disable` and `-sd` for `setDefault`. Search requires a term. Language and timezone names are case-insensitive. The default encoding is UTF-8, so `english/uk` and `English/UK-UTF-8` select the same locale. Use `ism component Language show` to check your selections.
 
 Here, French is the default, British English is also available, and the clock follows Paris time. The Language and Timezone components manage `/etc/locale.conf` and `/etc/localtime`. ISM tracks ownership so an unrelated package cannot silently replace those files.

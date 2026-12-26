@@ -22,9 +22,43 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            # Match the spelling used in the menu, including short forms such as -se.
+            # Only full command names are case insensitive.
             def matches(argument : String) : Bool
-                return argument == @shortText || argument == @longText
+                return argument == @shortText || argument.downcase == @longText.downcase
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def showSubjectHelp(subject : String, selected : Option? = nil)
+                name = Core::Display.safe(text: subject)
+                actions = selected ? [selected] : @options.select(&.subjectFirst)
+                width = actions.max_of(&.shortText.size) + Default::Padding.size
+
+                Core::Display.heading(text: Default::SubjectHeading % {@longText.capitalize, name[0, Default::SubjectWidth]})
+
+                if selected
+                    Core::Interface.paragraph(text: selected.description)
+                    puts
+                end
+
+                actions.each do |action|
+                    action.showSubjectUsage(subject: name, width: width)
+                end
+
+                puts
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            protected def showSubjectUsage(subject : String, width : Int32)
+                prefix, _, suffix = @usage.partition(Default::Placeholder)
+                label = @shortText.colorize(Core::Colour::Default::Amber)
+                name = subject.colorize(Core::Colour::Default::Purple)
+                command = prefix.colorize(Core::Colour::Default::White)
+                action = (" " + @longText).colorize(Core::Colour::Default::Green)
+                values = suffix.lchop(" " + @longText).colorize(Core::Colour::Default::White)
+
+                Core::Interface.field(label: label.to_s, value: "#{command}#{name}#{action}#{values}", span: width)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
