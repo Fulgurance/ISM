@@ -121,7 +121,7 @@ ism plan show
 ism plan resolve
 ```
 
-For components declaring `DEFAULT` as `true`, the first enabled choice becomes the default. Use `setDefault` to promote another enabled choice before disabling the current default. Shell records ISM’s preference and leaves account login shells unchanged. Language controls the default locale. Repeating a choice leaves the settings file untouched.
+For components declaring `DEFAULT` as `true`, the first enabled choice becomes the default. Use `setdefault` to enable an available choice and make it the default in one step. Components that allow multiple choices keep the previous default enabled. If all slots are occupied, disable a choice before adding another. Shell records ISM’s preference and leaves account login shells unchanged. Language controls the default locale. Repeating a choice leaves the settings file untouched.
 
 ![Preview of enabling a component and choosing a default](Documentation/README/Components.gif)
 
@@ -162,7 +162,6 @@ Use `ism component GraphicalServer disable Xwayland` to withdraw that selection.
 ```sh
 ism component Language search english
 ism component Language enable English/UK
-ism component Language enable French/France
 ism component Language setDefault French/France
 ism component Timezone search europe/p
 ism component Timezone enable Europe/Paris
@@ -171,8 +170,8 @@ ism component Timezone enable Europe/Paris
 Full command and action names accept lowercase or mixed case. Shortcuts keep their exact spelling. Run `ism component language` to see the action syntax without changing your selections. The same pattern works with `ism software Bash` and `ism implementation Argp`. ISM checks the supplied name when you run an action.
 
 ```sh
-ism component language enable French/France
 ism component language setdefault French/France
+ism plan show
 ```
 
 ![Preview of contextual help and lowercase actions](Documentation/README/ContextHelp.gif)
@@ -230,6 +229,12 @@ PROVIDES
 A consumer can use `Component:C-Library` to depend on the selected C library. For a capability such as argument parsing, it can request `Implementation:Argp`. A reference to a multi-selection component such as `Component:FileSystem` would be ambiguous. The system plan collects the enabled providers.
 
 ## The system plan
+
+Run `ism plan show` before mounting to review the target, changed settings, port count and saved storage layout. The storage summary uses the saved proposal. ISM checks the live disk before applying it. Component changes use the same layout on an installed system. Green marks additions, red marks removals and white marks unchanged choices. The default appears first.
+
+![Preview of a new target with storage and component choices](Documentation/README/Plan.gif)
+
+![Preview of changing the default language on an installed system](Documentation/README/PlanLanguage.gif)
 
 The animation starts with an empty disk. It skips ahead after opening ports to an installed base system, then follows a complete two-package installation. Times and sizes are illustrative.
 

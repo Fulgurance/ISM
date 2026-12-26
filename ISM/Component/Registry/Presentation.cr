@@ -128,7 +128,7 @@ module ISM::Component
 
       if first = found.first?
         puts
-        View.field(Default::Choose, Default::EnableCommand % {name, readable(key, first)})
+        View.field(label: Default::Choose, value: Default::EnableCommand % {name, readable(key: key, id: first)}, colour: Paint::Green)
       end
       puts
     rescue ismFailure
@@ -185,7 +185,7 @@ module ISM::Component
       puts
 
       if example = Default::Examples[kind]?
-        View.field(Default::Details, example)
+        View.field(label: Default::Details, value: example, colour: Paint::Green)
       end
       puts
     rescue ismFailure
@@ -228,7 +228,7 @@ module ISM::Component
         else
           actions = supportsDefault?(key: key) ? Default::DefaultActions : Default::MultiAction
 
-          View.field(Default::ActionsLabel, actions, Paint::Amber)
+          View.field(label: Default::ActionsLabel, value: actions, colour: Paint::Green)
         end
       else
         label = Default::Providers
@@ -334,18 +334,18 @@ module ISM::Component
       ISM::Error.propagate(ismFailure)
     end
 
-    private def planStatus(pending, missing = [] of String)
+    private def planStatus(pending, missing = [] of String, span = View::Default::LabelWidth)
       puts
 
       unless missing.empty?
-        View.field(View::Default::Status, Default::Missing, Paint::Amber)
-        missing.each { |key| View.field(View::Default::Action, suggestion(key)) }
+        View.field(View::Default::Status, Default::Missing, Paint::Amber, span)
+        missing.each { |key| View.field(label: View::Default::Action, value: suggestion(key: key), colour: Paint::Green, span: span) }
       else
         if pending
-          View.field(View::Default::Status, Default::Pending, Paint::Amber)
-          puts View::Default::Margin + Default::Instruction.strip
+          View.field(View::Default::Status, Default::Pending, Paint::Amber, span)
+          puts View::Default::Margin + View.hint(text: Default::Instruction.strip)
         else
-          View.field(View::Default::Status, Default::Current, Paint::Green)
+          View.field(View::Default::Status, Default::Current, Paint::Green, span)
         end
       end
       puts

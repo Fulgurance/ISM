@@ -12,7 +12,6 @@ module ISM
         Disable = "disable"
         DefaultField = "DEFAULT"
         NoDefault = "%s has no separate default."
-        EnableFirst = "Enable %s before making it the default."
         ChangeDefault = "Set another default for %s before disabling this one."
         MinimumReason = "%s requires at least %s enabled value(s)."
         MaximumReason = "%s allows at most %s. Disable another choice first."

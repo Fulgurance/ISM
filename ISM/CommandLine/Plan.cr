@@ -7,18 +7,17 @@ module ISM
     end
 
     def showPlan
-      if Storage::Registry.pending
-        Storage::Transaction.preview
-        return
+      loadSoftwareDatabase
+
+      changed = environmentRebuilds
+      target = TargetRegistry.root
+      fields = pendingSettings(target: target)
+
+      if fields
+        showTargetSummary(target: target, fields: fields)
       end
 
-      startCalculationAnimation(Component::Registry::Default::Calculation, Component::Registry::Default::Compare)
-      loadSoftwareDatabase
-      playCalculationAnimation(Component::Registry::Default::Compare)
-      cleanCalculationAnimation
-      Core::Notification.calculationDone
-      changed = environmentRebuilds
-      @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, changedBuilds: changed.size)
+      @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, changedBuilds: changed.size, summary: !!fields, pendingTarget: !!fields)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

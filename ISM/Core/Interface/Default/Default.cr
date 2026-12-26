@@ -1,5 +1,6 @@
 module ISM::Core::Interface
   module Default
+    CommandHint = /(?:(?<=Run )|(?<=Use )|(?<=with )|(?<=    )|\A)ism [a-z]+(?: [^\s\e]+?)*?(?= (?:to |or |before |with a )|\.(?:\s|$)|$)/
     Remote = "Remote"
     Local = "Local"
     Name = "Name"

@@ -148,7 +148,7 @@ module ISM
                     end
                     preferences.clear
                     preferences.merge!(desired)
-                    puts(build ? Environment::Default::Build : Environment::Default::Login)
+                    puts Core::Interface.hint(text: build ? Environment::Default::Build : Environment::Default::Login)
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end

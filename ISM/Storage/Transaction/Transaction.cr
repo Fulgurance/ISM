@@ -91,7 +91,7 @@ module ISM
                 disk, layout = inspectPlan
 
                 View.plan(disk: disk, layout: layout, target: Registry.root)
-                puts "    #{Default::Pending}"
+                puts "    #{Core::Interface.hint(text: Default::Pending)}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

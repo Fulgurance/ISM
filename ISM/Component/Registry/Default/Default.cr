@@ -4,6 +4,11 @@ module ISM
       ComponentPrefix = "Component:"
       Invalid         = "Invalid applied component record"
       Title           = "\n  System configuration"
+      PlanWidth       = 22
+      PlanComponents  = "Components"
+      PlanTarget      = "Target"
+      PlanPorts       = "Ports"
+      PortCount       = "%s selected"
       DefaultLabel    = " (default)"
       AbiLabel        = " (64Bits)"
       Requests        = "\n  Requested software\n"

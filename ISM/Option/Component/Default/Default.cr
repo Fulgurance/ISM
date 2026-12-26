@@ -21,7 +21,7 @@ module ISM
                 SearchUsage = "ism component [name] search [query]"
                 SearchExample = "ism component Language search english"
                 Heading = "Components"
-                SetDefaultDescription = "Make an enabled choice the default."
+                SetDefaultDescription = "Enable a choice and make it the default."
                 SetDefaultUsage = "ism component [name] setDefault [value]"
                 SetDefaultExample = "ism component Language setDefault English/UK"
                 Enable = "enable"

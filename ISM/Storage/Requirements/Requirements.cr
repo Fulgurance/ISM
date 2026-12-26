@@ -3,7 +3,12 @@ module ISM
         module Requirements
             def self.filesystems
                 if Ism.planningRoot && (pending = Registry.pending)
-                    _, layout = Transaction.inspectPlan(fields: pending)
+                    if Ism.readOnly
+                        layout = Layout.saved(fields: pending)
+                    else
+                        _, layout = Transaction.inspectPlan(fields: pending)
+                    end
+
                     return layout.volumes.map(&.fs).select { |fs| Default::FileSystems.has_key?(fs) }.uniq
                 end
 

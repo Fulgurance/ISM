@@ -1,6 +1,27 @@
 module ISM::Core::Interface
   alias Paint = Colour::Default
 
+  # Keep the surrounding explanation in its original colour.
+  def self.hint(text : String, colour = nil)
+    match = Default::CommandHint.match(text)
+
+    unless match
+      return colour ? text.colorize(colour).to_s : text
+    end
+
+    prefix = match.pre_match
+    suffix = match.post_match
+    command = match[0].colorize(Paint::Green).to_s
+
+    if colour
+      return prefix.colorize(colour).to_s + command + suffix.colorize(colour).to_s
+    end
+
+    prefix + command + suffix
+  rescue failure
+    ISM::Error.propagate(failure)
+  end
+
   def self.summary(reason, fallback)
     details = [] of String
 

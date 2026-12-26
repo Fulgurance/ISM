@@ -109,7 +109,7 @@ module ISM
                 capacity = identity[1].to_i64
                 model = safe(value: identity[2]).presence || Default::UnknownModel
                 path = safe(value: fields["path"])
-                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: capacity, efi: fields["boot"] == Default::AutomaticEfi, replace: Layout.replacement?(fields: fields))
+                layout = Layout.saved(fields: fields)
 
                 Display.heading(text: Default::PendingTitle)
                 Display.field(label: "Target", value: target, colour: Paint::Purple)
@@ -122,6 +122,47 @@ module ISM
                 Display.field(label: "Unallocated", value: amount(bytes: layout.free), colour: :light_yellow)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
+            end
+
+            def self.planSummary(fields, span)
+                identity = Array(String).from_json(fields["identity"])
+                model = safe(value: identity[2]).presence || Default::UnknownModel
+                path = safe(value: fields["path"])
+                capacity = amount(bytes: identity[1].to_i64)
+                layout = Layout.saved(fields: fields)
+                device = [path.colorize(Paint::Purple).to_s, model[0, Default::PlanModelWidth], capacity.colorize(:light_yellow).to_s].join(Default::PlanGap)
+
+                Display.heading(text: Default::PlanHeading)
+                Core::Interface.field(label: Default::PlanDevice, value: device, span: span)
+                Core::Interface.field(label: Default::PlanIdentity, value: safe(value: identity.first), colour: Paint::SoftRed, span: span)
+                Core::Interface.field(label: Default::PlannedAction, value: layout.wipe ? Default::Reinitialise : Default::PrepareDisk, colour: Paint::Amber, span: span)
+                Core::Interface.field(label: Default::PlanBoot, value: layout.boot + Default::Table, span: span)
+
+                if layout.encryption
+                    Core::Interface.field(label: Default::PlanEncryption, value: Default::PlanLuks, colour: Paint::Green, span: span)
+                end
+
+                if layout.lvm
+                    Core::Interface.field(label: Default::PlanVolumes, value: Default::PlanLvm, colour: Paint::Green, span: span)
+                end
+
+                layout.volumes.each_with_index do |volume, index|
+                    point = volume.point.ljust(Default::PlanMountWidth - 1).colorize(Paint::Purple)
+                    kind = volume.fs.ljust(Default::PlanTypeWidth - 1).colorize(Paint::Green)
+                    size = amount(bytes: volume.bytes).colorize(:light_yellow)
+
+                    Core::Interface.field(label: index.zero? ? Default::PlanMounts : "", value: "#{point} #{kind} #{size}", span: span)
+                end
+
+                if layout.swapFile > 0
+                    Core::Interface.field(label: Default::PlanSwap, value: amount(bytes: layout.swapFile), colour: :light_yellow, span: span)
+                end
+
+                if layout.free > 0
+                    Core::Interface.field(label: Default::PlanFree, value: amount(bytes: layout.free), colour: :light_yellow, span: span)
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def self.volumes(layout)
@@ -219,7 +260,7 @@ module ISM
                 end
 
                 if pending
-                    puts Default::StillPending.colorize(Paint::Amber)
+                    puts Core::Interface.hint(text: Default::StillPending, colour: Paint::Amber)
                 end
 
                 false
@@ -281,7 +322,7 @@ module ISM
                 end
 
                 if Registry.pending
-                    puts "    #{Default::Pending.colorize(Paint::Amber)}"
+                    puts "    #{Core::Interface.hint(text: Default::Pending, colour: Paint::Amber)}"
                 end
 
                 if path

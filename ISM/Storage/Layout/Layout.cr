@@ -20,6 +20,14 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.saved(fields)
+                capacity = Array(String).from_json(fields["identity"])[1].to_i64
+
+                new.parse(args: Array(String).from_json(fields["args"]), capacity: capacity, efi: fields["boot"] == Default::AutomaticEfi, replace: replacement?(fields: fields))
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.replacement?(fields)
                 case fields[Default::Operation]?
                 when Default::Reinitialise

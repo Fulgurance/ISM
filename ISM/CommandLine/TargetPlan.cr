@@ -81,19 +81,27 @@ module ISM
 
             readDraft(fields: fields)
             TargetRegistry.save(target: target, name: TargetDefaults::Draft, fields: fields)
-            puts TargetDefaults::Saved.colorize(Core::Colour::Default::Amber)
+            puts Core::Interface.hint(text: TargetDefaults::Saved, colour: Core::Colour::Default::Amber)
         rescue failure
             ISM::Error.propagate(failure)
         end
 
-        private def showDraft(fields)
+        private def showDraft(fields, summary = false)
             baseline = fields[TargetDefaults::Baseline].lines
+            lines = readDraft(fields: fields).toData.lines
 
-            Core::Display.heading(text: TargetDefaults::Requested)
-            readDraft(fields: fields).toData.each_line do |line|
+            if summary
+                lines = lines.reverse
+            else
+                Core::Display.heading(text: TargetDefaults::Requested)
+            end
+
+            lines.each do |line|
                 unless baseline.includes?(line)
                     label, _, value = line.strip.partition(':')
-                    Core::Display.field(label: label.underscore.tr("_", " ").capitalize, value: Storage::View.safe(value: value.strip), colour: Core::Colour::Default::Green)
+                    span = summary ? Component::Registry::Default::PlanWidth : Core::Interface::Default::LabelWidth
+
+                    Core::Interface.field(label: label.underscore.tr("_", " ").capitalize, value: Storage::View.safe(value: value.strip), colour: Core::Colour::Default::Green, span: span)
                 end
             end
         rescue failure
@@ -143,20 +151,24 @@ module ISM
                 proposal = TargetRegistry.pending
                 fields = pendingSettings(target: target)
 
-                if proposal
-                    Storage::View.proposal(fields: proposal, target: target)
-                end
-
-                if fields
-                    showDraft(fields: fields)
-                end
-
                 if target != "/" && (proposal || !targetMounted?)
-                    showProfile(target: target)
+                    root = profileRoot(target: target)
+                    ports = profileEntries(root: root, directory: Path::PortsDirectory)
+                    selections = profileEntries(root: root, directory: Path::SettingsComponentsDirectory)
+
+                    if !ports.empty? || !selections.empty?
+                        useProfile(target: target, create: false)
+                        loadSoftwareDatabase
+                    end
+
+                    showTargetSummary(target: target, fields: fields, proposal: proposal, count: ports.size)
+                    @registry.showPlan(requests: [] of String, summary: true, pendingTarget: !!proposal || !!fields || !ports.empty? || !selections.empty?)
                     return true
                 end
 
                 if fields && (!Dir.exists?(File.join(target, Path::SoftwaresDirectory)) || Dir.empty?(File.join(target, Path::SoftwaresDirectory)))
+                    showTargetSummary(target: target, fields: fields)
+                    @registry.showPlan(requests: [] of String, summary: true, pendingTarget: true)
                     return true
                 end
             when ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show, ISM::Option::Port::Search
@@ -252,25 +264,37 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
+        private def showTargetSummary(target, fields, proposal = nil, count = 0)
+            span = Component::Registry::Default::PlanWidth
+
+            puts Component::Registry::Default::Title.colorize(Core::Colour::Default::Green)
+            puts
+            Core::Interface.field(label: Component::Registry::Default::PlanTarget, value: Core::Display.safe(text: target), colour: Core::Colour::Default::Purple, span: span)
+
+            if fields
+                showDraft(fields: fields, summary: true)
+            end
+
+            if count > 0
+                Core::Interface.field(label: Component::Registry::Default::PlanPorts, value: Component::Registry::Default::PortCount % count, colour: Core::Colour::Default::Green, span: span)
+            end
+
+            if proposal
+                Storage::View.planSummary(fields: proposal, span: span)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         private def showProfile(target)
             root = profileRoot(target: target)
             ports = profileEntries(root: root, directory: Path::PortsDirectory)
-            selections = profileEntries(root: root, directory: Path::SettingsComponentsDirectory)
 
             unless ports.empty?
                 Core::Display.heading(text: TargetDefaults::Repositories)
 
                 ports.each do |entry|
                     puts "    #{Storage::View.safe(value: entry.rchop(".inf")).colorize(Core::Colour::Default::Green)}"
-                end
-            end
-
-            unless selections.empty?
-                Core::Display.heading(text: TargetDefaults::Choices)
-
-                selections.each do |entry|
-                    values = File.read_lines(File.join(root, Path::SettingsComponentsDirectory, entry)).join(", ")
-                    Core::Display.field(label: Storage::View.safe(value: entry.rchop(".inf")), value: Storage::View.safe(value: values), colour: Core::Colour::Default::Green)
                 end
             end
         rescue failure

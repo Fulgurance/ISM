@@ -142,7 +142,7 @@ module ISM
                     if mounts.empty? && Discovery.vacant(target: root)
                         case View.recovery
                         when "2"
-                            puts Default::Prepare
+                            puts Core::Interface.hint(text: Default::Prepare)
                             return false
                         when "1"
                             # Continue with device and mount checks below.
@@ -164,7 +164,7 @@ module ISM
                         raise ArgumentError.new(Default::NoTarget)
                     end
 
-                    puts Default::NoTarget
+                    puts Core::Interface.hint(text: Default::NoTarget)
                     return false
                 end
 
@@ -312,7 +312,7 @@ module ISM
                     end
 
                     save(target: target, name: Default::PendingFile, fields: fields)
-                    puts "\n    #{Default::Pending}"
+                    puts "\n    #{Core::Interface.hint(text: Default::Pending)}"
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

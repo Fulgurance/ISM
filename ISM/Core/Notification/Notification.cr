@@ -74,7 +74,7 @@ module ISM
 
             def self.colourVersionComparisons(text : String, colour : Colour::Value) : String
                 unless Default::VersionComparison.matches?(text)
-                    return text.colorize(colour).to_s
+                    return Interface.hint(text: text, colour: colour)
                 end
 
                 String.build do |output|
@@ -115,7 +115,7 @@ module ISM
                         text << "\n" << error.to_s.colorize(Colour::Default::ErrorDetails)
                     end
                     if action
-                        text << "\n" << "Action: ".colorize(Colour::Default::White) << action
+                        text << "\n" << "Action: ".colorize(Colour::Default::White) << Interface.hint(text: action)
                     end
                     if logPath
                         text << "\n\nLog: " << logPath.colorize(Colour::Default::Green)

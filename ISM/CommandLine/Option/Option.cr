@@ -53,12 +53,10 @@ module ISM
             protected def showSubjectUsage(subject : String, width : Int32)
                 prefix, _, suffix = @usage.partition(Default::Placeholder)
                 label = @shortText.colorize(Core::Colour::Default::Amber)
-                name = subject.colorize(Core::Colour::Default::Purple)
-                command = prefix.colorize(Core::Colour::Default::White)
-                action = (" " + @longText).colorize(Core::Colour::Default::Green)
-                values = suffix.lchop(" " + @longText).colorize(Core::Colour::Default::White)
+                command = prefix + subject + " " + @longText
+                values = suffix.lchop(" " + @longText)
 
-                Core::Interface.field(label: label.to_s, value: "#{command}#{name}#{action}#{values}", span: width)
+                Core::Interface.field(label: label.to_s, value: command.colorize(Core::Colour::Default::Green).to_s + values.colorize(Core::Colour::Default::Purple).to_s, span: width)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -90,11 +88,11 @@ module ISM
                 offset = 0
 
                 @usage.scan(Default::Placeholder) do |match|
-                    print @usage[offset...match.begin(0)].colorize(Core::Colour::Default::White)
+                    print @usage[offset...match.begin(0)].colorize(Core::Colour::Default::Green)
                     print match[0][1...-1].colorize(Core::Colour::Default::Purple)
                     offset = match.end(0)
                 end
-                puts @usage[offset..].colorize(Core::Colour::Default::White)
+                puts @usage[offset..].colorize(Core::Colour::Default::Green)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -102,18 +100,9 @@ module ISM
             private def showExamples
                 puts
                 puts "  #{@examples.size == 1 ? Default::Example : Default::Examples}".colorize(Core::Colour::Default::Green)
-                prefix = @usage.split('[').first.rstrip
 
                 @examples.reject { |entry| entry == @usage }.each do |example|
-                    print "      "
-                    if example.starts_with?(prefix)
-                        print prefix.colorize(Core::Colour::Default::White)
-                        example = example.lchop(prefix)
-                    end
-                    example.split(/(@[^ :]+:|-[0-9]+(?:\.[0-9]+)+(?:-r[0-9]+)?)/).each_with_index do |part, i|
-                        print part.colorize(i.odd? ? Core::Colour::Default::SoftRed : Core::Colour::Default::Green)
-                    end
-                    puts
+                    puts "      #{example.colorize(Core::Colour::Default::Green)}"
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

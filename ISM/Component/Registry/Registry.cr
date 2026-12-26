@@ -339,7 +339,6 @@ module ISM
         end
 
         id = find(key, query)
-        query = readable(key, id)
         fields = @definitions[key]
         mode = selectionMode(key)
         single = mode.single?
@@ -380,11 +379,11 @@ module ISM
             raise SelectionError.new(Default::NoDefault % name, inspectAction)
           end
 
-          unless previous.includes?(id)
-            raise SelectionError.new(Default::EnableFirst % query, Default::EnableCommand % {name, query})
-          end
+          nextSet = single ? [id] : [id] | previous
 
-          nextSet = [id] | previous
+          if maximum && nextSet.size > maximum
+            raise SelectionError.new(Default::MaximumReason % {name, maximum}, inspectAction)
+          end
         else
           raise ArgumentError.new(Default::InvalidAction)
         end

@@ -54,21 +54,41 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def showPlan(requests, changedBuilds = 0)
-      before = applied
-      puts Component::Registry::Default::Title.colorize(Core::Colour::Default::Green)
-      puts
-      desired.each do |key, values|
+    def showPlan(requests, changedBuilds = 0, summary = false, pendingTarget = false)
+      before = @definitions.empty? ? Hash(String, Array(String)).new : applied
+      visible = @definitions.keys.select { |key| key.starts_with?(Default::ComponentPrefix) && !hidden?(key: key) }.sort
+      missing = [] of String
+      pending = pendingTarget || changedBuilds > 0
+      heading = summary
+
+      unless summary
+        puts Default::Title.colorize(Paint::Green)
+        puts
+      end
+
+      visible.each do |key|
+        values = choices(key: key)
+
+        if values.size < @definitions[key]["MINIMUM"].first.to_i
+          missing << key
+        end
+
         old = before[key]? || [] of String
 
         if values.empty? && old.empty?
           next
         end
 
-        label = key.lchop(Component::Registry::Default::ComponentPrefix)
+        if heading
+          Core::Display.heading(text: Default::PlanComponents)
+          heading = false
+        end
+
+        pending ||= values != old
+        label = key.lchop(Default::ComponentPrefix)
 
         (values | old).each_with_index do |item, index|
-          name = readable(key,item)
+          name = Core::Display.safe(text: readable(key: key, id: item))
           suffix = ""
 
           if supportsDefault?(key: key) && index == 0 && !values.empty?
@@ -82,16 +102,21 @@ module ISM
           if index == 0
             column = label
           end
-          print "    ", column.ljust(22).colorize(Core::Colour::Default::Purple)
+
+          labelText = column.colorize(Paint::Purple).to_s
+
           if !values.includes?(item)
-            puts "- #{name}".colorize(:red).to_s + suffix.colorize(Paint::Amber).to_s
+            value = "- #{name}".colorize(:red).to_s
           elsif !old.includes?(item) || (supportsDefault?(key: key) && index == 0 && old.first? != item)
-            puts "+ #{name}".colorize(:green).to_s + suffix.colorize(Paint::Amber).to_s
+            value = "+ #{name}".colorize(Paint::Green).to_s
           else
-            puts "  #{name}".colorize(:white).to_s + suffix.colorize(Paint::Amber).to_s
+            value = "  #{name}".colorize(Paint::White).to_s
           end
+
+          View.field(label: labelText, value: value + suffix.colorize(Paint::Amber).to_s, span: Default::PlanWidth)
         end
       end
+
       unless requests.empty?
         puts Component::Registry::Default::Requests.colorize(:green)
         requests.sort.each do |id|
@@ -103,9 +128,11 @@ module ISM
         puts (Core::Environment::Default::Pending % changedBuilds).colorize(Paint::Amber)
       end
 
-      pending = !changes.empty? || changedBuilds > 0
-      missing = @definitions.keys.select { |k| k.starts_with?(Component::Registry::Default::ComponentPrefix) && choices(k).size < @definitions[k]["MINIMUM"].first.to_i }
-      planStatus(pending,missing)
+      unless @definitions.empty? || Ism.planningRoot
+        pending ||= !changes.empty?
+      end
+
+      planStatus(pending: pending, missing: missing, span: Default::PlanWidth)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

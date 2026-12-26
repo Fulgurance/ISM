@@ -99,7 +99,7 @@ module ISM
 
                     unless patches.empty?
                         View.heading(text: Default::Patches)
-                        View.field(label: Default::Local, value: Default::Inspect % {patches.size, software.fullVersionName}, colour: Paint::Amber)
+                        Core::Interface.field(label: Default::Local, value: Core::Interface.hint(text: Default::Inspect % {patches.size, View.safe(text: software.fullVersionName)}, colour: Paint::Amber))
                     end
 
                     puts
