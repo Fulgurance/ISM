@@ -204,7 +204,13 @@ module ISM
                 target = root
                 disk = Discovery.select(path: args.first)
                 options = args[1..]
-                layout = Layout.new.parse(args: options, capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"))
+                existing = Discovery.existingLayout?(disk: disk)
+                layout = Layout.new.parse(args: options, capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"), replace: existing)
+                previous = pending
+
+                if existing && !View.replacement?(disk: disk, pending: previous)
+                    return
+                end
 
                 if Default::Child.matches?(target)
                     unless Target.prepare(path: target)
@@ -212,12 +218,12 @@ module ISM
                     end
                 end
 
+                Transaction.check(target: target, disk: disk, layout: layout)
                 View.plan(disk: disk, layout: layout, target: target)
 
-                Transaction.check(target: target, disk: disk, layout: layout)
                 fields = {"path" => args.first, "identity" => Discovery.identity(item: disk), "snapshot" => Digest::SHA256.hexdigest(disk.to_json), "args" => options.to_json, "boot" => layout.boot}
                 fields[Default::Registration] = registration(target: target)
-                previous = pending
+                fields[Default::Operation] = existing ? Default::Reinitialise : Default::PrepareDisk
                 active = read(target: target, name: Default::ActiveFile)
 
                 if fields == previous
@@ -229,12 +235,21 @@ module ISM
 
                 if active
                     View.differences(target: target, expected: active, actual: Discovery.mounts(root: target))
+                end
+
+                if existing
+                    View.ask(text: previous ? Default::Revise : Default::SaveReplacement, warning: true)
+                elsif active
                     View.ask(text: Default::Replace, warning: true)
                 else
                     View.ask(text: previous ? Default::Revise : Default::Confirm, warning: !previous.nil?)
                 end
 
                 if Ism.getUserAgreement
+                    unless previous == pending && fields[Default::Registration] == registration(target: target) && disk == Discovery.select(path: args.first)
+                        raise ArgumentError.new(Default::Mismatch)
+                    end
+
                     save(target: target, name: Default::PendingFile, fields: fields)
                     puts "\n    #{Default::Pending}"
                 end

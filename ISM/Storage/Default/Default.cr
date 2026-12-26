@@ -38,7 +38,7 @@ module ISM
             FileSystems = {"Ext4" => "mkfs.ext4", "Btrfs" => "mkfs.btrfs", "Fat32" => "mkfs.fat", "Xfs" => "mkfs.xfs", "F2fs" => "mkfs.f2fs", "Bcachefs" => "bcachefs", "Ntfs" => "mkntfs", "Squashfs" => "mksquashfs"}
             Create = %w(Ext4 Btrfs)
             Layout = %w(withMountPoint withFileSystem withEncryption withSwap withSwapFile withBootMode withPartitionTable withEfiSize)
-            Flags = %w(withLvm withReinitialisation withSanitisation)
+            Flags = %w(withLvm withSanitisation)
             Unsafe = "Unsafe or unavailable storage target"
             Mismatch = "Storage identity changed. Inspect the target with ism storage show."
             MountFlags = %w(nodev noexec nosuid nosymfollow)
@@ -49,6 +49,28 @@ module ISM
             Changed = "Registered storage differs"
             Adopt = "Use these mounts instead of the registered storage?"
             Actions = {"Restore the registered storage", "Prepare a new storage configuration", "Cancel"}
+            SignatureKey = "signatures"
+            SignatureTool = "wipefs"
+            SignatureArgs = %w(--no-act --noheadings --output TYPE,OFFSET,UUID)
+            ExistingTitle = "Existing storage detected"
+            ExistingColumns = "    Device              File system    Size             Status"
+            Inactive = "Unmounted"
+            LayoutChoices = {"Keep the existing layout", "Prepare a replacement plan", "Cancel"}
+            UnmountedNotice = "    Unmounting a partition leaves its data on the disk."
+            ReviewNotice = "    You can review the proposed layout before saving it."
+            Kept = "    Existing layout kept. No changes saved."
+            StillPending = "    A previous plan remains pending. Review it with ism plan show."
+            KeepChoice = "1"
+            PlanChoice = "2"
+            Operation = "operation"
+            SaveReplacement = "Save this replacement plan?"
+            EraseQuestion = "Erase %s and apply this system plan?"
+            ApplyQuestion = "Apply this system plan?"
+            VerifyIdentity = "    Check the disk identity before continuing."
+            EraseWarning = "    Applying this plan will erase the existing layout and its data."
+            ExecutionTerminal = "Storage execution requires an interactive terminal"
+            Preparing = "Preparing storage"
+            CreatingTable = "    Creating the partition table on "
             CancelChoice = "[3]"
             PendingTitle = "Pending storage plan"
             PlannedAction = "Planned action"

@@ -20,18 +20,27 @@ Run `ism help` for the command list. Use `ism help software` to see its actions 
 Start with `ism storage show` to match a Linux device path to a model and capacity. Use the detail view to check the serial number and current mounts. This example proposes a layout for a **disposable VM disk**. Substitute your own path only after checking the device.
 
 ```sh
+ism settings setrootpath /mnt/ism
 ism storage show
 ism storage show /dev/nvme0n1
 ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 ```
 
-![Preview of saving a storage plan and reviewing it before disk changes](Documentation/README/Storage.gif)
+![Simulation of the existing layout menu and single confirmation for disk replacement](Documentation/README/Storage.gif)
 
 **Choose the target.** Run `ism settings setrootpath /mnt/ism` to choose the installation directory. ISM offers to register an already mounted system without formatting it. For an empty target directly under `/mnt`, root path setup and storage planning offer to create a missing directory or correct unsafe ownership and permissions. Confirming immediately sets the directory to `root:root` and `0755`. Disk preparation still requires `ism plan resolve`. ISM never repairs the parent, follows symlinks, or changes mounted or populated targets. Automatic correction is limited to directories owned by you, root or the ISM account. Selecting an existing mounted system only records the host settings and registration. During bootstrap, ISM assigns the roots of newly formatted Ext4 and Btrfs filesystems to `ism:ism`. The underlying mount directory stays root-owned. Chroot preparation returns the system tree to root while preserving ISM work areas. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
 
+**Upgrading with a pending storage plan?** Review it with your previous ISM and discard it with `ism plan clean` before upgrading. Recreate it after the upgrade so the saved plan records the disk operation. Existing storage registrations remain valid.
+
+**Review existing storage.** On an inactive disk with partitions, a partition table or a detected filesystem, ISM displays the existing layout. A blank disk goes straight to the proposed layout. Mounted, read-only and active devices remain protected.
+
+1. **Keep the existing layout** leaves the disk untouched and exits planning. To use existing filesystems, mount them and register the target with `ism settings setrootpath`.
+2. **Prepare a replacement plan** previews a new layout. Saving it does not write to the disk.
+3. **Cancel** is the default. Both cancel and keep leave any previously saved proposal in place. Use `ism plan clean` to discard it.
+
 **Save the proposal.** Review the proposed layout. Answer `n` to leave the plan unchanged or `y` to save it. ISM stores one pending layout per target. The disk stays unchanged. Review it with `ism plan show`. While a storage proposal is pending, `ism plan clean` shows the saved device, planned action, boot mode and mount points before asking whether to discard the proposal. Existing partitions, files and storage registration stay unchanged. A different proposal requires confirmation to replace the first one.
 
-**Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM checks the target and device again, displays the plan and asks you to confirm and type the device path. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. This step returns after storage preparation. Open the target ports and resolve the software plan separately. Preparing storage alone does not make a bootable system.
+**Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM displays the disk identity and proposed layout. **Answering yes to the single replacement question authorises erasing the named disk, including all its partitions and data.** There is no second prompt to type the path. Answering no keeps the plan pending. ISM rechecks the target and disk before writing. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. This step returns after storage preparation. Open the target ports and resolve the software plan separately. Preparing storage alone does not make a bootable system.
 
 | Choice | Behaviour |
 | --- | --- |
@@ -41,13 +50,12 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 | `withMountPoint=/home:Btrfs:8GiB` | Repeat for different paths. `/` is the system root. `/root` is the administrator’s home. Unspecified sizes share the remaining space. Use whole MiB, GiB or TiB. |
 | `withEncryption=Luks2`, `withLvm` | Create an unencrypted boot volume. LUKS2 prompts twice with asterisks. Use LVM for multiple encrypted volumes. |
 | `withSwap=4GiB` or `withSwapFile=4GiB` | Choose one. A swap file requires Ext4 on `/`. |
-| `withReinitialisation` | Allows replacement of an inactive layout after an extra warning. **All data can be lost.** Secure device sanitisation is unavailable. |
 
 Use `ism -st -s` for the overview and `ism -st -p` for planning. Full option names have no leading dash. Preparation needs Linux, util-linux tools, the matching filesystem utilities and, when requested, cryptsetup or LVM2. The target plan uses `FileSystem` names and the ports’ `CAPABILITIES` declarations. Missing or ambiguous providers block resolution. Check bootloader, kernel and initramfs support before relying on a new layout.
 
 If a required mount disappears, ISM stops publication. Run `ism settings setrootpath /mnt/ism` again to review missing mounts. ISM can restore plain Ext4, FAT and top-level Btrfs partitions, including manually registered ones. Check the displayed mount options before confirming. Restore custom subvolumes, encrypted volumes, LVM or special mount options manually. A complete replacement set of manually mounted filesystems requires explicit registration.
 
-When the target is empty and unmounted, choose **Prepare a new storage configuration** to keep the path without mounting the old system. Use `ism storage plan` to propose a replacement. Existing partitions are protected unless you request `withReinitialisation`, which authorises loss of their data after confirmation during resolution. Cancelling a pending proposal leaves the registration in place. A failed partitioning operation may leave a partial layout. Inspect the disk and the transaction record before recovery. ISM cannot restore erased contents. The next storage priority is creation across multiple disks. Automatic resizing, dual boot and additional filesystem backends remain future work.
+When the target is empty and unmounted, choose **Prepare a new storage configuration** to keep the path without mounting the old system. Use `ism storage plan` to propose a replacement. Replacement does not securely sanitise the device. Cancelling a pending proposal leaves the registration in place. A failed partitioning operation may leave a partial layout. Inspect the disk and the transaction record before recovery. ISM cannot restore erased contents. The next storage priority is creation across multiple disks. Automatic resizing, dual boot and additional filesystem backends remain future work.
 
 ## How ISM builds your system
 
@@ -479,7 +487,7 @@ These controls apply at different stages. A successful check in one stage does n
 | Installers | The [installer analyser](ISM/InstallerAnalyser/InstallerAnalyser.cr) checks Crystal syntax and permitted calls before confirmation. Task generation uses the reviewed snapshot. ISM controls publication, bootstrap transitions and post-install maintenance. |
 | Patches and local tools | Patch checks bind local changes to source evidence. A CVE declaration alone cannot demonstrate a fix. Local tools have phase, pass, path and argument constraints. ISM checks the declared checksum for the system-triplet helper. |
 | Build environment | ISM separates source, work, build and staged paths, checks executable availability and restricts environment exports to privileged helpers. The task workspace checks trusted directory ownership and permissions. Cleanup uses reduced privileges. |
-| Storage | Planning checks disk identity, capacity, existing signatures and active users. Execution rechecks the saved proposal, requires a terminal and checks the resulting mounts. An unfinished transaction blocks normal reuse. Registration checks filesystem identity before installation and publication. |
+| Storage | Planning checks disk identity, capacity, active users and on-disk signatures, even when the device inventory omits filesystem details. Execution rechecks the saved proposal, requires a terminal and checks the resulting mounts. An unfinished transaction blocks normal reuse. Registration checks filesystem identity before installation and publication. |
 | Secrets | LUKS2 input is masked and passed to cryptsetup on standard input. The plan and mount records contain no passphrase. The number of asterisks reveals the input length. |
 | Publication | Destination and ownership checks protect existing files and symlinks. ISM records installed paths, processes account and service declarations and coordinates shared cache updates. |
 | File security | Security maps describe owners, groups, modes, ACLs, Linux capabilities and SELinux labels. Application depends on the target filesystem and enabled system support. Mount checks protect metadata operations from unexpected filesystems. |

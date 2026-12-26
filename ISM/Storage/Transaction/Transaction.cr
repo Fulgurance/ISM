@@ -74,11 +74,13 @@ module ISM
                 end
 
                 disk = Run.select(path: fields["path"])
-                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"))
+                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"), replace: Layout.replacement?(fields: fields))
 
                 if fields["identity"] != Run.identity(item: disk) || fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json) || fields["boot"] != layout.boot
                     raise ArgumentError.new(Default::Mismatch)
                 end
+
+                Run.safeDisk(disk: disk, replace: layout.wipe)
 
                 {disk, layout}
             rescue ismFailure
@@ -157,31 +159,17 @@ module ISM
                 end
 
                 unless STDIN.tty? && STDOUT.tty?
-                    raise ArgumentError.new("Storage execution requires an interactive terminal")
-                end
-
-                puts "    Writing the partition table can destroy data on this disk".colorize(:yellow)
-                View.ask(text: "Apply this system plan?")
-
-                unless Ism.getUserAgreement
-                    return
+                    raise ArgumentError.new(Default::ExecutionTerminal)
                 end
 
                 path = disk["path"].as_s
+                question = layout.wipe ? Default::EraseQuestion % path : Default::ApplyQuestion
 
-                print "    Type #{path.colorize(Core::Colour::Default::Purple)} to confirm the disk   "
-                STDOUT.flush
+                puts Default::VerifyIdentity.colorize(:yellow)
+                View.ask(text: question, warning: layout.wipe)
 
-                unless STDIN.gets == path
+                unless Ism.getUserAgreement
                     return
-                end
-
-                if layout.wipe
-                    View.ask(text: "Erase the existing layout on #{path}?", warning: true)
-
-                    unless Ism.getUserAgreement
-                        return
-                    end
                 end
 
                 password = ""
@@ -269,7 +257,7 @@ module ISM
                     raise ArgumentError.new(Default::Unsafe)
                 end
 
-                signatures = Run.run(name: "wipefs", args: ["--noheadings", "--output", "TYPE", path])
+                signatures = Run.run(name: Default::SignatureTool, args: Default::SignatureArgs + [path])
 
                 if !layout.wipe && !signatures.strip.empty?
                     raise ArgumentError.new("Existing signatures protected")
@@ -292,6 +280,8 @@ module ISM
                     raise ArgumentError.new(Default::Mismatch)
                 end
 
+                Core::Display.heading(text: Default::Preparing)
+                puts "#{Default::CreatingTable}#{path.colorize(Core::Colour::Default::Purple)}"
                 Registry.save(target: target, name: Default::Journal, fields: {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script})
                 Run.run(name: "sfdisk", args: flags, input: script)
 

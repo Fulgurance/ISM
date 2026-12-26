@@ -20,7 +20,20 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def parse(args : Array(String), capacity : Int64, efi : Bool)
+            def self.replacement?(fields)
+                case fields[Default::Operation]?
+                when Default::Reinitialise
+                    true
+                when Default::PrepareDisk
+                    false
+                else
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def parse(args : Array(String), capacity : Int64, efi : Bool, replace : Bool)
                 options = Hash(String, String).new
                 specs = Hash(String, Array(String)).new
 
@@ -46,7 +59,7 @@ module ISM
                 @boot = options.fetch("withBootMode", efi ? Default::AutomaticEfi : "Bios")
                 @encryption = options.has_key?("withEncryption")
                 @lvm = options.has_key?("withLvm")
-                @wipe = options.has_key?("withReinitialisation")
+                @wipe = replace
                 @sanitise = options.has_key?("withSanitisation")
 
                 unless %w(Uefi Bios).includes?(@boot) && options.fetch("withPartitionTable", "Gpt") == "Gpt" && options.fetch("withEncryption", "Luks2") == "Luks2"

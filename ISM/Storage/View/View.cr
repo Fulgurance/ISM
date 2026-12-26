@@ -92,11 +92,8 @@ module ISM
                 Display.field(label: "Existing data", value: layout.sanitise ? "Sanitise" : layout.wipe ? "Reinitialise" : "Preserve", colour: Paint::Amber)
 
                 if layout.wipe
-                    puts "    Existing partitions and their data will be lost".colorize(:red)
-
-                    Discovery.nodes(item: disk).each do |node|
-                        puts "    #{safe(value: node["path"]).ljust(22).colorize(Paint::Purple)}#{safe(value: node["fstype"]).ljust(14).colorize(:green)}#{amount(bytes: node["size"].as_i64).colorize(:light_yellow)}"
-                    end
+                    puts Default::EraseWarning.colorize(Paint::SoftRed)
+                    existingRows(disk: disk)
                 end
 
                 volumes(layout: layout)
@@ -112,7 +109,7 @@ module ISM
                 capacity = identity[1].to_i64
                 model = safe(value: identity[2]).presence || Default::UnknownModel
                 path = safe(value: fields["path"])
-                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: capacity, efi: fields["boot"] == Default::AutomaticEfi)
+                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: capacity, efi: fields["boot"] == Default::AutomaticEfi, replace: Layout.replacement?(fields: fields))
 
                 Display.heading(text: Default::PendingTitle)
                 Display.field(label: "Target", value: target, colour: Paint::Purple)
@@ -178,10 +175,69 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.recovery
+            def self.existingRows(disk)
+                items = Discovery.nodes(item: disk)
+
+                if items.size > 1
+                    items.shift
+                end
+
+                puts Default::ExistingColumns.colorize(Paint::White)
+
+                items.each do |item|
+                    path = safe(value: item["path"])
+                    detected = item[Default::SignatureKey].as_s.split.first?
+                    fs = safe(value: item["fstype"].to_s.presence || detected || Default::UnknownModel)
+                    size = amount(bytes: item["size"].as_i64)
+
+                    print "    #{path.ljust(20).colorize(Paint::Purple)}#{fs.ljust(15).colorize(Paint::Green)}"
+                    puts "#{size.ljust(17).colorize(:light_yellow)}#{Default::Inactive}"
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.replacement?(disk, pending)
+                unless STDIN.tty? && STDOUT.tty?
+                    raise ArgumentError.new(Default::ExecutionTerminal)
+                end
+
+                Display.heading(text: Default::ExistingTitle)
+                device(item: disk)
                 puts
-                Default::Actions.each_with_index do |action, index|
+                existingRows(disk: disk)
+                puts
+                puts Default::UnmountedNotice
+
+                choice = recovery(actions: Default::LayoutChoices, hint: Default::ReviewNotice)
+
+                if choice == Default::PlanChoice
+                    return true
+                end
+
+                if choice == Default::KeepChoice
+                    puts Default::Kept
+                end
+
+                if pending
+                    puts Default::StillPending.colorize(Paint::Amber)
+                end
+
+                false
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.recovery(actions = Default::Actions, hint = nil)
+                puts
+
+                actions.each_with_index do |action, index|
                     puts "    #{(index + 1).to_s.colorize(Paint::Amber)}    #{action}"
+                end
+
+                if hint
+                    puts
+                    puts hint
                 end
 
                 print "\n  #{Default::Action.colorize(Paint::Green)} #{Default::CancelChoice.colorize(Paint::Amber)} "

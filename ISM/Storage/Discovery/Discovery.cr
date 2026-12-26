@@ -30,7 +30,7 @@ module ISM
 
             def self.inventory
                 text = Core::Security.runAsSuperUser(propagate: true) do
-                    run(name: "lsblk", args: %w(--json --tree --bytes --output NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,RO,MAJ:MIN,UUID,PARTUUID,FSTYPE,MOUNTPOINTS,PTTYPE))
+                    run(name: "lsblk", args: %w(--json --tree --bytes --output NAME,PATH,TYPE,SIZE,MODEL,SERIAL,WWN,RO,MAJ:MIN,UUID,PARTUUID,FSTYPE,MOUNTPOINTS,PTTYPE,PTUUID,START))
                 end
 
                 devices = JSON.parse(text)["blockdevices"].as_a
@@ -80,12 +80,27 @@ module ISM
                     raise ArgumentError.new("Ambiguous disk identity")
                 end
 
+                checkInactive(disk: disk)
+
+                Core::Security.runAsSuperUser(propagate: true) do
+                    nodes(item: disk).each do |item|
+                        device = item["path"].as_s
+
+                        unless Default::DiskPath.matches?(device) && File.realpath(device) == device && File.info(path: device, follow_symlinks: false).type.block_device?
+                            raise ArgumentError.new(Default::Unsafe)
+                        end
+
+                        signatures = run(name: Default::SignatureTool, args: Default::SignatureArgs + [device]).strip
+                        item.as_h[Default::SignatureKey] = JSON::Any.new(signatures)
+                    end
+                end
+
                 disk
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.safeDisk(disk, replace : Bool)
+            def self.checkInactive(disk)
                 points = File.read(Default::Mounts).lines.map(&.split[2])
                 children = nodes(item: disk)
 
@@ -96,9 +111,21 @@ module ISM
                         raise ArgumentError.new("Read-only, mounted or active storage cannot be prepared")
                     end
                 end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
 
-                if !replace && (children.size > 1 || !disk["pttype"].to_s.empty? || !disk["fstype"].to_s.empty?)
-                    raise ArgumentError.new("Existing layout protected. Review the disk before requesting reinitialisation.")
+            def self.existingLayout?(disk)
+                nodes(item: disk).size > 1 || !disk["pttype"].to_s.empty? || !disk["fstype"].to_s.empty? || !disk[Default::SignatureKey].as_s.empty?
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.safeDisk(disk, replace : Bool)
+                checkInactive(disk: disk)
+
+                unless existingLayout?(disk: disk) == replace
+                    raise ArgumentError.new(Default::Mismatch)
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
