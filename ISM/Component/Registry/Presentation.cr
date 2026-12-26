@@ -314,7 +314,7 @@ module ISM::Component
       unless others.empty?
         View.field(secondary, others.map { |entry| readable(key, entry) }.join(", "), Paint::Green)
       end
-      planStatus(!changes.empty?)
+      planStatus(pending: !!Ism.planningRoot || !changes.empty?)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

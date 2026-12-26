@@ -392,8 +392,18 @@ module ISM
           return false
         end
 
+        saveSelection(key: key, previous: previous, nextSet: nextSet)
+      rescue ismFailure
+        ISM::Error.propagate(ismFailure)
+      end
+
+      private def saveSelection(key, previous, nextSet)
+        fields = @definitions[key]
+
         if fields["TYPE"]? == ["C-Library"]
-          CLibrary.validate(Ism.installedSoftwares, fields["NAME"].first, id)
+          nextSet.each do |id|
+            CLibrary.validate(installed: Ism.installedSoftwares, name: fields["NAME"].first, id: id)
+          end
         end
 
         if key == Storage::Default::FSKey && !(Storage::Requirements.filesystems - nextSet).empty?

@@ -207,7 +207,7 @@ module ISM
             when ISM::Option::Software::EnableOption, ISM::Option::Software::DisableOption,
                  ISM::Option::Software::SelectDependency
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault
+            when ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault, ISM::Option::Component::SetupAll
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Kernel]
             when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
                  ISM::Option::Software::Uninstall, ISM::Option::Plan::Clean,
@@ -341,7 +341,7 @@ module ISM
 
             case option
             when ISM::Option::Plan::Resolve, ISM::Option::Plan::Update, ISM::Option::Software::Install, ISM::Option::Software::Update,
-                 ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault
+                 ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault, ISM::Option::Component::SetupAll
                 requirePorts
             end
 

@@ -110,6 +110,10 @@ For example, making English/UK the default changes the desired language. After y
 
 ## Components
 
+Run `ism component setupall` or `ism component -sa` to fill unset components. ISM preserves existing choices and explicit disablement. Unavailable selections are marked in place. Open the relevant port and repeat the command to fill remaining gaps. Review pending changes with `ism plan show` before running `ism plan resolve`.
+
+Providers list initial choices under `DEFAULTSELECTION` in the component descriptor, one per line. Use qualified software names or catalogue identifiers. For components with `DEFAULT` set to `true`, the first available choice becomes the preferred value. Omit the list to leave selection to the administrator.
+
 Start with `ism component show` to see the available components. Inspect a single one with `ism component C-Library show`. Its descriptor defines how many choices are allowed and which requirements apply.
 
 Use **enable** for every component. With one permitted choice it schedules a replacement. With several it adds a choice. A full set requires an explicit removal first. **Disable** cannot remove a mandatory last choice or a filesystem required by registered storage. Disabling a choice leaves installed software in place.

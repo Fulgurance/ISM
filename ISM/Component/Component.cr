@@ -12,14 +12,15 @@ module ISM
         allowed << "TYPE"
       end
       if kind == "Component"
-        allowed.concat(%w(TYPE MINIMUM MAXIMUM DEFAULT HIDDEN CRITICAL REBOOT DEPENDENCIES SELECTION FILES VALUES PROVIDEDENVIRONMENT))
+        allowed << Registry::Default::InitialField
+          allowed.concat(%w(TYPE MINIMUM MAXIMUM DEFAULT HIDDEN CRITICAL REBOOT DEPENDENCIES SELECTION FILES VALUES PROVIDEDENVIRONMENT))
       end
       PatchInformation.readRegular(path: path).each_line do |line|
         if line.blank?
           next
         end
         if line.starts_with?("    ") && !key.empty?
-          unless %w(DEPENDENCIES FILES VALUES PROVIDEDENVIRONMENT).includes?(key) || data[key].empty?
+          unless key == Registry::Default::InitialField || %w(DEPENDENCIES FILES VALUES PROVIDEDENVIRONMENT).includes?(key) || data[key].empty?
             raise ArgumentError.new("Repeated #{key} in #{path}")
           end
           data[key] << line.strip
@@ -54,6 +55,14 @@ module ISM
 
         if data["DEFAULT"]? == ["true"] && (max == "1" || data["SELECTION"]? == ["automatic"])
           raise ArgumentError.new("Invalid default policy in #{path}")
+        end
+
+        if defaults = data[Registry::Default::InitialField]?
+          if defaults.uniq(&.downcase).size != defaults.size || (max != "unlimited" && defaults.size > max.to_i) ||
+             data["HIDDEN"]? == ["true"] || data["SELECTION"]? == ["automatic"] ||
+             defaults.any? { |value| !value.matches?(Registry::Default::InitialPattern) }
+            raise ArgumentError.new(Registry::Default::InvalidInitial % path)
+          end
         end
 
         role = data["TYPE"]?.try(&.first) || ""

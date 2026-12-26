@@ -207,7 +207,7 @@ module ISM
                     return resolveTarget(target: target)
                 end
             when ISM::Option::Port::Open, ISM::Option::Port::Close, ISM::Option::Port::Synchronize,
-                 ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault
+                 ISM::Option::Component::Enable, ISM::Option::Component::Disable, ISM::Option::Component::SetDefault, ISM::Option::Component::SetupAll
                 if offlineTarget?
                     useProfile(target: target, create: true)
 
