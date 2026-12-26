@@ -268,29 +268,34 @@ module ISM
                     #LOADING REQUESTED SOFTWARE VERSION NAMES
                     #{getRequestedSoftwareFullVersionNames}
 
-                    #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
-                    CODE
-
-            declarative = Set(Int32).new
-            targets = getRequiredTargets(declarative, neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: header.count('\n') + 2)
-            body = <<-CODE
-
-                    #LOADING DATABASE
+                    # Constructors can expand version families while reading package descriptors.
                     Ism = ISM::Error.startup { ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new) }
                     Ism.installationManager = manager
 
                     at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
                     Ism.installEmergencyCleanup
-                    Ism.loadSettingsFiles
+                    ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@settings.rootPath.inspect}) }
+
                     Ism.planningSoftware = true
+
                     Ism.loadBaseDirectories
                     Ism.loadPortsDatabase
                     Ism.loadSoftwareDatabase
                     Ism.loadInstalledSoftwareDatabase
                     Ism.loadPendingSoftwareInstallations
-                    Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(entry)}
+
+                    Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(userEntry: entry) }
                     #{versionReplacementInstructions}
                     #{securityInstructions}
+
+                    #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
+                    CODE
+
+            declarative = Set(Int32).new
+            targets = getRequiredTargets(declarative: declarative, neededSoftwares: neededSoftwares, sourceMap: sourceMap, firstLine: header.count('\n') + 2)
+
+            body = <<-CODE
+
                     Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
                         targetSoftware.information
                     end

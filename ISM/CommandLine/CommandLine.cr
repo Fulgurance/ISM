@@ -106,6 +106,25 @@ module ISM
                                   message: ISM::Error::Default::CreateSystemDirectoryFailure % path)
         end
 
+        # The manager prepared the target. Check it before accessing any target files.
+        def loadTaskSettings(expectedRoot : String)
+            unless File.file?(Settings.filePath)
+                raise ArgumentError.new(Storage::Default::WrongTarget)
+            end
+
+            @settings = Settings.loadConfiguration(createMissing: false)
+
+            unless @settings.rootPath == expectedRoot
+                raise ArgumentError.new(Storage::Default::WrongTarget)
+            end
+
+            Storage::Registry.verify
+
+            @mirrorsSettings = MirrorsSettings.loadConfiguration
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         def loadSettingsFiles
             settingsPath = "#{@settings.rootPath}#{Path::SettingsDirectory}"
 
