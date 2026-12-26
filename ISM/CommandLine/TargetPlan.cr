@@ -86,13 +86,13 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        private def showDraft(fields, summary = false)
+        private def showDraft(fields, summary = false, resolving = false)
             baseline = fields[TargetDefaults::Baseline].lines
             lines = readDraft(fields: fields).toData.lines
 
             if summary
                 lines = lines.reverse
-            else
+            elsif !resolving
                 Core::Display.heading(text: TargetDefaults::Requested)
             end
 
@@ -100,8 +100,9 @@ module ISM
                 unless baseline.includes?(line)
                     label, _, value = line.strip.partition(':')
                     span = summary ? Component::Registry::Default::PlanWidth : Core::Interface::Default::LabelWidth
+                    colour = resolving ? Core::Colour::Default::Amber : Core::Colour::Default::Green
 
-                    Core::Interface.field(label: label.underscore.tr("_", " ").capitalize, value: Storage::View.safe(value: value.strip), colour: Core::Colour::Default::Green, span: span)
+                    Core::Interface.field(label: label.underscore.tr("_", " ").capitalize, value: Storage::View.safe(value: value.strip), colour: colour, span: span)
                 end
             end
         rescue failure
@@ -286,16 +287,19 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        private def showProfile(target)
-            root = profileRoot(target: target)
-            ports = profileEntries(root: root, directory: Path::PortsDirectory)
+        private def showPendingChanges(fields, count)
+            if fields || count > 0
+                Core::Display.heading(text: TargetDefaults::PendingChanges)
+            end
 
-            unless ports.empty?
-                Core::Display.heading(text: TargetDefaults::Repositories)
+            if fields
+                showDraft(fields: fields, resolving: true)
+            end
 
-                ports.each do |entry|
-                    puts "    #{Storage::View.safe(value: entry.rchop(".inf")).colorize(Core::Colour::Default::Green)}"
-                end
+            if count > 0
+                Core::Interface.field(label: Component::Registry::Default::PlanPorts,
+                                      value: TargetDefaults::PendingPortCount % count,
+                                      colour: Core::Colour::Default::Amber)
             end
         rescue failure
             ISM::Error.propagate(failure)
@@ -391,20 +395,20 @@ module ISM
         private def resolveTarget(target)
             fields = pendingSettings(target: target)
             proposal = TargetRegistry.pending
-            profile = profilePending?(target: target)
-            components = !profileEntries(root: profileRoot(target: target), directory: Path::SettingsComponentsDirectory).empty?
+            root = profileRoot(target: target)
+            count = profileEntries(root: root, directory: Path::PortsDirectory).size
+            components = !profileEntries(root: root, directory: Path::SettingsComponentsDirectory).empty?
+            profile = count > 0 || components
+
+            showPendingChanges(fields: fields, count: count)
 
             if fields
-                showDraft(fields: fields)
-
                 unless TargetRegistry.registration(target: target) == fields[TargetDefaults::Registration] && currentTargetSettings.toData == fields[TargetDefaults::Baseline]
                     raise ArgumentError.new(TargetDefaults::Edited)
                 end
             end
 
             if profile
-                showProfile(target: target)
-
                 unless proposal
                     raise ArgumentError.new(TargetDefaults::NoTarget)
                 end

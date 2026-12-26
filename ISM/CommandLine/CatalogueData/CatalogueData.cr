@@ -4,7 +4,7 @@ module ISM
         # Increase the format number whenever the parser or the stored fields change.
         class CatalogueData
             Filename = "Catalogue.data"
-            Header = "ISM-DATA-2\n"
+            Header = "ISM-DATA-3\n"
             Limit = 32 * 1024 * 1024
             MaxRecord = 1024 * 1024
             @records = Hash(String, String).new
