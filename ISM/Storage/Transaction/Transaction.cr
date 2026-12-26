@@ -144,9 +144,14 @@ module ISM
                 bytes.try &.fill(0_u8)
             end
 
-            def self.resolve
+            def self.resolve(proposal, &)
                 target = Registry.root
                 reviewed = Registry.pending
+
+                unless reviewed == proposal
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
                 disk, layout = inspectPlan(fields: reviewed)
 
                 check(target: target, disk: disk, layout: layout)
@@ -156,6 +161,12 @@ module ISM
                 if active = Registry.read(target: target, name: Default::ActiveFile)
                     View.differences(target: target, expected: active, actual: Discovery.mounts(root: target))
                     puts Default::Notice
+                end
+
+                yield
+
+                unless Registry.pending == reviewed
+                    raise ArgumentError.new(Default::Mismatch)
                 end
 
                 unless STDIN.tty? && STDOUT.tty?

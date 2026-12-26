@@ -236,7 +236,7 @@ module ISM
 
             unless changed
                 plan.each do |key, item|
-                    if item.passEnabled && !members.includes?(key)
+                    if item.passEnabled && (!members.includes?(key) || versions[item.fullName]? != item.version)
                         raise BootstrapConflict.new(message: Default::BootstrapScope % key)
                     end
                 end

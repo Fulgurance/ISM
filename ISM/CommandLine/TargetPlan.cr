@@ -408,26 +408,28 @@ module ISM
                 end
             end
 
-            if profile
-                unless proposal
-                    raise ArgumentError.new(TargetDefaults::NoTarget)
-                end
-
-                if components
-                    useProfile(target: target, create: true)
-                    requirePorts
-                    loadSoftwareDatabase
-                    resolvePlan(update: false)
-                    @planningRoot = nil
-                    @settings = Settings.loadConfiguration(createMissing: false)
-                    @requestedConfiguration = nil
-                    @requestedSoftwares.clear
-                    @ports.clear
-                end
+            if profile && !proposal
+                raise ArgumentError.new(TargetDefaults::NoTarget)
             end
 
             if proposal
-                unless proposal == TargetRegistry.pending && Storage::Transaction.resolve
+                confirmed = Storage::Transaction.resolve(proposal: proposal) do
+                    if components
+                        useProfile(target: target, create: true)
+                        requirePorts
+                        loadSoftwareDatabase
+                        resolvePlan(update: false)
+
+                        @planningRoot = nil
+                        @settings = Settings.loadConfiguration(createMissing: false)
+                        @requestedConfiguration = nil
+
+                        @requestedSoftwares.clear
+                        @ports.clear
+                    end
+                end
+
+                unless confirmed
                     return true
                 end
             else

@@ -54,7 +54,7 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def showPlan(requests, changedBuilds = 0, summary = false, pendingTarget = false)
+    def showPlan(requests, changedBuilds = 0, summary = false, pendingTarget = false, resolving = false)
       before = @definitions.empty? ? Hash(String, Array(String)).new : applied
       visible = @definitions.keys.select { |key| key.starts_with?(Default::ComponentPrefix) && !hidden?(key: key) }.sort
       missing = [] of String
@@ -132,7 +132,7 @@ module ISM
         pending ||= !changes.empty?
       end
 
-      planStatus(pending: pending, missing: missing, span: Default::PlanWidth)
+      planStatus(pending: pending, missing: missing, span: Default::PlanWidth, resolving: resolving)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

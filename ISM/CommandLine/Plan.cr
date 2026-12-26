@@ -189,9 +189,16 @@ module ISM
         verifyTaskCleanup(plan)
         approveSecurityPlan(plan)
         statuses = getInstallationSoftwareStatuses(plan)
-        Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
+
+        unless @reviewedPackages
+          Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
+        end
       end
-      @registry.showPlan(@favouriteGroups.flat_map(&.softwares).uniq)
+
+      unless @reviewedPackages
+        @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, resolving: true)
+      end
+
       unless plan.empty?
         analyseInstallers(plan: plan)
       end

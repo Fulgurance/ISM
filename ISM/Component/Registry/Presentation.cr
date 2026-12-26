@@ -423,7 +423,7 @@ module ISM::Component
       ISM::Error.propagate(ismFailure)
     end
 
-    private def planStatus(pending, missing = [] of String, span = View::Default::LabelWidth)
+    private def planStatus(pending, missing = [] of String, span = View::Default::LabelWidth, resolving = false)
       puts
 
       unless missing.empty?
@@ -432,7 +432,10 @@ module ISM::Component
       else
         if pending
           View.field(View::Default::Status, Default::Pending, Paint::Amber, span)
-          puts View::Default::Margin + View.hint(text: Default::Instruction.strip)
+
+          unless resolving
+            puts View::Default::Margin + View.hint(text: Default::Instruction.strip)
+          end
         else
           View.field(View::Default::Status, Default::Current, Paint::Green, span)
         end
