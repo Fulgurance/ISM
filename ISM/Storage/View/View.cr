@@ -89,9 +89,14 @@ module ISM
                 Display.field(label: "Target", value: target, colour: Paint::Purple)
                 device(item: disk)
                 Display.field(label: "Boot", value: layout.boot + Default::Table, colour: Paint::Amber)
-                Display.field(label: "Existing data", value: layout.sanitise ? "Sanitise" : layout.wipe ? "Reinitialise" : "Preserve", colour: Paint::Amber)
+                continuing = resolving && Registry.read(target: target, name: Default::Journal)
+                action = continuing ? Default::ResumeData : layout.sanitise ? "Sanitise" : layout.wipe ? "Reinitialise" : "Preserve"
 
-                if layout.wipe
+                Display.field(label: "Existing data", value: action, colour: Paint::Amber)
+
+                if continuing
+                    puts Default::ResumeNotice
+                elsif layout.wipe
                     unless resolving
                         puts Default::EraseWarning.colorize(Paint::SoftRed)
                     end
@@ -263,7 +268,7 @@ module ISM
                 end
 
                 if pending
-                    puts Core::Interface.hint(text: Default::StillPending, colour: Paint::Amber)
+                    puts Core::Interface.hint(text: Default::StillPending)
                 end
 
                 false
@@ -304,6 +309,22 @@ module ISM
                 ask(text: replacing ? Default::Adopt : Default::Register, warning: replacing)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
+            end
+
+            def self.clearPrevious?(target, journal)
+                Display.heading(text: Default::RecoveryHeading)
+                Display.field(label: "Target", value: target, colour: Paint::Purple)
+                Display.field(label: "Device", value: safe(value: journal["disk"]), colour: Paint::Purple)
+                Display.field(label: Default::ReasonLabel, value: Default::LockReasonShort, colour: Paint::SoftRed)
+                Display.field(label: Default::RecoveryDisk, value: Default::Matched, colour: Paint::Green)
+                Display.field(label: Default::RecoveryLayout, value: Default::SameLayout, colour: Paint::Green)
+                puts
+                puts Default::ClearExplanation
+                puts Default::PlanReusable
+                ask(text: Default::ClearQuestion, warning: true)
+                Ism.getUserAgreement
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def self.interrupted(target, journal)
@@ -401,8 +422,9 @@ module ISM
 
                 if journal
                     original(journal: journal)
+                    puts "    #{Core::Interface.hint(text: Default::RecoveryHint)}"
                 elsif Registry.pending
-                    puts "    #{Core::Interface.hint(text: Default::Pending, colour: Paint::Amber)}"
+                    puts "    #{Core::Interface.hint(text: Default::Pending)}"
                 end
 
                 if path

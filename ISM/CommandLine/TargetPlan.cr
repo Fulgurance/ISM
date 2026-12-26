@@ -204,7 +204,9 @@ module ISM
                     return true
                 end
             when ISM::Option::Plan::Resolve
-                TargetRegistry.checkJournal(target: target)
+                if Storage::Transaction.reviewRecovery(target: target)
+                    return true
+                end
 
                 if target != "/" && (TargetRegistry.pending || pendingSettings(target: target) || profilePending?(target: target))
                     return resolveTarget(target: target)

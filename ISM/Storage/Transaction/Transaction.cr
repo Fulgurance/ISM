@@ -3,8 +3,10 @@ module ISM
         module Transaction
             alias Run = Discovery
 
-            def self.check(target, disk, layout)
-                Registry.checkJournal(target: target)
+            def self.check(target, disk, layout, recovery = nil)
+                unless Registry.read(target: target, name: Default::Journal) == recovery
+                    raise ArgumentError.new(Default::Mismatch)
+                end
 
                 if layout.sanitise
                     raise ArgumentError.new("No validated sanitisation method for this device. No changes made.")
@@ -26,7 +28,8 @@ module ISM
                     current = File.dirname(current)
                 end
 
-                Run.safeDisk(disk: disk, replace: layout.wipe)
+                Run.safeDisk(disk: disk, replace: !!recovery || layout.wipe)
+
                 available = File.read("/proc/filesystems").lines.map(&.split.last)
 
                 layout.volumes.each do |volume|
@@ -74,11 +77,20 @@ module ISM
                 disk = Run.select(path: fields["path"])
                 layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"), replace: Layout.replacement?(fields: fields))
 
-                if fields["identity"] != Run.identity(item: disk) || fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json) || fields["boot"] != layout.boot
+                journal = Registry.read(target: Registry.root, name: Default::Journal)
+                resuming = journal && !lockRefusal?(journal: journal, fields: fields)
+
+                if journal && resuming
+                    validateResume(journal: journal, fields: fields, disk: disk, layout: layout)
+                elsif fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json)
                     raise ArgumentError.new(Default::Mismatch)
                 end
 
-                Run.safeDisk(disk: disk, replace: layout.wipe)
+                if fields["identity"] != Run.identity(item: disk) || fields["boot"] != layout.boot
+                    raise ArgumentError.new(Default::Mismatch)
+                end
+
+                Run.safeDisk(disk: disk, replace: layout.wipe || !!resuming)
 
                 {disk, layout}
             rescue ismFailure
@@ -160,9 +172,12 @@ module ISM
 
             def self.resolve(proposal, &)
                 target = Registry.root
-                Registry.checkJournal(target: target)
-
+                recovery = Registry.read(target: target, name: Default::Journal)
                 reviewed = Registry.pending
+
+                if recovery && reviewed && lockRefusal?(journal: recovery, fields: reviewed)
+                    raise ArgumentError.new(Default::Mismatch)
+                end
 
                 unless reviewed == proposal
                     raise ArgumentError.new(Default::Mismatch)
@@ -170,7 +185,7 @@ module ISM
 
                 disk, layout = inspectPlan(fields: reviewed)
 
-                check(target: target, disk: disk, layout: layout)
+                check(target: target, disk: disk, layout: layout, recovery: recovery)
 
                 yield disk, layout
 
@@ -185,7 +200,11 @@ module ISM
                 path = disk["path"].as_s
                 question = layout.wipe ? Default::EraseQuestion % path : Default::ApplyQuestion
 
-                View.ask(text: question, warning: layout.wipe)
+                if recovery
+                    question = Default::ResumeQuestion
+                end
+
+                View.ask(text: question, warning: layout.wipe || !!recovery)
 
                 unless Ism.getUserAgreement
                     return false
@@ -208,8 +227,8 @@ module ISM
 
                     fresh, _ = inspectPlan(fields: reviewed)
 
-                    check(target: target, disk: fresh, layout: layout)
-                    execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed)
+                    check(target: target, disk: fresh, layout: layout, recovery: recovery)
+                    execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed, recovery: recovery)
                 end
 
                 Registry.verify(target: target)
@@ -354,29 +373,14 @@ module ISM
                 ISM::Error.propagate(failure)
             end
 
-            def self.execute(target, disk, layout, password, reviewed)
-                path = disk["path"].as_s
-                id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
-                group = "ism" + id
-                mapping = "crypt" + id
-                mounted = [] of String
-                opened = false
-                activated = false
-                committed = false
-                fixed = layout.volumes.select { |v| %w(BiosBoot Fat32).includes?(v.fs) || (layout.encryption || layout.lvm) && v.point == "/boot" }
-                data = layout.volumes - fixed
+            private def self.fixedPartitions(layout)
+                layout.volumes.select { |v| %w(BiosBoot Fat32).includes?(v.fs) || (layout.encryption || layout.lvm) && v.point == "/boot" }
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            private def self.partitionScript(layout, fixed, data)
                 lines = ["label: gpt"]
-                fstab = [] of String
-                crypttab = ""
-                devices = Hash(String, String).new
-
-                if layout.encryption && !layout.lvm && data.size > 1
-                    raise ArgumentError.new("Multiple encrypted volumes require withLvm")
-                end
-
-                if File.exists?("/dev/#{group}") || File.exists?("/dev/mapper/#{mapping}")
-                    raise ArgumentError.new("Storage name already in use")
-                end
 
                 (fixed + data).each_with_index do |v, i|
                     if (layout.encryption || layout.lvm) && i == fixed.size
@@ -392,29 +396,65 @@ module ISM
                     lines << "size=#{v.bytes // Default::MiB}MiB, type=#{type}"
                 end
 
+                lines.join("\n") + "\n"
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.execute(target, disk, layout, password, reviewed, recovery)
+                path = disk["path"].as_s
+                id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
+                group = "ism" + id
+                mapping = "crypt" + id
+                mounted = [] of String
+                opened = false
+                activated = false
+                committed = false
+                fixed = fixedPartitions(layout: layout)
+                data = layout.volumes - fixed
+                fstab = [] of String
+                crypttab = ""
+                devices = Hash(String, String).new
+
+                if layout.encryption && !layout.lvm && data.size > 1
+                    raise ArgumentError.new("Multiple encrypted volumes require withLvm")
+                end
+
+                if File.exists?("/dev/#{group}") || File.exists?("/dev/mapper/#{mapping}")
+                    raise ArgumentError.new("Storage name already in use")
+                end
+
                 unless File.realpath(path) == path && File.info(path).type.block_device?
                     raise ArgumentError.new(Default::Unsafe)
                 end
 
                 signatures = Run.run(name: Default::SignatureTool, args: Default::SignatureArgs + [path])
 
-                if !layout.wipe && !signatures.strip.empty?
+                if !recovery && !layout.wipe && !signatures.strip.empty?
                     raise ArgumentError.new("Existing signatures protected")
                 end
 
-                script = lines.join("\n") + "\n"
+                script = partitionScript(layout: layout, fixed: fixed, data: data)
                 wipe = layout.wipe ? "always" : "never"
                 flags = ["--lock=nonblock", "--wipe", wipe, "--wipe-partitions", wipe, path]
+                journal = recovery.try(&.dup) || {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script,
+                    Default::InitialKey => disk.to_json, Default::PlanKey => Digest::SHA256.hexdigest(reviewed.to_json)}
 
-                journal = {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script}
+                if recovery
+                    unless journal["layout"] == script
+                        raise ArgumentError.new(Default::Mismatch)
+                    end
 
-                if session = ISM::Log.current
-                    journal[Default::Session] = session.id
+                    journal.delete(Default::Failure)
+                else
+                    if session = ISM::Log.current
+                        journal[Default::Session] = session.id
+                    end
+
+                    writeTable(target: target, disk: disk, layout: layout, reviewed: reviewed, journal: journal, flags: flags, script: script)
+                    checkpoint(target: target, journal: journal, step: Default::PartitionCheck)
                 end
 
-                writeTable(target: target, disk: disk, layout: layout, reviewed: reviewed, journal: journal, flags: flags, script: script)
-
-                checkpoint(target: target, journal: journal, step: Default::PartitionCheck)
                 unless Run.run(name: "blkid", args: ["-p", "-s", "PTTYPE", "-o", "value", path]).strip == "gpt"
                     raise ArgumentError.new(Default::Mismatch)
                 end
@@ -455,6 +495,10 @@ module ISM
                     end
                 else
                     data.each_with_index { |v, i| devices[v.point] = partition(path: path, number: fixed.size + i + 1) }
+
+                    unless recovery
+                        verifiedStep(target: target, journal: journal, step: Default::TableReady)
+                    end
                 end
 
                 layout.volumes.sort_by(&.point).each do |v|
@@ -463,24 +507,43 @@ module ISM
                     end
 
                     dev = devices[v.point]
-                    fs = v.fs.downcase
+                    key = Default::VolumeKey + dev
 
-                    checkpoint(target: target, journal: journal, step: Default::Formatting % dev)
-                    if v.fs == "Swap"
-                        Run.run(name: "mkswap", args: [dev])
-                    elsif v.fs == "Fat32"
-                        fs = "vfat"
+                    unless journal.has_key?(key)
+                        checkpoint(target: target, journal: journal, step: Default::Formatting % dev)
 
-                        Run.run(name: "mkfs.fat", args: ["-F", "32", dev])
+                        if v.fs == "Swap"
+                            Run.run(name: "mkswap", args: [dev])
+                        elsif v.fs == "Fat32"
+                            Run.run(name: "mkfs.fat", args: ["-F", "32", dev])
+                        else
+                            Run.run(name: Default::FileSystems[v.fs], args: [dev])
+                        end
+                    end
+
+                    uuid = volumeIdentity(device: dev)
+
+                    if previous = journal[key]?
+                        unless previous == uuid
+                            raise ArgumentError.new(Default::Mismatch)
+                        end
                     else
-                        Run.run(name: Default::FileSystems[v.fs], args: [dev])
+                        journal[key] = uuid
+
+                        unless layout.encryption || layout.lvm
+                            verifiedStep(target: target, journal: journal, step: Default::VolumeReady % dev)
+                        end
+                    end
+                end
+
+                layout.volumes.sort_by(&.point).each do |v|
+                    if v.fs == "BiosBoot"
+                        next
                     end
 
-                    uuid = Run.run(name: "blkid", args: ["-p", "-s", "UUID", "-o", "value", dev]).strip
-
-                    unless uuid.matches?(/\A[\da-fA-F-]+\z/)
-                        raise ArgumentError.new(Default::Mismatch)
-                    end
+                    dev = devices[v.point]
+                    fs = v.fs == "Fat32" ? "vfat" : v.fs.downcase
+                    uuid = journal[Default::VolumeKey + dev]
 
                     if v.point == "swap"
                         fstab << "UUID=#{uuid} none swap sw 0 0"
@@ -490,7 +553,11 @@ module ISM
                     dest = File.join(target, v.point).rstrip('/')
                     opts = fs == "vfat" ? "umask=0077" : "defaults"
 
-                    Dir.mkdir_p(dest)
+                    if recovery
+                        ensureDestination(target: target, destination: dest)
+                    end
+
+                    Dir.mkdir_p(path: dest)
 
                     unless File.realpath(dest) == dest
                         raise ArgumentError.new(Default::Unsafe)
@@ -524,6 +591,14 @@ module ISM
                 end
 
                 checkpoint(target: target, journal: journal, step: Default::ConfigurationStep)
+                if recovery
+                    ensureDestination(target: target, destination: File.join(target, "etc"))
+
+                    if File.info?(path: File.join(target, "etc/fstab"), follow_symlinks: false)
+                        raise ArgumentError.new(Default::ResumeBlocked)
+                    end
+                end
+
                 Dir.mkdir_p(File.join(target, "etc"))
                 File.write(File.join(target, "etc/fstab"), fstab.join("\n") + "\n")
 

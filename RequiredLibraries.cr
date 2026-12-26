@@ -312,6 +312,7 @@ require "./ISM/Storage/View/View"
 require "./ISM/Storage/Target/Target"
 require "./ISM/Storage/Registry/Registry"
 require "./ISM/Storage/Transaction/Transaction"
+require "./ISM/Storage/Transaction/Recovery"
 require "./ISM/Storage/Requirements/Requirements"
 require "./ISM/Storage/Activation/Activation"
 # Command-line commands
