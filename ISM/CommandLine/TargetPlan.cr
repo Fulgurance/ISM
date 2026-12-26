@@ -74,7 +74,7 @@ module ISM
             registration = TargetRegistry.registration(target: target)
 
             if previous && previous[TargetDefaults::Registration] != registration
-                raise ArgumentError.new(TargetDefaults::Mismatch)
+                raise ArgumentError.new(TargetDefaults::RegistrationChanged)
             end
 
             fields = {TargetDefaults::DraftBody => body, TargetDefaults::Baseline => baseline, TargetDefaults::Registration => registration}
@@ -172,7 +172,9 @@ module ISM
                     @registry.showPlan(requests: [] of String, summary: true, pendingTarget: true)
                     return true
                 end
-            when ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show, ISM::Option::Port::Search
+            when ISM::Option::Software::Search, ISM::Option::Software::Show, ISM::Option::Software::ShowPatches,
+                 ISM::Option::Software::ShowSecurityMap, ISM::Option::Component::Show, ISM::Option::Component::Search,
+                 ISM::Option::Implementation::Show, ISM::Option::Port::Search
                 if offlineTarget?
                     useProfile(target: target, create: false)
                 end

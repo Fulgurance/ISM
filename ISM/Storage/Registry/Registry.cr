@@ -80,7 +80,7 @@ module ISM
                     actual = Discovery.mounts(root: Discovery.canonical(path: target))
 
                     unless (actual.keys - expected.keys).empty?
-                        raise ArgumentError.new(Default::Mismatch)
+                        raise ArgumentError.new(Default::RegistrationChanged)
                     end
 
                     expected.each do |point, id|
@@ -89,7 +89,7 @@ module ISM
                         end
 
                         if actual[point] != id
-                            raise ArgumentError.new(Default::Mismatch)
+                            raise ArgumentError.new(Default::RegistrationChanged)
                         end
                     end
                 elsif target != "/" && !Discovery.mounts(root: Discovery.canonical(path: target)).has_key?("/")
@@ -134,7 +134,7 @@ module ISM
                     if mounts.any? { |point, id| expected[point]? != id }
                         unless configuring && STDIN.tty? && STDOUT.tty? && root.starts_with?("/mnt/") && mounts.has_key?("/") &&
                                (expected.keys - mounts.keys).empty? && !read(target: root, name: Default::Layers)
-                            raise ArgumentError.new(Default::Mismatch)
+                            raise ArgumentError.new(Default::RegistrationChanged)
                         end
 
                         return adopt(root: root, mounts: mounts, expected: expected)
@@ -190,7 +190,7 @@ module ISM
                 end
 
                 unless mounts == Discovery.mounts(root: root) && read(target: root, name: Default::ActiveFile) == expected
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::RegistrationChanged)
                 end
 
                 save(target: root, name: Default::ActiveFile, fields: mounts)
@@ -244,7 +244,7 @@ module ISM
 
                     if Ism.getUserAgreement
                         unless pending == fields
-                            raise ArgumentError.new(Default::Mismatch)
+                            raise ArgumentError.new(Default::ProposalChanged)
                         end
 
                         remove(target: target, name: Default::PendingFile)
@@ -291,6 +291,7 @@ module ISM
                 View.plan(disk: disk, layout: layout, target: target)
 
                 fields = {"path" => args.first, "identity" => Discovery.identity(item: disk), "snapshot" => Digest::SHA256.hexdigest(disk.to_json), "args" => options.to_json, "boot" => layout.boot}
+                fields[Default::InitialKey] = disk.to_json
                 fields[Default::Registration] = registration(target: target)
                 fields[Default::Operation] = existing ? Default::Reinitialise : Default::PrepareDisk
                 active = read(target: target, name: Default::ActiveFile)
@@ -315,8 +316,11 @@ module ISM
                 end
 
                 if Ism.getUserAgreement
-                    unless previous == pending && fields[Default::Registration] == registration(target: target) && disk == Discovery.select(path: args.first)
-                        raise ArgumentError.new(Default::Mismatch)
+                    Validation.inspectDisk(fields: fields, phase: Default::BeforeSave) do |latest|
+                        Validation.proposal(expected: previous)
+                        Validation.registration(target: target, fields: fields)
+                        Validation.vacant(target: target)
+                        Validation.compare(expected: disk, detected: latest, fields: fields)
                     end
 
                     save(target: target, name: Default::PendingFile, fields: fields)

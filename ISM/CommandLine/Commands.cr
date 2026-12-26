@@ -318,13 +318,15 @@ module ISM
                 loadSoftwareDatabase
             end
 
-            if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
-                loadInstalledSoftwareDatabase
-            end
+            unless @planningRoot
+                if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+                    loadInstalledSoftwareDatabase
+                end
 
-            loadPendingSoftwareInstallations
-            @installedSoftwares.reject! do |software|
-                @pendingSoftwareInstallations.includes?(software.fullVersionName)
+                loadPendingSoftwareInstallations
+                @installedSoftwares.reject! do |software|
+                    @pendingSoftwareInstallations.includes?(software.fullVersionName)
+                end
             end
 
             if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))

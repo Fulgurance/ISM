@@ -127,9 +127,14 @@ module ISM
 
                 children.each do |item|
                     device = item["maj:min"].as_s
+                    mounted = points.includes?(device) || item["mountpoints"].as_a.any? { |m| !m.raw.nil? }
+                    holders = Dir.children("/sys/dev/block/#{device}/holders")
+                    state = {readOnly: item["ro"].as_bool, mounted: mounted, holders: holders, type: item["type"].as_s}
 
-                    if item["ro"].as_bool || points.includes?(device) || item["mountpoints"].as_a.any? { |m| !m.raw.nil? } || !%w(disk part).includes?(item["type"].as_s) || !Dir.children("/sys/dev/block/#{device}/holders").empty?
-                        raise ArgumentError.new("Read-only, mounted or active storage cannot be prepared")
+                    if state[:readOnly] || mounted || !%w(disk part).includes?(state[:type]) || !holders.empty?
+                        ISM::Log.current.try &.diagnostic(report: Default::Difference % {item["path"], Default::InactiveCheck, false, state.to_json})
+
+                        raise ArgumentError.new(Default::ActivityChanged)
                     end
                 end
             rescue failure
@@ -146,7 +151,7 @@ module ISM
                 checkInactive(disk: disk)
 
                 unless existingLayout?(disk: disk) == replace
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::GeometryChanged)
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

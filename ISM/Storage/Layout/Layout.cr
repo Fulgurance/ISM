@@ -35,7 +35,7 @@ module ISM
                 when Default::PrepareDisk
                     false
                 else
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::MissingOperation)
                 end
             rescue failure
                 ISM::Error.propagate(failure)

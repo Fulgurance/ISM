@@ -216,7 +216,7 @@ module ISM
 
       if reviewed = @reviewedPackages
         unless reviewed == packages
-          raise ArgumentError.new(Storage::Default::Mismatch)
+          raise ArgumentError.new(Storage::Default::SoftwareChanged)
         end
       else
         if plan.empty?

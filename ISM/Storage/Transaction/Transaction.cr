@@ -5,7 +5,7 @@ module ISM
 
             def self.check(target, disk, layout, recovery = nil)
                 unless Registry.read(target: target, name: Default::Journal) == recovery
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::JournalChanged)
                 end
 
                 if layout.sanitise
@@ -70,29 +70,38 @@ module ISM
             end
 
             def self.inspectPlan(fields = Registry.pending)
-                unless fields && fields[Default::Registration]? == Registry.registration(target: Registry.root)
-                    raise ArgumentError.new(Default::Mismatch)
+                unless fields
+                    raise ArgumentError.new(Default::ProposalChanged)
                 end
 
-                disk = Run.select(path: fields["path"])
-                layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64, efi: Dir.exists?("/sys/firmware/efi"), replace: Layout.replacement?(fields: fields))
+                Validation.inspectDisk(fields: fields, phase: Default::Inspecting) do |disk, expected|
+                    Validation.registration(target: Registry.root, fields: fields)
 
-                journal = Registry.read(target: Registry.root, name: Default::Journal)
-                resuming = journal && !lockRefusal?(journal: journal, fields: fields)
+                    journal = Registry.read(target: Registry.root, name: Default::Journal)
+                    resuming = journal && !lockRefusal?(journal: journal, fields: fields)
 
-                if journal && resuming
-                    validateResume(journal: journal, fields: fields, disk: disk, layout: layout)
-                elsif fields["snapshot"] != Digest::SHA256.hexdigest(disk.to_json)
-                    raise ArgumentError.new(Default::Mismatch)
+                    unless resuming
+                        Validation.compare(expected: expected, detected: disk, fields: fields)
+                    end
+
+                    layout = Layout.new.parse(args: Array(String).from_json(fields["args"]), capacity: disk["size"].as_i64,
+                                              efi: Dir.exists?("/sys/firmware/efi"), replace: Layout.replacement?(fields: fields))
+
+                    if journal && resuming
+                        validateResume(journal: journal, fields: fields, disk: disk, layout: layout)
+                    end
+
+                    unless fields["identity"] == Run.identity(item: disk)
+                        raise ArgumentError.new(Default::DiskChanged)
+                    end
+
+                    unless fields["boot"] == layout.boot
+                        Validation.mismatch(reason: Default::BootChanged, expected: fields["boot"], detected: layout.boot)
+                    end
+
+                    Run.safeDisk(disk: disk, replace: layout.wipe || !!resuming)
+                    {disk, layout}
                 end
-
-                if fields["identity"] != Run.identity(item: disk) || fields["boot"] != layout.boot
-                    raise ArgumentError.new(Default::Mismatch)
-                end
-
-                Run.safeDisk(disk: disk, replace: layout.wipe || !!resuming)
-
-                {disk, layout}
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -176,11 +185,11 @@ module ISM
                 reviewed = Registry.pending
 
                 if recovery && reviewed && lockRefusal?(journal: recovery, fields: reviewed)
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::JournalChanged)
                 end
 
-                unless reviewed == proposal
-                    raise ArgumentError.new(Default::Mismatch)
+                unless reviewed && reviewed == proposal
+                    raise ArgumentError.new(Default::ProposalChanged)
                 end
 
                 disk, layout = inspectPlan(fields: reviewed)
@@ -189,9 +198,7 @@ module ISM
 
                 yield disk, layout
 
-                unless Registry.pending == reviewed
-                    raise ArgumentError.new(Default::Mismatch)
-                end
+                Validation.proposal(expected: reviewed)
 
                 unless STDIN.tty? && STDOUT.tty?
                     raise ArgumentError.new(Default::ExecutionTerminal)
@@ -221,9 +228,7 @@ module ISM
                 end
 
                 Core::Security.runAsSuperUser(propagate: true) do
-                    unless Registry.pending == reviewed
-                        raise ArgumentError.new(Default::Mismatch)
-                    end
+                    Validation.proposal(expected: reviewed)
 
                     fresh, _ = inspectPlan(fields: reviewed)
 
@@ -307,16 +312,12 @@ module ISM
 
                         Run.run(name: Default::PartitionTool, args: ["--no-act"] + flags, input: script)
 
-                        latest = Run.select(path: path)
-
-                        unless latest == disk && Run.identity(item: latest) == Run.identity(item: disk)
-                            raise ArgumentError.new(Default::Mismatch)
-                        end
-
-                        Run.safeDisk(disk: latest, replace: layout.wipe)
-
-                        unless reviewed && Registry.pending == reviewed && reviewed[Default::Registration] == Registry.registration(target: target) && Discovery.vacant(target: target)
-                            raise ArgumentError.new(Default::Mismatch)
+                        Validation.inspectDisk(fields: reviewed, phase: Default::WriteCheck) do |latest|
+                            Validation.compare(expected: disk, detected: latest, fields: reviewed)
+                            Run.safeDisk(disk: latest, replace: layout.wipe)
+                            Validation.proposal(expected: reviewed)
+                            Validation.registration(target: target, fields: reviewed)
+                            Validation.vacant(target: target)
                         end
 
                         unless announced
@@ -338,7 +339,7 @@ module ISM
                     rescue locked : DiskLocked
                         if marked
                             unless Registry.read(target: target, name: Default::Journal) == journal
-                                raise ArgumentError.new(Default::Mismatch)
+                                raise ArgumentError.new(Default::JournalChanged)
                             end
 
                             Registry.remove(target: target, name: Default::Journal)
@@ -442,7 +443,7 @@ module ISM
 
                 if recovery
                     unless journal["layout"] == script
-                        raise ArgumentError.new(Default::Mismatch)
+                        raise ArgumentError.new(Default::LayoutChanged)
                     end
 
                     journal.delete(Default::Failure)
@@ -456,7 +457,7 @@ module ISM
                 end
 
                 unless Run.run(name: "blkid", args: ["-p", "-s", "PTTYPE", "-o", "value", path]).strip == "gpt"
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::TableChanged)
                 end
 
                 fixed.each_with_index { |v, i| devices[v.point] = partition(path: path, number: i + 1) }
@@ -525,7 +526,7 @@ module ISM
 
                     if previous = journal[key]?
                         unless previous == uuid
-                            raise ArgumentError.new(Default::Mismatch)
+                            Validation.mismatch(reason: Default::VolumeChanged % dev, expected: previous, detected: uuid)
                         end
                     else
                         journal[key] = uuid
@@ -568,8 +569,11 @@ module ISM
                     mounted << dest
 
                     checkpoint(target: target, journal: journal, step: Default::Verifying % dev)
-                    unless Run.run(name: "findmnt", args: ["-rn", "-M", dest, "-o", "UUID"]).strip == uuid
-                        raise ArgumentError.new(Default::Mismatch)
+
+                    detected = Run.run(name: "findmnt", args: ["-rn", "-M", dest, "-o", "UUID"]).strip
+
+                    unless detected == uuid
+                        Validation.mismatch(reason: Default::MountChanged % dest, expected: uuid, detected: detected)
                     end
 
                     fstab << "UUID=#{uuid} #{v.point} #{fs} #{opts} 0 #{fs == "ext4" ? (v.point == "/" ? 1 : 2) : 0}"
@@ -610,7 +614,7 @@ module ISM
                 actual = Run.mounts(root: target)
 
                 unless actual.size == mounted.size && actual.has_key?("/")
-                    raise ArgumentError.new(Default::Mismatch)
+                    raise ArgumentError.new(Default::MountChanged % target)
                 end
 
                 # Only these volumes were freshly formatted and verified in this transaction.

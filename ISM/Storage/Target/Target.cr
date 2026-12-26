@@ -14,7 +14,7 @@ module ISM
                 end
 
                 Registry.verify(target: root)
-                active = Registry.read(target: root, name: Default::ActiveFile) || raise ArgumentError.new(Default::Mismatch)
+                active = Registry.read(target: root, name: Default::ActiveFile) || raise ArgumentError.new(Default::MissingRegistration)
                 service = Core::Security::Default::Id.to_s
 
                 active.each do |point, identity|

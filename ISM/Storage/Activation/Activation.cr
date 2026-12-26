@@ -63,7 +63,7 @@ module ISM
 
                 Core::Security.runAsSuperUser(propagate: true) do
                     unless Registry.read(target: target, name: Default::ActiveFile) == expected && Discovery.mounts(root: target) == actual
-                        raise ArgumentError.new(Default::Mismatch)
+                        raise ArgumentError.new(Default::RegistrationChanged)
                     end
 
                     activate(target: target, expected: expected, actions: actions)
@@ -121,7 +121,7 @@ module ISM
 
                     unless kind == fs && uuid == found && File.realpath(path) == path && File.info(path).type.block_device? &&
                            File.realpath(dest) == dest && Discovery.vacant(target: dest)
-                        raise ArgumentError.new(Default::Mismatch)
+                        raise ArgumentError.new(Default::MountChanged % dest)
                     end
 
                     opts = options(fs: fs, value: expected[point])

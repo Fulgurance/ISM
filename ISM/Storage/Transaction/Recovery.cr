@@ -66,15 +66,15 @@ module ISM::Storage::Transaction
         script = partitionScript(layout: layout, fixed: fixed, data: layout.volumes - fixed)
 
         unless journal["layout"]? == script
-            raise ArgumentError.new(Default::Mismatch)
+            raise ArgumentError.new(Default::LayoutChanged)
         end
 
         if journal.has_key?(Default::PlanKey) && journal[Default::PlanKey] != Digest::SHA256.hexdigest(fields.to_json)
-            raise ArgumentError.new(Default::Mismatch)
+            raise ArgumentError.new(Default::ProposalChanged)
         end
 
         unless Run.vacant(target: target) && fields == Registry.pending && Registry.read(target: target, name: Default::Journal) == journal
-            raise ArgumentError.new(Default::Mismatch)
+            raise ArgumentError.new(Default::JournalChanged)
         end
     rescue failure
         ISM::Error.propagate(failure)
@@ -84,7 +84,7 @@ module ISM::Storage::Transaction
         uuid = Run.run(name: "blkid", args: ["-p", "-s", "UUID", "-o", "value", device]).strip
 
         unless uuid.matches?(/\A[\da-fA-F-]+\z/)
-            raise ArgumentError.new(Default::Mismatch)
+            raise ArgumentError.new(Default::VolumeChanged % device)
         end
 
         uuid
@@ -99,7 +99,7 @@ module ISM::Storage::Transaction
         end
 
         unless table.starts_with?(Default::GptHeader)
-            raise ArgumentError.new(Default::Mismatch)
+            raise ArgumentError.new(Default::TableChanged)
         end
 
         entries = Run.nodes(item: disk).map do |item|
@@ -117,7 +117,7 @@ module ISM::Storage::Transaction
         disk = Run.select(path: journal["disk"])
 
         unless Run.identity(item: disk) == journal["identity"]
-            raise ArgumentError.new(Default::Mismatch)
+            raise ArgumentError.new(Default::DiskChanged)
         end
 
         journal[Default::CurrentKey] = recoverySnapshot(disk: disk, journal: journal)
