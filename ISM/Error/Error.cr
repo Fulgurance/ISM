@@ -170,6 +170,11 @@ module ISM
                 logPath = diagnosticLog(report)
             end
 
+            if exception.is_a?(Storage::DiskLocked)
+                Storage::View.locked(device: exception.device, logPath: logPath)
+                Ism.exitProgram(code: errorCode)
+            end
+
             if ISM::Log.storageFailure
                 summary = ISM::Log::Session.safe(text: reason)
 

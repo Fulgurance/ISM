@@ -14,9 +14,10 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.ask(text, warning = false)
-                background = warning ? Paint::WarningBackground : Paint::Green
-                label = Colorize.enabled? ? " #{text} ".colorize(Paint::WarningForeground).back(background).to_s : text
+            def self.ask(text, warning = false, destructive = false)
+                background = destructive ? Paint::ErrorBackground : warning ? Paint::WarningBackground : Paint::Green
+                foreground = destructive ? Paint::White : Paint::WarningForeground
+                label = Colorize.enabled? ? " #{text} ".colorize(foreground).back(background).to_s : text
                 yes = CommandLine::Default::YesShortReplyOption.colorize(Paint::Green)
                 no = CommandLine::Default::NoShortReplyOption.colorize(Paint::Red)
 
@@ -84,7 +85,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.plan(disk, layout, target)
+            def self.plan(disk, layout, target, resolving = false)
                 Display.heading(text: "Storage plan")
                 Display.field(label: "Target", value: target, colour: Paint::Purple)
                 device(item: disk)
@@ -92,7 +93,10 @@ module ISM
                 Display.field(label: "Existing data", value: layout.sanitise ? "Sanitise" : layout.wipe ? "Reinitialise" : "Preserve", colour: Paint::Amber)
 
                 if layout.wipe
-                    puts Default::EraseWarning.colorize(Paint::SoftRed)
+                    unless resolving
+                        puts Default::EraseWarning.colorize(Paint::SoftRed)
+                    end
+
                     existingRows(disk: disk)
                 end
 
@@ -341,6 +345,37 @@ module ISM
                 end
 
                 puts Default::MissingLog.colorize(Paint::Amber)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.waiting(device, elapsed)
+                prefix = Default::LockWaiting
+                width = prefix.size + device.size + Default::LockTimeWidth
+
+                if Core::Terminal.displayWidth(text: device) == device.size && STDOUT.tty? && width < Core::Terminal.terminalSize.first
+                    print "\e[1A\r\e[2K#{prefix}#{device.colorize(Paint::Purple)}  #{(Default::LockSeconds % elapsed).colorize(Paint::Amber)}\n"
+                    STDOUT.flush
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.locked(device, logPath)
+                puts
+                puts Core::Notification.errorHeading(title: Default::LockTitle, installation: true)
+                puts
+                Display.field(label: "Device", value: safe(value: device), colour: Paint::Purple)
+                Display.field(label: "Reason", value: Default::LockReason, colour: Paint::SoftRed)
+                Display.field(label: "Step", value: Default::LockStep, colour: Paint::Amber)
+                puts
+                puts Default::BeforeWrite
+                puts "    #{Core::Interface.hint(text: Default::Inspect)}"
+
+                if logPath
+                    puts
+                    puts "#{ISM::Log::Default::Hint}#{logPath.colorize(Paint::Green)}"
+                end
             rescue failure
                 ISM::Error.propagate(failure)
             end

@@ -394,6 +394,13 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
+        private def showTargetReview(review)
+            showPendingChanges(fields: review[:fields], count: review[:count])
+            Storage::Transaction.review(target: review[:target], disk: review[:disk], layout: review[:layout])
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         private def resolveTarget(target)
             fields = pendingSettings(target: target)
             proposal = TargetRegistry.pending
@@ -402,7 +409,9 @@ module ISM
             components = !profileEntries(root: root, directory: Path::SettingsComponentsDirectory).empty?
             profile = count > 0 || components
 
-            showPendingChanges(fields: fields, count: count)
+            unless proposal
+                showPendingChanges(fields: fields, count: count)
+            end
 
             if fields
                 unless TargetRegistry.registration(target: target) == fields[TargetDefaults::Registration] && currentTargetSettings.toData == fields[TargetDefaults::Baseline]
@@ -415,12 +424,14 @@ module ISM
             end
 
             if proposal
-                confirmed = Storage::Transaction.resolve(proposal: proposal) do
+                confirmed = Storage::Transaction.resolve(proposal: proposal) do |disk, layout|
+                    review = {fields: fields, count: count, target: target, disk: disk, layout: layout}
+
                     if components
                         useProfile(target: target, create: true)
                         requirePorts
                         loadSoftwareDatabase
-                        resolvePlan(update: false)
+                        resolvePlan(update: false, targetReview: review)
 
                         @planningRoot = nil
                         @settings = Settings.loadConfiguration(createMissing: false)
@@ -428,6 +439,8 @@ module ISM
 
                         @requestedSoftwares.clear
                         @ports.clear
+                    else
+                        showTargetReview(review: review)
                     end
                 end
 

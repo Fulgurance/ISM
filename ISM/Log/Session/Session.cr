@@ -129,6 +129,16 @@ module ISM::Log
             warn
         end
 
+        def commandOutput(text : String)
+            @mutex.synchronize do
+                text.each_line do |entry|
+                    line(text: entry, channel: 1)
+                end
+            end
+        rescue
+            warn
+        end
+
         def diagnostic(report : String)
             @mutex.synchronize do
                 report.each_line.first(128).each do |entry|

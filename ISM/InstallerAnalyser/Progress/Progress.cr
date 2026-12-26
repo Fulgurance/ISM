@@ -3,7 +3,7 @@ class ISM::InstallerAnalyser
     @count = 0
     @last = Time.instant
 
-    def initialize(@total : Int32)
+    def initialize(@total : Int32, @visible : Bool = true)
     end
 
     # Use the same lines for policy, checkpoint hashes and the generated class.
@@ -11,7 +11,7 @@ class ISM::InstallerAnalyser
       @count += 1
       now = Time.instant
 
-      if @count == 1 || now - @last >= Default::Delay
+      if @visible && (@count == 1 || now - @last >= Default::Delay)
         Core::Notification.calculationProgress(Default::Prefix, "#{Default::Pending}   #{@count} / #{@total}", @count)
         @last = now
       end
@@ -26,7 +26,12 @@ class ISM::InstallerAnalyser
     end
 
     def finish
-      Core::Notification.clearCalculationProgress(Default::Prefix)
+      unless @visible
+        return
+      end
+
+      Core::Notification.clearCalculationProgress(title: String.new)
+
       title = Default::Result
 
       if @total != 1

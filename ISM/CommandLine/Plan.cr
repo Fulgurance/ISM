@@ -102,7 +102,7 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
-    def resolvePlan(update : Bool)
+    def resolvePlan(update : Bool, targetReview = nil)
       beginSecurityPlanning
       installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
 
@@ -196,11 +196,15 @@ module ISM
       end
 
       unless @reviewedPackages
+        if targetReview
+          showTargetReview(review: targetReview)
+        end
+
         @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, resolving: true)
       end
 
       unless plan.empty?
-        analyseInstallers(plan: plan)
+        analyseInstallers(plan: plan, visible: @reviewedPackages.nil?)
       end
 
       packages = plan.map(&.hiddenName)

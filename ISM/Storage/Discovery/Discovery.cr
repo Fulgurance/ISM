@@ -25,7 +25,10 @@ module ISM
                     details = errors.to_s.lines.map { |line| ISM::Log::Session.safe(text: line) }.join("\n").strip
 
                     if status.success?
-                        STDERR.puts details
+                        ISM::Log.current.try &.commandOutput(text: details)
+                    elsif name == Default::PartitionTool && status.exit_code == 1 && errors.to_s.chomp == Default::LockRefusal % args.last
+                        ISM::Log.current.try &.commandOutput(text: details)
+                        raise DiskLocked.new(device: args.last)
                     else
                         ISM::Log.current.try &.diagnostic(report: details)
                     end

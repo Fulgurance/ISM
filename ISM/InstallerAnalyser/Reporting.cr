@@ -1,7 +1,7 @@
 class ISM::InstallerAnalyser
 
   def self.report(error : Rejected)
-    Core::Notification.clearCalculationProgress(Default::Prefix)
+    Core::Notification.clearCalculationProgress(title: String.new)
     log = ISM::Error.diagnosticLog([error.software, error.source, error.operation, error.message, error.cause.try(&.message), error.backtrace?.try(&.join("\n"))].compact.join("\n"))
     puts "\n#{Core::Notification.errorHeading(Default::Failure, installation: true)}\n\n"
     Core::Interface.field(Default::Software, Core::Display.safe(error.software))

@@ -424,6 +424,11 @@ module ISM::Component
     end
 
     private def planStatus(pending, missing = [] of String, span = View::Default::LabelWidth, resolving = false)
+      if resolving && pending && missing.empty?
+        puts
+        return
+      end
+
       puts
 
       unless missing.empty?
@@ -431,11 +436,8 @@ module ISM::Component
         missing.each { |key| View.field(label: View::Default::Action, value: suggestion(key: key), colour: Paint::Green, span: span) }
       else
         if pending
-          View.field(View::Default::Status, Default::Pending, Paint::Amber, span)
-
-          unless resolving
-            puts View::Default::Margin + View.hint(text: Default::Instruction.strip)
-          end
+          View.field(label: View::Default::Status, value: Default::Pending, colour: Paint::Amber, span: span)
+          puts View::Default::Margin + View.hint(text: Default::Instruction.strip)
         else
           View.field(View::Default::Status, Default::Current, Paint::Green, span)
         end

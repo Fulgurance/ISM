@@ -5,7 +5,7 @@ module ISM
         # Example: a failure in Software.cr keeps that filename in the task backtrace.
         @analysedInstallers = Hash(String, Tuple(Array(String), Hash(String, String))).new
 
-        def analyseInstallers(*, plan : Array(Software::Information))
+        def analyseInstallers(*, plan : Array(Software::Information), visible : Bool = true)
             @analysedInstallers.clear
             selected = plan.reject(&.declarative?).uniq(&.requireFilePath)
 
@@ -13,7 +13,7 @@ module ISM
                 return
             end
 
-            progress = InstallerAnalyser::Progress.new(total: selected.size)
+            progress = InstallerAnalyser::Progress.new(total: selected.size, visible: visible)
 
             selected.each do |software|
                 file = software.requireFilePath

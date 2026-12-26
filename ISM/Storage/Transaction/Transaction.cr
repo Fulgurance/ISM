@@ -146,6 +146,18 @@ module ISM
                 bytes.try &.fill(0_u8)
             end
 
+            def self.review(target, disk, layout)
+                View.plan(disk: disk, layout: layout, target: target, resolving: true)
+                Requirements.review(layout: layout)
+
+                if active = Registry.read(target: target, name: Default::ActiveFile)
+                    View.differences(target: target, expected: active, actual: Discovery.mounts(root: target))
+                    puts Default::Notice
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.resolve(proposal, &)
                 target = Registry.root
                 Registry.checkJournal(target: target)
@@ -159,15 +171,8 @@ module ISM
                 disk, layout = inspectPlan(fields: reviewed)
 
                 check(target: target, disk: disk, layout: layout)
-                View.plan(disk: disk, layout: layout, target: target)
-                Requirements.review(layout: layout)
 
-                if active = Registry.read(target: target, name: Default::ActiveFile)
-                    View.differences(target: target, expected: active, actual: Discovery.mounts(root: target))
-                    puts Default::Notice
-                end
-
-                yield
+                yield disk, layout
 
                 unless Registry.pending == reviewed
                     raise ArgumentError.new(Default::Mismatch)
@@ -180,8 +185,7 @@ module ISM
                 path = disk["path"].as_s
                 question = layout.wipe ? Default::EraseQuestion % path : Default::ApplyQuestion
 
-                puts Default::VerifyIdentity.colorize(:yellow)
-                View.ask(text: question, warning: layout.wipe)
+                View.ask(text: question, destructive: layout.wipe)
 
                 unless Ism.getUserAgreement
                     return false
@@ -264,6 +268,92 @@ module ISM
                 STDERR.puts Default::CleanupError % ISM::Log::Session.safe(text: failure.message.to_s)
             end
 
+            # Only an exact nonblocking lock refusal proves that sfdisk never began writing.
+            private def self.writeTable(target, disk, layout, reviewed, journal, flags, script)
+                path = journal["disk"]
+                deadline = nil
+                announced = false
+
+                Core::Display.heading(text: Default::Preparing)
+
+                loop do
+                    marked = false
+
+                    begin
+                        if deadline
+                            fresh, _ = inspectPlan(fields: reviewed)
+
+                            check(target: target, disk: fresh, layout: layout)
+                        end
+
+                        Run.run(name: Default::PartitionTool, args: ["--no-act"] + flags, input: script)
+
+                        latest = Run.select(path: path)
+
+                        unless latest == disk && Run.identity(item: latest) == Run.identity(item: disk)
+                            raise ArgumentError.new(Default::Mismatch)
+                        end
+
+                        Run.safeDisk(disk: latest, replace: layout.wipe)
+
+                        unless reviewed && Registry.pending == reviewed && reviewed[Default::Registration] == Registry.registration(target: target) && Discovery.vacant(target: target)
+                            raise ArgumentError.new(Default::Mismatch)
+                        end
+
+                        unless announced
+                            announced = true
+
+                            puts "#{Default::CreatingTable}#{path.colorize(Core::Colour::Default::Purple)}"
+                        end
+
+                        if deadline && Time.instant >= deadline
+                            raise DiskLocked.new(device: path)
+                        end
+
+                        checkpoint(target: target, journal: journal, step: Default::Partitioning % path)
+
+                        marked = true
+
+                        Run.run(name: Default::PartitionTool, args: flags, input: script)
+                        return
+                    rescue locked : DiskLocked
+                        if marked
+                            unless Registry.read(target: target, name: Default::Journal) == journal
+                                raise ArgumentError.new(Default::Mismatch)
+                            end
+
+                            Registry.remove(target: target, name: Default::Journal)
+                            journal.delete(Default::Step)
+                        end
+
+                        unless deadline
+                            deadline = Time.instant + Default::LockTimeout
+
+                            puts "#{Default::LockWaiting}#{path.colorize(Core::Colour::Default::Purple)}"
+                        end
+
+                        remaining = deadline - Time.instant
+                        elapsed = (Default::LockTimeout - remaining).total_seconds.to_i
+
+                        if elapsed > 0 && Core::Terminal.supportsAnimation
+                            View.waiting(device: path, elapsed: elapsed)
+                        end
+
+                        if remaining <= Time::Span.zero
+                            raise locked
+                        end
+
+                        sleep([remaining, Default::LockInterval].min)
+
+                        if Time.instant >= deadline
+                            raise locked
+                        end
+                    end
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.execute(target, disk, layout, password, reviewed)
                 path = disk["path"].as_s
                 id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
@@ -316,30 +406,13 @@ module ISM
                 wipe = layout.wipe ? "always" : "never"
                 flags = ["--lock=nonblock", "--wipe", wipe, "--wipe-partitions", wipe, path]
 
-                Run.run(name: "sfdisk", args: ["--no-act"] + flags, input: script)
-                latest = Run.select(path: path)
-
-                unless latest == disk && Run.identity(item: latest) == Run.identity(item: disk)
-                    raise ArgumentError.new(Default::Mismatch)
-                end
-
-                Run.safeDisk(disk: latest, replace: layout.wipe)
-
-                unless reviewed && Registry.pending == reviewed && reviewed[Default::Registration] == Registry.registration(target: target) && Discovery.vacant(target: target)
-                    raise ArgumentError.new(Default::Mismatch)
-                end
-
-                Core::Display.heading(text: Default::Preparing)
-                puts "#{Default::CreatingTable}#{path.colorize(Core::Colour::Default::Purple)}"
-
                 journal = {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script}
 
                 if session = ISM::Log.current
                     journal[Default::Session] = session.id
                 end
 
-                checkpoint(target: target, journal: journal, step: Default::Partitioning % path)
-                Run.run(name: "sfdisk", args: flags, input: script)
+                writeTable(target: target, disk: disk, layout: layout, reviewed: reviewed, journal: journal, flags: flags, script: script)
 
                 checkpoint(target: target, journal: journal, step: Default::PartitionCheck)
                 unless Run.run(name: "blkid", args: ["-p", "-s", "PTTYPE", "-o", "value", path]).strip == "gpt"
