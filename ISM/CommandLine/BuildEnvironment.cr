@@ -71,7 +71,7 @@ module ISM
                         next
                     end
 
-                    members = option.dependencies(allowDeepSearch: true).select do |item|
+                    members = option.buildRequirements.select do |item|
                         dependencies.any? { |dependency| dependency.same?(item) }
                     end
 
@@ -102,7 +102,7 @@ module ISM
                 consumer.providerSelections.clear
             end
 
-            direct = consumer.installedChoiceDependencies
+            direct = consumer.buildDependencies
 
             direct.each { |item| item.providerVersion = String.new }
             direct.reject! { |item| item.passEnabled || item.fullName == consumer.fullName }

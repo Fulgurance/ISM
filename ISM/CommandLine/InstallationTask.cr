@@ -12,7 +12,11 @@ module ISM
                 return
             end
 
-            Integrity.imagePreflight
+            if Integrity.imagePreflight
+                if first = selected.find { |item| !item.platformRequirements.empty? }
+                    raise ArgumentError.new(Default::MissingBuildSeed % {first.fullVersionName, first.platformRequirements.to_a.sort.join(", ")})
+                end
+            end
 
             progress = InstallerAnalyser::Progress.new(total: selected.size, visible: visible)
 
@@ -749,7 +753,7 @@ module ISM
             end
 
             inventory = completedInstalledSoftwares.group_by(&.fullName.downcase)
-            dependencies = consumer.installedChoiceDependencies
+            dependencies = consumer.buildDependencies
 
             active.map(&.[0]).uniq.each do |name|
                 providers = dependencies.select { |edge| edge.fullName == name }.flat_map do |edge|
@@ -863,9 +867,16 @@ module ISM
 
         private def imageProviders(software, inventory, required)
             providers = Array(Software::Information).new
+            dependencies = required ? software.buildDependencies : software.installedChoiceDependencies
 
-            software.installedChoiceDependencies.each do |edge|
+            dependencies.each do |edge|
                 matches = installedRemovalMatches(dependency: edge, inventory: inventory)
+
+                if required && matches.empty? && edge.options.empty? && (release = software.bootstrapReleases[edge.fullName]?)
+                    matches = inventory.fetch(edge.fullName.downcase, [] of Software::Information).select do |item|
+                        item.passEnabled && item.version == release && !blocked?(software: item)
+                    end
+                end
 
                 if matches.size > 1
                     selected = edge.providerVersion.empty? ? edge.version : edge.providerVersion

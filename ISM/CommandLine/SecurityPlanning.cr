@@ -27,7 +27,7 @@ module ISM
             parents = Hash(String, String).new
 
             plan.each do |consumer|
-                consumer.installedChoiceDependencies.each do |dependency|
+                (consumer.installedChoiceDependencies + consumer.buildDependencies).each do |dependency|
                     installedRemovalMatches(dependency: dependency, inventory: planned).each do |provider|
                         parents[provider.hiddenName] ||= consumer.colouredFullVersionName
                     end
@@ -40,10 +40,15 @@ module ISM
             index = 0
 
             while index < subjects.size
-                software = subjects[index][0]
+                software, installedSubject, _ = subjects[index]
                 index += 1
+                requirements = software.installedChoiceDependencies
 
-                software.installedChoiceDependencies.each do |dependency|
+                unless installedSubject
+                    requirements.concat(software.buildDependencies)
+                end
+
+                requirements.each do |dependency|
                     candidates = installedRemovalMatches(dependency: dependency, inventory: planned)
 
                     if !candidates.empty?

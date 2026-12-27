@@ -65,7 +65,7 @@ module ISM
                     unless option.active && !option.isPass
                         next
                     end
-                    if option.dependencies(includeInstalled: true).any? { |request| missing?(request, ready) }
+                    if (option.dependencies(includeInstalled: true) + option.buildRequirements).any? { |request| missing?(request, ready) }
                         option.active = false
                         removed = true
                     end

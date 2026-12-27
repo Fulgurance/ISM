@@ -15,8 +15,23 @@ module ISM
 
             node.bootstrapReleases.clear
 
+            node.buildDependencies.each do |requirement|
+                shared = branch.any? do |entry|
+                    entry.fullName == requirement.fullName && entry.versionDescriptor == requirement.versionDescriptor &&
+                        entry.options == requirement.options && entry.providerVersion == requirement.providerVersion
+                end
+
+                if shared
+                    next
+                end
+
+                edge = requirement.clone
+                edge.buildOnly = true
+                branch << edge
+            end
+
             unless member
-                return branch.reject(&.passEnabled)
+                return branch.reject { |entry| entry.passEnabled && !entry.buildOnly }
             end
 
             branch.each do |dependency|
@@ -41,6 +56,41 @@ module ISM
             end
 
             branch
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        # Trace the declared cross-toolchain stage without following future native tools.
+        private def crossBuilds(plan : Hash(String, Software::Information)) : Set(String)
+            cross = Set(String).new
+            boundary = @bootstrapBoundary
+            edges = @orderedBranches
+
+            unless boundary && edges && (owner = plan[boundary]?)
+                return cross
+            end
+
+            stages = Software::Publication.stages(software: owner)
+            roots = plan.select do |key, item|
+                @bootstrapMembers.includes?(key) && stages[{item.fullName, item.getEnabledPass}]? == Software::Publication::Default::Stages.first
+            end
+            queue = roots.keys
+
+            until queue.empty?
+                key = queue.pop
+
+                unless cross.add?(key)
+                    next
+                end
+
+                edges[key].each do |edge|
+                    if !edge.buildOnly && plan.has_key?(edge.hiddenName)
+                        queue << edge.hiddenName
+                    end
+                end
+            end
+
+            cross
         rescue failure
             ISM::Error.propagate(failure)
         end

@@ -8,10 +8,10 @@ module ISM
 
             # Keep inactive options and pass requirements separate from the base list.
             def self.entries(software : Information)
-                entries = software.declaredDependencies.map { |dependency| {"", dependency} }
+                entries = (software.declaredDependencies + software.declaredBuildDependencies).map { |dependency| {"", dependency} }
 
                 software.options.each do |option|
-                    option.declaredDependencies.each do |dependency|
+                    (option.declaredDependencies + option.declaredBuildDependencies).each do |dependency|
                         entries << {option.name, dependency}
                     end
                 end

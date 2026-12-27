@@ -89,7 +89,7 @@ module ISM
                     pins = selections[name] = Hash(Request, String).new
                     option = software.options.find { |item| item.name == name }.not_nil!.clone
                     option.active = true
-                    branch = option.dependencies(allowDeepSearch: true)
+                    branch = option.dependencies(allowDeepSearch: true) + option.buildRequirements
                     !branch.empty? && branch.all? do |dependency|
                         candidates = providers[dependency.fullName]?
 

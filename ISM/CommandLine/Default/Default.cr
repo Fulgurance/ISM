@@ -2,6 +2,8 @@ module ISM
     class CommandLine
         module Default
 
+            MissingBuildSeed = "%s requires %s before compilation. No compatible installed tool or earlier pass is available. Restore an authenticated toolchain before retrying."
+            BuildRemoval = "%s needs %s for a pending build. Finish or cancel that build before removing the tool."
             BootstrapConflict = "No single release can satisfy the temporary build requirements."
             BootstrapAvailable = "Available releases"
             BootstrapRequired = "Required by"
@@ -27,7 +29,7 @@ module ISM
 
             InstalledRemovalNoMatch = "No installed software matches %s."
             InstalledRemovalAmbiguous = "%s matches multiple installed versions: %s. Specify the port and version."
-            InstalledRemovalRequired = "%s still requires %s. Removing the selected software would leave it unmet."
+            InstalledRemovalRequired = "%s still requires %s. Keep a compatible release installed or remove the dependent software first."
             InstalledRemovalMissingDependency = "%s requires %s, but the installed records do not contain a matching version and options."
             InstalledRemovalMissingChoice = "%s has no saved dependency choice for %s."
             InstalledRemovalMissingFavourite = "The installed record for request %s is missing."

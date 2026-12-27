@@ -268,7 +268,13 @@ module ISM
             @dependencyGraph.try(&.register(node))
             # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
             unless includeInstalled && @dependencyGraph && !deep
-                return node.dependencies(allowDeepSearch: deep, includeInstalled: includeInstalled)
+                requirements = node.dependencies(allowDeepSearch: deep, includeInstalled: includeInstalled)
+
+                if @planningSoftware && !node.installedRecord
+                    requirements += node.buildDependencies
+                end
+
+                return requirements
             end
 
             signature = {bindingKey(node: node, key: key), node.providerFingerprint}
@@ -293,7 +299,7 @@ module ISM
             end
 
             signature = bindingKey(software, software.hiddenName)
-            direct = software.installedChoiceDependencies
+            direct = software.buildDependencies
 
             if binding = cache.bindings[signature]?
                 software.providerSelections.clear
@@ -329,7 +335,7 @@ module ISM
                     dependencyHash.values.each do |neededSoftware|
                         playCalculationAnimation
 
-                        neededSoftware.dependencies(allowDeepSearch: true).each do |dependency|
+                        (neededSoftware.installedChoiceDependencies + neededSoftware.buildDependencies).each do |dependency|
                             playCalculationAnimation
 
                             if dependency.fullName == invalidDependency.fullName && dependency.requiredVersion == invalidDependency.version
@@ -457,14 +463,44 @@ module ISM
             ids = Hash(String, Int32).new
             links = Hash(String, Array(String)).new
 
+            inventory = completedInstalledSoftwares.group_by(&.fullName.downcase)
+            passes = (plan.values + completedInstalledSoftwares).select(&.passEnabled).group_by(&.fullVersionName)
+            cross = crossBuilds(plan: plan)
+
             plan.each_with_index do |(key, software), i|
                 progress.try &.buildTree(software: software, remaining: plan.size - i - 1, planned: plan.size)
 
+                software.platformRequirements.clear
                 ids[key] ||= ids.size
-                dependencies = @orderedBranches.try(&.[key]?) || software.dependencies(includeInstalled: true)
+
+                dependencies = @orderedBranches.try(&.[key]?) || installationBranch(node: software, key: key)
 
                 links[key] = dependencies.compact_map do |dependency|
                     target = dependency.hiddenName
+
+                    if dependency.buildOnly && !dependency.passEnabled
+                        existing = installedRemovalMatches(dependency: dependency, inventory: inventory)
+
+                        usable = existing.reject do |entry|
+                            blocked?(software: entry) || @securityAssessment.try(&.exposed(software: entry, installed: true))
+                        end
+
+                        if usable.any? { |entry| entry.hiddenName == target || target == key }
+                            next
+                        end
+
+                        if @bootstrapMembers.includes?(key) && dependency.options.empty? && (temporary = passes[target]?)
+                            # Cross passes use the running build platform. Never request its future native binary.
+                            if cross.includes?(key)
+                                software.platformRequirements << dependency.fullName
+                                next
+                            end
+
+                            target = temporary.max_by(&.getEnabledPassNumber).hiddenName
+                        elsif target == key
+                            raise ArgumentError.new(Default::MissingBuildSeed % {software.fullVersionName, dependency.fullName})
+                        end
+                    end
 
                     if plan.has_key?(target)
                         target
@@ -848,6 +884,16 @@ module ISM
                 end
             end
 
+            (@requestedSoftwares + @softwarePlannedForInstallation).uniq(&.hiddenName).each do |consumer|
+                consumer.buildDependencies.each do |dependency|
+                    matches = installedRemovalMatches(dependency: dependency, inventory: inventory)
+
+                    if !matches.empty? && matches.all? { |item| removed.includes?(item.fullVersionName) }
+                        raise ArgumentError.new(Default::BuildRemoval % {consumer.fullVersionName, matches.map(&.fullVersionName).join(", ")})
+                    end
+                end
+            end
+
             (@installedSoftwares + components).each do |software|
                 if removed.includes?(software.fullVersionName)
                     next
@@ -857,7 +903,7 @@ module ISM
                     matches = installedRemovalMatches(dependency: dependency, inventory: inventory)
 
                     if !matches.empty? && matches.all? { |entry| removed.includes?(entry.fullVersionName) }
-                        raise ArgumentError.new(Default::InstalledRemovalRequired % {software.fullVersionName, "#{dependency.fullName}#{dependency.versionDescriptor}"})
+                        raise ArgumentError.new(Default::InstalledRemovalRequired % {software.fullVersionName, matches.map(&.fullVersionName).join(", ")})
                     end
                 end
             end
@@ -882,6 +928,12 @@ module ISM
 
             pending = configuredRemovalComponents
             inventory = installedRemovalInventory(components: pending)
+
+            (@requestedSoftwares + @softwarePlannedForInstallation).each do |consumer|
+                consumer.buildDependencies.each do |dependency|
+                    pending.concat(installedRemovalMatches(dependency: dependency, inventory: inventory))
+                end
+            end
 
             @favouriteGroups.each do |group|
                 group.softwares.each do |name|

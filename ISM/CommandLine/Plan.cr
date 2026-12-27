@@ -57,7 +57,13 @@ module ISM
         item.conditions.try &.each_value do |chain|
           chain.each { |condition| condition.checkPending(pending, previous, links, item.fullName) }
         end
-        item.dependencies(includeInstalled: true).each do |dep|
+        requirements = item.dependencies(includeInstalled: true)
+
+        unless item.installedRecord
+          requirements.concat(item.buildDependencies)
+        end
+
+        requirements.each do |dep|
           if !links.has_key?(dep.fullName) || links[dep.fullName] == dep.fullName
             links[dep.fullName] = item.fullName
           end

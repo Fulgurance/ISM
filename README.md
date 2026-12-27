@@ -403,6 +403,26 @@ During calculation, ISM shows elapsed time, the current software and the work re
 
 If two packages need each other, ISM first looks for a compatible installed provider. Where an optional feature can safely break the cycle, ISM can build a reduced version, build its dependency and then complete the original package. Consumers that require the feature must wait for the completed version.
 
+### Build tools and runtime dependencies
+
+ISM reads `BUILDDEPENDENCIES` when planning a compilation. It uses `DEPENDENCIES` to decide what the installed software needs to keep. For example, a program that links to Zlib and uses Make could declare the following subset of its requirements.
+
+```text
+DEPENDENCIES
+    @BaseLibraries-Main:Zlib
+BUILDDEPENDENCIES
+    @BaseLibraries-Main:Zlib
+    @ProgrammingTools-Main:Make
+```
+
+Declare a library in both sections when both roles apply. Each active feature can add `buildDependencies` under `OPTIONS`. Each temporary `PassN` uses its own build list independently of the normal build and its feature options. Declare separately packaged tools explicitly.
+
+During a bootstrap, the cross-toolchain stage still uses the running build environment. Later builds can use earlier passes. A fresh target with verified dependency images needs an authenticated bootstrap toolchain. Distribution of that toolchain is pending. ISM stops if required images cannot supply the initial tools.
+
+Installation records preserve the build requirements and the fingerprint of the environment supplied by build tools. Updating a tool alone does not require rebuilding its former consumers. Changes to local build settings and runtime library compatibility are evaluated separately.
+
+Build tools remain installed after compilation. Review `ism plan clean` to remove tools that are no longer needed. Favourites, active components and runtime requirements can keep a tool installed.
+
 ### Why repeated calculations can be fast
 
 Suppose two applications need the same library. One requires an extra feature. ISM can reuse the first lookup, but the second request may change which dependencies the library needs. The planner checks the combined requirements before reusing the earlier result.

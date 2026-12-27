@@ -4,7 +4,7 @@ module ISM
         # Increase the format number whenever the parser or the stored fields change.
         class CatalogueData
             Filename = "Catalogue.data"
-            Header = "ISM-DATA-3\n"
+            Header = "ISM-DATA-4\n"
             Limit = 32 * 1024 * 1024
             MaxRecord = 1024 * 1024
             @records = Hash(String, String).new
@@ -86,6 +86,7 @@ module ISM
                 write(io, option.description)
                 write(io, option.active ? 1 : 0)
                 write(io, option.declaredDependencies)
+                write(io, option.declaredBuildDependencies)
                 write(io, option.declaredKernelDependencies)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -150,10 +151,14 @@ module ISM
 
                 software = Software::Information.new(text(io), text(io), text(io), strings(io), text(io), text(io))
                 software.dependencies = dependencies(io)
+                software.declaredBuildDependencies = dependencies(io)
                 software.kernelDependencies = strings(io)
 
                 software.options = array(io) do
-                    Software::Option.new(text(io), text(io), number(io) == 1, dependencies(io), strings(io))
+                    option = Software::Option.new(name: text(io), description: text(io), active: number(io) == 1, dependencies: dependencies(io))
+                    option.declaredBuildDependencies = dependencies(io)
+                    option.kernelDependencies = strings(io)
+                    option
                 end
 
                 software.uniqueDependencies = array(io) { strings(io) }
@@ -226,6 +231,7 @@ module ISM
                 write(io, software.description)
                 write(io, software.website)
                 write(io, software.declaredDependencies)
+                write(io, software.declaredBuildDependencies)
                 write(io, software.declaredKernelDependencies)
                 write(io, software.options)
                 write(io, software.uniqueDependencies)

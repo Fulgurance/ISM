@@ -24,6 +24,8 @@ module ISM
             property buildEnvironmentDigest = String.new
             getter providedEnvironment = Array(ProvidedEnvironmentVariable).new
             @[ISM::Core::Data::Ignore]
+            getter platformRequirements = Set(String).new
+            @[ISM::Core::Data::Ignore]
             getter bootstrapReleases = Hash(String, String).new
 
             getter providerSelections = Hash(String, String).new
@@ -478,8 +480,23 @@ module ISM
                         ISM::Error.report(exception)
             end
 
-            # Reads saved dependencies for an installed build without scheduling new passes.
-            # Example: a disabled optional dependency does not constrain the next transaction.
+            # Temporary builds have independent inputs. Normal builds include selected features.
+            def buildDependencies : Array(Software::Dependency)
+                temporary = passEnabled
+                result = temporary ? Array(Software::Dependency).new : buildRequirements.dup
+
+                @options.each do |option|
+                    if option.active && option.isPass == temporary
+                        result.concat(option.buildRequirements)
+                    end
+                end
+
+                result.reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName) }
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            # The installed runtime graph never follows historical compilation tools.
             def installedChoiceDependencies : Array(Software::Dependency)
                 result = Array(Software::Dependency).new
 

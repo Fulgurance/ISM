@@ -5,6 +5,8 @@ module ISM
             def_clone
 
 
+            # Set on cloned planning edges only. Both roles can refer to the same release.
+            property buildOnly = false
             property providerVersion = String.new
             property port : String
             property name : String

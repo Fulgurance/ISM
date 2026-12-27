@@ -2151,7 +2151,7 @@ module ISM
         end
 
         def dependency(fullName : String) : Software::Information
-            @information.dependencies(unsorted: true).each do |entry|
+            (@information.buildDependencies + @information.installedChoiceDependencies).each do |entry|
                 if entry.fullName == fullName
                     if version = @information.bootstrapReleases[fullName]?
                         return entry.information(resolvedVersion: version)
@@ -2226,7 +2226,7 @@ module ISM
         end
 
         def softwareVersion(fullName : String) : String
-            if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
+            if (@information.buildDependencies + @information.installedChoiceDependencies).any? { |entry| entry.fullName == fullName}
                 return dependencyVersion(fullName)
             else
                 return Ism.getSoftwareInformation(fullName).version
@@ -2237,7 +2237,7 @@ module ISM
         end
 
         def softwareMajorVersion(fullName : String) : Int32
-            if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
+            if (@information.buildDependencies + @information.installedChoiceDependencies).any? { |entry| entry.fullName == fullName}
                 return dependencyMajorVersion(fullName)
             else
                 return Ism.getSoftwareInformation(fullName).version.split('.')[0]?.to_s.to_i
@@ -2248,7 +2248,7 @@ module ISM
         end
 
         def softwareMinorVersion(fullName : String) : Int32
-            if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
+            if (@information.buildDependencies + @information.installedChoiceDependencies).any? { |entry| entry.fullName == fullName}
                 return dependencyMinorVersion(fullName)
             else
                 return Ism.getSoftwareInformation(fullName).version.split('.')[1]?.to_s.to_i
@@ -2259,7 +2259,7 @@ module ISM
         end
 
         def softwarePatchVersion(fullName : String) : Int32
-            if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
+            if (@information.buildDependencies + @information.installedChoiceDependencies).any? { |entry| entry.fullName == fullName}
                 return dependencyPatchVersion(fullName)
             else
                 return Ism.getSoftwareInformation(fullName).version.split('.')[2]?.to_s.to_i

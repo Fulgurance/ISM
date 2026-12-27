@@ -138,7 +138,8 @@ module ISM
                 return true
             end
 
-            fingerprint = resolveBuildEnvironment(installed.clone).fingerprint
+            # Compare local settings against the environment recorded at publication.
+            fingerprint = installed.providerFingerprint
 
             if installed.buildEnvironmentDigest.empty?
                 unless fingerprint.empty?
@@ -147,7 +148,7 @@ module ISM
                 return !buildOverrides(installed).empty?
             end
 
-            return buildDigest(installed, fingerprint) != installed.buildEnvironmentDigest
+            return buildDigest(software: installed, fingerprint: fingerprint) != installed.buildEnvironmentDigest
         rescue Core::BuildEnvironment::Conflict
             return true
         end

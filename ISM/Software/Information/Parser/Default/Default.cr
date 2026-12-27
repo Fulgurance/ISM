@@ -4,6 +4,9 @@ module ISM
             module Parser
                 module Default
 
+                    RepeatedBuild = "%s:%d Repeated build dependencies."
+                    InvalidFingerprint = "Invalid build provider fingerprint in %s"
+                    ProviderDigest = /\A[0-9a-f]{128}\z/
                     UnexpectedRetiredSoname = "Unexpected retired SONAME"
                     RetiredSonameField = "retiredSoname: "
                     UnexpectedDistributedChecksum = "Unexpected distributed configuration checksum"

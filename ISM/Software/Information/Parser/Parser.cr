@@ -18,11 +18,13 @@ module ISM
                                     :providedEnvironment => "PROVIDEDENVIRONMENT",
                                     :builtExcludedDependencies => "BUILTEXCLUDEDDEPENDENCIES",
                                     :builtAdditionalDependencies => "BUILTADDITIONALDEPENDENCIES",
+                                    :providerFingerprint => "BUILTPROVIDERFINGERPRINT",
                                     :buildEnvironmentDigest => "BUILDENVIRONMENTDIGEST",
                                     :appliedPatches => "APPLIEDPATCHES",
                                     :configurationDefaults => "CONFIGURATIONDEFAULTS",
                                     :configurationHistory => "CONFIGURATIONHISTORY",
                                     :configurationChanges => "CONFIGURATIONCHANGES",
+                                    :buildDependencies => "BUILDDEPENDENCIES",
                                     :dependencies => "DEPENDENCIES",
                                     :kernelDependencies => "KERNELDEPENDENCIES",
                                     :options => "OPTIONS",
@@ -34,6 +36,7 @@ module ISM
                 OptionKeywords = {  :name => "name",
                                     :description => "description",
                                     :active => "active",
+                                    :buildDependencies => "buildDependencies",
                                     :dependencies => "dependencies",
                                     :kernelDependencies => "kernelDependencies"}
 
@@ -62,7 +65,8 @@ module ISM
                 OptionFieldKeywords = { :name => "name",
                                         :description => "description",
                                         :active => "active",
-                                        :dependencies => "dependencies",
+                                        :buildDependencies => "buildDependencies",
+                                    :dependencies => "dependencies",
                                         :kernelDependencies => "kernelDependencies"}
                 OptionNameFilter = /\A#{OptionFieldKeywords[:name]}:\s+[\w-]/
                 OptionDescriptionFilter = /\A#{OptionFieldKeywords[:description]}:\s+[\w-]/
@@ -84,8 +88,10 @@ module ISM
                     optionBlock = RequirementBlock.new
 
                     currentOption = Hash(String, String).new
+                    underBuild = false
                     underOptionDependenciesSubSection = false
                     underOptionKernelDependenciesSubSection = false
+                    currentOptionBuildDependencies = Array(Dependency).new
                     currentOptionDependencies = Array(Dependency).new
                     currentOptionKernelDependencies = Array(String).new
 
@@ -109,6 +115,8 @@ module ISM
                     providedSection = false
                     builtExcludedDependencies = Array(String).new
                     builtAdditionalDependencies = Array(String).new
+                    buildSection = false
+                    providerFingerprint = String.new
                     buildEnvironmentDigest = String.new
                     patchLines = Array(String).new
                     defaultLines = Array(String).new
@@ -116,6 +124,7 @@ module ISM
                     changeLines = Array(String).new
                     evidence = installed ? Integrity.authenticate(path: path, content: content) : nil
                     installedFiles = evidence.try(&.files) || Array(InstalledFile).new
+                    buildDependencies = Array(Dependency).new
                     dependencies = Array(Dependency).new
                     kernelDependencies = Array(String).new
                     options = Array(Option).new
@@ -147,6 +156,8 @@ module ISM
                            (Parser::OptionNameFilter.matches?(strippedLine) || Parser::SectionKeywords.values.includes?(line) || index == file.size - 1)
                             optionBlock.finish
                             option = parseOption(currentOption, currentOptionDependencies, currentOptionKernelDependencies)
+                            option.declaredBuildDependencies = currentOptionBuildDependencies.dup
+                            currentOptionBuildDependencies.clear
                             option.conditions = optionBlock.conditions
                             options << option
                             optionBlock = RequirementBlock.new
@@ -158,6 +169,14 @@ module ISM
                         if !strippedLine.empty?
 
                             if Parser::SectionKeywords.values.includes?(line)
+                                if line == Parser::SectionKeywords[:buildDependencies]
+                                    if buildSection
+                                        raise ArgumentError.new("Repeated #{line} in #{path}")
+                                    end
+
+                                    buildSection = true
+                                end
+
                                 if line == Parser::SectionKeywords[:providedEnvironment]
                                     if providedSection
                                         raise ArgumentError.new(ProvidedEnvironmentVariable::Default::Invalid % path)
@@ -254,6 +273,12 @@ module ISM
                                     builtExcludedDependencies << strippedLine
                                 when Parser::SectionKeywords[:builtAdditionalDependencies]
                                     builtAdditionalDependencies << strippedLine
+                                when Parser::SectionKeywords[:providerFingerprint]
+                                    unless installed && providerFingerprint.empty? && Default::ProviderDigest.matches?(strippedLine)
+                                        raise ArgumentError.new(Default::InvalidFingerprint % path)
+                                    end
+
+                                    providerFingerprint = strippedLine
                                 when Parser::SectionKeywords[:buildEnvironmentDigest]
                                     buildEnvironmentDigest = strippedLine
                                 when Parser::SectionKeywords[:appliedPatches]
@@ -264,6 +289,17 @@ module ISM
                                     historyLines << line
                                 when Parser::SectionKeywords[:configurationChanges]
                                     changeLines << line
+                                when Parser::SectionKeywords[:buildDependencies]
+                                    # Saved buildDependencies are already resolved. Their indentation has no scope.
+                                    unless installed
+                                        unless baseBlock.accept(line: line, path: path, number: index + 1, base: 4, kernel: false, index: -1 - buildDependencies.size)
+                                            next
+                                        end
+                                    end
+                                    unless (AbstractReference.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine))
+                                        raise(Default::InvalidDependencyListMessage % {index + 1, path, line})
+                                    end
+                                    buildDependencies << parseDependencyDescriptor(descriptor: strippedLine)
                                 when Parser::SectionKeywords[:dependencies]
                                     # Saved dependencies are already resolved. Their indentation has no scope.
                                     unless installed
@@ -288,6 +324,7 @@ module ISM
                                     end
                                 when Parser::SectionKeywords[:options]
                                     if OptionFieldKeywords.values.any? { |key| strippedLine.starts_with?("#{key}:") }
+                                        underBuild = strippedLine == "#{OptionFieldKeywords[:buildDependencies]}:"
                                         optionBlock.finish
                                         unless line.starts_with?("    #{strippedLine}")
                                             raise ArgumentError.new("#{path}:#{index + 1} Indent option fields by four spaces.")
@@ -308,6 +345,13 @@ module ISM
                                         underOptionKernelDependenciesSubSection = false
 
                                         currentOption[Parser::OptionFieldKeywords[:active]] = strippedLine.gsub(/\A#{Parser::OptionFieldKeywords[:active]}:\s+/,"")
+                                    elsif strippedLine == "#{OptionFieldKeywords[:buildDependencies]}:"
+                                        unless currentOptionBuildDependencies.empty?
+                                            raise ArgumentError.new(Default::RepeatedBuild % {path, index + 1})
+                                        end
+
+                                        underOptionDependenciesSubSection = false
+                                        underOptionKernelDependenciesSubSection = false
                                     elsif Parser::OptionDependenciesFilter.matches?(strippedLine)
                                         unless currentOptionDependencies.empty?
                                             raise ArgumentError.new("#{path}:#{index + 1} Repeated option dependencies.")
@@ -324,6 +368,15 @@ module ISM
                                         underOptionDependenciesSubSection = false
                                         underOptionKernelDependenciesSubSection = true
 
+                                    elsif underBuild
+                                        unless optionBlock.accept(line: line, path: path, number: index + 1, base: 8, kernel: false, index: -1 - currentOptionBuildDependencies.size)
+                                            next
+                                        end
+                                        if Parser::DependencyVersionFilter.matches?(strippedLine) || (AbstractReference.matches?(strippedLine) || Parser::DependencyVersionWithOptionsFilter.matches?(strippedLine))
+                                            currentOptionBuildDependencies.push(parseDependencyDescriptor(descriptor: strippedLine))
+                                        else
+                                            raise((ISM::Software::Information::Parser::Default::InvalidDependencyListMessage % {index + 1, path, line}))
+                                        end
                                     elsif underOptionDependenciesSubSection
                                         unless optionBlock.accept(line, path, index + 1, 8, false, currentOptionDependencies.size)
                                             next
@@ -419,6 +472,7 @@ module ISM
                     end
 
                     information.installedRecord = installed
+                    information.declaredBuildDependencies = buildDependencies
                     information.conditions = baseBlock.conditions
 
                     unless resources.empty?
@@ -446,6 +500,7 @@ module ISM
 
                     information.builtExcludedDependencies = builtExcludedDependencies
                     information.builtAdditionalDependencies = builtAdditionalDependencies
+                    information.providerFingerprint = providerFingerprint
                     information.buildEnvironmentDigest = buildEnvironmentDigest
 
                     if !patchLines.empty?

@@ -131,7 +131,7 @@ module ISM
                         option = software.options.find { |item| item.name == name }.not_nil!.clone
                         option.active = true
 
-                        option.dependencies(allowDeepSearch: true).group_by(&.fullName)
+                        (option.dependencies(allowDeepSearch: true) + option.buildRequirements).group_by(&.fullName)
                     end
 
                     common = branches.first.keys.select do |key|
@@ -143,7 +143,7 @@ module ISM
                         return [] of String
                     end
 
-                    shared = software.dependencies(unsorted: true).reject(&.passEnabled).group_by(&.fullName)
+                    shared = (software.dependencies(unsorted: true) + software.buildRequirements).reject(&.passEnabled).group_by(&.fullName)
 
                     ranked = [] of Tuple(Int32, String)
 

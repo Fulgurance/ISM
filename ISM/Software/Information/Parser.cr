@@ -77,6 +77,11 @@ module ISM
                                 output.puts("    #{entry}")
                             end
                         end
+                    when Parser::SectionKeywords[:providerFingerprint]
+                        unless @providerFingerprint.empty? || @buildEnvironmentDigest.empty?
+                            output.puts(section)
+                            output.puts("    #{@providerFingerprint}")
+                        end
                     when Parser::SectionKeywords[:buildEnvironmentDigest]
                         if !@buildEnvironmentDigest.empty?
                             output.puts(section)
@@ -97,6 +102,15 @@ module ISM
                     when Parser::SectionKeywords[:configurationChanges]
                         if !@configurationChanges.empty?
                             Core::Data.writeField(io: output, name: section, value: @configurationChanges)
+                        end
+                    when Parser::SectionKeywords[:buildDependencies]
+                        requirements = buildRequirements
+
+                        unless requirements.empty?
+                            output.puts(section)
+                            requirements.each do |dependency|
+                                output.puts("    #{dependency.fullName}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}")
+                            end
                         end
                     when Parser::SectionKeywords[:dependencies]
                         requirements = recipeDependencies
@@ -142,6 +156,15 @@ module ISM
                             end
                             requirements.each do |dependency|
                                 output.puts("        @#{dependency.port}:#{dependency.name}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}")
+                            end
+
+                            builds = option.buildRequirements(enabled: option.active)
+
+                            unless builds.empty?
+                                output.puts("    #{Parser::OptionKeywords[:buildDependencies]}:")
+                                builds.each do |dependency|
+                                    output.puts("        #{dependency.fullName}#{dependency.versionDescriptor}#{dependency.options.empty? ? "" : "(#{dependency.options.join(",")})"}")
+                                end
                             end
 
                             optionKernel = option.kernelDependencies
