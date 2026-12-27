@@ -1,9 +1,10 @@
 module ISM
+
     class Software
 
         delegate autoBuildKernel, autoDeployServices, to: Ism.settings
 
-        delegate rootPath, toolsPath, sourcesPath, buildJobs, chrootSystemTarget,
+        delegate targetPath, toolsPath, sourcesPath, buildJobs, targetTriplet,
                  systemTarget, systemTargetArchitecture, systemTargetOs, systemTargetAbi,
                  systemId, systemName, systemFullName, systemRelease, systemVersion, systemVersionId,
                  systemVariant, systemVariantId, systemBuildId, systemCodeName, systemCpeName,
@@ -58,7 +59,7 @@ module ISM
 
         protected def recordCrossToolchainAsFullyBuilt
             @finishBootstrapSecurityMaps = true
-            @removeCrossToolchain = File.realpath(Ism.settings.rootPath) != "/"
+            @removeCrossToolchain = File.realpath(Ism.settings.targetPath) != "/"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -92,7 +93,7 @@ module ISM
 
         #Special function to improve performance (Internal use only)
         def stagingPathNoChroot : String
-            return "#{Ism.settings.rootPath}#{@information.stagingPath}"
+            return "#{Ism.settings.targetPath}#{@information.stagingPath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -116,7 +117,7 @@ module ISM
         end
 
         def stagingPath : String
-            return Ism.targetSystemInformation.handleChroot ? "/#{@information.stagingPath}" : "#{Ism.settings.rootPath}#{@information.stagingPath}"
+            return Ism.targetSystemInformation.handleChroot ? "/#{@information.stagingPath}" : "#{Ism.settings.targetPath}#{@information.stagingPath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -156,7 +157,7 @@ module ISM
         end
 
         def prepareKernelSourcesInstallation
-            staged = File.join(stagingPathNoChroot, Ism.settings.rootPath)
+            staged = File.join(stagingPathNoChroot, Ism.settings.targetPath)
             makeDirectoryNoChroot(File.join(staged, KernelHeaders::Default::SourcesDirectory))
             if Ism.exportsKernelHeaders(@information)
                 KernelHeaders.generate(Ism, "#{workPath}/Sources") do |output|
@@ -176,7 +177,7 @@ module ISM
         def setupChrootPermissions
             ISM::Core::Notification.setupChrootPermissions
 
-            root = File.realpath(Ism.settings.rootPath)
+            root = File.realpath(Ism.settings.targetPath)
 
             if root == "/"
                 raise ArgumentError.new(Default::ChrootOwnershipRequiresOfflineRoot)
@@ -231,7 +232,7 @@ module ISM
         def prepareChrootNetwork
             ISM::Core::Notification.prepareChrootNetwork
 
-            destination = File.join(Ism.settings.rootPath, "etc/resolv.conf")
+            destination = File.join(Ism.settings.targetPath, "etc/resolv.conf")
             process = Ism.runSystemCommand(executable: "/usr/bin/cp",
                                            arguments: ["--dereference", "/etc/resolv.conf", destination],
                                            error: STDERR)
@@ -245,7 +246,7 @@ module ISM
 
         # Keep successful mounts available to later tasks. Roll back only mounts created here.
         protected def prepareChrootFileSystem
-            mounts = ChrootMounts.new(root: Ism.settings.rootPath)
+            mounts = ChrootMounts.new(root: Ism.settings.targetPath)
             mounts.checkTargets
 
             ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
@@ -620,7 +621,7 @@ module ISM
         end
 
         def createSymlink(target : String, path : String, type : Symbol)
-            if path != "#{rootPath}#{Default::LoaderLink}" || Default::RootLinks[name]? != target || !passEnabled
+            if path != "#{targetPath}#{Default::LoaderLink}" || Default::RootLinks[name]? != target || !passEnabled
                 workspaceFile(path: path, link: true)
             end
 
@@ -636,7 +637,7 @@ module ISM
             when :symbolicLink
                 command = "ln -s"
             when :symbolicLinkByOverwrite
-                symlinkRealPath = (Ism.targetSystemInformation.handleChroot ? "#{Ism.settings.rootPath}/#{path}" : "/#{path}")
+                symlinkRealPath = (Ism.targetSystemInformation.handleChroot ? "#{Ism.settings.targetPath}/#{path}" : "/#{path}")
 
                 if File.symlink?(symlinkRealPath)
                     deleteFileNoChroot(symlinkRealPath)
@@ -961,8 +962,8 @@ module ISM
             workspaceFile(path: arguments.last)
             workspaceFile(path: executable)
 
-            if !handleChroot && rootPath != "/"
-                arguments << "-l" << File.join(rootPath, Publication::Default::LocalCertificates)
+            if !handleChroot && targetPath != "/"
+                arguments << "-l" << File.join(targetPath, Publication::Default::LocalCertificates)
             end
             if nss
                 arguments << "-n"
@@ -994,7 +995,7 @@ module ISM
 
             # Some extraction failures leave an empty bundle even with a zero exit status.
             requiredFiles.each do |relative|
-                path = File.join(stagingPathNoChroot, Ism.settings.rootPath, relative)
+                path = File.join(stagingPathNoChroot, Ism.settings.targetPath, relative)
 
                 if !File.file?(path) || File.size(path) == 0
                     raise IO::Error.new(Default::MissingCertificateOutput % relative)
@@ -1459,7 +1460,7 @@ module ISM
             ISM::Core::Notification.install(@information)
 
             handleChroot = Ism.targetSystemInformation.handleChroot
-            condition = handleChroot || Ism.settings.rootPath == "/"
+            condition = handleChroot || Ism.settings.targetPath == "/"
 
             if manager = Ism.installationManager
                 manager.request(Core::TaskChannel::Operation::OpenPublication)
@@ -1467,8 +1468,8 @@ module ISM
                 ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             end
 
-            targetRoot = File.realpath(Ism.settings.rootPath)
-            stagedRoot = File.expand_path("#{stagingPathNoChroot}/#{Ism.settings.rootPath}").rstrip('/')
+            targetRoot = File.realpath(Ism.settings.targetPath)
+            stagedRoot = File.expand_path("#{stagingPathNoChroot}/#{Ism.settings.targetPath}").rstrip('/')
             stageDefaultSymlinks(stagedRoot: stagedRoot)
             # Publish the header set together with its ownership transfer.
             if self.is_a?(KernelSourcesSoftware)
@@ -2066,7 +2067,7 @@ module ISM
         end
 
         def kernelOptionsDatabasePath : String
-            return "#{Ism.settings.rootPath}#{ISM::Path::KernelOptionsDirectory}#{mainKernelName}"
+            return "#{Ism.settings.targetPath}#{ISM::Path::KernelOptionsDirectory}#{mainKernelName}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

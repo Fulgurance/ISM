@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         def initialize
             initialize(options: Default::Options)
         end
@@ -257,7 +259,7 @@ module ISM
             end
 
             if option.is_a?(ISM::Option::Component::Show) && option.contextual?
-                option.showContext(root: @settings.rootPath)
+                option.showContext(root: @settings.targetPath)
                 return
             end
 
@@ -280,16 +282,16 @@ module ISM
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.
                 if ARGV.size == 3
-                    if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                    if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
                         loadSoftwareDatabase
                     end
 
-                    if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+                    if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
                         loadPortsDatabase
                     end
                 end
             when ISM::Option::Port::Search
-                if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+                if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
                     loadPortsDatabase
                 end
             end
@@ -305,7 +307,7 @@ module ISM
 
         # Keep pending owners for collision checks. Only completed records can be selected.
         private def loadConfigurationOwners
-            if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+            if Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
                 loadInstalledSoftwareDatabase
             end
             loadPendingSoftwareInstallations
@@ -317,12 +319,12 @@ module ISM
         end
 
         private def loadReadOnlySoftwareDatabases
-            if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+            if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
                 loadSoftwareDatabase
             end
 
             unless @planningRoot
-                if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+                if Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
                     loadInstalledSoftwareDatabase
                 end
 
@@ -332,7 +334,7 @@ module ISM
                 end
             end
 
-            if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+            if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
                 loadPortsDatabase
             end
         rescue ismFailure
@@ -340,7 +342,7 @@ module ISM
         end
 
         private def requirePorts
-            folder = File.join(@settings.rootPath, Path::SoftwaresDirectory)
+            folder = File.join(@settings.targetPath, Path::SoftwaresDirectory)
 
             if Dir.exists?(folder) && Dir.children(folder).any? do |entry|
                 !entry.starts_with?(".") && !entry.starts_with?(ISM::Port::Default::OpeningDirectoryPrefix) &&
@@ -369,7 +371,7 @@ module ISM
 
                 return
             when ISM::Option::Security::Profile::Delete, ISM::Option::Security::Profile::Save,
-                 ISM::Option::Storage::Plan, ISM::Option::Settings::SetRootPath
+                 ISM::Option::Storage::Plan, ISM::Option::Settings::SetTargetPath
                 executeOption(option: option)
                 return
             end
@@ -406,7 +408,7 @@ module ISM
                 @readOnly = true
                 @settings = Settings.loadConfiguration(createMissing: false)
 
-                if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
                     loadSoftwareDatabase
                 end
                 executeOption(option: option)
@@ -417,7 +419,7 @@ module ISM
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
                 @settings = Settings.loadConfiguration
 
-                if Dir.exists?(File.join(@settings.rootPath, Path::SoftwaresDirectory))
+                if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
                     loadSoftwareDatabase
                 end
                 executeOption(option: option)
@@ -461,7 +463,7 @@ module ISM
 
             loadSoftwareDatabase
 
-            if !@planningRoot && Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+            if !@planningRoot && Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
                 loadInstalledSoftwareDatabase
             end
 
@@ -474,7 +476,7 @@ module ISM
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
             if {ISM::Option::Security::Default::LongText, ISM::Option::Security::Default::ShortText}.includes?(ARGV.first?) ||
-               option.is_a?(ISM::Option::Storage::Plan) || option.is_a?(ISM::Option::Storage::Show) || option.is_a?(ISM::Option::Settings::SetRootPath) ||
+               option.is_a?(ISM::Option::Storage::Plan) || option.is_a?(ISM::Option::Storage::Show) || option.is_a?(ISM::Option::Settings::SetTargetPath) ||
                option.is_a?(ISM::Option::Software::ReviewConfiguration) || option.is_a?(ISM::Option::Software::ShowConfigurationHistory) ||
                option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||

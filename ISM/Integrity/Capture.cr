@@ -1,4 +1,5 @@
 module ISM::Integrity
+
     # Pin each directory without following links. Only the leaf can be a symlink.
     private def self.withParent(path : String, &)
         flags = Default::RootHandle | LibC::O_CLOEXEC | LibC::O_NOFOLLOW | Default::DirectoryFlag
@@ -187,12 +188,12 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.compare(files, rootPath, metadata)
+    private def self.compare(files, targetPath, metadata)
         links = Hash(String, String).new
         changed = Set(String).new
 
         files.each do |entry|
-            actual = observed(rootPath: rootPath, entry: entry, links: links)
+            actual = observed(targetPath: targetPath, entry: entry, links: links)
 
             unless matches?(entry: entry, actual: actual, metadata: metadata)
                 changed << entry.path

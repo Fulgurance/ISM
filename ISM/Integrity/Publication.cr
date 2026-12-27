@@ -1,4 +1,5 @@
 module ISM::Integrity
+
     # Retain the verified payload until all three files and the protected head are durable.
     private def self.commit(directory, package, content, body, signature, accepted, previous)
         marker = File.join(directory, Default::Journal)
@@ -17,11 +18,11 @@ module ISM::Integrity
             raise IO::Error.new(Default::Unsafe % package)
         end
 
-        rootPath = root
+        targetPath = root
 
         validateObjects(record: record, directory: directory)
 
-        if changed = compare(files: record.files, rootPath: rootPath, metadata: true).first?
+        if changed = compare(files: record.files, targetPath: targetPath, metadata: true).first?
             raise IO::Error.new(Default::Changed % changed)
         end
 
@@ -108,7 +109,7 @@ module ISM::Integrity
 
         package = identity(path: path)
         content = software.informationText
-        rootPath = root
+        targetPath = root
 
         Core::Security.runAsSuperUser(propagate: true) do
             directory = vault(create: !File.exists?(path))
@@ -160,7 +161,7 @@ module ISM::Integrity
                     raise IO::Error.new(Default::Invalid % entry.path)
                 end
 
-                actual = observed(rootPath: rootPath, entry: entry, links: links)
+                actual = observed(targetPath: targetPath, entry: entry, links: links)
 
                 if actual && entry.kind.empty? && entry.checksum == actual.checksum
                     entry.kind = actual.kind

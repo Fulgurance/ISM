@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         alias TargetDefaults = Storage::Default
         alias TargetRegistry = Storage::Registry
 
@@ -37,7 +39,7 @@ module ISM
         private def readDraft(fields)
             settings = Settings.fromData(content: fields[TargetDefaults::DraftBody], source: TargetDefaults::Draft)
 
-            unless settings.rootPath == "/" && Settings::Default::BuildJobsFilter.matches?(settings.buildJobs)
+            unless settings.targetPath == "/" && Settings::Default::BuildJobsFilter.matches?(settings.buildJobs)
                 raise ArgumentError.new(TargetDefaults::Edited)
             end
 
@@ -51,7 +53,7 @@ module ISM
             target = TargetRegistry.root
 
             if target == "/"
-                raise ArgumentError.new(Settings::Default::ErrorChrootPathNotSetText)
+                raise ArgumentError.new(Settings::Default::ErrorTargetPathNotSetText)
             end
 
             previous = pendingSettings(target: target)
@@ -242,10 +244,10 @@ module ISM
         private def targetCommand(option)
             if {ISM::Option::Settings::Default::LongText, ISM::Option::Settings::Default::ShortText}.includes?(ARGV.first?)
                 case ARGV[1]?
-                when ISM::Option::Settings::System::Default::LongText, ISM::Option::Settings::System::Default::ShortText
+                when ISM::Option::Settings::Host::Default::LongText, ISM::Option::Settings::Host::Default::ShortText
                     executeOption(option: option)
                     return true
-                when ISM::Option::Settings::Chroot::Default::LongText, ISM::Option::Settings::Chroot::Default::ShortText
+                when ISM::Option::Settings::Target::Default::LongText, ISM::Option::Settings::Target::Default::ShortText
                     configureTarget(option: option)
                     return true
                 end
@@ -402,7 +404,7 @@ module ISM
                 raise ArgumentError.new(TargetDefaults::ChoicesChanged)
             end
 
-            @securityAssessment.try &.useTransferredProfile(root: @settings.rootPath)
+            @securityAssessment.try &.useTransferredProfile(root: @settings.targetPath)
         rescue failure
             ISM::Error.propagate(failure)
         end

@@ -1,14 +1,17 @@
 module ISM
+
     class CommandLine
+
         class Settings
+
             module Default
 
                 FailedToGenerateTheConfigurationFileAtText = "Failed to generate the configuration file at %s"
 
                 ErrorInvalidValueText = "Invalid value detected: "
                 ErrorBuildJobsInvalidValueAdviceText = "Enter a positive job count."
-                ErrorChrootBuildJobsInvalidValueAdviceText = "Enter a positive job count."
-                ErrorChrootPathNotSetText = "The root path for the new system is not set. Please set it first."
+                ErrorTargetBuildJobsInvalidValueAdviceText = "Enter a positive job count."
+                ErrorTargetPathNotSetText = "No target path is configured."
 
                 #Class related
                 BuildJobsFilter = /\A[1-9][0-9]{0,4}\z/
@@ -19,7 +22,7 @@ module ISM
                 SettingsFilePath = "#{Path::SettingsDirectory}#{Filename::Settings}"
 
                 #Generic parameters
-                RootPath = "/"
+                TargetPath = "/"
                 DefaultMirror = "Uk"
                 SecurityPolicy = "interactive"
                 SecuritySeverity = "low"

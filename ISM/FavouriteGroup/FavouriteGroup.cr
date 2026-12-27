@@ -1,4 +1,5 @@
 module ISM
+
     class FavouriteGroup
 
         def_clone
@@ -12,7 +13,7 @@ module ISM
         end
 
         def self.filePath : String
-            return File.join(Ism.settings.rootPath, Path::RequestedFile)
+            return File.join(Ism.settings.targetPath, Path::RequestedFile)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

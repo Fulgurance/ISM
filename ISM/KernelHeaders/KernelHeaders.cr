@@ -1,7 +1,9 @@
 module ISM
+
     # Only the exported UAPI belongs to the active provider. Kernel build files
     # and other packages sharing an include directory never enter this set.
     class KernelHeaders
+
         alias Package = Software::Information
         alias Record = Software::Information::InstalledFile
 
@@ -34,7 +36,7 @@ module ISM
                 chroot = command.targetSystemInformation.handleChroot
                 output = chroot ? "/#{Path::TemporaryDirectory}#{name}" : scratch
 
-                options = chroot ? command.settings.chrootBuildJobs : command.settings.buildJobs
+                options = chroot ? command.settings.targetBuildJobs : command.settings.buildJobs
 
                 jobs = "-j#{options.to_i}"
                 arch = KernelOptionCatalog.makeArchitecture(command.kernelConfigurationArchitecture)

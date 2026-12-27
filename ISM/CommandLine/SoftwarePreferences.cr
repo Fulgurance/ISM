@@ -1,4 +1,5 @@
 module ISM
+
     class CommandLine
 
         @blacklistSelections = Hash(String, Set(String)).new
@@ -9,7 +10,7 @@ module ISM
 
         # Read each scope once per command, including missing files.
         private def preferences(software : Software::Information, version : String = "") : Software::Settings
-            path = Software::Settings.path(root: @settings.rootPath, port: software.port, name: software.name, version: version)
+            path = Software::Settings.path(root: @settings.targetPath, port: software.port, name: software.name, version: version)
             return @preferences[path] ||= Software::Settings.load(path: path)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -181,7 +182,7 @@ module ISM
         # Enumerate both scope levels so closed ports can still be unblocked.
         private def preferenceTargets(blocked : Bool, excluded : Bool = false) : Array(Software::Information)
             targets = Array(Software::Information).new
-            root = File.join(@settings.rootPath, Path::SettingsSoftwaresDirectory)
+            root = File.join(@settings.targetPath, Path::SettingsSoftwaresDirectory)
 
             {"*/*", "*/*/*"}.each do |pattern|
                 Dir.glob(File.join(root, pattern, Filename::SoftwareSettings)).each do |path|
@@ -262,7 +263,7 @@ module ISM
         end
 
         def savePreferences(software : Software::Information, settings : Software::Settings)
-            path = Software::Settings.path(root: @settings.rootPath, port: software.port, name: software.name, version: software.version)
+            path = Software::Settings.path(root: @settings.targetPath, port: software.port, name: software.name, version: software.version)
             settings.save(path: path)
             @preferences[path] = settings
         rescue ismFailure

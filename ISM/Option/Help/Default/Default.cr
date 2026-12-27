@@ -1,6 +1,9 @@
 module ISM
+
     module Option
+
         class Help
+
             module Default
 
                 ShortText = "-h"
@@ -10,7 +13,7 @@ module ISM
                 Examples = Array(String){
                     "#{CommandLine::Default::Name} help",
                     "#{CommandLine::Default::Name} help software install",
-                    "#{CommandLine::Default::Name} help settings system setname"
+                    "#{CommandLine::Default::Name} help settings host setname"
                 }
 
             end

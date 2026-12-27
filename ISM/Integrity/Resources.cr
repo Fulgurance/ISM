@@ -1,4 +1,5 @@
 module ISM::Integrity
+
     # Exceptions belong to the consumer and can only narrow an existing provider lookup.
     def self.declarations(consumer : Package)
         requests = Array(Tuple(String, String, String?)).new
@@ -123,7 +124,7 @@ module ISM::Integrity
         Core::Security.runAsSuperUser(propagate: true) do
             paths = entries.reject(&.distributedChecksum)
 
-            if changed = compare(files: paths, rootPath: root, metadata: true).first?
+            if changed = compare(files: paths, targetPath: root, metadata: true).first?
                 raise IO::Error.new(Default::Changed % changed)
             end
 
@@ -148,7 +149,7 @@ module ISM::Integrity
             if digest = entry.distributedChecksum
                 file << original(digest: digest.lchop(Default::Sha))
             else
-                actual = observed(rootPath: root, entry: entry, output: file)
+                actual = observed(targetPath: root, entry: entry, output: file)
 
                 unless entry.kind == File::Type::File.to_s && matches?(entry: entry, actual: actual, metadata: true)
                     raise IO::Error.new(Default::Changed % entry.path)

@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         private def kernelSources
             @installedSoftwares.select { |software| software.kernelSourcesCandidate && software.isKernelSources }
         rescue ismFailure
@@ -77,7 +79,7 @@ module ISM
             end
 
             relative = KernelHeaders.sourceDirectory(provider)
-            directory = File.join(File.realpath(@settings.rootPath), relative)
+            directory = File.join(File.realpath(@settings.targetPath), relative)
             makefile = File.join(directory, KernelHeaders::Default::Makefile)
             record = provider.installedFiles.find { |file| file.path == "#{relative}/#{KernelHeaders::Default::Makefile}" }
 
@@ -111,7 +113,7 @@ module ISM
                 transfer = regenerateHeaders(provider)
             end
 
-            root = File.realpath(@settings.rootPath)
+            root = File.realpath(@settings.targetPath)
             transfer.check(root, Software::SecurityMetadata::MountGuard.new(root))
             transfer
         rescue ismFailure
@@ -119,7 +121,7 @@ module ISM
         end
 
         def publishKernelHeaders(transfer : KernelHeaders)
-            root = File.realpath(@settings.rootPath)
+            root = File.realpath(@settings.targetPath)
             privileged = targetSystemInformation.handleChroot || root == "/"
 
             if privileged

@@ -1,4 +1,5 @@
 module ISM
+
     class CommandLine
 
         @orderedBranches : Hash(String, Array(Software::Dependency))?
@@ -617,7 +618,7 @@ module ISM
                     progress.checkLibraries(planned: softwareHash.size)
                 end
 
-                reverseLinks = ISM::Core::LibraryDependencies.new(root: @settings.rootPath, installed: installed).reverseDependencies
+                reverseLinks = ISM::Core::LibraryDependencies.new(root: @settings.targetPath, installed: installed).reverseDependencies
                 includePythonConsumers(softwareHash.values, installed, reverseLinks)
 
                 loop do

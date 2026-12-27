@@ -1,8 +1,12 @@
 module ISM
+
     class CommandLine
+
         class Option
+
             module Default
-                Menus = {"help" => "ISM commands", "system" => "System settings", "chroot" => "Chroot settings", "port" => "Ports"}
+
+                Menus = {"help" => "ISM commands", "host" => "Host settings", "target" => "Target settings", "port" => "Ports"}
 
                 Padding = "  "
                 Indent = "    "

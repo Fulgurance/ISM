@@ -1,12 +1,13 @@
 module ISM
+
     class CommandLine
 
         private def loadFavouriteSelection
-            if Dir.exists?(File.join(@settings.rootPath, Path::InstalledSoftwaresDirectory))
+            if Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
                 loadInstalledSoftwareDatabase
             end
             loadPendingSoftwareInstallations
-            if Dir.exists?(File.join(@settings.rootPath, Path::PortsDirectory))
+            if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
                 loadPortsDatabase
             end
             loadFavouriteGroupsDatabase

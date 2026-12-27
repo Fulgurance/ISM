@@ -1,10 +1,13 @@
 module ISM
+
     module Core
+
         # Adapts section headings and inline fields to the typed INF reader.
         class FieldInf
+
             SecuritySections = {"DEFAULTCONFIGURATION" => "DEFAULT_CONFIGURATION", "DESCRIPTORS" => "DESCRIPTORS"}
             SettingsSections = {
-                "GENERAL" => %w(rootPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices buildJobs buildOptions),
+                "GENERAL" => %w(targetPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices buildJobs buildOptions),
                 "PROTECTIONS" => %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures securityProfile),
                 "SYSTEM" => %w(systemTargetArchitecture systemTargetVendor systemTargetOs systemTargetAbi systemTarget systemName systemFullName systemId systemRelease systemCodeName systemDescription systemVersion systemVersionId systemAnsiColor systemCpeName systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl systemBuildId systemVariant systemVariantId),
             }

@@ -1,6 +1,9 @@
 module ISM
+
     module Core
+
         module Security
+
             # Keep advisory lookups local to the current operation.
             class Assessment
 
@@ -12,7 +15,7 @@ module ISM
 
                 def initialize(settings : CommandLine::Settings)
                     target = settings.targetSecuritySettings
-                    @root = settings.rootPath
+                    @root = settings.targetPath
                     @policy = settings.securityPolicy
                     @requireCatalogue = settings.vulnerabilityChecks == Policy::Default::Required
                     @threshold = settings.securitySeverity

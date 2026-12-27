@@ -1,4 +1,5 @@
 module ISM
+
     class Software
 
         private def workspaceFile(path : String, link = false) : String
@@ -19,7 +20,7 @@ module ISM
             cursor = clean
 
             loop do
-                physical = handleChroot ? File.join(Ism.settings.rootPath, cursor) : cursor
+                physical = handleChroot ? File.join(Ism.settings.targetPath, cursor) : cursor
 
                 if File.symlink?(physical) && !(link && cursor == clean && cursor != root)
                     raise ArgumentError.new(Default::LinkRefused % {path.inspect, cursor.inspect})
@@ -32,7 +33,7 @@ module ISM
                 cursor = File.dirname(cursor)
             end
 
-            return handleChroot ? File.join(Ism.settings.rootPath, clean) : clean
+            return handleChroot ? File.join(Ism.settings.targetPath, clean) : clean
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -45,10 +46,10 @@ module ISM
                     raise ArgumentError.new(Default::Refused)
                 end
 
-                physical = handleChroot ? File.join(Ism.settings.rootPath, path) : path
+                physical = handleChroot ? File.join(Ism.settings.targetPath, path) : path
 
                 matches = Dir.glob(physical).sort.map do |match|
-                    resolved = handleChroot ? match.lchop(Ism.settings.rootPath.rstrip(Default::Separator)) : match
+                    resolved = handleChroot ? match.lchop(Ism.settings.targetPath.rstrip(Default::Separator)) : match
                     workspaceFile(path: resolved, link: link)
                     resolved
                 end
@@ -336,7 +337,7 @@ module ISM
         end
 
         def stagedPath : String
-            return File.join(stagingPath, rootPath).rstrip(Default::Separator) + Default::Separator
+            return File.join(stagingPath, targetPath).rstrip(Default::Separator) + Default::Separator
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -432,7 +433,7 @@ module ISM
         end
 
         def discardStagedTimezone
-            path = checkedEntry(root: stagingPathNoChroot, path: File.join(rootPath, Component::Managed::Default::TimeFile))
+            path = checkedEntry(root: stagingPathNoChroot, path: File.join(targetPath, Component::Managed::Default::TimeFile))
             File.delete?(path)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)

@@ -1,6 +1,9 @@
 module ISM
+
     class Software
+
         module Publication
+
             def self.services(software : Information)
                 lines = software.resources[Default::Services]? || return [] of Regex::MatchData
                 records = lines.join("\n").split(/\n(?=    name: )/).map do |block|
@@ -53,7 +56,7 @@ module ISM
 
             # The record belongs to the service and its provider, across releases.
             def self.registration(software, name, stage, automatic, removing = false, existing = false)
-                root = Ism.settings.rootPath
+                root = Ism.settings.targetPath
                 levels = File.join(root, Default::Levels)
                 links = Dir.glob(File.join(levels, "*", name))
                 identity = Digest::SHA256.hexdigest([software.fullName, name].join("/"))
@@ -163,7 +166,7 @@ module ISM
             Publication.services(software: @information).each do |service|
                 name = service[1]
                 record = Publication::Default::ServicePath + name
-                file = File.join(rootPath, record)
+                file = File.join(targetPath, record)
 
                 unless paths.includes?(record) && File.info(file, follow_symlinks: false).file?
                     raise ArgumentError.new(Default::Refused)

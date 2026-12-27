@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         private class BootstrapConflict < Exception
         end
 
@@ -228,7 +230,7 @@ module ISM
             requirements = Hash(String, Array(BootstrapRequest)).new
             boundary = nil
 
-            if @settings.rootPath != "/" && !@systemInformation.crossToolchainFullyBuilt
+            if @settings.targetPath != "/" && !@systemInformation.crossToolchainFullyBuilt
                 owners = plan.values.select { |node| !node.passEnabled && node.resources.has_key?("BOOTSTRAP") }
 
                 if owner = owners.first?

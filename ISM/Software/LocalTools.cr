@@ -1,4 +1,5 @@
 module ISM
+
     class Software
 
         @toolPhase = String.new
@@ -92,12 +93,12 @@ module ISM
                         when "versionFamily"      then versionFamily
                         when "majorVersion"       then majorVersion.to_s
                         when "systemName"         then systemName
-                        when "rootPath"           then rootPath
+                        when "targetPath"           then targetPath
                         when "toolsPath"          then toolsPath
                         when "buildPath"          then buildPath
                         when "stagedPath"         then stagedPath
                         when "buildJobs"          then buildJobs
-                        when "chrootSystemTarget" then chrootSystemTarget
+                        when "targetTriplet" then targetTriplet
                         when "python"             then get(variable: LocalTools::Default::PythonVariable)
                         when "triplet"            then getLocalToolOutput(name: LocalTools::Default::Guess)
                         when "multilibList"

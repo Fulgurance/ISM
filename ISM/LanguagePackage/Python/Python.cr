@@ -1,5 +1,7 @@
 module ISM
+
     abstract class LanguagePackage < ISM::Software
+
         class Python < LanguagePackage
 
             def prepareInstallation
@@ -33,7 +35,7 @@ module ISM
             private def installPythonPackage(*, source : String, version : String)
                 Ism.buildSeries = version
                 python = ISM::PythonDependency.new(software: @information, versionSeries: version)
-                stagingRoot = File.join(stagingPath, Ism.settings.rootPath)
+                stagingRoot = File.join(stagingPath, Ism.settings.targetPath)
                 packagesPath = File.join(stagingRoot, python.sitePackagesDirectory)
                 arguments = Default::PipInstallArguments + [packagesPath, source]
 

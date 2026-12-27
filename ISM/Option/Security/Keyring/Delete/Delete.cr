@@ -1,7 +1,11 @@
 module ISM
+
     module Option
+
         class Security
+
             class Keyring
+
                 class Delete < CommandLine::Option
 
                     def initialize
@@ -22,7 +26,7 @@ module ISM
                             return
                         end
 
-                        keyring = ISM::Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
+                        keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
 
                         number = ARGV[3].to_i?
 

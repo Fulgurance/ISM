@@ -1,4 +1,5 @@
 module ISM
+
     # The manager validates paths inside the target, including merged /usr links.
     class ShellRegistry
 
@@ -7,7 +8,7 @@ module ISM
         @root : String
 
         def initialize
-            @root = ISM::Error.guard { File.realpath(Ism.settings.rootPath) }
+            @root = ISM::Error.guard { File.realpath(Ism.settings.targetPath) }
 
             @guard = Software::SecurityMetadata::MountGuard.new(@root)
         end
@@ -258,7 +259,7 @@ module ISM
         end
 
         def self.registerInstalledPasses(completed)
-            if File.realpath(Ism.settings.rootPath) == "/"
+            if File.realpath(Ism.settings.targetPath) == "/"
                 raise IO::Error.new("Shell initialization requires an offline target")
             end
 

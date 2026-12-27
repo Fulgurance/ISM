@@ -1,6 +1,9 @@
 module ISM
+
     class Software
+
         module Publication
+
             @@transitions = Hash(Tuple(String, String), String).new
 
             def self.stages(software : Information)
@@ -37,7 +40,7 @@ module ISM
             def self.plan(software)
                 @@transitions.clear
 
-                if Ism.settings.rootPath == "/" || Ism.targetSystemInformation.crossToolchainFullyBuilt || software.empty?
+                if Ism.settings.targetPath == "/" || Ism.targetSystemInformation.crossToolchainFullyBuilt || software.empty?
                     return
                 end
 
@@ -76,13 +79,13 @@ module ISM
         private def bootstrapTransition
             stage = @integrityStage
 
-            if stage.nil? || File.realpath(rootPath) == "/"
+            if stage.nil? || File.realpath(targetPath) == "/"
                 return
             end
 
             case stage
             when "CrossToolchain"
-                unless File.info?(File.join(rootPath, "bin/sh")).try { |info| info.file? && (info.permissions.value & 0o111) != 0 }
+                unless File.info?(File.join(targetPath, "bin/sh")).try { |info| info.file? && (info.permissions.value & 0o111) != 0 }
                     raise IO::Error.new("Target shell unavailable for bootstrap")
                 end
                 recordHandleChroot
@@ -92,7 +95,7 @@ module ISM
                 end
                 prepareChrootFileSystem
             when "NativeToolchain"
-                unless handleChroot && !passEnabled && File.info?(File.join(rootPath, "usr/bin/cc")).try { |info| info.file? && (info.permissions.value & 0o111) != 0 }
+                unless handleChroot && !passEnabled && File.info?(File.join(targetPath, "usr/bin/cc")).try { |info| info.file? && (info.permissions.value & 0o111) != 0 }
                     raise IO::Error.new("Native toolchain unavailable for bootstrap completion")
                 end
                 recordCrossToolchainAsFullyBuilt

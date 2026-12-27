@@ -1,4 +1,5 @@
 module ISM
+
     class CommandLine
 
         # The same reviewed installer moves from the planning profile to the mounted target.
@@ -293,7 +294,7 @@ module ISM
 
                     at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
                     Ism.installEmergencyCleanup
-                    ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@settings.rootPath.inspect}) }
+                    ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@settings.targetPath.inspect}) }
 
                     Ism.planningSoftware = true
 
@@ -527,7 +528,7 @@ module ISM
 
                     ISM::Software::Publication.notices(software: Ism.softwarePlannedForInstallation)
 
-                    restartReport = Ism.libraryRestarts.report(root: File.realpath(Ism.settings.rootPath))
+                    restartReport = Ism.libraryRestarts.report(root: File.realpath(Ism.settings.targetPath))
                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "report")
                     ISM::Core::Notification.installationDetails(
                         results: installationResults,
@@ -538,7 +539,7 @@ module ISM
                         symlinkNumber: Ism.totalInstalledSymlinkNumber,
                         fileNumber: Ism.totalInstalledFileNumber,
                         totalSize: Ism.totalInstalledSize,
-                        logPath: File.join(Ism.settings.rootPath, ISM::Path::LogsDirectory),
+                        logPath: File.join(Ism.settings.targetPath, ISM::Path::LogsDirectory),
                         libraryReport: libraryReport,
                         restartReport: restartReport
                     )
@@ -568,7 +569,7 @@ module ISM
 
             # Crystal also writes warnings to stderr. The exit status decides if the build failed.
             if !status.success?
-                sourceMap.reportCompilation(diagnostics: diagnostics, logDirectory: File.join(@settings.rootPath, Path::LogsDirectory))
+                sourceMap.reportCompilation(diagnostics: diagnostics, logDirectory: File.join(@settings.targetPath, Path::LogsDirectory))
                 exitProgram(code: ISM::Core::ExitCode::TaskCompilationFailure)
             end
 
@@ -644,7 +645,7 @@ module ISM
             digest = workspace.publish
 
             logPaths = softwareList.map do |software|
-                directory = File.join(@settings.rootPath, Path::LogsDirectory, software.port)
+                directory = File.join(@settings.targetPath, Path::LogsDirectory, software.port)
                 createSystemDirectory(directory)
                 File.join(directory, installationLogFilename(software: software))
             end
@@ -936,7 +937,7 @@ module ISM
 
             offlinePasses = Set(Int32).new
 
-            if File.realpath(@settings.rootPath) != "/"
+            if File.realpath(@settings.targetPath) != "/"
                 plan.each_with_index { |item, index| 
                     if item.passEnabled
                         offlinePasses << index
@@ -950,7 +951,7 @@ module ISM
 
                 case operation
                 when .prepare?, .clean?
-                    path = File.join(@settings.rootPath, Path::BuiltSoftwaresDirectory, software.port, software.name)
+                    path = File.join(@settings.targetPath, Path::BuiltSoftwaresDirectory, software.port, software.name)
                     cleanBuildingDirectory(path)
 
                     if operation.prepare?
@@ -997,7 +998,7 @@ module ISM
                     ShellRegistry.registerInstalledPasses(completedInstalledSoftwares)
                 when .close_publication?
                     if (!software.shells.empty? || !software.loginDenialPrograms.empty?) &&
-                       (!software.passEnabled || @settings.rootPath == "/" || targetSystemInformation.handleChroot)
+                       (!software.passEnabled || @settings.targetPath == "/" || targetSystemInformation.handleChroot)
                         record = loadInstalledSoftware(software.port, software.name, software.version)
 
                         unless record.fullVersionName == identity && record.resources.reject("PORTCOMMIT") == software.resources.reject("PORTCOMMIT")

@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         class KernelSettings
 
             include ISM::Core::Data::Exportable
@@ -12,7 +14,7 @@ module ISM
             end
 
             def self.path : String
-                return File.join(Ism.settings.rootPath, Path::SettingsDirectory, Filename::SelectedKernel)
+                return File.join(Ism.settings.targetPath, Path::SettingsDirectory, Filename::SelectedKernel)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

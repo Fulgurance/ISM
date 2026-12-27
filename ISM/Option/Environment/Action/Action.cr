@@ -1,7 +1,11 @@
 module ISM
+
     module Option
+
         class Environment
+
             abstract class Action < CommandLine::Option
+
                 protected def perform(&)
                     yield Ism.environmentPreferences
                 rescue error : ArgumentError | IO::Error | ISM::Core::BuildEnvironment::Conflict
@@ -14,7 +18,7 @@ module ISM
                 private def resolve(scope, preferences)
                     flags = Ism.effectiveBuildOptions
                     resolution = Registry::Resolution.new.resolve(providers: Ism.installedSoftwares, scope: scope,
-                        preferences: preferences, root: Ism.settings.rootPath, verify: false)
+                        preferences: preferences, root: Ism.settings.targetPath, verify: false)
                     components = Ism.registry.environment(scope: scope, flags: flags)
 
                     components.each do |key, value|
@@ -131,7 +135,7 @@ module ISM
                         return
                     end
 
-                    path = Registry.settingsPath(root: File.realpath(Ism.settings.rootPath))
+                    path = Registry.settingsPath(root: File.realpath(Ism.settings.targetPath))
                     content = desired.keys.sort.map { |key| "#{key}=#{desired[key]}\n" }.join
 
                     unless build

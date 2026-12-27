@@ -1,5 +1,7 @@
 module ISM
+
     module Error
+
         module Default
 
             ChangeOwnerFailure = "Failed to change the owner of %s to %s:%s"
@@ -10,9 +12,9 @@ module ISM
             LoadSoftwareDatabaseFailure = "Failed to load software database from %s"
             LoadSystemInformationFileFailure = "Failed to load system information file from %s"
             ReadFailure = "Failed to read %s"
-            WriteChrootConfigurationFileFailure = "Failed to write chroot configuration file to %s"
+            WriteTargetConfigurationFileFailure = "Failed to write target configuration file to %s"
             WriteConfigurationFileFailure = "Failed to write configuration file to %s"
-            WriteSystemConfigurationFileFailure = "Failed to write system configuration file to %s"
+            WriteHostConfigurationFileFailure = "Failed to write host configuration file to %s"
             VerificationRejected = 0
             StepContext = "ISM::Software<|%s|>"
             ExecutionTitle = "Execution failure"

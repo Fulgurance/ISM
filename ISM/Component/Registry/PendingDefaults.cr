@@ -1,10 +1,12 @@
 module ISM::Component
+
   class Registry
+
     # Each entry records the original request and any choices already enabled by it.
     private alias Requests = Hash(String, Tuple(Array(String), Array(String)))
 
     private def pendingPath
-      File.join(Ism.settings.rootPath, Path::SettingsComponentsDirectory, Default::PendingFile)
+      File.join(Ism.settings.targetPath, Path::SettingsComponentsDirectory, Default::PendingFile)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

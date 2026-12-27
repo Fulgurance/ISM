@@ -20,7 +20,7 @@ Run `ism help` for the command list. Use `ism help software` to see its actions 
 Start with `ism storage show` to match a Linux device path to a model and capacity. Use the detail view to check the serial number and current mounts. This example proposes a layout for a **disposable VM disk**. Substitute your own path only after checking the device.
 
 ```sh
-ism settings setrootpath /mnt/ism
+ism settings settargetpath /mnt/ism
 ism storage show
 ism storage show /dev/nvme0n1
 ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
@@ -28,14 +28,14 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 
 ![Simulation of the existing layout menu and single confirmation for disk replacement](Documentation/README/Storage.gif)
 
-**Choose the target.** Run `ism settings setrootpath /mnt/ism` to choose the installation directory. ISM offers to register an already mounted system without formatting it. For an empty target directly under `/mnt`, root path setup and storage planning offer to create a missing directory or correct unsafe ownership and permissions. Confirming immediately sets the directory to `root:root` and `0755`. Disk preparation still requires `ism plan resolve`. ISM never repairs the parent, follows symlinks, or changes mounted or populated targets. Automatic correction is limited to directories owned by you, root or the ISM account. Selecting an existing mounted system only records the host settings and registration. During bootstrap, ISM assigns the roots of newly formatted Ext4 and Btrfs filesystems to `ism:ism`. The underlying mount directory stays root-owned. Chroot preparation returns the system tree to root while preserving ISM work areas. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
+**Choose the target.** Run `ism settings settargetpath /mnt/ism` to choose the installation directory. ISM offers to register an already mounted system without formatting it. For an empty target directly under `/mnt`, target path setup and storage planning offer to create a missing directory or correct unsafe ownership and permissions. Confirming immediately sets the directory to `root:root` and `0755`. Disk preparation still requires `ism plan resolve`. ISM never repairs the parent, follows symlinks, or changes mounted or populated targets. Automatic correction is limited to directories owned by you, root or the ISM account. Selecting an existing mounted system only records the host settings and registration. During bootstrap, ISM assigns the roots of newly formatted Ext4 and Btrfs filesystems to `ism:ism`. The underlying mount directory stays root-owned. Chroot preparation returns the system tree to root while preserving ISM work areas. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
 
-**Configure before mounting.** System settings apply to the host immediately. Chroot settings are saved for the selected target and stay pending even when it is mounted. Check the proposed values before resolving.
+**Configure before mounting.** Host settings apply to the host immediately. Target settings are saved for the selected target and stay pending even when it is mounted. Check the proposed values before resolving.
 
 ```sh
-ism settings system setbuildjobs 12
-ism settings chroot setbuildjobs 16
-ism settings chroot setname Fulgurance
+ism settings host setbuildjobs 12
+ism settings target setbuildjobs 16
+ism settings target setname Fulgurance
 ism plan show
 ```
 
@@ -43,7 +43,7 @@ Open the ports you need and choose components before preparing the disk. ISM sha
 
 **Review existing storage.** On an inactive disk with partitions, a partition table or a detected filesystem, ISM displays the existing layout. A blank disk goes straight to the proposed layout. Mounted, read-only and active devices remain protected.
 
-1. **Keep the existing layout** leaves the disk untouched and exits planning. To use existing filesystems, mount them and register the target with `ism settings setrootpath`.
+1. **Keep the existing layout** leaves the disk untouched and exits planning. To use existing filesystems, mount them and register the target with `ism settings settargetpath`.
 2. **Prepare a replacement plan** previews a new layout. Saving it does not write to the disk.
 3. **Cancel** is the default. Both cancel and keep leave any previously saved proposal in place.
 
@@ -66,7 +66,7 @@ Open the ports you need and choose components before preparing the disk. ISM sha
 
 Use `ism -st -s` for the overview and `ism -st -p` for planning. Full option names have no leading dash. Preparation needs Linux, util-linux tools, the matching filesystem utilities and, when requested, cryptsetup or LVM2. The target plan uses `FileSystem` names and the ports’ `CAPABILITIES` declarations. Missing or ambiguous providers block resolution. Check bootloader, kernel and initramfs support before relying on a new layout.
 
-If a required mount disappears, ISM stops publication. Run `ism settings setrootpath /mnt/ism` again to review missing mounts. ISM can restore plain Ext4, FAT and top-level Btrfs partitions, including manually registered ones. Check the displayed mount options before confirming. Restore custom subvolumes, encrypted volumes, LVM or special mount options manually. A complete replacement set of manually mounted filesystems requires explicit registration.
+If a required mount disappears, ISM stops publication. Run `ism settings settargetpath /mnt/ism` again to review missing mounts. ISM can restore plain Ext4, FAT and top-level Btrfs partitions, including manually registered ones. Check the displayed mount options before confirming. Restore custom subvolumes, encrypted volumes, LVM or special mount options manually. A complete replacement set of manually mounted filesystems requires explicit registration.
 
 When the target is empty and unmounted, choose **Prepare a new storage configuration** to keep the path without mounting the old system. Use `ism storage plan` to propose a replacement. Replacement does not securely sanitise the device. Cancelling a pending proposal leaves the registration in place. A failed partitioning operation may leave a partial layout. Inspect the disk and the transaction record before recovery. ISM cannot restore erased contents. The next storage priority is creation across multiple disks. Automatic resizing, dual boot and additional filesystem backends remain future work.
 
@@ -246,7 +246,7 @@ The animation starts with an empty disk. It skips ahead after opening ports to a
 
 ![Simulated installation from a component choice through the final summary](Documentation/README/Resolve.gif)
 
-The plan takes the place of the former `SystemConfiguration` package. ISM tracks your desired choices separately from the last configuration it applied. Components contribute requirements, while the actual software appears in the installation list.
+The plan takes the place of the former `HostConfiguration` package. ISM tracks your desired choices separately from the last configuration it applied. Components contribute requirements, while the actual software appears in the installation list.
 
 During the initial system build, ISM schedules temporary passes only for the selected Bootstrap provider and its dependencies. It uses one compatible release per tool, ordered by the port’s version history. A completed temporary pass keeps that release selected when you resume. Conflicting requirements stop the plan before compilation.
 
@@ -705,11 +705,11 @@ This example uses the test catalogue. Run `ism software Python showvulnerabiliti
 For example, to block unresolved high and critical findings on the system, use the following settings.
 
 ```sh
-ism settings system setsecurityseverity high
-ism settings system setsecuritypolicy strict
+ism settings host setsecurityseverity high
+ism settings host setsecuritypolicy strict
 ```
 
-Use `ism settings chroot` to explore the corresponding target settings. A flexible version request lets ISM look for a corrected release. An exact request keeps the specified version.
+Use `ism settings target` to explore the corresponding target settings. A flexible version request lets ISM look for a corrected release. An exact request keeps the specified version.
 
 ## Unified configuration
 
@@ -863,8 +863,8 @@ ISM installs versioned images, module trees, system maps and configurations. Che
 | `ism software update Firefox` | Update an individual application and its requirements. |
 | `ism software blacklist Python-3.13.0` | Exclude a release from future installation plans. |
 | `ism software showpatches Python` | Inspect available patches for Python. |
-| `ism settings system` | Explore settings for the system. |
-| `ism settings chroot` | Configure the target independently, including build flags, parallel jobs and security policy. |
+| `ism settings host` | Explore settings for the host. |
+| `ism settings target` | Configure the target independently, including build flags, parallel jobs and security policy. |
 
 Run `ism` to list commands. For usage and examples, put `help` before the command you want to explore.
 

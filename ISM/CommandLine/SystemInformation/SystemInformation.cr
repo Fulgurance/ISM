@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         class SystemInformation
 
             include ISM::Core::Data::Exportable
@@ -12,7 +14,7 @@ module ISM
             end
 
             def self.filePath : String
-                return "#{Ism.settings.rootPath}#{Default::SystemInformationFilePath}"
+                return "#{Ism.settings.targetPath}#{Default::SystemInformationFilePath}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

@@ -1,4 +1,5 @@
 module ISM
+
     @[Core::Data::JoinedFields]
     class PatchInformation
 
@@ -151,7 +152,7 @@ module ISM
 
         # Keep each local release independent, even across ports offering the same name.
         def self.localDirectory(software : Software::Information) : String
-            directory = File.join(Ism.settings.rootPath, Path::PatchesDirectory.rstrip('/'))
+            directory = File.join(Ism.settings.targetPath, Path::PatchesDirectory.rstrip('/'))
 
             [software.port, software.name, software.version].each do |part|
                 if part.empty? || part == "." || part == ".." || part.includes?('/') || part.includes?('\0') || File.symlink?(directory)

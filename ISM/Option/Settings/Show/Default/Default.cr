@@ -1,9 +1,14 @@
 module ISM
+
     module Option
+
         class Settings
+
             class Show
+
                 module Default
-                    Root = "Root"
+
+                    TargetPath = "Target path"
                     Tools = "Tools"
                     Sources = "Sources"
                     SystemRoot = "/"
@@ -40,7 +45,7 @@ module ISM
 
                     ShortText = "-s"
                     LongText = "show"
-                    Description = "Display current settings for the system and chroot."
+                    Description = "Display current settings for the host and target."
                     Usage = "#{CommandLine::Default::Name} settings show"
                     Examples = Array(String){"#{CommandLine::Default::Name} settings show"}
 

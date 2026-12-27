@@ -1,5 +1,7 @@
 module ISM::Core::Interface
+
   module Default
+
     CommandHint = /(?:(?<=Run )|(?<=Use )|(?<=with )|(?<=    )|\A)ism [a-z]+(?: [^\s\e]+?)*?(?= (?:to |or |before |with a )|\.(?:\s|$)|$)/
     Remote = "Remote"
     Local = "Local"
@@ -63,8 +65,8 @@ module ISM::Core::Interface
     Same = "No changes needed"
     Software = "Software"
     StatusLabel = "Status"
-    Setting = "System settings"
-    Chroot = "Chroot settings"
+    HostSettings = "Host settings"
+    TargetSettings = "Target settings"
     Key = "Key"
     Source = "Source"
     Port = "Port"

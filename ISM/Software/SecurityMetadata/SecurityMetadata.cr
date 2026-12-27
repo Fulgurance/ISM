@@ -1,5 +1,7 @@
 module ISM
+
     class Software
+
         # Applies a resolved security map to a single installation target.
         class SecurityMetadata
 
@@ -12,7 +14,7 @@ module ISM
             @root : String
 
             def initialize(@commandLine : CommandLine, @reportSkippedMounts : Bool = true)
-                @root = ISM::Error.guard { File.realpath(@commandLine.settings.rootPath) }
+                @root = ISM::Error.guard { File.realpath(@commandLine.settings.targetPath) }
 
                 @users = {"root" => 0}
                 @groups = {"root" => 0}

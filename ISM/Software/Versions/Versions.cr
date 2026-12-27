@@ -1,7 +1,10 @@
 module ISM
+
     class Software
+
         # One immutable ordering per software and catalogue snapshot.
         class Versions
+
             getter policy : String
             getter path : String
             @positions = Hash(String, Int32).new
@@ -16,7 +19,7 @@ module ISM
             end
 
             def self.current(port : String, name : String)
-                path = File.join(Ism.settings.rootPath, ISM::Path::SoftwaresDirectory, port, name, Default::Filename)
+                path = File.join(Ism.settings.targetPath, ISM::Path::SoftwaresDirectory, port, name, Default::Filename)
 
                 @@cache[path] ||= read(path)
             rescue ismFailure

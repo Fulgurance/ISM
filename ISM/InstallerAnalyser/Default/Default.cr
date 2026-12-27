@@ -1,6 +1,9 @@
 module ISM
+
   class InstallerAnalyser
+
     module Default
+
       Target           = "Target"
       Constants        = "Default"
       LanguagePackages = %w(ISM::LanguagePackage::Python ISM::LanguagePackage::Perl ISM::LanguagePackage::PipBootstrap)
@@ -9,8 +12,8 @@ module ISM
       Build            = %w(runMakeCommand runAutoconfCommand runAutoreconfCommand runCmakeCommand runQmakeCommand runMesonCommand runNinjaCommand compileCSource runCargoCommand decompressFile getLocalToolOutput localToolPath runLocalTool)
       Files            = %w(fileExtension fileStem pathNormalize pathAbsolute? pathRelative? pathParts pathParent pathParents pathJoin pathSibling pathRelativeTo pathExpand isFile? fileExists? dirExists? dirEmpty? linkTarget filePermissions fileModificationTime fileEmpty? fileReadable? fileExecutable? fileWritable? fileSize fileSame? fileSameContent? dirSymlinks dirFiles dirDirectories dirEach createHardLink moveDirectory discardStagedTimezone isSymlink? isDir? pathExists? pathBasename pathDirectory dirMatch dirRecursiveFiles dirContent copyFile copyDirectory moveFile createDirectory deleteDirectory deleteFile createSymlink createFile addMissingFileContent replaceFileText replaceMatchingFileLine replaceFileTextAtLine deleteFileLine writeFile appendToFile appendFromFile replaceTextInFiles deleteMatchingFiles)
       Package          = %w(requestConfigurationAddition requestConfigurationUpdate requestConfigurationRemoval additionalSource prepareCertificateStore declareDefaultSymlink option component get variableExists? activeOptionNames extraCxxFlags linkerFlags architecture isGreatestVersion softwareIsInstalled version versionName name passEnabled versionFamily majorVersion minorVersion patchVersion softwareVersion softwareMajorVersion softwareMinorVersion softwarePatchVersion dependencyVersion dependencyMajorVersion dependencyMinorVersion dependencyPatchVersion)
-      Paths            = %w(stagedPath rootPath toolsPath sourcesPath workPath sourcePath buildPath stagingPath)
-      Settings         = %w(securityId autoBuildKernel autoDeployServices buildJobs handleChroot chrootSystemTarget systemTarget systemTargetArchitecture systemTargetOs systemTargetAbi systemId systemName systemFullName systemRelease systemVersion systemVersionId systemVariant systemVariantId systemBuildId systemCodeName systemCpeName systemAnsiColor systemDescription systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl mainKernelName mainKernelVersion kernelSelected)
+      Paths            = %w(stagedPath targetPath toolsPath sourcesPath workPath sourcePath buildPath stagingPath)
+      Settings         = %w(securityId autoBuildKernel autoDeployServices buildJobs handleChroot targetTriplet systemTarget systemTargetArchitecture systemTargetOs systemTargetAbi systemId systemName systemFullName systemRelease systemVersion systemVersionId systemVariant systemVariantId systemBuildId systemCodeName systemCpeName systemAnsiColor systemDescription systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl mainKernelName mainKernelVersion kernelSelected)
       API              = (Build + Files + Package + Paths + Settings).to_set
       Values           = %w(+ - * / // % ** == != < <= > >= <=> =~ !~ & | ^ << >> [] []? []= each each_with_index map select reject find any? all? includes? empty? size first last push join split strip lchop rchop starts_with? ends_with? index rindex sub gsub downcase upcase to_s to_i)
       Variables        = %w(@buildDirectory @buildDirectoryNames @mainSourceDirectoryName)

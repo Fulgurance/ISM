@@ -1,6 +1,9 @@
 module ISM
+
     class Software
+
         module Publication
+
             @@pending = Set(Array(String)).new
 
             def self.catalogue(software : Information)
@@ -80,7 +83,7 @@ module ISM
                     raise ArgumentError.new("Unknown maintenance operation")
                 end
 
-                root = File.realpath(Ism.settings.rootPath)
+                root = File.realpath(Ism.settings.targetPath)
                 entry = Default::Executables.map { |dir| File.join(dir, program) }.find do |candidate|
                     File.info?(File.join(root, candidate)).try { |info| info.file? && (info.permissions.value & 0o111) != 0 }
                 end
@@ -150,7 +153,7 @@ module ISM
             if paths.includes?("/usr/bin/dbus-uuidgen") && paths.includes?("/usr/bin/dbus-daemon")
                 Publication.execute(arguments: ["dbus-uuidgen", "--ensure"])
             end
-            if (paths.includes?("/usr/sbin/alsactl") || paths.includes?("/usr/bin/alsactl")) && rootPath == "/"
+            if (paths.includes?("/usr/sbin/alsactl") || paths.includes?("/usr/bin/alsactl")) && targetPath == "/"
                 Publication.execute(arguments: ["alsactl", "-L", "store"])
             end
             if Publication::Default::Accounts.all? { |tool| paths.includes?("/usr/sbin/" + tool) }
@@ -166,7 +169,7 @@ module ISM
                 end
 
                 file = args.first == "xmlcatalog" ? args.last : args[2]
-                destination = File.join(rootPath, file)
+                destination = File.join(targetPath, file)
 
                 if File.symlink?(destination) || File.symlink?(File.dirname(destination))
                     raise ArgumentError.new(Default::Refused)

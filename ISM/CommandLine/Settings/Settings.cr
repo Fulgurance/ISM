@@ -1,12 +1,14 @@
 module ISM
+
     class CommandLine
+
         class Settings
 
             include ISM::Core::Data::Exportable
             alias Controls = ISM::Core::Security::Policy::Default
 
             #Generic parameters
-            getter    rootPath : String
+            getter    targetPath : String
             getter    defaultMirror : String
             getter    securityPolicy : String
             getter    securitySeverity : String
@@ -60,7 +62,7 @@ module ISM
             end
 
             def initialize( #Generic parameters
-                            @rootPath = Default::RootPath,
+                            @targetPath = Default::TargetPath,
                             @defaultMirror = Default::DefaultMirror,
                             @securityPolicy = Default::SecurityPolicy,
                             @securitySeverity = Default::SecuritySeverity,
@@ -185,7 +187,7 @@ module ISM
 
                 settings = readData(path)
 
-                if !Default::BuildJobsFilter.matches?(settings.buildJobs(relatedToChroot: false))
+                if !Default::BuildJobsFilter.matches?(settings.buildJobs(forTarget: false))
                     raise ArgumentError.new(Default::ErrorBuildJobsInvalidValueAdviceText)
                 end
 
@@ -202,7 +204,7 @@ module ISM
                                         path : String,
 
                                         #Generic parameters
-                                        rootPath : String,
+                                        targetPath : String,
                                         defaultMirror : String,
                                         securityPolicy : String,
                                         securitySeverity : String,
@@ -243,7 +245,7 @@ module ISM
                                         systemVariantId : String)
 
                 settings = self.new(#Generic parameters
-                            rootPath: rootPath,
+                            targetPath: targetPath,
                             defaultMirror: defaultMirror,
                             securityPolicy: securityPolicy,
                             securitySeverity: securitySeverity,
@@ -299,17 +301,17 @@ module ISM
 
             def storeProtections
                 Core::Security::Policy.validate(settings: self)
-                writeSystemConfiguration
+                writeHostConfiguration
             rescue failure
                 ISM::Error.propagate(failure)
             end
 
-            private def writeSystemConfiguration
+            private def writeHostConfiguration
                 self.class.writeConfiguration(  #File path
                                                 self.class.filePath,
 
                                                 #Generic parameters
-                                                @rootPath,
+                                                @targetPath,
                                                 @defaultMirror,
                                                 @securityPolicy,
                                                 @securitySeverity,
@@ -351,49 +353,49 @@ module ISM
 
                 rescue exception
                     ISM::Error.report(exception,
-                                      message: ISM::Error::Default::WriteSystemConfigurationFileFailure % self.class.filePath)
+                                      message: ISM::Error::Default::WriteHostConfigurationFileFailure % self.class.filePath)
             end
 
-            private def writeChrootConfiguration(   defaultMirror = chrootConfiguration.defaultMirror,
-                                            securityPolicy = chrootConfiguration.securityPolicy,
-                                            securitySeverity = chrootConfiguration.securitySeverity,
-                                            dependencyImages = chrootConfiguration.dependencyImages,
-                                            dmVerity = chrootConfiguration.dmVerity,
-                                            vulnerabilityChecks = chrootConfiguration.vulnerabilityChecks,
-                                            catalogueFreshness = chrootConfiguration.catalogueFreshness,
-                                            individualSourceSignatures = chrootConfiguration.individualSourceSignatures,
-                                            securityProfile = chrootConfiguration.securityProfile,
-                                            buildKernelOptionsAsModule = chrootConfiguration.buildKernelOptionsAsModule,
-                                            autoBuildKernel = chrootConfiguration.autoBuildKernel,
-                                            autoDeployServices = chrootConfiguration.autoDeployServices,
-                                            buildJobs = chrootConfiguration.buildJobs,
-                                            buildOptions = chrootConfiguration.buildOptions,
-                                            systemTargetArchitecture = chrootConfiguration.systemTargetArchitecture,
-                                            systemTargetVendor = chrootConfiguration.systemTargetVendor,
-                                            systemTargetOs = chrootConfiguration.systemTargetOs,
-                                            systemTargetAbi = chrootConfiguration.systemTargetAbi,
-                                            systemTarget = chrootConfiguration.systemTarget,
-                                            systemName = chrootConfiguration.systemName,
-                                            systemFullName = chrootConfiguration.systemFullName,
-                                            systemId = chrootConfiguration.systemId,
-                                            systemRelease = chrootConfiguration.systemRelease,
-                                            systemCodeName = chrootConfiguration.systemCodeName,
-                                            systemDescription = chrootConfiguration.systemDescription,
-                                            systemVersion = chrootConfiguration.systemVersion,
-                                            systemVersionId = chrootConfiguration.systemVersionId,
-                                            systemAnsiColor = chrootConfiguration.systemAnsiColor,
-                                            systemCpeName = chrootConfiguration.systemCpeName,
-                                            systemHomeUrl = chrootConfiguration.systemHomeUrl,
-                                            systemSupportUrl = chrootConfiguration.systemSupportUrl,
-                                            systemBugReportUrl = chrootConfiguration.systemBugReportUrl,
-                                            systemPrivacyPolicyUrl = chrootConfiguration.systemPrivacyPolicyUrl,
-                                            systemBuildId = chrootConfiguration.systemBuildId,
-                                            systemVariant = chrootConfiguration.systemVariant,
-                                            systemVariantId = chrootConfiguration.systemVariantId)
+            private def writeTargetConfiguration(   defaultMirror = targetConfiguration.defaultMirror,
+                                            securityPolicy = targetConfiguration.securityPolicy,
+                                            securitySeverity = targetConfiguration.securitySeverity,
+                                            dependencyImages = targetConfiguration.dependencyImages,
+                                            dmVerity = targetConfiguration.dmVerity,
+                                            vulnerabilityChecks = targetConfiguration.vulnerabilityChecks,
+                                            catalogueFreshness = targetConfiguration.catalogueFreshness,
+                                            individualSourceSignatures = targetConfiguration.individualSourceSignatures,
+                                            securityProfile = targetConfiguration.securityProfile,
+                                            buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
+                                            autoBuildKernel = targetConfiguration.autoBuildKernel,
+                                            autoDeployServices = targetConfiguration.autoDeployServices,
+                                            buildJobs = targetConfiguration.buildJobs,
+                                            buildOptions = targetConfiguration.buildOptions,
+                                            systemTargetArchitecture = targetConfiguration.systemTargetArchitecture,
+                                            systemTargetVendor = targetConfiguration.systemTargetVendor,
+                                            systemTargetOs = targetConfiguration.systemTargetOs,
+                                            systemTargetAbi = targetConfiguration.systemTargetAbi,
+                                            systemTarget = targetConfiguration.systemTarget,
+                                            systemName = targetConfiguration.systemName,
+                                            systemFullName = targetConfiguration.systemFullName,
+                                            systemId = targetConfiguration.systemId,
+                                            systemRelease = targetConfiguration.systemRelease,
+                                            systemCodeName = targetConfiguration.systemCodeName,
+                                            systemDescription = targetConfiguration.systemDescription,
+                                            systemVersion = targetConfiguration.systemVersion,
+                                            systemVersionId = targetConfiguration.systemVersionId,
+                                            systemAnsiColor = targetConfiguration.systemAnsiColor,
+                                            systemCpeName = targetConfiguration.systemCpeName,
+                                            systemHomeUrl = targetConfiguration.systemHomeUrl,
+                                            systemSupportUrl = targetConfiguration.systemSupportUrl,
+                                            systemBugReportUrl = targetConfiguration.systemBugReportUrl,
+                                            systemPrivacyPolicyUrl = targetConfiguration.systemPrivacyPolicyUrl,
+                                            systemBuildId = targetConfiguration.systemBuildId,
+                                            systemVariant = targetConfiguration.systemVariant,
+                                            systemVariantId = targetConfiguration.systemVariantId)
                 self.class.writeConfiguration(  #File path
-                                                "#{@rootPath}#{Default::SettingsFilePath}",
+                                                "#{@targetPath}#{Default::SettingsFilePath}",
                                                 #Generic parameters
-                                                Default::RootPath,
+                                                Default::TargetPath,
                                                 defaultMirror,
                                                 securityPolicy,
                                                 securitySeverity,
@@ -433,45 +435,45 @@ module ISM
 
                 rescue exception
                     ISM::Error.report(exception,
-                                      message: ISM::Error::Default::WriteChrootConfigurationFileFailure % "#{@rootPath}#{Default::SettingsFilePath}")
+                                      message: ISM::Error::Default::WriteTargetConfigurationFileFailure % "#{@targetPath}#{Default::SettingsFilePath}")
             end
 
             #Generic methods
             def temporaryPath
-                return "#{@rootPath}#{Path::TemporaryDirectory}"
+                return "#{@targetPath}#{Path::TemporaryDirectory}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             def sourcesPath
-                return "#{@rootPath}#{Path::SourcesDirectory}"
+                return "#{@targetPath}#{Path::SourcesDirectory}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             def toolsPath
-                return "#{@rootPath}#{Path::ToolsDirectory}"
+                return "#{@targetPath}#{Path::ToolsDirectory}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            private def chrootConfiguration
+            private def targetConfiguration
                 if requested = Ism.requestedConfiguration
                     return requested
                 end
 
-                path = "#{@rootPath}#{Default::SettingsFilePath}"
+                path = "#{@targetPath}#{Default::SettingsFilePath}"
 
                 return self.class.loadConfiguration(path)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            #Host/Chroot methods (Used by software installer API)
+            #Host/Target methods (Used by software installer API)
 
-            def defaultMirror(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.defaultMirror
+            def defaultMirror(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.defaultMirror
                 else
                     return @defaultMirror
                 end
@@ -480,9 +482,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def buildKernelOptionsAsModule(relatedToChroot = true) : Bool
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.buildKernelOptionsAsModule
+            def buildKernelOptionsAsModule(forTarget = true) : Bool
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.buildKernelOptionsAsModule
                 else
                     return @buildKernelOptionsAsModule
                 end
@@ -491,9 +493,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def autoBuildKernel(relatedToChroot = true) : Bool
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.autoBuildKernel
+            def autoBuildKernel(forTarget = true) : Bool
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.autoBuildKernel
                 else
                     return @autoBuildKernel
                 end
@@ -502,9 +504,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def autoDeployServices(relatedToChroot = true) : Bool
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.autoDeployServices
+            def autoDeployServices(forTarget = true) : Bool
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.autoDeployServices
                 else
                     return @autoDeployServices
                 end
@@ -513,9 +515,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def buildJobs(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.buildJobs
+            def buildJobs(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.buildJobs
                 else
                     return @buildJobs
                 end
@@ -524,9 +526,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def buildOptions(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.buildOptions
+            def buildOptions(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.buildOptions
                 else
                     return @buildOptions
                 end
@@ -535,9 +537,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemTargetArchitecture(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemTargetArchitecture
+            def systemTargetArchitecture(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemTargetArchitecture
                 else
                     return @systemTargetArchitecture
                 end
@@ -546,9 +548,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemTargetVendor(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemTargetVendor
+            def systemTargetVendor(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemTargetVendor
                 else
                     return @systemTargetVendor
                 end
@@ -557,9 +559,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemTargetOs(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemTargetOs
+            def systemTargetOs(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemTargetOs
                 else
                     return @systemTargetOs
                 end
@@ -568,9 +570,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemTargetAbi(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemTargetAbi
+            def systemTargetAbi(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemTargetAbi
                 else
                     return @systemTargetAbi
                 end
@@ -579,9 +581,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemTarget(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemTarget
+            def systemTarget(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemTarget
                 else
                     return @systemTarget
                 end
@@ -590,9 +592,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemName(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemName
+            def systemName(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemName
                 else
                     return @systemName
                 end
@@ -601,9 +603,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemFullName(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemFullName
+            def systemFullName(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemFullName
                 else
                     return @systemFullName
                 end
@@ -612,9 +614,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemId(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemId
+            def systemId(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemId
                 else
                     return @systemId
                 end
@@ -623,9 +625,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemRelease(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemRelease
+            def systemRelease(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemRelease
                 else
                     return @systemRelease
                 end
@@ -634,9 +636,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemCodeName(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemCodeName
+            def systemCodeName(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemCodeName
                 else
                     return @systemCodeName
                 end
@@ -645,9 +647,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemDescription(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemDescription
+            def systemDescription(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemDescription
                 else
                     return @systemDescription
                 end
@@ -656,9 +658,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemVersion(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemVersion
+            def systemVersion(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemVersion
                 else
                     return @systemVersion
                 end
@@ -667,9 +669,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemVersionId(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemVersionId
+            def systemVersionId(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemVersionId
                 else
                     return @systemVersionId
                 end
@@ -678,9 +680,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemAnsiColor(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemAnsiColor
+            def systemAnsiColor(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemAnsiColor
                 else
                     return @systemAnsiColor
                 end
@@ -689,9 +691,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemCpeName(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemCpeName
+            def systemCpeName(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemCpeName
                 else
                     return @systemCpeName
                 end
@@ -700,9 +702,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemHomeUrl(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemHomeUrl
+            def systemHomeUrl(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemHomeUrl
                 else
                     return @systemHomeUrl
                 end
@@ -711,9 +713,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemSupportUrl(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemSupportUrl
+            def systemSupportUrl(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemSupportUrl
                 else
                     return @systemSupportUrl
                 end
@@ -722,9 +724,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemBugReportUrl(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemBugReportUrl
+            def systemBugReportUrl(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemBugReportUrl
                 else
                     return @systemBugReportUrl
                 end
@@ -733,9 +735,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemPrivacyPolicyUrl(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemPrivacyPolicyUrl
+            def systemPrivacyPolicyUrl(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemPrivacyPolicyUrl
                 else
                     return @systemPrivacyPolicyUrl
                 end
@@ -744,9 +746,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemBuildId(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemBuildId
+            def systemBuildId(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemBuildId
                 else
                     return @systemBuildId
                 end
@@ -755,9 +757,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemVariant(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemVariant
+            def systemVariant(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemVariant
                 else
                     return @systemVariant
                 end
@@ -766,9 +768,9 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemVariantId(relatedToChroot = true) : String
-                if relatedToChroot && @rootPath != "/"
-                    return chrootConfiguration.systemVariantId
+            def systemVariantId(forTarget = true) : String
+                if forTarget && @targetPath != "/"
+                    return targetConfiguration.systemVariantId
                 else
                     return @systemVariantId
                 end
@@ -777,172 +779,172 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            #Chroot getter methods
+            #Target getter methods
 
-            def chrootDefaultMirror : String
-                return chrootConfiguration.defaultMirror
+            def targetDefaultMirror : String
+                return targetConfiguration.defaultMirror
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootBuildKernelOptionsAsModule : Bool
-                return chrootConfiguration.buildKernelOptionsAsModule
+            def targetBuildKernelOptionsAsModule : Bool
+                return targetConfiguration.buildKernelOptionsAsModule
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootAutoBuildKernel : Bool
-                return chrootConfiguration.autoBuildKernel
+            def targetAutoBuildKernel : Bool
+                return targetConfiguration.autoBuildKernel
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootAutoDeployServices : Bool
-                return chrootConfiguration.autoDeployServices
+            def targetAutoDeployServices : Bool
+                return targetConfiguration.autoDeployServices
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootBuildJobs : String
-                return chrootConfiguration.buildJobs
+            def targetBuildJobs : String
+                return targetConfiguration.buildJobs
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootBuildOptions : String
-                return chrootConfiguration.buildOptions
+            def targetBuildOptions : String
+                return targetConfiguration.buildOptions
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemTargetArchitecture : String
-                return chrootConfiguration.systemTargetArchitecture
+            def targetTripletArchitecture : String
+                return targetConfiguration.systemTargetArchitecture
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemTargetVendor : String
-                return chrootConfiguration.systemTargetVendor
+            def targetTripletVendor : String
+                return targetConfiguration.systemTargetVendor
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemTargetOs : String
-                return chrootConfiguration.systemTargetOs
+            def targetTripletOs : String
+                return targetConfiguration.systemTargetOs
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemTargetAbi : String
-                return chrootConfiguration.systemTargetAbi
+            def targetTripletAbi : String
+                return targetConfiguration.systemTargetAbi
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemTarget : String
-                return chrootConfiguration.systemTarget
+            def targetTriplet : String
+                return targetConfiguration.systemTarget
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemName : String
-                return chrootConfiguration.systemName
+            def targetSystemName : String
+                return targetConfiguration.systemName
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemFullName : String
-                return chrootConfiguration.systemFullName
+            def targetSystemFullName : String
+                return targetConfiguration.systemFullName
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemId : String
-                return chrootConfiguration.systemId
+            def targetSystemId : String
+                return targetConfiguration.systemId
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemRelease : String
-                return chrootConfiguration.systemRelease
+            def targetSystemRelease : String
+                return targetConfiguration.systemRelease
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemCodeName : String
-                return chrootConfiguration.systemCodeName
+            def targetSystemCodeName : String
+                return targetConfiguration.systemCodeName
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemDescription : String
-                return chrootConfiguration.systemDescription
+            def targetSystemDescription : String
+                return targetConfiguration.systemDescription
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemVersion : String
-                return chrootConfiguration.systemVersion
+            def targetSystemVersion : String
+                return targetConfiguration.systemVersion
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemVersionId : String
-                return chrootConfiguration.systemVersionId
+            def targetSystemVersionId : String
+                return targetConfiguration.systemVersionId
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemAnsiColor : String
-                return chrootConfiguration.systemAnsiColor
+            def targetSystemAnsiColor : String
+                return targetConfiguration.systemAnsiColor
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemCpeName : String
-                return chrootConfiguration.systemCpeName
+            def targetSystemCpeName : String
+                return targetConfiguration.systemCpeName
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemHomeUrl : String
-                return chrootConfiguration.systemHomeUrl
+            def targetSystemHomeUrl : String
+                return targetConfiguration.systemHomeUrl
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemSupportUrl : String
-                return chrootConfiguration.systemSupportUrl
+            def targetSystemSupportUrl : String
+                return targetConfiguration.systemSupportUrl
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemBugReportUrl : String
-                return chrootConfiguration.systemBugReportUrl
+            def targetSystemBugReportUrl : String
+                return targetConfiguration.systemBugReportUrl
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemPrivacyPolicyUrl : String
-                return systemPrivacyPolicyUrl = chrootConfiguration.systemPrivacyPolicyUrl
+            def targetSystemPrivacyPolicyUrl : String
+                return systemPrivacyPolicyUrl = targetConfiguration.systemPrivacyPolicyUrl
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemBuildId : String
-                return chrootConfiguration.systemBuildId
+            def targetSystemBuildId : String
+                return targetConfiguration.systemBuildId
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemVariant : String
-                return chrootConfiguration.systemVariant
+            def targetSystemVariant : String
+                return targetConfiguration.systemVariant
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def chrootSystemVariantId : String
-                return chrootConfiguration.systemVariantId
+            def targetSystemVariantId : String
+                return targetConfiguration.systemVariantId
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -959,20 +961,20 @@ module ISM
                 ISM::Error.propagate(failure)
             end
 
-            protected def planningPath=(@rootPath : String)
+            protected def planningPath=(@targetPath : String)
             rescue failure
                 ISM::Error.propagate(failure)
             end
 
-            def setRootPath(@rootPath)
-                writeSystemConfiguration
+            def setTargetPath(@targetPath)
+                writeHostConfiguration
             rescue failure
                 ISM::Error.propagate(failure)
             end
 
             #   Host
             def setDefaultMirror(@defaultMirror)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -980,7 +982,7 @@ module ISM
 
             # Use the destination settings whenever a separate installation root is selected.
             def targetSecuritySettings : Settings
-                if @rootPath == "/"
+                if @targetPath == "/"
                     return self
                 end
 
@@ -988,18 +990,18 @@ module ISM
                     return requested
                 end
 
-                return self.class.loadConfiguration(path: "#{@rootPath}#{Default::SettingsFilePath}", createMissing: false)
+                return self.class.loadConfiguration(path: "#{@targetPath}#{Default::SettingsFilePath}", createMissing: false)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             # Validate both fields before changing the corresponding Settings.inf.
-            def setSecurity(chroot : Bool, policy : String? = nil, severity : String? = nil)
-                if chroot && @rootPath == "/"
-                    raise ArgumentError.new(Default::ErrorChrootPathNotSetText)
+            def setSecurity(forTarget : Bool, policy : String? = nil, severity : String? = nil)
+                if forTarget && @targetPath == "/"
+                    raise ArgumentError.new(Default::ErrorTargetPathNotSetText)
                 end
 
-                target = chroot ? targetSecuritySettings : self
+                target = forTarget ? targetSecuritySettings : self
 
                 selectedPolicy = policy || target.securityPolicy
                 selectedSeverity = severity || target.securitySeverity
@@ -1010,12 +1012,12 @@ module ISM
 
                 validateSecurity(policy: selectedPolicy, severity: selectedSeverity)
 
-                if chroot
-                    writeChrootConfiguration(securityPolicy: selectedPolicy, securitySeverity: selectedSeverity)
+                if forTarget
+                    writeTargetConfiguration(securityPolicy: selectedPolicy, securitySeverity: selectedSeverity)
                 else
                     @securityPolicy = selectedPolicy
                     @securitySeverity = selectedSeverity
-                    writeSystemConfiguration
+                    writeHostConfiguration
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -1031,21 +1033,21 @@ module ISM
             end
 
             def setBuildKernelOptionsAsModule(@buildKernelOptionsAsModule)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setAutoBuildKernel(@autoBuildKernel)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                 ISM::Error.report(exception)
             end
 
             def setAutoDeployServices(@autoDeployServices)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                 ISM::Error.report(exception)
@@ -1055,7 +1057,7 @@ module ISM
                 if Default::BuildJobsFilter.matches?(value)
                     if @buildJobs != value
                         @buildJobs = value
-                        writeSystemConfiguration
+                        writeHostConfiguration
                     end
                 else
                     Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid build job count", action: Default::ErrorBuildJobsInvalidValueAdviceText)
@@ -1067,7 +1069,7 @@ module ISM
             end
 
             def setBuildOptions(@buildOptions)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -1075,7 +1077,7 @@ module ISM
 
             def setSystemTargetArchitecture(@systemTargetArchitecture)
                 setSystemTarget
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -1083,7 +1085,7 @@ module ISM
 
             def setSystemTargetVendor(@systemTargetVendor)
                 setSystemTarget
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -1091,7 +1093,7 @@ module ISM
 
             def setSystemTargetOs(@systemTargetOs)
                 setSystemTarget
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -1099,7 +1101,7 @@ module ISM
 
             def setSystemTargetAbi(@systemTargetAbi)
                 setSystemTarget
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -1113,184 +1115,184 @@ module ISM
             end
 
             def setSystemName(@systemName)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemFullName(@systemFullName)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemId(@systemId)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemRelease(@systemRelease)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemCodeName(@systemCodeName)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemDescription(@systemDescription)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemVersion(@systemVersion)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemVersionId(@systemVersionId)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemAnsiColor(@systemAnsiColor)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemCpeName(@systemCpeName)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemHomeUrl(@systemHomeUrl)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemSupportUrl(@systemSupportUrl)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemBugReportUrl(@systemBugReportUrl)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemPrivacyPolicyUrl(@systemPrivacyPolicyUrl)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemBuildId(@systemBuildId)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemVariant(@systemVariant)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
             def setSystemVariantId(@systemVariantId)
-                writeSystemConfiguration
+                writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            #   Chroot
-            def setChrootDefaultMirror(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            #   Target
+            def setTargetDefaultMirror(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(defaultMirror: value)
+                    writeTargetConfiguration(defaultMirror: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootBuildKernelOptionsAsModule(value : Bool)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetBuildKernelOptionsAsModule(value : Bool)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(buildKernelOptionsAsModule: value)
+                    writeTargetConfiguration(buildKernelOptionsAsModule: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootAutoBuildKernel(value : Bool)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetAutoBuildKernel(value : Bool)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(autoBuildKernel: value)
+                    writeTargetConfiguration(autoBuildKernel: value)
                 end
 
                 rescue exception
                 ISM::Error.report(exception)
             end
 
-            def setChrootAutoDeployServices(value : Bool)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetAutoDeployServices(value : Bool)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(autoDeployServices: value)
+                    writeTargetConfiguration(autoDeployServices: value)
                 end
 
                 rescue exception
                 ISM::Error.report(exception)
             end
 
-            def setChrootBuildJobs(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetBuildJobs(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
                     if Default::BuildJobsFilter.matches?(value)
-                        if chrootBuildJobs != value
-                            writeChrootConfiguration(buildJobs: value)
+                        if targetBuildJobs != value
+                            writeTargetConfiguration(buildJobs: value)
                         end
                     else
-                        Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid build job count", action: Default::ErrorChrootBuildJobsInvalidValueAdviceText)
+                        Core::Notification.error(Default::ErrorInvalidValueText + value.inspect, nil, title: "Invalid build job count", action: Default::ErrorTargetBuildJobsInvalidValueAdviceText)
                         Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)
                     end
                 end
@@ -1299,91 +1301,91 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def setChrootBuildOptions(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetBuildOptions(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(buildOptions: value)
+                    writeTargetConfiguration(buildOptions: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemTargetArchitecture(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetTripletArchitecture(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    setChrootSystemTarget(architecture: value)
-                    writeChrootConfiguration(systemTargetArchitecture: value)
+                    setTargetTriplet(architecture: value)
+                    writeTargetConfiguration(systemTargetArchitecture: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemTargetVendor(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetTripletVendor(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    setChrootSystemTarget(vendor: value)
-                    writeChrootConfiguration(systemTargetVendor: value)
+                    setTargetTriplet(vendor: value)
+                    writeTargetConfiguration(systemTargetVendor: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemTargetOs(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetTripletOs(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    setChrootSystemTarget(os: value)
-                    writeChrootConfiguration(systemTargetOs: value)
+                    setTargetTriplet(os: value)
+                    writeTargetConfiguration(systemTargetOs: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemTargetAbi(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetTripletAbi(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    setChrootSystemTarget(abi: value)
-                    writeChrootConfiguration(systemTargetAbi: value)
+                    setTargetTriplet(abi: value)
+                    writeTargetConfiguration(systemTargetAbi: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemTarget(architecture = chrootConfiguration.systemTargetArchitecture,
-                                vendor = chrootConfiguration.systemTargetVendor,
-                                os = chrootConfiguration.systemTargetOs,
-                                abi = chrootConfiguration.systemTargetAbi)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetTriplet(architecture = targetConfiguration.systemTargetArchitecture,
+                                vendor = targetConfiguration.systemTargetVendor,
+                                os = targetConfiguration.systemTargetOs,
+                                abi = targetConfiguration.systemTargetAbi)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemTarget: "#{architecture}-#{vendor}-#{os}-#{abi}")
+                    writeTargetConfiguration(systemTarget: "#{architecture}-#{vendor}-#{os}-#{abi}")
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemName(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemName(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemName: value)
+                    writeTargetConfiguration(systemName: value)
                 end
 
                 rescue exception
@@ -1391,192 +1393,192 @@ module ISM
             end
 
 
-            def setChrootSystemFullName(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemFullName(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemFullName: value)
+                    writeTargetConfiguration(systemFullName: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemId(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemId(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemId: value)
+                    writeTargetConfiguration(systemId: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemRelease(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemRelease(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemRelease: value)
+                    writeTargetConfiguration(systemRelease: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemCodeName(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemCodeName(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemCodeName: value)
+                    writeTargetConfiguration(systemCodeName: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemDescription(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemDescription(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemDescription: value)
+                    writeTargetConfiguration(systemDescription: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemVersion(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemVersion(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemVersion: value)
+                    writeTargetConfiguration(systemVersion: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemVersionId(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemVersionId(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemVersionId: value)
+                    writeTargetConfiguration(systemVersionId: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemAnsiColor(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemAnsiColor(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemAnsiColor: value)
+                    writeTargetConfiguration(systemAnsiColor: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemCpeName(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemCpeName(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemCpeName: value)
+                    writeTargetConfiguration(systemCpeName: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemHomeUrl(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemHomeUrl(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemHomeUrl: value)
+                    writeTargetConfiguration(systemHomeUrl: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemSupportUrl(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemSupportUrl(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemSupportUrl: value)
+                    writeTargetConfiguration(systemSupportUrl: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemBugReportUrl(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemBugReportUrl(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemBugReportUrl: value)
+                    writeTargetConfiguration(systemBugReportUrl: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemPrivacyPolicyUrl(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemPrivacyPolicyUrl(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemPrivacyPolicyUrl: value)
+                    writeTargetConfiguration(systemPrivacyPolicyUrl: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemBuildId(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemBuildId(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemBuildId: value)
+                    writeTargetConfiguration(systemBuildId: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemVariant(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemVariant(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemVariant: value)
+                    writeTargetConfiguration(systemVariant: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setChrootSystemVariantId(value : String)
-                if Ism.settings.rootPath == "/"
-                    Core::Notification.error(Default::ErrorChrootPathNotSetText, nil, title: "Chroot settings unavailable", action: "Set the target path with ism settings setrootpath.")
-                    Ism.exitProgram(code: ISM::Core::ExitCode::ChrootPathNotConfigured)
+            def setTargetSystemVariantId(value : String)
+                if Ism.settings.targetPath == "/"
+                    Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
+                    Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeChrootConfiguration(systemVariantId: value)
+                    writeTargetConfiguration(systemVariantId: value)
                 end
 
                 rescue exception

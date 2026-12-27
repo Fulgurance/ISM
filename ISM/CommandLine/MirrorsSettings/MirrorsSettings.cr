@@ -1,5 +1,7 @@
 module ISM
+
     class CommandLine
+
         class MirrorsSettings
 
             include ISM::Core::Data::Exportable
@@ -10,7 +12,7 @@ module ISM
             end
 
             def self.filePath : String
-                return "#{Ism.settings.rootPath}#{Default::MirrorsSettingsFilePath}"
+                return "#{Ism.settings.targetPath}#{Default::MirrorsSettingsFilePath}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

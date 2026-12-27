@@ -1,9 +1,10 @@
 module ISM::Integrity
+
     alias Entry = Software::Information::InstalledFile
     alias Package = Software::Information
 
     def self.root
-        File.realpath(Ism.settings.rootPath)
+        File.realpath(Ism.settings.targetPath)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -221,22 +222,22 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.observed(rootPath, entry, links = nil, output = nil)
+    private def self.observed(targetPath, entry, links = nil, output = nil)
         logical = entry.path
-        path = File.join(rootPath, logical.lchop('/'))
+        path = File.join(targetPath, logical.lchop('/'))
 
         unless logical.starts_with?('/') && logical != "/" && File.expand_path(path) == path
             raise IO::Error.new(Default::Unsafe % logical)
         end
 
         resolved = File.realpath(File.dirname(path))
-        protectedPath = File.join(rootPath, Default::State)
+        protectedPath = File.join(targetPath, Default::State)
         actual = File.join(resolved, File.basename(path))
-        database = File.join(rootPath, Path::InstalledSoftwaresDirectory).rstrip('/')
+        database = File.join(targetPath, Path::InstalledSoftwaresDirectory).rstrip('/')
 
         unless actual != database && !actual.starts_with?(database + "/") &&
                actual != protectedPath && !actual.starts_with?(protectedPath + "/") &&
-               (resolved == rootPath || resolved.starts_with?(rootPath.rstrip('/') + "/"))
+               (resolved == targetPath || resolved.starts_with?(targetPath.rstrip('/') + "/"))
             raise IO::Error.new(Default::Unsafe % logical)
         end
 
@@ -273,11 +274,11 @@ module ISM::Integrity
     def self.differences(software : Package, metadata = true)
         path = software.installedFilePath
         record = authenticate(path: path, content: read(path: path))
-        rootPath = root
+        targetPath = root
 
         Core::Security.runAsSuperUser(propagate: true) do
             validateObjects(record: record, directory: vault)
-            compare(files: record.files, rootPath: rootPath, metadata: metadata)
+            compare(files: record.files, targetPath: targetPath, metadata: metadata)
         end
     rescue failure
         ISM::Error.propagate(failure)

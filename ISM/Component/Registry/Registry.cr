@@ -1,5 +1,7 @@
 module ISM
+
   module Component
+
     class Registry
 
       alias Package = Software::Information
@@ -172,7 +174,7 @@ module ISM
       end
 
       def path(key)
-        File.join(Ism.settings.rootPath, Path::SettingsComponentsDirectory, "#{key.split(':').last}.inf")
+        File.join(Ism.settings.targetPath, Path::SettingsComponentsDirectory, "#{key.split(':').last}.inf")
       rescue ismFailure
         ISM::Error.propagate(ismFailure)
       end
@@ -442,12 +444,12 @@ module ISM
       end
 
       def reboot(item : Package? = nil, release = "")
-        unless Ism.settings.rootPath == "/" && File.file?("/proc/sys/kernel/random/boot_id")
+        unless Ism.settings.targetPath == "/" && File.file?("/proc/sys/kernel/random/boot_id")
           return
         end
 
         boot = File.read("/proc/sys/kernel/random/boot_id").strip
-        file = File.join(Ism.settings.rootPath, Path::RuntimeDataDirectory, "reboot.inf")
+        file = File.join(Ism.settings.targetPath, Path::RuntimeDataDirectory, "reboot.inf")
         records = File.file?(file) ? File.read_lines(file) : [] of String
 
         previous = records.shift?

@@ -1,4 +1,5 @@
 class ISM::CommandLine
+
     alias Rules = Core::Security::Policy
     alias Labels = Core::Security::Policy::Default
     alias SecurityAction = ISM::Option::Security
@@ -18,7 +19,7 @@ class ISM::CommandLine
             target = TargetRegistry.root
 
             if target == "/"
-                raise ArgumentError.new(Settings::Default::ErrorChrootPathNotSetText)
+                raise ArgumentError.new(Settings::Default::ErrorTargetPathNotSetText)
             end
 
             if fields = pendingSettings(target: target)

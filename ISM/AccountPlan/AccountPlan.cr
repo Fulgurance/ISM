@@ -1,5 +1,7 @@
 module ISM
+
     class AccountPlan
+
         # Only the manager records ownership. Nothing in the worker's package record
         # can turn an existing account into one that is eligible for deletion.
         protected def self.receipt(software : Software::Information, root : String, key : String, create : Bool) : String?
@@ -70,7 +72,7 @@ module ISM
         end
 
         def install(software : Software::Information)
-            root = File.realpath(Ism.settings.rootPath)
+            root = File.realpath(Ism.settings.targetPath)
             account = Accounts.new(@name, @user, root)
 
             if protectedAccount? && root == "/" && !account.fingerprint
@@ -115,7 +117,7 @@ module ISM
 
         # Removal uses the original receipt even if the port has since changed.
         def remove(software : Software::Information)
-            root = File.realpath(Ism.settings.rootPath)
+            root = File.realpath(Ism.settings.targetPath)
 
             Core::Security.runAsSuperUser(propagate: true) do
                 path = AccountPlan.receipt(software, root, key, false)

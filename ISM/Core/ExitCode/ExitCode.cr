@@ -1,5 +1,7 @@
 module ISM
+
     module Core
+
         module ExitCode
 
             Success = 0
@@ -8,7 +10,7 @@ module ISM
             MissingIsmGroupMembership = 3
             InvalidArgument = 4
             InvalidSetting = 5
-            ChrootPathNotConfigured = 6
+            TargetPathNotConfigured = 6
             SoftwareNotFound = 7
             SoftwareVersionUnavailable = 8
             AmbiguousSoftwareName = 9
@@ -64,7 +66,7 @@ module ISM
 
                 case code
                 when ExecutionFailure, ExecutedAsSuperUser, MissingIsmGroupMembership,
-                     InvalidArgument, InvalidSetting, ChrootPathNotConfigured,
+                     InvalidArgument, InvalidSetting, TargetPathNotConfigured,
                      SoftwareNotFound, SoftwareVersionUnavailable, AmbiguousSoftwareName,
                      DependencyResolutionFailure, CircularDependency, MissingSelectedDependency,
                      UnconfiguredSystemComponent, TaskCompilationFailure, TaskExecutionFailure,

@@ -1,5 +1,7 @@
 module ISM
+
     module Core
+
         module Security
 
             # Applies to the compiler, its macros and every subsequent installation child.
@@ -200,7 +202,7 @@ module ISM
 
             # Finish the other directories after a failure so that a relock still covers them.
             def self.setSystemAccess(commandLine : CommandLine, locked : Bool, explicitRequest : Bool = false)
-                root = File.realpath(commandLine.settings.rootPath)
+                root = File.realpath(commandLine.settings.targetPath)
                 guard = Software::SecurityMetadata::MountGuard.new(root: root)
                 failures = Array(String).new
                 available = 0

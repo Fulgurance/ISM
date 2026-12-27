@@ -1,7 +1,10 @@
 module ISM
+
     class Software
+
         @[Core::Data::JoinedFields]
         class InstallationCheckpoint
+
             include Core::Data::Exportable
 
             property identity = ""
@@ -32,7 +35,7 @@ module ISM
                     raise ArgumentError.new(Default::Invalid)
                 end
 
-                path = File.join(Ism.settings.rootPath, Path::InstallationCheckpointsDirectory)
+                path = File.join(Ism.settings.targetPath, Path::InstallationCheckpointsDirectory)
 
                 parts.each do |part|
                     if File.symlink?(path.rstrip('/'))
@@ -65,9 +68,9 @@ module ISM
                 state.inputs[Default::Sources] = Digest::SHA512.hexdigest({digest(info.filePath), digest(info.publicKeyFilePath), info.sourcesLink, target.sourceDigests.to_a.sort}.inspect)
                 variables = Default::Variables.map { |name| ENV[name]? }
 
-                settings = {api, File.realpath(Ism.settings.rootPath), Ism.settings.toData, Ism.targetSystemInformation.toData,
+                settings = {api, File.realpath(Ism.settings.targetPath), Ism.settings.toData, Ism.targetSystemInformation.toData,
                             variables, Ism.buildDigest(info, info.providerFingerprint), info.providerSelections.to_a.sort}
-                targetSettings = File.join(Ism.settings.rootPath, CommandLine::Settings::Default::SettingsFilePath)
+                targetSettings = File.join(Ism.settings.targetPath, CommandLine::Settings::Default::SettingsFilePath)
                 configuration = File.file?(targetSettings) ? digest(targetSettings) : ""
 
                 state.inputs[Default::Environment] = Digest::SHA512.hexdigest({settings, configuration}.inspect)
@@ -158,7 +161,7 @@ module ISM
 
             # Only remove our own cache files. Never follow a symlink or delete a complete workspace.
             def self.cleanObsolete
-                base = File.join(Ism.settings.rootPath, Path::InstallationCheckpointsDirectory).rstrip('/')
+                base = File.join(Ism.settings.targetPath, Path::InstallationCheckpointsDirectory).rstrip('/')
 
                 unless Dir.exists?(base) && !File.symlink?(base)
                     return
@@ -183,7 +186,7 @@ module ISM
 
                 record = File.join(path, Default::Record)
                 archive = File.join(path, Default::Archive)
-                recipe = File.join(Ism.settings.rootPath, Path::SoftwaresDirectory, parts[0], parts[1], parts[2], Filename::Information)
+                recipe = File.join(Ism.settings.targetPath, Path::SoftwaresDirectory, parts[0], parts[1], parts[2], Filename::Information)
 
                 if File.file?(recipe) && File.file?(archive) && File.file?(record) && !File.symlink?(record)
                     saved = InstallationCheckpoint.readData(record) rescue nil

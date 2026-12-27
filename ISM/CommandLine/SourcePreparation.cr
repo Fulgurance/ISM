@@ -1,4 +1,5 @@
 class ISM::CommandLine
+
     alias SourceDefaults = Mirror::Default
     alias SourceRequest = Tuple(String, String, String)
     @sourceQueue = Hash(String, Set(SourceRequest)).new
@@ -48,8 +49,8 @@ class ISM::CommandLine
         end
 
         unless @sourceQueue.empty?
-            root = @planningRoot ? "/" : @settings.rootPath
-            mirror = @settings.defaultMirror(relatedToChroot: false)
+            root = @planningRoot ? "/" : @settings.targetPath
+            mirror = @settings.defaultMirror(forTarget: false)
             @sourceHost = Mirror.hostname(codeName: mirror, root: root)
         end
     rescue failure

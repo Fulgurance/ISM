@@ -1,7 +1,11 @@
 module ISM
+
     module Option
+
         class Security
+
             class Keyring
+
                 class Add < CommandLine::Option
 
                     def initialize
@@ -21,7 +25,7 @@ module ISM
                             return
                         end
 
-                        keyring = ISM::Core::Security::Keyring.new(rootPath: Ism.settings.rootPath)
+                        keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
 
                         entry = ISM::Core::Security::Keyring.importPublicKey(source: ARGV[3])
                         added = keyring.addEntries(newEntries: [entry])

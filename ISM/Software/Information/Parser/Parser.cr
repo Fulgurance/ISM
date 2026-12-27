@@ -1,6 +1,9 @@
 module ISM
+
     class Software
+
         class Information
+
             module Parser
 
                 SectionKeywords = { :notices => "NOTICES", :services => "SERVICES", :bootstrap => "BOOTSTRAP", :serviceManager => "SERVICEMANAGER", :catalogues => "CATALOGUES", :components => "COMPONENTS", :provides => "PROVIDES", :capabilities => Storage::Default::Section,
@@ -83,7 +86,7 @@ module ISM
 
                     currentSection = String.new
 
-                    installed = File.dirname(File.dirname(File.dirname(File.dirname(path)))) == File.expand_path(File.join(Ism.settings.rootPath, Path::InstalledSoftwaresDirectory)).chomp('/')
+                    installed = File.dirname(File.dirname(File.dirname(File.dirname(path)))) == File.expand_path(File.join(Ism.settings.targetPath, Path::InstalledSoftwaresDirectory)).chomp('/')
                     baseBlock = RequirementBlock.new
                     optionBlock = RequirementBlock.new
 

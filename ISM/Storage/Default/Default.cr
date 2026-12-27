@@ -1,6 +1,9 @@
 module ISM
+
     module Storage
+
         module Default
+
             Parent = "/mnt"
             Child = %r{\A/mnt/[A-Za-z0-9_+-][A-Za-z0-9_.+-]*\z}
             RootId = "0"
@@ -163,7 +166,7 @@ module ISM
             Discard = "Remove this storage proposal?"
             DiscardScope = "    Only the saved disk proposal will be removed."
             Preserved = "    Existing partitions, files and storage registration will stay unchanged."
-            Register = "Register this storage for the selected root path?"
+            Register = "Register this storage for the selected target path?"
             Table = " / GPT"
             AutomaticEfi = "Uefi"
             Action = "Choose an action"

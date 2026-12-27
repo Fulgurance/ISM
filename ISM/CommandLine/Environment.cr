@@ -1,14 +1,16 @@
 module ISM
+
   class CommandLine
+
     def crossContext?
-      @settings.rootPath != File::SEPARATOR_STRING && SystemInformation.loadConfiguration(
+      @settings.targetPath != File::SEPARATOR_STRING && SystemInformation.loadConfiguration(
         path: targetSystemInformationFilePath, createMissing: false).handleChroot
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end
 
     def effectiveBuildJobs
-      jobs = crossContext? ? @settings.chrootBuildJobs : @settings.buildJobs(relatedToChroot: false)
+      jobs = crossContext? ? @settings.targetBuildJobs : @settings.buildJobs(forTarget: false)
 
       if !Settings::Default::BuildJobsFilter.matches?(jobs)
         raise ArgumentError.new(Settings::Default::ErrorBuildJobsInvalidValueAdviceText)
@@ -21,7 +23,7 @@ module ISM
 
     def effectiveBuildOptions
       if crossContext?
-        @settings.chrootBuildOptions
+        @settings.targetBuildOptions
       else
         @settings.buildOptions
       end

@@ -1,4 +1,5 @@
 module ISM::Core::Interface
+
   alias Paint = Colour::Default
 
   # Keep the surrounding explanation in its original colour.
@@ -234,11 +235,11 @@ module ISM::Core::Interface
     ISM::Error.propagate(ismFailure)
   end
 
-  def self.setting(*, label, previous, current, chroot : Bool, pathValue = false)
-    heading = Default::Setting
+  def self.setting(*, label, previous, current, forTarget : Bool, pathValue = false)
+    heading = Default::HostSettings
 
-    if chroot
-      heading = Default::Chroot
+    if forTarget
+      heading = Default::TargetSettings
     end
 
     Display.heading(text: heading)

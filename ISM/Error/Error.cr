@@ -1,4 +1,5 @@
 module ISM
+
     module Error
 
         # Keep the same exception object so typed rescues and cleanup still work.
@@ -94,7 +95,7 @@ module ISM
                 return session.path
             end
 
-            directory = File.join(Ism.settings.rootPath, Path::LogsDirectory)
+            directory = File.join(Ism.settings.targetPath, Path::LogsDirectory)
 
             unless Dir.exists?(directory)
                 return

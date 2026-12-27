@@ -1,11 +1,14 @@
 module ISM
+
     module Core
+
         module Security
+
             class Keyring
 
                 # Uses the configured system root for the accepted public key records.
                 # Example: a target root gets its own var/ism/keyring directory.
-                def initialize(@rootPath : String)
+                def initialize(@targetPath : String)
                 end
 
                 # Reads the complete INF records accepted on this system.
@@ -223,7 +226,7 @@ module ISM
                 # Locates the keyring inside the selected system's runtime data directory.
                 # Example: the host and a chroot read different keyrings.
                 private def directoryPath : String
-                    return File.join(@rootPath, Path::KeyringDirectory)
+                    return File.join(@targetPath, Path::KeyringDirectory)
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
