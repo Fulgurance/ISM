@@ -4,7 +4,7 @@ module ISM
             module Parser
 
                 SectionKeywords = { :notices => "NOTICES", :services => "SERVICES", :bootstrap => "BOOTSTRAP", :serviceManager => "SERVICEMANAGER", :catalogues => "CATALOGUES", :components => "COMPONENTS", :provides => "PROVIDES", :capabilities => Storage::Default::Section,
-                                    :buildResources => Integrity::Default::ResourceSection, :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :collect => "COLLECTCOMPONENTS",
+                                    :additionalSources => Mirror::Default::Section, :buildResources => Integrity::Default::ResourceSection, :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -428,6 +428,7 @@ module ISM
                         end
 
                         information.resources = resources
+                        Mirror.selection(software: information)
                         information.validateDeclarations
                     end
                     information.indexKernelFiles do |entry|

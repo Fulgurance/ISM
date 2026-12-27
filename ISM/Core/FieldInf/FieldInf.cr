@@ -5,7 +5,7 @@ module ISM
             SecuritySections = {"DEFAULTCONFIGURATION" => "DEFAULT_CONFIGURATION", "DESCRIPTORS" => "DESCRIPTORS"}
             SettingsSections = {
                 "GENERAL" => %w(rootPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices buildJobs buildOptions),
-                "PROTECTIONS" => %w(dependencyImages dmVerity vulnerabilityChecks securityProfile),
+                "PROTECTIONS" => %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures securityProfile),
                 "SYSTEM" => %w(systemTargetArchitecture systemTargetVendor systemTargetOs systemTargetAbi systemTarget systemName systemFullName systemId systemRelease systemCodeName systemDescription systemVersion systemVersionId systemAnsiColor systemCpeName systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl systemBuildId systemVariant systemVariantId),
             }
             DefaultFields = %w(fileUser fileGroup fileMode directoryUser directoryGroup directoryMode capabilities acl selinux)

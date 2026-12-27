@@ -113,6 +113,7 @@ module ISM
                         Ism.validateVersionChanges(plan: neededSoftwares)
                         Ism.verifyTaskCleanup(neededSoftwares)
                         Ism.approveSecurityPlan(plan: neededSoftwares)
+                        Ism.collectSources(plan: neededSoftwares)
                         installationStatuses = Ism.getInstallationSoftwareStatuses(softwares: neededSoftwares)
                         ISM::Core::Notification.softwareList(neededSoftwares: neededSoftwares, installationStatuses: installationStatuses, temporary: temporary)
                         if temporary

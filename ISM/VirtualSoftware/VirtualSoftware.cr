@@ -1,7 +1,7 @@
 module ISM
     class VirtualSoftware < ISM::Software
 
-        def download
+        def stageSources
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -11,7 +11,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def extract
+        def unpackSources
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

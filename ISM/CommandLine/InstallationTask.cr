@@ -89,6 +89,10 @@ module ISM
                     requiredTargetArrayResult << "] }"
                 end
 
+                sourceEvidence(software: software).first.each do |file, digest|
+                    requiredTargetOptionsResult << "targets[#{index}].sourceDigests[#{file.inspect}] = #{digest.inspect}\n"
+                end
+
                 software.bootstrapReleases.each do |name, release|
                     requiredTargetOptionsResult << "targets[#{index}].information.bootstrapReleases[#{name.inspect}] = #{release.inspect}\n"
                 end
@@ -193,7 +197,16 @@ module ISM
         def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false)
             Storage::Registry.verify
 
+            unless @sourcesReady
+                if @sourceQueue.empty?
+                    collectSources(plan: neededSoftwares)
+                end
+
+                prepareSources
+            end
+
             @registry.reboot
+
             if !neededSoftwares.empty? && neededSoftwares.all?(&.declarative?)
                 neededSoftwares.each_with_index do |software, index|
                     verifyAllowed(software: software)
@@ -365,7 +378,7 @@ module ISM
 
                             checkpoint.advance("setup", "download")
                             begin
-                                target.download
+                                target.stageSources
                             rescue exception
                                 ISM::Error.reportStep(exception, ISM::Error::Default::Step::Download, information.colouredFullVersionName, colouredFullVersionName)
                             end
@@ -379,7 +392,7 @@ module ISM
 
                             checkpoint.advance("check", "extract")
                             begin
-                                target.extract
+                                target.unpackSources
                             rescue exception
                                 ISM::Error.reportStep(exception, ISM::Error::Default::Step::Extract, information.colouredFullVersionName, colouredFullVersionName)
                             end
@@ -939,6 +952,8 @@ module ISM
                         channel.protections = Core::Security::Policy.history(
                             images: !!images.try(&.view), review: !!@securityAssessment, settings: @settings,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
+                            metadata: !@sourceKeys.has_key?(software.fullVersionName),
+                            signatures: sourceEvidence(software: software).last,
                             empty: !!images && !images.view)
                     end
                 when .begin_installation?

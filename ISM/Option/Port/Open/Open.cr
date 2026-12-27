@@ -18,6 +18,8 @@ module ISM
                 # Example: ./Demo becomes an absolute source path before staging starts.
                 private def portFromSource(source : String) : ISM::Port
                     if Default::RemoteSourcePattern.matches?(source)
+                        ISM::Port.validateRemote(source: source)
+
                         name = File.basename(source.rstrip('/')).rchop(".git")
                         return ISM::Port.new(name: name, url: source)
                     end

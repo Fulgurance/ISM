@@ -514,7 +514,7 @@ These controls apply at different stages. A successful check in one stage does n
 | --- | --- |
 | Access and privileges | The CLI rejects direct root invocation and checks membership in the ISM group. It clears supplementary groups, drops to the ISM account and restores elevated access around privileged work. Restrict membership to trusted administrators. |
 | Concurrent operations | A writer lock serialises changes. Resource locks coordinate queries and updates. Generated tasks inherit the locks needed to protect active work. |
-| Trusted inputs | The keyring checks imported key descriptions and constrains remote imports. For signed source archives, ISM verifies the signature over the SHA-512 checksum and compares the digest with the downloaded bytes. Verify the provider’s identity before accepting a key. |
+| Trusted inputs | ISM requires HTTPS for remote ports, public keys and mirror downloads. It verifies both signed catalogues and every selected archive digest. Local repositories require an explicit path. |
 | Ports and dependencies | Descriptor validation checks identity, version history, target architecture, options and component selections. The resolver checks dependency constraints, blocked releases and protected component replacements. Local rules and provider changes deserve the same review as upstream recipes. |
 | Advisories | The security audit and installation plan evaluate version-specific findings against the selected severity threshold and policy. Results depend on the advisories supplied by the ports. |
 | Installers | The [installer analyser](ISM/InstallerAnalyser/InstallerAnalyser.cr) checks Crystal syntax and permitted calls before confirmation. Task generation uses the reviewed snapshot. ISM controls publication, bootstrap transitions and post-install maintenance. |
@@ -526,6 +526,39 @@ These controls apply at different stages. A successful check in one stage does n
 | File security | Security maps describe owners, groups, modes, ACLs, Linux capabilities and SELinux labels. Application depends on the target filesystem and enabled system support. Mount checks protect metadata operations from unexpected filesystems. |
 | Configuration | ISM validates staged setting requests, tracks ownership, preserves administrator choices and checks for concurrent edits. Configuration history supports review. |
 | Recovery and diagnostics | Build checkpoints record completed work. Task recovery and diagnostic logs help locate failures. A checkpoint cannot undo publication or recover an erased disk. |
+
+### Prepare verified sources
+
+Before a first installation, configure the managing host with Python 3.11 or newer at `/usr/bin/python3`, OpenSSL 3 at `/usr/bin/openssl`, a CA certificate store, Git, tar and xz. Keep `ISM/Mirror/catalogue.py` with the Crystal sources when building ISM and its generated tasks. ISM embeds the reader at compile time and runs it with isolated Python settings. The mirror configuration contains a hostname, such as `ism-mirror.co.uk`. Remote ports take a full HTTPS URL. Use the final Git URL directly because Git redirects are disabled.
+
+After confirmation, ISM prepares the selected sources before destructive storage work. A storage-only plan needs no source downloads. ISM checks available cache space, fetches up to four files at once, and verifies the bytes before making them available under `/var/cache/ism/sources`. Targets can reuse identical content. Each plan checks the accepted provider and catalogue again. Allow room for both the cache and the extracted build workspace. A live session may keep its cache in RAM.
+
+The mirror must publish `sources/Sources.inf`, `sources/Sources.sig`, `additions/Additions.inf` and `additions/Additions.sig`. The Ed25519 signatures cover the exact catalogue bytes. Both catalogues share a generation and a 90-day validity window. The sources catalogue also authenticates the additions catalogue digest. Renew both together before expiry, increasing the generation each time. A previous generation or changed contents under the same generation stop installation.
+
+**First use.** Review the port's `PublicKey.inf` before accepting it. Its URL identifies the signing authority. The first successful verification trusts the public key delivered over HTTPS at that URL. To avoid relying on the first connection, preinstall an independently verified Ed25519 public PEM as `/var/lib/ism-catalogues/<id>/authority.pem` on the managing host. The identifier is the lowercase SHA-512 of the exact key URL without a newline. Keep the directory and key root-owned and writable only by root. Back up this state, including the generation record. A new host has no previous generation to compare. Changing the signing key requires independent administrator review.
+
+#### Additional sources
+
+A recipe can request exact files from the shared additions catalogue. An omitted `extract` leaves the file intact. An extracted archive must contain one top-level directory. Use `passes` and `option` to restrict a request. If both are present, both conditions must match.
+
+```text
+ADDITIONALSOURCES
+    file: Gmp-6.3.0.tar.xz
+    extract: true
+    passes: Pass1 Pass3
+```
+
+The installer positions the resource during `prepare` for the selected passes.
+
+```crystal
+if option(name: "Pass1") || option(name: "Pass3")
+    moveFile(
+        path: additionalSource(file: "Gmp-6.3.0.tar.xz"),
+        newPath: "#{sourcePath}/gmp")
+end
+```
+
+A registered addition requires its matching port and security review. Requesting its archive does not install the package. Standalone files use the consuming software's catalogue authority. Installers can override `prepare`, `configure`, `build` and `prepareInstallation`. ISM manages retrieval, verification and extraction. Full worker isolation remains a separate development step.
 
 ### Choose security protections
 
@@ -544,12 +577,23 @@ ism security show target
 
 | Protection | Default | Behaviour |
 | --- | --- | --- |
-| SourceAuthentication | Required | Check signed source checksums before extraction. |
+| SourceAuthentication | Required | Authenticate the catalogue and verify SHA-512 before extraction. |
 | InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
 | IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
 | DependencyImages | Disabled | Prepare verified images when requested. Changing this setting also sets dm-verity. |
 | DmVerity | Disabled | Protect prepared images. ISM rejects incompatible combinations. |
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
+| CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
+| IndividualSourceSignatures | Disabled | Required checks each .sha512 and .sig pair as well. Automatic reports missing pairs and rejects incomplete or invalid pairs. |
+
+```sh
+ism security show cataloguefreshness
+ism security show individualsourcesignatures
+ism security set host individualsourcesignatures required
+```
+
+![Mirror policy details from a test VM](Documentation/README/MirrorSecurity.gif)
+
 
 The first three protections are mandatory. For configurable protections, `required` stops the operation if a prerequisite is missing. `automatic` allows missing prerequisites during discovery. A failed integrity check still stops the operation. `disabled` skips the optional protection. Requiring vulnerability checks needs a valid, unexpired SHA-512 pin in the host's `AdvisoryTrust.inf` and matching advisory data for every assessed package. The severity and response settings below control how ISM handles findings.
 

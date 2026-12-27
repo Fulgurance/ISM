@@ -219,6 +219,7 @@ module ISM
 
       unless plan.empty?
         analyseInstallers(plan: plan, visible: true)
+        collectSources(plan: plan)
       end
 
       if @planningRoot

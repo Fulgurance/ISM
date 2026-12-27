@@ -217,6 +217,7 @@ module ISM
                     return false
                 end
 
+                Ism.prepareSources
                 Ism.verifyPendingProfile
 
                 password = ""

@@ -38,7 +38,7 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # Imports a key description from a local file or an HTTP or HTTPS URL.
+                # Imports a key description from a local file or an HTTPS URL.
                 # Example: an HTTPS URL can point to a port's raw PublicKey.inf.
                 def self.importPublicKey(source : String) : ISM::Software::PublicKey
                     if !source.matches?(Default::ImportUrlPattern)
@@ -64,7 +64,7 @@ module ISM
 
                     url = URI.parse(publicKeyUrl(entry: entry))
 
-                    if !url.host || url.host.to_s.empty? || (url.scheme != "http" && url.scheme != "https") || url.user || url.password
+                    if !url.host || url.host.to_s.empty? || url.scheme != "https" || url.user || url.password
                         raise ArgumentError.new((ISM::Core::Security::Keyring::Default::ExpectedAnHttpOrHttpsPublicKeyUrlText % {source}))
                     end
 
@@ -73,7 +73,7 @@ module ISM
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # Fetches bounded INF over HTTP or HTTPS and follows redirects.
+                # Fetches bounded INF over HTTPS and follows redirects.
                 # Example: an HTTPS import refuses a redirect that switches to HTTP.
                 private def self.fetchPublicKeyDescription(uri : URI) : String
                     redirects = 0
@@ -109,7 +109,7 @@ module ISM
 
                         destination = uri.resolve(location)
 
-                        if uri.scheme == "https" && destination.scheme != "https"
+                        if destination.scheme != "https" || destination.host != uri.host || destination.port != uri.port
                             raise ArgumentError.new(ISM::Core::Security::Keyring::Default::AnHttpsPublicKeyImportCannotRedirectToText)
                         end
 
@@ -123,7 +123,7 @@ module ISM
                 # Accepts only HTTP and HTTPS import URLs with a host and no credentials.
                 # Example: a redirect to file:///tmp/PublicKey.inf is rejected.
                 private def self.validateImportUri(uri : URI)
-                    if uri.host.to_s.empty? || (uri.scheme != "http" && uri.scheme != "https") || uri.user || uri.password
+                    if uri.host.to_s.empty? || uri.scheme != "https" || uri.user || uri.password
                         raise ArgumentError.new(ISM::Core::Security::Keyring::Default::ExpectedAnHttpOrHttpsImportUrlWithoutText)
                     end
                 rescue ismFailure

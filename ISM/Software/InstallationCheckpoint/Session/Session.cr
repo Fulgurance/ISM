@@ -65,11 +65,6 @@ module ISM
                         return reject(reason)
                     end
 
-                    additions = previous.requests.map { |request| Ism.additionSource(request: request, owner: @target.information) }
-
-                    unless previous.inputs["additions"]? == additionDigest(additions)
-                        return reject(Default::Sources)
-                    end
                     unless File.file?(archive) && !File.symlink?(archive)
                         return reject(Default::Invalid)
                     end
@@ -85,7 +80,7 @@ module ISM
                             return reject(Default::Invalid)
                         end
                     end
-                    @target.restoreBuildState(previous, additions)
+                    @target.restoreBuildState(state: previous)
                     @duration = previous.seconds.seconds
                     Core::Notification.resumingBuild(@duration)
                     true
@@ -97,12 +92,6 @@ module ISM
                     discard
                     Core::Notification.checkpointWarning(Default::Unavailable, reason)
                     false
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-
-                private def additionDigest(additions : Array(Information))
-                    Digest::SHA512.hexdigest(additions.map { |a| {a.fullVersionName, InstallationCheckpoint.digest(a.filePath), InstallationCheckpoint.digest(a.publicKeyFilePath)} }.inspect)
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
@@ -170,8 +159,6 @@ module ISM
                     state.separateBuild = @target.buildDirectory
                     state.source = @target.mainSourceDirectoryName
                     state.seconds = duration.total_seconds.to_i
-                    state.requests = @target.additionRequests
-                    state.inputs["additions"] = additionDigest(state.requests.map { |request| Ism.additionSource(request: request, owner: @target.information) })
                     work = @target.workPathNoChroot
 
                     unless Dir.exists?(work) && !File.symlink?(work)

@@ -28,9 +28,6 @@ module ISM
         property mainSourceDirectoryName : String
         property buildDirectory : Bool
         property buildDirectoryNames : Hash(String,String)
-        @additions = Array(Software::Information).new
-        getter additionRequests = Array(String).new
-        @additionsVerified = false
 
         def initialize(informationPath : String)
             @information = Software::Information.loadConfiguration(informationPath)
@@ -290,707 +287,115 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def download
-            ISM::Core::Notification.download(@information)
+        getter sourceDigests = Hash(String, String).new
 
-            @additionRequests.clear
-            @additions.clear
-            @additionsVerified = false
+        private def sourceFile(name)
+            file = name == information.archiveName ? Default::SourcesArchiveName : name
+
+            File.join(workPathNoChroot, file)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def stageSources
             cleanWorkDirectoryPath
 
-            downloadSources
-            downloadSourcesSha512
-            downloadSourcesSignature
-            downloadSourcesPublicKey
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        # Download a signed port archive beside the main sources. For example,
-        # downloadAddition(software: "@BaseLibraries-Main:Mpfr-4.2.2") pins one release.
-        def downloadAddition(*, software : String)
-            source = Ism.additionSource(request: software, owner: @information)
-            name = source.archiveBaseName
-
-            if !Default::AdditionName.matches?(name) || name == "." || name == ".." ||
-               @additions.any? { |entry| entry.archiveBaseName == name }
-                raise ArgumentError.new(Default::InvalidAddition % name)
+            unless sourceDigests.has_key?(information.archiveName)
+                raise IO::Error.new(Mirror::Default::Failed)
             end
 
-            key = source.sourcesPublicKeyLink
-            Core::Notification.downloadAddition(archive: source.archiveName)
-            downloadFile(link: source.sourcesLink, filename: name, fileExtensionName: source.archiveExtensionName)
-            downloadFile(link: source.sourcesSha512Link, filename: source.archiveName, fileExtensionName: source.archiveSha512ExtensionName)
-            downloadFile(link: source.sourcesSignatureLink, filename: source.archiveName, fileExtensionName: source.archiveSignatureExtensionName)
-            downloadFile(link: key, filename: name, fileExtensionName: Default::PublicKeyExtensionName)
+            sourceDigests.each do |name, checksum|
+                cache = File.join(Mirror::Default::Cache, checksum)
+                input = Core::Security.runAsSuperUser(propagate: true) { File.open(cache) }
 
-            @additionsVerified = false
-            @additionRequests << software
-            @additions << source
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def downloadSources
-            downloadFile(   @information.sourcesLink,
-                            Default::SourcesArchiveBaseName,
-                            Default::ArchiveExtensionName)
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def downloadSourcesSha512
-            downloadFile(   @information.sourcesSha512Link,
-                            Default::SourcesArchiveBaseName,
-                            Default::ArchiveSha512ExtensionName)
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def downloadSourcesSignature
-            downloadFile(   @information.sourcesSignatureLink,
-                            Default::SourcesArchiveBaseName,
-                            Default::ArchiveSignatureExtensionName)
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def downloadSourcesPublicKey
-            downloadFile(   @information.sourcesPublicKeyLink,
-                            Default::SourcesPublicKeyBaseFileName,
-                            Default::PublicKeyExtensionName)
-
-            rescue exception
-                ISM::Error.report(exception,
-                                  software: information.colouredFullVersionName,
-                                  message: exception.message || ISM::Software::Default::CouldNotLoadTheAcceptedSourcePublicKeyText)
-        end
-
-
-        # Downloads into a temporary file and publishes it only after a complete response.
-        # Example: a failed Sources.tar.xz transfer leaves any existing archive in place.
-        def downloadFile(link : String, filename : String, fileExtensionName : String)
-            source = downloadSourceUri(link: link)
-            fileName = "#{filename}#{fileExtensionName}"
-            displayName = DownloadDisplayName.new(name: filename, extension: fileExtensionName)
-            directory = workPathNoChroot
-            filePath = File.join(directory, fileName)
-            temporaryFile = File.tempfile(".#{CommandLine::Default::Name}-download-", ".part", dir: directory)
-
-            begin
-                downloadedFrom = downloadWithRetries(source: source, destination: temporaryFile, displayName: displayName)
-                temporaryFile.flush
-                downloadedBytes = temporaryFile.size.to_u64
-                temporaryFile.close
-                File.rename(temporaryFile.path, filePath)
-                showDownloadProgress(displayName: displayName, uri: downloadedFrom, total: downloadedBytes, complete: true)
-            ensure
                 begin
-                    temporaryFile.close
+                    File.tempfile(Default::InstallationFilePrefix, dir: workPathNoChroot) do |destination|
+                        IO.copy(input, destination)
+                        destination.flush
+                        File.rename(destination.path, sourceFile(name: name))
+                    end
                 ensure
-                    File.delete?(temporaryFile.path)
+                    input.close
                 end
             end
-
-            rescue exception
-                reason = exception.message || exception.class.name
-
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "downloadFile",
-                                errorTitle: ISM::Software::Default::DownloadFailedText,
-                                error: (ISM::Software::Default::CouldNotDownloadReasonText % {filename, fileExtensionName, reason}),
-                                exception: exception)
-        end
-
-        # Parses the original URL, retaining ISM's support for hostnames without a scheme.
-        # Example: mirror.example/sources.tar.xz is treated as an HTTP URL.
-        private def downloadSourceUri(link : String) : URI
-            source = URI.parse(link)
-
-            if !source.host && !link.includes?("://")
-                source = URI.parse("http://#{link}")
-            end
-
-            validateDownloadUri(uri: source)
-            return source
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Restricts requests and redirects to the protocols handled by HTTP::Client.
-        # Example: a redirect to file:///tmp/archive is rejected.
-        private def validateDownloadUri(uri : URI)
-            host = uri.host
-
-            if !host || host.empty? || !{"http", "https"}.includes?(uri.scheme)
-                raise ArgumentError.new(ISM::Software::Default::ExpectedAnHttpOrHttpsDownloadUrlText)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Retries temporary failures, starting each attempt with an empty staging file.
-        # Example: a dropped connection never leaves bytes in the next attempt.
-        private def downloadWithRetries(source : URI, destination : File, displayName : DownloadDisplayName) : URI
-            attempt = 1
-
-            loop do
-                destination.truncate(0)
-                destination.rewind
-
-                begin
-                    return followDownloadRedirects(source: source, destination: destination, displayName: displayName)
-                rescue exception : RetryableDownloadError
-                    if attempt == Default::DownloadAttempts
-                        raise IO::Error.new((ISM::Software::Default::DownloadFailedAfterAttemptsText % {attempt, exception.message}), cause: exception)
-                    end
-
-                    delay = Math.max(attempt.seconds, exception.retryAfter)
-                    puts (ISM::Software::Default::DownloadRetryNotice % {attempt, Default::DownloadAttempts, exception.message, delay.total_seconds.to_i})
-                    sleep(delay)
-                    attempt += 1
-                end
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Follows a limited chain of redirects and detects loops.
-        # Example: /latest can redirect to /releases/archive.tar.xz on the same host.
-        private def followDownloadRedirects(source : URI, destination : File, displayName : DownloadDisplayName) : URI
-            uri = source
-            visited = Set(Tuple(String?, String?, Int32?, String)).new
-
-            redirectCount = 0
-
-            loop do
-                visitKey = {uri.scheme, uri.host, uri.port, uri.request_target}
-
-                if !visited.add?(visitKey)
-                    raise ArgumentError.new((ISM::Software::Default::DownloadRedirectLoopAtText % {downloadLocation(uri: uri)}))
-                end
-
-                redirected = fetchDownloadResponse(uri: uri, destination: destination, displayName: displayName)
-
-                if !redirected
-                    return uri
-                end
-
-                if redirectCount == Default::DownloadRedirectLimit
-                    raise ArgumentError.new((ISM::Software::Default::DownloadExceededRedirectsText % {Default::DownloadRedirectLimit}))
-                end
-
-                uri = redirected
-                redirectCount += 1
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Opens one request with connection and inactivity limits.
-        # Example: a mirror that stops sending data raises a retryable error.
-        private def fetchDownloadResponse(uri : URI, destination : File, displayName : DownloadDisplayName) : URI?
-            verificationCode = Pointer(Int32).malloc(1, 0)
-
-            HTTP::Client.new(uri) do |client|
-                tlsContext = client.tls?
-
-                if tlsContext
-                    recordDownloadTlsVerification(context: tlsContext, verificationCode: verificationCode)
-                end
-
-                client.connect_timeout = Default::DownloadConnectTimeout
-                client.read_timeout = Default::DownloadReadTimeout
-                client.write_timeout = Default::DownloadConnectTimeout
-
-                if (user = uri.user) && (password = uri.password)
-                    client.basic_auth(user, password)
-                end
-
-                headers = HTTP::Headers{"Connection" => "close"}
-
-                client.get(uri.request_target, headers: headers) do |response|
-                    return handleDownloadResponse(uri: uri, response: response, destination: destination, displayName: displayName)
-                end
-            end
-
-            rescue exception : OpenSSL::SSL::Error
-                if verificationCode && verificationCode.value != 0
-                    reason = String.new(LibCrypto.x509_verify_cert_error_string(LibC::Long.new(verificationCode.value)))
-                    raise IO::Error.new((ISM::Software::Default::TlsCertificateVerificationFailedAtText % {downloadLocation(uri: uri), reason}), cause: exception)
-                end
-
-                raise IO::Error.new((ISM::Software::Default::TlsErrorAtText % {downloadLocation(uri: uri), exception.message}), cause: exception)
-            rescue exception : IO::Error
-                raise RetryableDownloadError.new((ISM::Software::Default::NetworkErrorAtText % {downloadLocation(uri: uri), exception.message}), cause: exception)
-        end
-
-        # Records the result of OpenSSL's normal verification for this download.
-        # Example: an expired certificate keeps failing verification and reports why.
-        private def recordDownloadTlsVerification(context : OpenSSL::SSL::Context::Client, verificationCode : Int32*)
-            LibSSL.ssl_ctx_set_cert_verify_callback(context.to_unsafe, ->(store : LibCrypto::X509_STORE_CTX, data : Void*) {
-                begin
-                    result = LibCrypto.x509_verify_cert(store)
-                    data.as(Int32*).value = LibCrypto.x509_store_ctx_get_error(store)
-                    result
-                rescue
-                    ISM::Error::Default::VerificationRejected
-                end
-            }, verificationCode.as(Void*))
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Accepts complete responses, handles redirects and classifies HTTP failures.
-        # Example: HTTP 503 retries while HTTP 404 fails immediately.
-        private def handleDownloadResponse(uri : URI, response : HTTP::Client::Response,
-                                           destination : File, displayName : DownloadDisplayName) : URI?
-            statusCode = response.status_code
-
-            if statusCode == 200
-                streamDownloadBody(uri: uri, response: response, destination: destination, displayName: displayName)
-                return nil
-            end
-
-            if Default::DownloadRedirectStatuses.includes?(response.status)
-                location = response.headers["Location"]?.try { |value| value.strip }
-
-                if !location || location.empty?
-                    raise ArgumentError.new((ISM::Software::Default::HttpAtSentNoRedirectLocationText % {statusCode, downloadLocation(uri: uri)}))
-                end
-
-                redirected = uri.resolve(location)
-                validateDownloadUri(uri: redirected)
-                return redirected
-            end
-
-            message = "HTTP #{statusCode} at #{downloadLocation(uri: uri)}"
-
-            if Default::DownloadRetryStatuses.includes?(response.status)
-                retryAfter = response.headers["Retry-After"]?.try { |value| value.to_i? } || 0
-                delay = retryAfter.clamp(0, Default::DownloadRetryDelayLimit).seconds
-                raise RetryableDownloadError.new(message, retryAfter: delay)
-            end
-
-            raise ArgumentError.new(message)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Streams the body and verifies its advertised length when available.
-        # Example: a connection closed halfway through a fixed-length body is retryable.
-        private def streamDownloadBody(uri : URI, response : HTTP::Client::Response,
-                                       destination : File, displayName : DownloadDisplayName)
-            buffer = Bytes.new(65_536)
-            length = downloadContentLength(response: response)
-            total = 0_u64
-            lastReportBytes = 0_u64
-            lastReportTime = Time.instant
-
-            while (count = response.body_io.read(buffer)) > 0
-                writeDownloadChunk(destination: destination, chunk: buffer[0, count])
-                total += count.to_u64
-                now = Time.instant
-
-                if now - lastReportTime >= 1.second
-                    speed = ((total - lastReportBytes) / (now - lastReportTime).total_seconds).to_i64
-                    showDownloadProgress(displayName: displayName, uri: uri, total: total, length: length, speed: speed)
-                    lastReportBytes = total
-                    lastReportTime = now
-                end
-            end
-
-            if length && total != length
-                raise RetryableDownloadError.new((ISM::Software::Default::IncompleteResponseFromReceivedOfBytesText % {downloadLocation(uri: uri), total, length}))
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Writes a chunk without treating a filesystem failure as a network retry.
-        # Example: a full disk aborts immediately.
-        private def writeDownloadChunk(destination : File, chunk : Bytes)
-            destination.write(chunk)
-
-            rescue exception : IO::Error
-                raise DownloadWriteError.new((ISM::Software::Default::CannotWriteText % {destination.path, exception.message}), cause: exception)
-        end
-
-        # Reads Content-Length only when it describes the body delivered by the client.
-        # Example: a chunked response accepts unknown-length progress.
-        private def downloadContentLength(response : HTTP::Client::Response) : UInt64?
-            if !response.headers.has_key?("Transfer-Encoding")
-                return response.headers["Content-Length"]?.try { |value| value.to_u64? }
-            end
-
-            return nil
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Redraws the progress line using the terminal size at the time of the update.
-        # Example: narrowing the terminal removes the mirror address first.
-        private def showDownloadProgress(displayName : DownloadDisplayName, uri : URI, total : UInt64,
-                                         length : UInt64? = nil, speed : Int64? = nil, complete = false)
-            redraw = Core::Terminal.supportsAnimation || Core::Terminal.forwardedProgress
-
-            if !redraw && !complete
-                return
-            end
-
-            progress = downloadProgressLabel(total: total, length: length, complete: complete)
-            line = formatDownloadProgress(displayName: displayName, location: downloadLocation(uri: uri),
-                                          size: total.humanize_bytes(unit_separator: " "), progress: progress,
-                                          speed: speed, columns: downloadTerminalColumns)
-
-            if redraw
-                STDOUT.print("\r\e[2K")
-            end
-
-            STDOUT.print(line)
-
-            if complete
-                STDOUT.puts
-            end
-
-            STDOUT.flush
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Measures the controlling terminal even when the task's stdout is captured.
-        # Example: a task in a 60-column terminal still gets 60 through /dev/tty.
-        private def downloadTerminalColumns : Int32
-            return Core::Terminal.terminalSize.first
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Prioritizes progress and size, then fits the name and address before adding colour.
-        # Example: a narrow terminal keeps the percentage even when the address cannot fit.
-        private def formatDownloadProgress(displayName : DownloadDisplayName, location : String,
-                                           size : String, progress : String, speed : Int64?,
-                                           columns : Int32) : String
-            width = Math.max(columns - 1, 1)
-            name = cleanDownloadLabel(text: displayName.name)
-            extension = cleanDownloadLabel(text: displayName.extension)
-            address = cleanDownloadLabel(text: location)
-            detailsWidth = size.size + progress.size + 4
-            indentation = ""
-            tabWidth = 8
-
-            # Leave room for the progress details before restoring the original tab.
-            if width > detailsWidth + tabWidth + 3
-                indentation = "\t"
-                width -= tabWidth
-            end
-
-            rate = ""
-
-            if speed
-                rate = "#{speed.humanize_bytes(unit_separator: " ")}/s"
-            end
-
-            if !rate.empty? && detailsWidth + rate.size + 6 >= width
-                rate = ""
-            end
-
-            if detailsWidth + 3 >= width
-                return truncateDownloadLabel(text: progress, width: width).colorize(ISM::Core::Colour::Default::Green).to_s
-            end
-
-            labelWidth = width - detailsWidth - 3
-
-            if !rate.empty?
-                labelWidth -= rate.size + 3
-            end
-
-            nameWidth = Core::Terminal.displayWidth(text: name) + Core::Terminal.displayWidth(text: extension)
-            addressWidth = labelWidth - nameWidth - 3
-            paintedName = formatDownloadName(name: name, extension: extension, width: labelWidth)
-            marker = "| ".colorize(ISM::Core::Colour::Default::Green)
-            status = progress.colorize(ISM::Core::Colour::Default::Green)
-            text = String::Builder.new
-            text << indentation << marker << paintedName << " [" << size << ", " << status << ']'
-
-            if !rate.empty?
-                openingBrace = "{".colorize(ISM::Core::Colour::Default::Green)
-                closingBrace = "}".colorize(ISM::Core::Colour::Default::Green)
-                text << ' ' << openingBrace << rate << closingBrace
-            end
-
-            if addressWidth >= 8 && !address.empty?
-                shownAddress = truncateDownloadLabel(text: address, width: addressWidth)
-                text << " (" << shownAddress.colorize(ISM::Core::Colour::Default::Magenta) << ')'
-            end
-
-            return text.to_s
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Keeps the original extension colour when space allows the extension to fit.
-        # Example: Sources.tar.xz can shorten to S….tar.xz.
-        private def formatDownloadName(name : String, extension : String, width : Int32) : String
-            extensionWidth = Core::Terminal.displayWidth(text: extension)
-
-            if extensionWidth + 2 <= width
-                shownName = truncateDownloadLabel(text: name, width: width - extensionWidth)
-                return "#{shownName}#{extension.colorize(ISM::Core::Colour::Default::FileExtension)}"
-            end
-
-            return truncateDownloadLabel(text: "#{name}#{extension}", width: width)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Replaces characters that could move the cursor inside the progress line.
-        # Example: a tab in a filename becomes a space.
-        private def cleanDownloadLabel(text : String) : String
-            String.build do |output|
-                text.each_char do |character|
-                    if character.control?
-                        output << ' '
-                    else
-                        output << character
-                    end
-                end
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Reserve one column for the truncation marker, keeping whole characters.
-        private def truncateDownloadLabel(text : String, width : Int32) : String
-            if Core::Terminal.displayWidth(text: text) <= width
-                return text
-            end
-
-            if width <= 0
-                return ""
-            end
-
-            return "#{Core::Terminal.fit(text: text, width: width - 1)}#{Core::Terminal::Default::Ellipsis}"
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Keeps in-progress transfers below 100% until the destination has been replaced.
-        # Example: 50 of 200 bytes is 25%, even when the output is captured.
-        private def downloadProgressLabel(total : UInt64, length : UInt64?, complete : Bool) : String
-            if complete
-                return "100%"
-            end
-
-            if length && length > 0
-                percentage = (total.to_u128 * 100 // length).clamp(0, 99)
-                return "#{percentage}%"
-            end
-
-            return ISM::Software::Default::SizeUnknownText
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Shows the remote host and path without URL credentials or query parameters.
-        # Example: a signed mirror URL is reported as mirror.example/archive.tar.xz.
-        private def downloadLocation(uri : URI) : String
-            return "#{uri.host}#{uri.path}"
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        def getFileContent(filePath : String) : String
-            content = File.read(filePath)
-
-            return content
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         def check
-            ISM::Core::Notification.check(@information)
+            Core::Notification.check(@information)
 
-            checkSourcesAuthenticity
+            sourceDigests.each do |name, checksum|
+                path = sourceFile(name: name)
 
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def checkSourcesIntegrity
-            ISM::Core::Notification.checkIntegrity
-
-            checkSourcesSha512
-
-            @additions.each do |source|
-                Core::Notification.checkIntegrityFile(source.archiveName)
-                checkIntegrity(archive: File.join(workPathNoChroot, source.archiveName),
-                               sha512: getFileContent(File.join(workPathNoChroot, source.archiveSha512Name)).strip)
-            end
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def checkSourcesAuthenticity
-            ISM::Core::Notification.checkAuthenticity
-
-            @additionsVerified = false
-            checkSourcesSignature
-
-            # checkAuthenticity verifies the signed checksum and hashes the archive.
-            @additions.each do |source|
-                Core::Notification.checkAuthenticityFile(source.archiveName)
-                checkAuthenticity(  archive:          File.join(workPathNoChroot, source.archiveName),
-                                    archiveSha512:    File.join(workPathNoChroot, source.archiveSha512Name),
-                                    archiveSignature: File.join(workPathNoChroot, source.archiveSignatureName),
-                                    publicSignature:  File.join(workPathNoChroot, "#{source.archiveBaseName}#{Default::PublicKeyExtensionName}"))
-            end
-
-            @additionsVerified = true
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def checkSourcesSha512
-            ISM::Core::Notification.checkIntegrityFile("#{Default::SourcesArchiveName}")
-
-            checkIntegrity( archive:    "#{workPathNoChroot}/#{Default::SourcesArchiveName}",
-                            sha512:     getFileContent("#{workPathNoChroot}/#{Default::SourcesSha512ArchiveName}").strip)
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def checkSourcesSignature
-            ISM::Core::Notification.checkAuthenticityFile("#{Default::SourcesArchiveName}")
-
-            checkAuthenticity(  archive:            "#{workPathNoChroot}/#{Default::SourcesArchiveName}",
-                                archiveSha512:      "#{workPathNoChroot}/#{Default::SourcesSha512ArchiveName}",
-                                archiveSignature:   "#{workPathNoChroot}/#{Default::SourcesSignatureArchiveName}",
-                                publicSignature:    "#{workPathNoChroot}/#{Default::SourcesPublicKeyFileName}")
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def checkIntegrity(archive : String, sha512 : String)
-            digest = Digest::SHA512.new
-            digest.file(archive)
-            archiveSha512 = digest.hexfinal
-
-            if archiveSha512 != sha512
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkIntegrity",
-                                errorTitle: ISM::Software::Default::ChecksumVerificationFailedText,
-                                error: ISM::Software::Default::Sha512ChecksumMismatchForThisFileText)
-            end
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def checkAuthenticity(archive : String, archiveSignature : String, publicSignature : String, archiveSha512 : String = "#{archive}.sha512")
-            # Verify and compare the same checksum bytes even if the downloaded file is replaced.
-            checksum = File.open(archiveSha512) do |file|
-                content = file.read_string(129)
-
-                if !content.matches?(/\A[0-9a-f]{128}\n\z/) || !file.read_byte.nil?
-                    raise ArgumentError.new((ISM::Software::Default::InvalidSha512ChecksumFileText % {archiveSha512}))
-                end
-                content
-            end
-
-            temporaryFile = File.tempfile("ism-checksum-", ".sha512")
-
-            begin
-                temporaryFile.print(checksum)
-                temporaryFile.close
-                requestedCommands = Process.quote(["openssl", "pkeyutl", "-verify", "-rawin", "-pubin",
-                                                   "-inkey", publicSignature, "-sigfile", archiveSignature,
-                                                   "-in", temporaryFile.path])
-                process = Ism.runSystemCommand(command: requestedCommands,
-                                                quiet: true,
-                                                viaChroot: false)
-            ensure
-                begin
-                    temporaryFile.close
-                ensure
-                    File.delete?(temporaryFile.path)
+                unless File.info(path, follow_symlinks: false).file? && InstallationCheckpoint.digest(path) == checksum
+                    raise IO::Error.new(Mirror::Default::Invalid % name)
                 end
             end
-
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "checkAuthenticity",
-                                errorTitle: ISM::Software::Default::SignatureVerificationFailedText,
-                                error: ISM::Software::Default::TheChecksumSignatureCouldNotBeVerifiedWithText,
-                                failedProcess: process)
-            end
-
-            ISM::Core::Notification.checkIntegrityFile(File.basename(archive))
-            checkIntegrity(archive: archive, sha512: checksum.chomp)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
-        def extract
-            ISM::Core::Notification.extract(@information)
+        def additionalSource(*, file : String)
+            selected = Mirror.selection(software: @information)
 
-            if !@additions.empty? && !@additionsVerified
-                raise IO::Error.new(Default::UnverifiedAddition)
+            unless selected.has_key?(file) && sourceDigests.has_key?(file)
+                raise ArgumentError.new(Default::InvalidAddition % file)
             end
 
+            File.join(workPath, selected[file] ? Mirror::Default::Unpacked + file : file)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def unpackSources
+            Core::Notification.extract(@information)
             extractSources
 
-            if !@additions.empty?
-                extractAdditions
-            end
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        def extractSources
-            extractArchive("#{workPathNoChroot}/#{Default::SourcesArchiveName}", workPathNoChroot)
-            moveFileNoChroot("#{workPathNoChroot}/#{@information.versionName}","#{workPathNoChroot}/#{Default::SourcesDirectoryName}")
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
-        end
-
-        # Unpack each archive separately. Only its versioned directory can enter
-        # the workspace. The installer decides where to move it during prepare.
-        private def extractAdditions
-            Core::Notification.extractAdditions
-
-            @additions.each do |source|
-                directory = File.join(workPathNoChroot, source.versionName)
-                temporary = File.join(workPathNoChroot, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
-                Dir.mkdir(temporary, 0o700)
-
-                begin
-                    extractArchive(archivePath: File.join(workPathNoChroot, source.archiveName), destinationPath: temporary)
-                    extracted = File.join(temporary, source.versionName)
-
-                    if Dir.children(temporary) != [source.versionName] || File.symlink?(extracted) || !Dir.exists?(extracted) ||
-                       File.exists?(directory) || File.symlink?(directory)
-                        raise IO::Error.new(Default::MissingAdditionDirectory % source.versionName)
-                    end
-
-                    File.rename(extracted, directory)
-                ensure
-                    FileUtils.rm_rf(temporary)
+            Mirror.selection(software: @information).each do |file, unpack|
+                unless unpack
+                    next
                 end
+
+                unpackDirectory(file: file, destination: File.join(workPathNoChroot, Mirror::Default::Unpacked + file))
             end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def extractSources
+            unpackDirectory(file: information.archiveName, destination: File.join(workPathNoChroot, Default::SourcesDirectoryName.rstrip('/')),
+                            expected: information.versionName)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def unpackDirectory(file, destination, expected = nil)
+            temporary = File.join(workPathNoChroot, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
+
+            Dir.mkdir(temporary, 0o700)
+
+            begin
+                extractArchive(archivePath: sourceFile(name: file), destinationPath: temporary)
+
+                children = Dir.children(temporary)
+
+                unless children.size == 1 && (!expected || children.first == expected)
+                    raise IO::Error.new(Default::MissingAdditionDirectory % file)
+                end
+
+                extracted = File.join(temporary, children.first)
+
+                unless File.info(extracted, follow_symlinks: false).directory? && !File.info?(destination, follow_symlinks: false)
+                    raise IO::Error.new(Default::MissingAdditionDirectory % file)
+                end
+
+                File.rename(extracted, destination)
+            ensure
+                FileUtils.rm_rf(temporary)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         def extractArchive(archivePath : String, destinationPath = workPathNoChroot)
@@ -2821,13 +2226,6 @@ module ISM
         end
 
         def softwareVersion(fullName : String) : String
-            # Keep provider moves aligned with an explicitly pinned addition.
-            additions = @additions.select { |entry| entry.fullName == fullName }
-
-            if additions.size == 1
-                return additions.first.version
-            end
-
             if @information.dependencies(unsorted: true).any? { |entry| entry.fullName == fullName}
                 return dependencyVersion(fullName)
             else

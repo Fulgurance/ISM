@@ -521,18 +521,6 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def archiveSha512Name : String
-                return "#{archiveName}#{archiveSha512ExtensionName}"
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def archiveSignatureName : String
-                return "#{archiveName}#{archiveSignatureExtensionName}"
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
             def archiveBaseName : String
                 return versionName
             rescue ismFailure
@@ -545,32 +533,8 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def archiveSha512ExtensionName : String
-                return Default::ArchiveSha512ExtensionName
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def archiveSignatureExtensionName : String
-                return Default::ArchiveSignatureExtensionName
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
             def sourcesLink : String
                 return "#{Ism.mirrorsSettings.sourcesLink}#{archiveName}"
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def sourcesSha512Link : String
-                return "#{Ism.mirrorsSettings.sourcesLink}#{archiveSha512Name}"
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def sourcesSignatureLink : String
-                return "#{Ism.mirrorsSettings.sourcesLink}#{archiveSignatureName}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

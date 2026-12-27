@@ -17,7 +17,6 @@ module ISM
             property generatedTools = Hash(String, String).new
             property directories = Hash(String, String).new
             property source = ""
-            property requests = Array(String).new
             property patches = Array(PatchInformation::Applied).new
 
             def self.digest(path : String)
@@ -63,7 +62,7 @@ module ISM
                 state.pass = info.getEnabledPass
                 state.steps = target.installerChecksums
                 state.inputs[Default::Options] = Digest::SHA512.hexdigest(info.options.map { |o| {o.name, o.active} }.inspect)
-                state.inputs[Default::Sources] = Digest::SHA512.hexdigest({digest(info.filePath), digest(info.publicKeyFilePath), info.sourcesLink}.inspect)
+                state.inputs[Default::Sources] = Digest::SHA512.hexdigest({digest(info.filePath), digest(info.publicKeyFilePath), info.sourcesLink, target.sourceDigests.to_a.sort}.inspect)
                 variables = Default::Variables.map { |name| ENV[name]? }
 
                 settings = {api, File.realpath(Ism.settings.rootPath), Ism.settings.toData, Ism.targetSystemInformation.toData,

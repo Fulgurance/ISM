@@ -36,15 +36,26 @@ module ISM
                 ISM::Error.report(exception)
         end
 
-        def self.sourcesLink(codeName : String) : String
-            begin
-                return readData(filePath(codeName)).sourcesLink
-            rescue
-                return String.new
+        def self.hostname(codeName : String, root : String)
+            unless Default::FilePattern.matches?(codeName)
+                raise ArgumentError.new(Default::Failed)
             end
 
-            rescue exception
-                ISM::Error.report(exception)
+            path = File.join(root, Path::MirrorsDirectory, "#{codeName}.inf")
+
+            if codeName == Default::CodeName && !File.info?(path, follow_symlinks: false)
+                return new.defaultUrl
+            end
+
+            readData(path).defaultUrl
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def self.sourcesLink(codeName : String) : String
+            "#{hostname(codeName: codeName, root: Ism.settings.rootPath)}#{Default::SourcesLinkDirectory}"
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         def writeConfiguration(path = self.class.filePath)

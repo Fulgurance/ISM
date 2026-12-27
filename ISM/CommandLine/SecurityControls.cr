@@ -105,7 +105,7 @@ class ISM::CommandLine
                             Labels::Activation
                         elsif i.in?(3, 4)
                             Integrity.imageAvailable? ? Labels::Preflight : Labels::Unavailable
-                        elsif i == 5 && state == Labels::Auto
+                        elsif i >= 5 && state == Labels::Auto
                             Labels::ByCatalogue
                         else
                             Labels::Enabled
@@ -243,6 +243,10 @@ class ISM::CommandLine
             settings.dmVerity = state
         when 5
             settings.vulnerabilityChecks = state
+        when 6
+            settings.catalogueFreshness = state
+        when 7
+            settings.individualSourceSignatures = state
         else
             raise ArgumentError.new(Labels::Foundation)
         end
@@ -271,6 +275,8 @@ class ISM::CommandLine
             when 3 then settings.dependencyImages = value
             when 4 then settings.dmVerity = value
             when 5 then settings.vulnerabilityChecks = value
+            when 6 then settings.catalogueFreshness = value
+            when 7 then settings.individualSourceSignatures = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -317,7 +323,7 @@ class ISM::CommandLine
         when SecurityAction::Profile::Save
             settings = policySettings(scope: ARGV[4])
             values = Rules.values(settings: settings)
-            content = (3..5).map { |i| "#{Labels::Names[i]}: #{values[i]}\n" }.join
+            content = (3..7).map { |i| "#{Labels::Names[i]}: #{values[i]}\n" }.join
 
             if names.includes?(name)
                 if Integrity.profileFile(name: name) == content
@@ -362,6 +368,8 @@ class ISM::CommandLine
             after.dependencyImages = selection.dependencyImages
             after.dmVerity = selection.dmVerity
             after.vulnerabilityChecks = selection.vulnerabilityChecks
+            after.catalogueFreshness = selection.catalogueFreshness
+            after.individualSourceSignatures = selection.individualSourceSignatures
         else
             index = policyIndex(name: ARGV[3])
             state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]

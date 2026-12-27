@@ -13,6 +13,8 @@ module ISM
             property dependencyImages : String
             property dmVerity : String
             property vulnerabilityChecks : String
+            property catalogueFreshness : String
+            property individualSourceSignatures : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -65,6 +67,8 @@ module ISM
                             @dependencyImages = Controls::Off,
                             @dmVerity = Controls::Off,
                             @vulnerabilityChecks = Controls::Auto,
+                            @catalogueFreshness = Controls::Required,
+                            @individualSourceSignatures = Controls::Off,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -205,6 +209,8 @@ module ISM
                                         dependencyImages : String,
                                         dmVerity : String,
                                         vulnerabilityChecks : String,
+                                        catalogueFreshness : String,
+                                        individualSourceSignatures : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -244,6 +250,8 @@ module ISM
                             dependencyImages: dependencyImages,
                             dmVerity: dmVerity,
                             vulnerabilityChecks: vulnerabilityChecks,
+                            catalogueFreshness: catalogueFreshness,
+                            individualSourceSignatures: individualSourceSignatures,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -308,6 +316,8 @@ module ISM
                                                 @dependencyImages,
                                                 @dmVerity,
                                                 @vulnerabilityChecks,
+                                                @catalogueFreshness,
+                                                @individualSourceSignatures,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -350,6 +360,8 @@ module ISM
                                             dependencyImages = chrootConfiguration.dependencyImages,
                                             dmVerity = chrootConfiguration.dmVerity,
                                             vulnerabilityChecks = chrootConfiguration.vulnerabilityChecks,
+                                            catalogueFreshness = chrootConfiguration.catalogueFreshness,
+                                            individualSourceSignatures = chrootConfiguration.individualSourceSignatures,
                                             securityProfile = chrootConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = chrootConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = chrootConfiguration.autoBuildKernel,
@@ -388,6 +400,8 @@ module ISM
                                                 dependencyImages,
                                                 dmVerity,
                                                 vulnerabilityChecks,
+                                                catalogueFreshness,
+                                                individualSourceSignatures,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

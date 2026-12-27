@@ -1,6 +1,8 @@
 module ISM
     class Port
         module Default
+            SecureRemote = "Remote port repositories require HTTPS"
+            GitRestrictions = %w(-c protocol.allow=never -c http.sslVerify=true -c http.followRedirects=false -c protocol.http.allow=never -c protocol.ssh.allow=never -c protocol.git.allow=never -c protocol.file.allow=never -c protocol.https.allow=never)
 
             PortNamePattern = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
             OpeningDirectoryPrefix = ".ism-opening-"

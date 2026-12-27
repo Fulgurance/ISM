@@ -191,29 +191,6 @@ module ISM
                 ISM::Error.report(exception)
         end
 
-        def isAvailable : Bool
-            result = ISM::Log.run(command: "git ls-remote", shell: true, chdir: directoryPath)
-
-            return result.success?
-
-            rescue exception
-                ISM::Error.report(exception)
-        end
-
-        def setup
-            Dir.mkdir_p(directoryPath)
-
-            ISM::Log.run(command: "git init",
-                        shell: true,
-                        chdir: directoryPath)
-
-            ISM::Log.run(command: "git remote add origin #{@url}",
-                        shell: true,
-                        chdir: directoryPath)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         # Fetches a new port into a staging directory and asks about its unfamiliar keys.
         # Example: declining a key leaves the port unregistered and the keyring untouched.
         def open : Default::OpenResult
@@ -525,6 +502,16 @@ module ISM
 
         # Clones only the master branch into the private staging directory.
         # Example: a local port URL uses the same shallow checkout as an HTTPS URL.
+        def self.validateRemote(source : String)
+            uri = URI.parse(source)
+
+            unless source.starts_with?("https://") && !uri.host.to_s.empty? && !uri.user && !uri.password && !uri.fragment && !uri.query
+                raise ArgumentError.new(Default::SecureRemote)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         private def cloneOpeningCheckout(staging : String, checkoutPath : String)
             source = sharedCheckoutSource
             arguments = ["clone", "--quiet", "--no-local", "--depth", "1", "--single-branch",
@@ -934,7 +921,24 @@ module ISM
         private def runSynchronizationGit(path : String, arguments : Array(String), output = Process::Redirect::Close, failure : String? = nil) : Bool
             diagnostics = failure ? IO::Memory.new : nil
 
-            result = ISM::Log.run(command: "git", args: arguments, chdir: path, output: output, error: diagnostics || Process::Redirect::Close)
+            transport = arguments.first.in?("clone", "fetch")
+            protocol = "https"
+
+            if transport
+                source = arguments[arguments.index("--").not_nil! + 1]
+
+                if source.starts_with?("/")
+                    protocol = "file"
+                else
+                    self.class.validateRemote(source: source)
+                end
+            end
+
+            restrictions = Default::GitRestrictions + ["-c", "protocol.#{protocol}.allow=always"]
+
+            result = ISM::Log.run(command: "git", args: restrictions + arguments,
+                env: {"GIT_ALLOW_PROTOCOL" => protocol, "GIT_CONFIG_NOSYSTEM" => "1", "GIT_CONFIG_GLOBAL" => "/dev/null", "GIT_TERMINAL_PROMPT" => "0", "PATH" => "/usr/bin:/bin"},
+                clear_env: true, chdir: path, output: output, error: diagnostics || Process::Redirect::Close)
 
             if failure && diagnostics && !result.success?
                 detail = gitFailureDetail(diagnostics: diagnostics.to_s, exitCode: result.exit_code)

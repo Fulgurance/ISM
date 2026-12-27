@@ -2,7 +2,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks]
+        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.individualSourceSignatures]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -21,7 +21,7 @@ module ISM::Core::Security::Policy
         ISM::Error.propagate(failure)
     end
 
-    def self.history(images, review, settings, metadata = false, empty = false, unavailable = false)
+    def self.history(images, review, settings, metadata = false, empty = false, unavailable = false, signatures = nil)
         image = images ? D::Enabled : D::Off
         source = metadata ? D::Skipped : D::Required
         checks = review ? settings.vulnerabilityChecks : D::Off
@@ -30,7 +30,7 @@ module ISM::Core::Security::Policy
             checks = D::Unavailable
         end
 
-        [source, D::Required, D::Required, (metadata || empty) ? D::Skipped : image, (metadata || empty) ? D::Skipped : image, checks].join(D::Separator)
+        [source, D::Required, D::Required, (metadata || empty) ? D::Skipped : image, (metadata || empty) ? D::Skipped : image, checks, metadata ? D::Skipped : settings.catalogueFreshness, metadata ? D::Skipped : (signatures || settings.individualSourceSignatures)].join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

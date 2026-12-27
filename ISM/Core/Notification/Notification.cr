@@ -515,18 +515,6 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.download(softwareInformation : Software::Information)
-                runningProcess("#{Default::DownloadText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.downloadAddition(archive : String)
-                runningSubProcess(Default::DownloadAdditionText % archive.colorize(Colour::Default::Green))
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
             def self.setupChrootPermissions
                 runningSubProcess(Default::SetupChrootPermissionsText)
             rescue ismFailure
@@ -561,38 +549,8 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.checkIntegrity
-                runningSubProcess("#{Default::CheckIntegrityText.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.checkAuthenticity
-                runningSubProcess("#{Default::CheckAuthenticityText.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.checkIntegrityFile(file : String)
-                runningSubProcess("#{Default::CheckIntegrityFileText} #{file.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.checkAuthenticityFile(file : String)
-                runningSubProcess("#{Default::CheckAuthenticityFileText} #{file.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
             def self.extract(softwareInformation : Software::Information)
                 runningProcess("#{Default::ExtractText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.extractAdditions
-                runningProcess(Default::ExtractAdditionsText)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -689,12 +647,6 @@ module ISM
 
             def self.uninstall(softwareInformation : Software::Information)
                 runningProcess("#{Default::UninstallText}#{softwareInformation.name.colorize(ISM::Core::Colour::Default::Green)}")
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            def self.downloadError(link : String, error = nil)
-                self.error("#{Default::ErrorDownloadText}#{link}", error, title: "Download failed")
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

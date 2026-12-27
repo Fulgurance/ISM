@@ -5,18 +5,20 @@ module ISM::Core::Security::Policy::Default
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks"]
-    Fields = %w(dependencyImages dmVerity vulnerabilityChecks securityProfile)
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness IndividualSourceSignatures)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Individual signatures"]
+    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures securityProfile)
     Descriptions = [
-        "Verifies the signed checksum and downloaded source before extraction.",
+        "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
         "Authenticates installation records and checks selected build inputs. Full file verification is a separate operation.",
         "Prepares read-only images of verified build dependencies. Requires dm-verity, EROFS and additional disk space.",
         "Checks image blocks against a verified hash tree when they are read. This protection accompanies dependency images.",
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
+        "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
+        "Verifies a separate Ed25519 signature on each source checksum. Automatic reports missing pairs. Invalid signatures always stop installation.",
     ]
-    Effects = ["Image preparation is skipped. Signed records remain in use.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available."]
+    Effects = ["Image preparation is skipped. Signed records remain in use.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Only catalogue signatures and authenticated source digests are checked."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
