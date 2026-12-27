@@ -37,31 +37,6 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def getRequiredLibraries(taskDirectory : String) : String
-            requireFileContent = File.read_lines("/#{Path::LibraryDirectory}#{Filename::RequiredLibraries}")
-            requiredLibraries = String::Builder.new
-
-            requireFileContent.each do |line|
-                if line == "# Command-line commands"
-                    break
-                end
-
-                if line.includes?("require \".")
-                    library = line.split('"')[1]
-                    absolutePath = ::Path.new("/", Path::LibraryDirectory, library).normalize
-                    relativePath = absolutePath.relative_to(::Path.new(taskDirectory))
-                    requiredLibraries << "require #{("./#{relativePath.to_s}").inspect}\n"
-                else
-                    requiredLibraries << line << '\n'
-                end
-            end
-
-            return requiredLibraries.to_s
-
-            rescue exception
-                ISM::Error.report(exception)
-        end
-
         private def getRequestedSoftwareFullVersionNames
             names = @requestedSoftwares.map { |software| software.fullVersionName.inspect }
 
@@ -348,8 +323,8 @@ module ISM
 
             apiDigest = Digest::SHA512.new
 
-            # Include every imported namespace in the checkpoint fingerprint.
-            manifest = File.join("/", Path::LibraryDirectory, Filename::RequiredLibraries)
+            # Fingerprint the same core imports that the generated task loads.
+            manifest = File.join("/", Path::LibraryDirectory, Filename::CoreLibraries)
 
             File.each_line(filename: manifest) do |line|
                 apiDigest.update(line)
@@ -381,9 +356,9 @@ module ISM
 
             taskDirectory = workspace.directory
             sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
+            corePath = ::Path.new(manifest).relative_to(base: taskDirectory)
             header = <<-CODE
-                    #LOADING LIBRARIES
-                    #{getRequiredLibraries(taskDirectory: taskDirectory)}
+                    require #{("./#{corePath}").inspect}
 
                     # Start ordinary task work with the service account's credentials.
                     ISM::Core::Security.dropToIsm

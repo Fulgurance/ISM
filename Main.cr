@@ -1,5 +1,4 @@
-require "./RequiredLibraries"
-require "./IO/FileDescriptor/Session"
+require "./MainLibraries"
 
 Ism = ISM::Error.startup { ISM::CommandLine.new }
 

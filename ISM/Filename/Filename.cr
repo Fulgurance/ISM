@@ -2,7 +2,7 @@ module ISM
     module Filename
 
         IsmBinary = CommandLine::Default::Name
-        RequiredLibraries = "RequiredLibraries.cr"
+        CoreLibraries = "CoreLibraries.cr"
         SystemInformation = "SystemInformation.inf"
         Information = "Information.inf"
         Installer = "Installer.cr"

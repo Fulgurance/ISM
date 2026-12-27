@@ -1,6 +1,8 @@
-![ISM — Ingenius System Manager. Build Linux from source.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/ISM.png)
+![ISM — Ingenius System Manager. Build Linux from source.](.readme/ISM.png)
 
 # ISM · Ingenius System Manager
+
+[ISM documentation](https://github.com/Fulgurance/ISM-Documentation) · [Commit reports](https://github.com/Fulgurance/ISM-Documentation/tree/master/Commits)
 
 [Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
@@ -13,7 +15,7 @@
 
 Run `ism help` for the command list. Use `ism help software` to see its actions and `ism help software show` for the syntax of a single action. Each menu pairs the shortcut with its full name and purpose.
 
-![ISM help with shortcut, action and purpose columns](Documentation/README/Commands.png)
+![ISM help with shortcut, action and purpose columns](.readme/Commands.png)
 
 ## Plan storage before installation
 
@@ -26,7 +28,7 @@ ism storage show /dev/nvme0n1
 ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 ```
 
-![Simulation of the existing layout menu and single confirmation for disk replacement](Documentation/README/Storage.gif)
+![Simulation of the existing layout menu and single confirmation for disk replacement](.readme/Storage.gif)
 
 **Choose the target.** Run `ism settings settargetpath /mnt/ism` to choose the installation directory. ISM offers to register an already mounted system without formatting it. For an empty target directly under `/mnt`, target path setup and storage planning offer to create a missing directory or correct unsafe ownership and permissions. Confirming immediately sets the directory to `root:root` and `0755`. Disk preparation still requires `ism plan resolve`. ISM never repairs the parent, follows symlinks, or changes mounted or populated targets. Automatic correction is limited to directories owned by you, root or the ISM account. Selecting an existing mounted system only records the host settings and registration. During bootstrap, ISM assigns the roots of newly formatted Ext4 and Btrfs filesystems to `ism:ism`. The underlying mount directory stays root-owned. Chroot preparation returns the system tree to root while preserving ISM work areas. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
 
@@ -55,7 +57,7 @@ Open the ports you need and choose components before preparing the disk. ISM sha
 
 **Change a saved proposal.** Run `ism storage plan` without a device. ISM shows the saved disk identity, planned action and mount points before asking what to do. Review checks the live disk. Replace accepts a device and options. Remove asks for confirmation and clears only the proposal. Cancel is the default. Your settings, ports and component choices survive removal. Use `ism plan clean` only for unneeded installed software.
 
-![Preview of the saved layout, removal question and remaining requests](Documentation/README/Pending.gif)
+![Preview of the saved layout, removal question and remaining requests](.readme/Pending.gif)
 
 **Apply with care.** Run `ism plan resolve` only when ready to partition the selected disk. ISM displays the disk identity and proposed layout. **Answering yes to the single replacement question authorises erasing the named disk, including all its partitions and data.** There is no second prompt to type the path. Answering no keeps the plan pending. ISM rechecks the target and disk before writing. It formats and mounts the volumes, writes UUID-based mount configuration and records their identities. If you requested components, ISM checks the software plan before disk preparation and continues installation in the same resolution. A storage-only request needs no open ports. Preparing storage alone does not make a bootable system.
 
@@ -133,7 +135,7 @@ For a manual component with a single slot, `setdefault` and `enable` select the 
 
 For components declaring `DEFAULT` as `true`, the first enabled choice becomes the default. Use `setdefault` to enable an available choice and make it the default in one step. Components that allow multiple choices keep the previous default enabled. If all slots are occupied, disable a choice before adding another. Shell records ISM’s preference and leaves account login shells unchanged. Language controls the default locale. Repeating a choice leaves the settings file untouched.
 
-![Preview of enabling a component and choosing a default](Documentation/README/Components.gif)
+![Preview of enabling a component and choosing a default](.readme/Components.gif)
 
 ### Enable one provider
 
@@ -184,7 +186,7 @@ ism component language setdefault French/France
 ism plan show
 ```
 
-![Preview of contextual help and lowercase actions](Documentation/README/ContextHelp.gif)
+![Preview of contextual help and lowercase actions](.readme/ContextHelp.gif)
 
 Use `-s` for `show`, `-se` for `search`, `-e` for `enable`, `-d` for `disable` and `-sd` for `setDefault`. Search requires a term. Language and timezone names are case-insensitive. The default encoding is UTF-8, so `english/uk` and `English/UK-UTF-8` select the same locale. Use `ism component Language show` to check your selections.
 
@@ -242,13 +244,13 @@ A consumer can use `Component:C-Library` to depend on the selected C library. Fo
 
 Run `ism plan show` before mounting to review the target, changed settings, port count and saved storage layout. The storage summary uses the saved proposal. ISM checks the live disk before applying it. Component changes use the same layout on an installed system. Green marks additions, red marks removals and white marks unchanged choices. The default appears first.
 
-![Preview of a new target with storage and component choices](Documentation/README/Plan.gif)
+![Preview of a new target with storage and component choices](.readme/Plan.gif)
 
-![Preview of changing the default language on an installed system](Documentation/README/PlanLanguage.gif)
+![Preview of changing the default language on an installed system](.readme/PlanLanguage.gif)
 
 The animation starts with an empty disk. It skips ahead after opening ports to an installed base system, then follows a complete two-package installation. Times and sizes are illustrative.
 
-![Simulated installation from a component choice through the final summary](Documentation/README/Resolve.gif)
+![Simulated installation from a component choice through the final summary](.readme/Resolve.gif)
 
 The plan takes the place of the former `HostConfiguration` package. ISM tracks your desired choices separately from the last configuration it applied. Components contribute requirements, while the actual software appears in the installation list.
 
@@ -321,11 +323,11 @@ Verify a new signing key before accepting it. Open the other ports your system n
 
 Search ignores capitalisation and lists exact names first. Each result shows the newest available version, installation status and a short description. In this example, Python 3.12.7 is installed and 3.13.0 is available.
 
-![Python search with the exact match first and two related packages](Documentation/README/Search.png)
+![Python search with the exact match first and two related packages](.readme/Search.png)
 
 A close spelling match suggests a command you can run. ISM leaves the actual choice to you.
 
-![A search for pyhton suggests Python](Documentation/README/Suggestion.png)
+![A search for pyhton suggests Python](.readme/Suggestion.png)
 
 ### Inspect one software version
 
@@ -337,7 +339,7 @@ ism software showpatches Python-3.12.7
 
 The first command opens the latest version. The second uses the `-s` shortcut to inspect a specific release. The detail view lists available and installed versions, build options and any declared components or implementations. When local patches exist, the view shows their count and the command for inspecting them.
 
-![Python details with available and installed versions and build options](Documentation/README/Software.png)
+![Python details with available and installed versions and build options](.readme/Software.png)
 
 ## Environment management
 
@@ -401,7 +403,7 @@ ism software Python-3.13.0 enableoption Sqlite
 ism software install Python-3.13.0
 ```
 
-![Selected Python dependencies. Zlib 1.2.13 or later is required. SQLite 3.42.0 or later is added when Sqlite is enabled.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/PythonDependencies.png)
+![Selected Python dependencies. Zlib 1.2.13 or later is required. SQLite 3.42.0 or later is added when Sqlite is enabled.](.readme/PythonDependencies.png)
 
 During calculation, ISM shows elapsed time, the current software and the work remaining. The pending count can increase as ISM discovers more requirements. It also checks installed options, conflicting requirements and security advisories before ordering the build.
 
@@ -603,7 +605,7 @@ ism security show host
 ism security show target
 ```
 
-![Policy descriptions and a pending target change in a test VM](Documentation/README/SecurityPolicies.gif)
+![Policy descriptions and a pending target change in a test VM](.readme/SecurityPolicies.gif)
 
 **Minimal defaults** keep dependency resolution and advisory-aware version selection active without requiring image tools on the live system.
 
@@ -630,7 +632,7 @@ ism security show individualsourcesignatures
 ism security set host individualsourcesignatures required
 ```
 
-![Mirror policy details from a test VM](Documentation/README/MirrorSecurity.gif)
+![Mirror policy details from a test VM](.readme/MirrorSecurity.gif)
 
 
 The first three protections are mandatory. For configurable protections, `required` stops the operation if a prerequisite is missing. `automatic` allows missing prerequisites during discovery. A failed integrity check still stops the operation. `disabled` skips the optional protection. Requiring vulnerability checks needs a valid, unexpired SHA-512 pin in the host's `AdvisoryTrust.inf` and matching advisory data for every assessed package. The severity and response settings below control how ISM handles findings.
@@ -656,10 +658,10 @@ ISM uses separate rules for the recipe process, tool lookup and workspace helper
 
 Place `CompilationPolicy.inf` beside `Installer.cr`. Use PREPARE, CONFIGURE, BUILD and PREPAREINSTALLATION in that order. Local tools use their declared names. Other commands use the helper name without the run prefix and Command suffix. A named secondary build directory adds its key, as in `Make-Minizip`. Each entry has a command, optional option and passes filters, and a complete calls list. Only one entry may match a command in each phase.
 
-Collect summaries with `strace -f -c -o FILE` during explicitly authorised, isolated provider tests. Include the shell wrapper and directory change. The provider utility reads those summaries offline. For example, use the following with a single normal build.
+Collect summaries with `strace -f -c -o FILE` during explicitly authorised, isolated provider tests. Include the shell wrapper and directory change. The standalone provider utility must be on your PATH. It reads those summaries offline. For example, use the following with a single normal build.
 
 ```sh
-Tools/generate-ism-compilation-policy /path/to/Installer.cr \
+generate-ism-compilation-policy /path/to/Installer.cr \
     --trace Configure Configure configure.summary \
     --trace Build Make build.summary \
     --trace PrepareInstallation Make stage.summary > candidate.inf
@@ -743,7 +745,7 @@ ISM checks advisories supplied by your ports. A dependency can trigger a warning
 ism software Python-3.13.0 showvulnerabilities
 ```
 
-![Python advisory with the affected version, severity and corrective releases](Documentation/README/Vulnerabilities.png)
+![Python advisory with the affected version, severity and corrective releases](.readme/Vulnerabilities.png)
 
 This example uses the test catalogue. Run `ism software Python showvulnerabilities` without a version to see each release separately. ISM lists the advisory under every affected release, even when several releases share the same identifier.
 
@@ -799,7 +801,7 @@ Ports can mark an entry with `deprecated: true` or declare its previous keyword 
 
 How many authentication attempts should OpenSSH allow per connection? Search for the setting, check its current value and change it from the same interface you use for other installed software. ISM locates the file and validates the value against the port’s rules.
 
-![ISM browses SDDM settings, changes and resets OpenSSH MaxAuthTries, and creates a Wget configuration file.](https://raw.githubusercontent.com/Fulgurance/ISM/master/Documentation/README/Configuration.gif)
+![ISM browses SDDM settings, changes and resets OpenSSH MaxAuthTries, and creates a Wget configuration file.](.readme/Configuration.gif)
 
 ```sh
 ism software Openssh searchconfiguration MaxAuthTries
@@ -877,7 +879,7 @@ A security map sets the default owner, group and permissions for files and direc
 ism software Python showsecuritymap
 ```
 
-![Python security map with ownership, permissions and file patterns](Documentation/README/SecurityMap.png)
+![Python security map with ownership, permissions and file patterns](.readme/SecurityMap.png)
 
 In this map, regular files default to `0644`. Only the owner can write, and nobody gets execute permission. Files matching `/usr/lib/python/*/bin/*` receive `0755` so everyone can run them.
 
@@ -930,6 +932,6 @@ ism help kernel search
 
 ## Find your way around the source
 
-Start with [Main.cr](Main.cr) and [RequiredLibraries.cr](RequiredLibraries.cr). Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
+Start with [Main.cr](Main.cr) and [MainLibraries.cr](MainLibraries.cr). The latter loads the Crystal parser and console extension, then imports [CoreLibraries.cr](CoreLibraries.cr) and adds the command handlers. Generated installation tasks load the core directly. Install both library files alongside the matching ISM sources. Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
 
 The command tree follows the same rule. [Software search](ISM/Option/Software/Search/Search.cr) lists matches and [Software show](ISM/Option/Software/Show/Show.cr) opens a single record. Both use the [shared terminal interface](ISM/Core/Interface/Interface.cr) for consistent spacing, colours and wrapping.
