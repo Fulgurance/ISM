@@ -60,8 +60,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            # Leave the complete original report in the live log when a location was found.
-            # Use a concise fallback when no source location can be mapped.
+            # Retain the original trace and a single rendered summary in the software log.
             private def displayTaskTrace
                 report = @traceReport
                 fields = String.new(@traceData.to_s.hexbytes).split('\n')
@@ -210,11 +209,11 @@ module ISM
             # Filter the log independently so the pane receives the original stream.
             # Example: a truncated configure line is retained in full in its log.
             private def writeOutput(text : String)
-                writeSoftwareLog(text: text)
-
                 if @loggingReport
                     return
                 end
+
+                writeSoftwareLog(text: text)
 
                 if @showingStageOutput && @terminal && !@showingNotification
                     text.each_line(chomp: false) do |fragment|

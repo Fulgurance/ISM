@@ -263,7 +263,8 @@ class ISM::Software::Configuration
             if File.file?(source)
                 data = safeRead(source)
                 Configuration.fromData(data, source)
-                rules = safeRead(software.securityMapFilePath)
+                rules = ISM::Integrity.original(digest: software.authenticatedMap)
+
                 ISM::Software::SecurityMap.fromData(rules, software.securityMapFilePath)
                 publish(map, rules)
                 publish(descriptor(software), data)

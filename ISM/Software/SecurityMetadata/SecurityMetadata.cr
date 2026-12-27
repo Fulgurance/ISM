@@ -70,9 +70,7 @@ module ISM
                         next
                     end
 
-                    mapPath = software.securityMapFilePath
-
-                    if !File.file?(mapPath)
+                    if software.authenticatedMap == Integrity::Default::NoMap
                         next
                     end
 

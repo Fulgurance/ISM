@@ -12,6 +12,7 @@ module ISM
             Unexpected = "Installer file operation failed at %s"
             Wildcard = '*'
             Refused = "Unauthorised installer path or operation"
+            LinkRefused = "Unauthorised installer path %s crosses symbolic link %s"
             Separator = "/"
             Linker = "LDFLAGS"
             Worker = "CRYSTAL_WORKERS"

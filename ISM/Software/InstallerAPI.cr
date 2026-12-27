@@ -3,17 +3,17 @@ module ISM
 
         private def workspaceFile(path : String, link = false) : String
             if !path.starts_with?(Default::Separator) || path.split(Default::Separator).includes?(PatchInformation::Default::Parent)
-                raise ArgumentError.new(Default::Refused)
+                raise ArgumentError.new(Default::Refused + " " + path.inspect)
             end
 
-            clean = File.expand_path(path)
+            clean = File.expand_path(path).rstrip(Default::Separator)
 
-            root = [workPath, stagingPath].map { |value| File.expand_path(value) }.find do |value|
-                clean == value || clean.starts_with?(value + Default::Separator)
+            root = [workPath, stagingPath].map { |value| File.expand_path(value).rstrip(Default::Separator) }.find do |value|
+                !value.empty? && (clean == value || clean.starts_with?(value + Default::Separator))
             end
 
             if !root
-                raise ArgumentError.new(Default::Refused)
+                raise ArgumentError.new(Default::Refused + " " + path.inspect)
             end
 
             cursor = clean
@@ -22,7 +22,7 @@ module ISM
                 physical = handleChroot ? File.join(Ism.settings.rootPath, cursor) : cursor
 
                 if File.symlink?(physical) && !(link && cursor == clean && cursor != root)
-                    raise ArgumentError.new(Default::Refused)
+                    raise ArgumentError.new(Default::LinkRefused % {path.inspect, cursor.inspect})
                 end
 
                 if cursor == root

@@ -19,12 +19,10 @@ module ISM::Integrity
 
         rootPath = root
 
-        record.files.each do |entry|
-            actual = observed(rootPath: rootPath, entry: entry)
+        validateObjects(record: record, directory: directory)
 
-            unless matches?(entry: entry, actual: actual, metadata: true)
-                raise IO::Error.new(Default::Changed % entry.path)
-            end
+        if changed = compare(files: record.files, rootPath: rootPath, metadata: true).first?
+            raise IO::Error.new(Default::Changed % changed)
         end
 
         unless File.exists?(marker)
@@ -143,27 +141,46 @@ module ISM::Integrity
             record.installationPass = software.getEnabledPass
             record.stage = stage(directory: directory)
             record.files = software.installedFiles
+            record.securityMap = mapDigest(software: software, directory: directory)
+            software.authenticatedMap = record.securityMap
             signer = signingDirectory(directory: directory)
             record.signer = Digest::SHA256.hexdigest(read(path: File.join(signer, Default::Public)))
             seen = Set(String).new
+            links = Hash(String, String).new
 
             record.files.each do |entry|
                 if entry.installationPass.to_s.strip.empty? || !seen.add?(entry.path)
                     raise IO::Error.new(Default::Invalid % entry.path)
                 end
 
-                if entry.kind.empty? || transition
-                    actual = observed(rootPath: rootPath, entry: entry)
+                actual = observed(rootPath: rootPath, entry: entry, links: links)
 
-                    if actual && entry.checksum == actual.checksum && (entry.kind.empty? || entry.kind == actual.kind)
-                        entry.kind = actual.kind
-                        entry.owner = actual.owner
-                        entry.group = actual.group
-                        entry.mode = actual.mode
-                    elsif entry.kind != Default::Missing || actual
-                        raise IO::Error.new(Default::Changed % entry.path)
-                    end
+                if actual && entry.kind.empty? && entry.checksum == actual.checksum
+                    entry.kind = actual.kind
+                    entry.owner = actual.owner
+                    entry.group = actual.group
+                    entry.mode = actual.mode
+                    entry.attributes = actual.attributes
+                elsif !matches?(entry: entry, actual: actual, metadata: !transition)
+                    raise IO::Error.new(Default::Changed % entry.path)
+                elsif transition && actual
+                    entry.owner = actual.owner
+                    entry.group = actual.group
+                    entry.mode = actual.mode
+                    entry.attributes = actual.attributes
                 end
+            end
+
+            relationships = groups(links: links)
+
+            record.files.each do |entry|
+                group = relationships.fetch(entry.path, String.new)
+
+                if preserveInformation && entry.hardLink != group
+                    raise IO::Error.new(Default::Changed % entry.path)
+                end
+
+                entry.hardLink = group
             end
 
             body = record.toData

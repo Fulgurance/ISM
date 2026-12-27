@@ -236,6 +236,15 @@ class ISM::Software::Configuration
 
             if !change.original && !change.remove
                 metadata.applyLabel(path, map.descriptor(change.file.path, path).selinux.label)
+
+                expected = @records.find! { |entry| entry.path == change.file.path }
+                actual = Record.capture(path: change.file.path, installedPath: path)
+
+                unless actual && actual.checksum == expected.checksum && actual.kind == expected.kind
+                    raise IO::Error.new(Default::Changed)
+                end
+
+                expected.attributes = actual.attributes
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -310,8 +319,7 @@ class ISM::Software::Configuration
                 return
             end
 
-            mapPath = File.join(File.dirname(@software.installedFilePath), Default::Map)
-            map = ISM::Software::SecurityMap.fromData(Lifecycle.safeRead(mapPath), mapPath)
+            map = @software.securityMap
             metadata = ISM::Software::SecurityMetadata.new(Ism)
             success = false
 

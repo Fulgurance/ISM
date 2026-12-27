@@ -85,6 +85,16 @@ module ISM::Integrity
             raise IO::Error.new(Default::Secret)
         end
 
+        objects = File.join(directory, Default::Objects)
+
+        if File.directory?(objects)
+            Dir.each_child(objects) do |id|
+                if !id.starts_with?(Default::Temporary)
+                    retain(directory: incoming, data: object(directory: directory, digest: id))
+                end
+            end
+        end
+
         Dir.each_child(File.join(directory, Default::Heads)) do |id|
             source = File.join(directory, Default::Heads, id)
 
@@ -103,7 +113,16 @@ module ISM::Integrity
         secret.try(&.fill(0_u8))
     end
 
+    @@verifiedStage : Tuple(String, String)? = nil
+
     def self.advance(softwares, stage, transition = false, finish = false)
+        ticket = @@verifiedStage
+        @@verifiedStage = nil
+
+        if (transition || finish) && ticket != {root, stage}
+            raise IO::Error.new(Default::Transition)
+        end
+
         Storage::Registry.verify
         checkInventory(softwares: softwares)
 
@@ -126,9 +145,11 @@ module ISM::Integrity
             current
         end
 
+        metadataChange = transition && directory != native && stage != stages.first
+
         verified = softwares.map do |software|
             item = Package.loadConfiguration(path: software.installedFilePath)
-            problems = differences(software: item, metadata: !transition)
+            problems = differences(software: item, metadata: !metadataChange)
 
             unless problems.empty?
                 raise IO::Error.new(Default::Changed % problems.first)
@@ -137,7 +158,12 @@ module ISM::Integrity
             item
         end
 
-        if directory == native || (!transition && !finish)
+        if !transition && !finish
+            @@verifiedStage = {root, stage}
+            return
+        end
+
+        if directory == native
             return
         end
 
@@ -153,7 +179,7 @@ module ISM::Integrity
         end
 
         verified.each_with_index do |item, index|
-            publish(software: item, transition: transition, preserveInformation: true)
+            publish(software: item, transition: metadataChange, preserveInformation: true)
             softwares[index].installedFiles = item.installedFiles
         end
 

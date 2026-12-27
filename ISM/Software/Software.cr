@@ -1772,6 +1772,67 @@ module ISM
 
         # Publish a staged regular file without overwriting an inode used by running processes.
         # Example: a new library replaces the old pathname while existing readers keep the old file.
+        # Only files in this publication with the same security policy may share a copy.
+        private def publishRegular(source, destination, descriptor, metadata, links)
+            unless LibC.lstat(source, out stat) == 0 && stat.st_mode & LibC::S_IFMT == LibC::S_IFREG
+                raise IO::Error.new(Integrity::Default::Changed % source)
+            end
+
+            key = {stat.st_dev.to_u64, stat.st_ino.to_u64}
+            previous = links[key]?
+
+            if !previous && stat.st_nlink == 1
+                installRegularFile(source: source, destination: destination, descriptor: descriptor, metadata: metadata)
+                return
+            end
+
+            policy = descriptor.try(&.toData).to_s
+
+            if previous && previous[1] == policy
+                anchor, _, original = previous
+                temporary = File.tempname(prefix: Default::InstallationFilePrefix, suffix: nil, dir: File.dirname(destination))
+
+                begin
+                    File.link(old_path: anchor, new_path: temporary)
+                rescue failure : File::Error
+                    if failure.os_error != Errno::EXDEV
+                        raise failure
+                    end
+
+                    publishInstallationCopy(source: source, destination: destination, descriptor: descriptor, metadata: metadata)
+
+                    if metadata && descriptor
+                        metadata.applyLabel(path: destination, label: descriptor.selinux.label)
+                    end
+
+                    File.delete(path: source)
+                    return
+                end
+
+                begin
+                    unless File.info(path: temporary, follow_symlinks: false).same_file?(original)
+                        raise IO::Error.new(Integrity::Default::Changed % anchor)
+                    end
+
+                    File.rename(old_filename: temporary, new_filename: destination)
+                    File.delete(path: source)
+                ensure
+                    File.delete?(path: temporary)
+                end
+            else
+                publishInstallationCopy(source: source, destination: destination, descriptor: descriptor, metadata: metadata)
+
+                if metadata && descriptor
+                    metadata.applyLabel(path: destination, label: descriptor.selinux.label)
+                end
+
+                File.delete(path: source)
+                links[key] = {destination, policy, File.info(path: destination, follow_symlinks: false)}
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         private def installRegularFile(source : String, destination : String,
                                        descriptor : Software::SecurityDescriptor?, metadata : Software::SecurityMetadata?)
             if !metadata || !descriptor
@@ -2078,6 +2139,8 @@ module ISM
             end
 
             preservedConfigurations = Hash(String, String?).new
+            publishedLinks = Hash(Tuple(UInt64, UInt64), Tuple(String, String, File::Info)).new
+
             Ism.retiringLibraries.clear
             Ism.libraryInspectionIncomplete = false
 
@@ -2119,18 +2182,18 @@ module ISM
                     managed = declared.includes?(recordedFilePath) || !!config
                     pinned = !!previousFile && Configuration::Lifecycle.pinned?(software: @information, path: recordedFilePath)
 
+                    if (managed || pinned || recordedFilePath.starts_with?(Configuration::Lifecycle::Default::ConfigRoot)) && File.info(entry, follow_symlinks: false).file?
+                        preservedConfigurations[recordedFilePath] = Integrity.retainDefault(logical: recordedFilePath, path: entry)
+                    end
+
                     if (managed || recordedFilePath.starts_with?(Configuration::Lifecycle::Default::ConfigRoot)) && previousFile &&
                        previousFile.checksum && !File.info?(finalDestination, follow_symlinks: false)
                         missing = previousFile.clone
+                        missing.distributedChecksum = preservedConfigurations[recordedFilePath]?
                         missing.kind = Integrity::Default::Missing
                         deleted << missing
                         sharedPaths << recordedFilePath
                         next
-                    end
-
-                    if (managed || pinned || recordedFilePath.starts_with?(Configuration::Lifecycle::Default::ConfigRoot)) && File.info(entry, follow_symlinks: false).file?
-                        stagedConfiguration = Software::Information::InstalledFile.capture(path: recordedFilePath, installedPath: entry)
-                        preservedConfigurations[recordedFilePath] = stagedConfiguration.try(&.checksum)
                     end
 
                     if pinned || preserveConfiguration(path: recordedFilePath, destination: finalDestination, previous: previousFile, managed: managed)
@@ -2194,8 +2257,8 @@ module ISM
                             end
                         end
                     elsif staged.file?
-                        installRegularFile(source: entry, destination: finalDestination,
-                                           descriptor: descriptor, metadata: securityMetadata)
+                        publishRegular(source: entry, destination: finalDestination, descriptor: descriptor,
+                                       metadata: securityMetadata, links: publishedLinks)
                     else
                         raise IO::Error.new("Unsupported staged file type: #{entry}")
                     end

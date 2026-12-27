@@ -18,7 +18,7 @@ module ISM::Integrity::Default
     Retired = "retired"
     Evidence = "Integrity.inf"
     Signature = "Integrity.sig"
-    Format = "ISM-Installation-1"
+    Format = "ISM-Installation-2"
     Missing = "Absent"
     Invalid = "Invalid or missing installation evidence for %s"
     Unsafe = "Unsafe integrity path %s"
@@ -36,4 +36,26 @@ module ISM::Integrity::Default
     TemporaryStage = "Bootstrap"
     PermanentStage = "Installed"
     Protected = "Reserved integrity directory"
+    DigestPattern = /\A[a-f0-9]{128}\z/
+    SoftwareField = /\A    software: (\S+)\z/
+    PathField = /\A    path: (\S+)\z/
+    OptionField = /\A    option: ([\w.-]+)\z/
+    RootHandle = 0x200000
+    DirectoryFlag = 0x10000
+    AttributesLimit = 65536
+    AttributeFailure = "Cannot read extended attributes on %s"
+    Objects = "Objects"
+    Sha = "sha512:"
+    LinkSha = "symlink-sha512:"
+    NoMap = "None"
+    ResourceSection = "ALLOWEDBUILDRESOURCES"
+    ResourceError = "Invalid or unavailable ALLOWEDBUILDRESOURCES for %s"
+    ResourcePath = /\A(?:\/[a-zA-Z0-9_.+@-]+)+\z/
+    Provider = /\A@[\w-]+:[\w-]+\z/
+    BuildRoots = %w(/usr/include /usr/lib /usr/lib64 /usr/lib32 /usr/libx32 /lib /lib64 /lib32 /libx32 /usr/bin /bin /usr/share/pkgconfig /usr/share/aclocal /usr/share/cmake)
+    RuntimeRoots = %w(/usr/lib /usr/lib64 /usr/lib32 /usr/libx32 /lib /lib64 /lib32 /libx32)
+    Etc = "/etc"
+    SharedObject = /\.so(?:\.[a-zA-Z0-9_+-]+)*\z/
+    Forbidden = %w(/proc /sys /run /dev /home /root /tmp /var /boot /mnt /media)
+    MutableAttributes = %w(security.capability security.selinux system.posix_acl_access system.posix_acl_default)
 end

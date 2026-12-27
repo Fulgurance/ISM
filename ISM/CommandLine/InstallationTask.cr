@@ -721,6 +721,37 @@ module ISM
         # Keep the original declarations until the manager commits the new record.
         @retiringResources = Hash(String, Software::Information).new
 
+        # Explicit exceptions require an active, unambiguous dependency of this build.
+        private def verifyBuildResources(consumer : Software::Information)
+            active = Integrity.declarations(consumer: consumer).select do |_, _, option|
+                !option || consumer.option(optionName: option)
+            end
+
+            if active.empty?
+                return
+            end
+
+            inventory = completedInstalledSoftwares.group_by(&.fullName.downcase)
+            dependencies = consumer.installedChoiceDependencies
+
+            active.map(&.[0]).uniq.each do |name|
+                providers = dependencies.select { |edge| edge.fullName == name }.flat_map do |edge|
+                    installedRemovalMatches(dependency: edge, inventory: inventory)
+                end.uniq(&.fullVersionName)
+
+                unless providers.size == 1
+                    raise IO::Error.new(Integrity::Default::ResourceError % name)
+                end
+
+                provider = providers.first
+                visible = Integrity.resources(consumer: consumer, provider: provider, direct: true)
+
+                Integrity.checkResources(entries: visible)
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         private def prepareResources(software, metadataOnly : Bool)
             if software.passEnabled
                 return
@@ -840,6 +871,7 @@ module ISM
                     path = File.join(@settings.rootPath, Path::BuiltSoftwaresDirectory, software.port, software.name)
                     cleanBuildingDirectory(path)
                 when .begin_installation?
+                    verifyBuildResources(consumer: software)
                     beginSoftwareInstallation(software)
                 when .register_software?
                     registerSoftware(software)

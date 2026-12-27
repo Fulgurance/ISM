@@ -221,9 +221,10 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.observed(rootPath, entry)
+    private def self.observed(rootPath, entry, links = nil, output = nil)
         logical = entry.path
         path = File.join(rootPath, logical.lchop('/'))
+
         unless logical.starts_with?('/') && logical != "/" && File.expand_path(path) == path
             raise IO::Error.new(Default::Unsafe % logical)
         end
@@ -231,14 +232,26 @@ module ISM::Integrity
         resolved = File.realpath(File.dirname(path))
         protectedPath = File.join(rootPath, Default::State)
         actual = File.join(resolved, File.basename(path))
+        database = File.join(rootPath, Path::InstalledSoftwaresDirectory).rstrip('/')
 
-        unless actual != protectedPath && !actual.starts_with?(protectedPath + "/") &&
+        unless actual != database && !actual.starts_with?(database + "/") &&
+               actual != protectedPath && !actual.starts_with?(protectedPath + "/") &&
                (resolved == rootPath || resolved.starts_with?(rootPath.rstrip('/') + "/"))
             raise IO::Error.new(Default::Unsafe % logical)
         end
 
-        Entry.capture(path: logical, installedPath: actual)
+        result = capture(logical: logical, path: actual, links: links, output: output)
+
+        unless File.realpath(File.dirname(path)) == resolved
+            raise IO::Error.new(Default::Changed % logical)
+        end
+
+        result
     rescue missing : File::NotFoundError
+        if resolved
+            raise IO::Error.new(Default::Changed % logical)
+        end
+
         nil
     rescue failure
         ISM::Error.propagate(failure)
@@ -251,7 +264,8 @@ module ISM::Integrity
         end
 
         entry.checksum == actual.checksum && entry.kind == actual.kind &&
-            (!metadata || (entry.owner == actual.owner && entry.group == actual.group && entry.mode == actual.mode))
+            (metadata ? (entry.owner == actual.owner && entry.group == actual.group && entry.mode == actual.mode &&
+                         entry.attributes == actual.attributes) : transitionAllowed?(entry: entry, actual: actual))
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -262,13 +276,8 @@ module ISM::Integrity
         rootPath = root
 
         Core::Security.runAsSuperUser(propagate: true) do
-            record.files.compact_map do |entry|
-                actual = observed(rootPath: rootPath, entry: entry)
-
-                unless matches?(entry: entry, actual: actual, metadata: metadata)
-                    entry.path
-                end
-            end
+            validateObjects(record: record, directory: vault)
+            compare(files: record.files, rootPath: rootPath, metadata: metadata)
         end
     rescue failure
         ISM::Error.propagate(failure)

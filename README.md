@@ -531,7 +531,20 @@ These controls apply at different stages. A successful check in one stage does n
 
 Run `ism security verify` to check every installed package or `ism security -v NAME` to check one. A failed check leaves the installed files untouched. Review the reported paths and the session log before reinstalling. Administrator edits to tracked configuration files can also appear here. Use `ism security audit` separately for known vulnerabilities.
 
-ISM signs each `Integrity.inf` inventory with Ed25519 using OpenSSL 3. The signature covers the digest of `Information.inf`, file contents, symbolic link targets, owners, groups and modes. The host keeps the temporary bootstrap key outside the target. After verification, ISM signs the records with a separate installation key. Keep the root-only state under `/var/lib/ism-integrity` with its installation when backing up the system.
+ISM signs each `Integrity.inf` inventory with Ed25519 using OpenSSL 3. The signature covers the digest of `Information.inf`, file contents, symbolic link targets, hard-link groups, owners, groups, modes and readable persistent extended attributes, including ACLs, capabilities and SELinux labels where present. ISM keeps original configuration defaults and security maps in protected storage and verifies their digests against the signed inventory. The host keeps the temporary bootstrap key outside the target. After verification, ISM signs the records with a separate installation key. Keep the root-only state under `/var/lib/ism-integrity` with its installation when backing up the system.
+
+The `ISM-Installation-2` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
+
+Build resources normally come from standard tool, library and header directories. An exceptional file or directory belongs in the consuming package’s `Information.inf`. For example, a package with a declared `Examples` option and an active dependency on the provider could request the following.
+
+```text
+ALLOWEDBUILDRESOURCES
+    software: @Example-Main:Compiler
+    path: /usr/share/compiler/templates
+    option: Examples
+```
+
+Omit `option` for an unconditional request. Use literal paths without wildcards. ISM checks the request against the authenticated inventory of an active dependency. This release prepares the file selection and verification rules for future dependency images. It does not isolate every build in a mounted image.
 
 Start with a fresh installation database. Unsigned records from older builds cannot be verified. The generation check depends on the protected local state. Restoring that state together with the entire filesystem can also restore an earlier generation.
 

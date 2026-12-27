@@ -6,6 +6,8 @@ module ISM
                 include ISM::Core::Data::Exportable
                 def_clone
 
+                property attributes = String.new
+                property hardLink = String.new
                 property kind = String.new
                 property owner = String.new
                 property group = String.new
@@ -27,27 +29,9 @@ module ISM
                 # Records the installed entry without following symbolic links.
                 # Example: a symlink records the SHA-512 of its link target text.
                 def self.capture(path : String, installedPath : String) : InstalledFile?
-                    information = File.info?(installedPath, follow_symlinks: false)
-
-                    if !information
-                        return nil
-                    end
-
-                    checksum = nil
-
-                    if information.symlink?
-                        linkTarget = File.readlink(installedPath)
-                        checksum = "symlink-sha512:#{Digest::SHA512.hexdigest(linkTarget)}"
-                    elsif information.file?
-                        checksum = "sha512:#{regularFileChecksum(installedPath: installedPath)}"
-                    end
-
-                    entry = new(path: path, checksum: checksum)
-
-                    entry.describe(info: information)
-                    entry
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
+                    return Integrity.capture(logical: path, path: installedPath)
+                rescue failure
+                    ISM::Error.propagate(failure)
                 end
 
                 def describe(info : File::Info)
@@ -57,33 +41,6 @@ module ISM
                     @mode = info.permissions.value.to_s(8)
                 rescue failure
                     ISM::Error.propagate(failure)
-                end
-
-                # Streams the bytes of a regular file into SHA-512.
-                # Example: if an entry becomes a symlink or special file, it is not read.
-                private def self.regularFileChecksum(installedPath : String) : String
-                    flags = LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC
-                    descriptor = LibC.open(installedPath, flags)
-
-                    if descriptor < 0
-                        raise File::Error.from_os_error(ISM::Software::Information::InstalledFile::Default::CannotOpenInstalledFileForChecksumText, Errno.value, file: installedPath)
-                    end
-
-                    input = IO::FileDescriptor.new(descriptor)
-
-                    begin
-                        if !input.info.file?
-                            raise IO::Error.new((ISM::Software::Information::InstalledFile::Default::InstalledFileChangedTypeWhileRecordingItsChecksumText % {installedPath}))
-                        end
-
-                        digest = Digest::SHA512.new
-                        digest.update(input)
-                        return digest.hexfinal
-                    ensure
-                        input.close
-                    end
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
                 end
 
             end

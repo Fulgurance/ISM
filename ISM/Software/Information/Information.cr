@@ -12,6 +12,8 @@ module ISM
             property description : String
             property website : String
             property builtExcludedDependencies = Array(String).new
+            property appliedMap : String? = nil
+            property authenticatedMap = String.new
             property installedRecord = false
             property builtAdditionalDependencies = Array(String).new
             property buildEnvironmentDigest = String.new
@@ -678,7 +680,14 @@ module ISM
             end
 
             def securityMap : Software::SecurityMap
-                return Software::SecurityMap.loadConfiguration(securityMapFilePath)
+                if @authenticatedMap.empty?
+                    @appliedMap ||= PatchInformation.readRegular(path: securityMapFilePath)
+                    data = @appliedMap.not_nil!
+                else
+                    data = Integrity.original(digest: @authenticatedMap)
+                end
+
+                Software::SecurityMap.fromData(content: data, source: securityMapFilePath)
 
                 rescue exception
                     ISM::Error.report(exception)

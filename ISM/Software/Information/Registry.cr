@@ -46,6 +46,7 @@ module ISM
       def validateDeclarations
         Configuration::Lifecycle.declared(software: self)
         LocalTools.validate(@resources)
+        Integrity.declarations(consumer: self)
         Publication.validate(software: self)
 
         if gen = @resources["LOCALEGENERATOR"]?

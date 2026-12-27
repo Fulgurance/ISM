@@ -9,5 +9,6 @@ class ISM::Integrity::Manifest
     property information = String.new
     property signer = String.new
     property previous = String.new
+    property securityMap = String.new
     property files = Array(ISM::Software::Information::InstalledFile).new
 end
