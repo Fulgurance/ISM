@@ -544,7 +544,24 @@ ALLOWEDBUILDRESOURCES
     option: Examples
 ```
 
-Omit `option` for an unconditional request. Use literal paths without wildcards. ISM checks the request against the authenticated inventory of an active dependency. This release prepares the file selection and verification rules for future dependency images. It does not isolate every build in a mounted image.
+Omit `option` for an unconditional request. Use literal paths without wildcards. ISM checks the request against the authenticated inventory of an active dependency.
+
+#### Verified dependency images
+
+To test image preparation in a disposable VM, create the following root-owned file on the machine running ISM at `/etc/ism/DependencyImages.inf`. Only root may write the file or its parent directories.
+
+```text
+ENABLED
+    true
+```
+
+The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `losetup`, `readelf`, `mount`, `umount`, `df` and `uname`. Its kernel must support loop devices, dm-verity, EROFS with Zstandard, OverlayFS and private mount namespaces. Install these on the host before resolving the plan. Adding a port to the target alone cannot supply a missing host tool.
+
+With this file present, ISM checks host tools during installer analysis. At preparation time it checks live dependency resources against the signed inventory, selects runtime libraries from indirect dependencies and prepares read-only EROFS images with Zstandard level 3. Each target has a separate cache identity. ISM verifies the signed manifest and hash tree before reuse. A damaged image or changed input stops preparation. A lost cache key invalidates disposable images. Keep the installation signing identity intact.
+
+The manager combines images with read-only OverlayFS and groups large selections to stay within 400 layers. Active mappings stay pinned during the transaction. ISM evicts the least recently used inactive images first, targeting a 15% cache limit and 10% free space.
+
+This stage prepares and verifies a private view in the installation manager. The ordinary installer process still uses its existing build environment. Enforcing that view as the only compiler input requires the separate build isolation stage. Without the host file, ordinary installation continues with the existing integrity checks.
 
 Start with a fresh installation database. Unsigned records from older builds cannot be verified. The generation check depends on the protected local state. Restoring that state together with the entire filesystem can also restore an earlier generation.
 

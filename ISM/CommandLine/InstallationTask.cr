@@ -12,6 +12,8 @@ module ISM
                 return
             end
 
+            Integrity.imagePreflight
+
             progress = InstallerAnalyser::Progress.new(total: selected.size, visible: visible)
 
             selected.each do |software|
@@ -844,7 +846,60 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def serveInstallation(channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
+        private def imageProviders(software, inventory, required)
+            providers = Array(Software::Information).new
+
+            software.installedChoiceDependencies.each do |edge|
+                matches = installedRemovalMatches(dependency: edge, inventory: inventory)
+
+                if matches.size > 1
+                    selected = edge.providerVersion.empty? ? edge.version : edge.providerVersion
+
+                    matches = matches.select { |item| item.version == selected }
+                end
+
+                if matches.size == 1
+                    providers << matches.first
+                elsif required || !matches.empty?
+                    raise IO::Error.new(Integrity::Default::ResourceError % edge.fullName)
+                end
+            end
+
+            providers.uniq(&.fullVersionName)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def prepareDependencyImages(session, consumer)
+            inventory = completedInstalledSoftwares.group_by(&.fullName.downcase)
+            direct = imageProviders(software: consumer, inventory: inventory, required: true)
+            pending = direct.dup
+            seen = direct.map(&.fullVersionName).to_set
+            indirect = Array(Software::Information).new
+
+            Integrity.declarations(consumer: consumer).each do |name, _, option|
+                if (!option || consumer.option(optionName: option)) && direct.count { |provider| provider.fullName == name } != 1
+                    raise IO::Error.new(Integrity::Default::ResourceError % name)
+                end
+            end
+
+            seen << consumer.fullVersionName
+
+            while provider = pending.shift?
+                imageProviders(software: provider, inventory: inventory, required: false).each do |dependency|
+                    if seen.add?(dependency.fullVersionName)
+                        indirect << dependency
+                        pending << dependency
+                    end
+                end
+            end
+
+            Integrity.prepareImages(session: session, consumer: consumer, direct: direct, indirect: indirect)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def serveInstallation(images, channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
             kernelItems = Set(Int32).new
 
             plan.each_with_index { |item, index| 
@@ -862,6 +917,7 @@ module ISM
                     end
                  }
             end
+
             channel.serve(plan.size, kernelItems, declarative, offlinePasses) do |operation, index|
                 software = plan[index]
                 identity = software.fullVersionName
@@ -870,8 +926,21 @@ module ISM
                 when .prepare?, .clean?
                     path = File.join(@settings.rootPath, Path::BuiltSoftwaresDirectory, software.port, software.name)
                     cleanBuildingDirectory(path)
+
+                    if operation.prepare?
+                        if images
+                            prepareDependencyImages(session: images, consumer: software)
+                        else
+                            verifyBuildResources(consumer: software)
+                        end
+                    end
                 when .begin_installation?
-                    verifyBuildResources(consumer: software)
+                    if declarative.includes?(index)
+                        verifyBuildResources(consumer: software)
+                    elsif images
+                        Integrity.releaseView(session: images)
+                    end
+
                     beginSoftwareInstallation(software)
                 when .register_software?
                     registerSoftware(software)
@@ -957,9 +1026,13 @@ module ISM
 
                         spawn do
                             begin
-                                serveInstallation(channel, declarative, softwareList, addFavourites)
+                                Integrity.withImages do |images|
+                                    serveInstallation(images: images, channel: channel, declarative: declarative, plan: softwareList, addFavourites: addFavourites)
+                                end
+
                                 result.send(nil)
                             rescue error
+                                channel.close
                                 result.send(error)
                             end
                         end

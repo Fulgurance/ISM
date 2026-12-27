@@ -58,4 +58,54 @@ module ISM::Integrity::Default
     SharedObject = /\.so(?:\.[a-zA-Z0-9_+-]+)*\z/
     Forbidden = %w(/proc /sys /run /dev /home /root /tmp /var /boot /mnt /media)
     MutableAttributes = %w(security.capability security.selinux system.posix_acl_access system.posix_acl_default)
+
+    # The host administrator enables manager-side image preparation independently
+    # of any installer, target or inherited process environment.
+    ImagePolicy = "/etc/ism/DependencyImages.inf"
+    ImageEnabled = "ENABLED\n    true"
+    ImageCache = "DependencyImages"
+    ImageIdentity = "Identity"
+    ImageFile = "Data.erofs"
+    ImageManifest = "Image.inf"
+    ImageSignature = "Image.sig"
+    ImageLock = "Cache.lock"
+    ImageWork = ".work-"
+    ImageView = "view"
+    ImageSource = "tree"
+    ImageRuntime = "/run/ism-images"
+    ImageNamespace = "/proc/thread-self/ns/mnt"
+    PrivateFileSystem = 0x200
+    MountNamespace = 0x20000
+    ImagePolicyVersion = "ISM-EROFS-1 zstd:3 sha256:4096"
+    ImageMaxPercent = 15
+    ImageFreePercent = 10
+    ImageLayers = 400
+    ImageBlock = 4096
+    ImageName = /\A[0-9a-f]{64}\z/
+    ImageHash = /^Root hash:\s+([a-f0-9]{64})$/m
+    ImageSalt = /^Salt:\s+([a-f0-9]{64})$/m
+    ImageFailure = "Dependency image failure: %s"
+    ImageSpace = "Insufficient space for verified dependencies"
+    ImageCollision = "Conflicting dependency paths at %s"
+    ImageFormat = %w(-d0 -T0 --workers=4 -b4096 -zzstd,level=3 -C4096)
+    ImageBuilder = "mkfs.erofs"
+    Verity = "veritysetup"
+    Loop = "losetup"
+    Mapper = "dmsetup"
+    MountTool = "mount"
+    UnmountTool = "umount"
+    Capacity = "df"
+    Architecture = "uname"
+    ElfReader = "readelf"
+    ImageTools = [ImageBuilder, Verity, Loop, Mapper, MountTool, UnmountTool, Capacity, Architecture, ElfReader]
+    ImageBins = %w(/usr/bin /usr/sbin /bin /sbin)
+    ImageEnvironment = {"PATH" => ImageBins.join(":"), "LC_ALL" => "C"}
+    ImageFailureContext = "Image cleanup"
+    ImageOptions = "ro,nosuid,nodev"
+    ImageNeeded = /\(NEEDED\).*?\[([^\]\/]+)\]/
+    ImageLoop = /\A\/dev\/loop\d+\z/
+    ImageDevice = "/dev/dm-"
+    ImagePrefix = "ism-"
+    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\n"
+    ImageMinor = /\A\d+\z/
 end

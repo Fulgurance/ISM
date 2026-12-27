@@ -56,6 +56,14 @@ module ISM::Integrity
         path = provider.installedFilePath
         record = authenticate(path: path, content: read(path: path))
 
+        selectedResources(consumer: consumer, provider: provider, record: record, direct: direct, needed: needed)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def self.selectedResources(consumer, provider, record, direct, needed)
+        path = provider.installedFilePath
+
         if record.installationPass != provider.getEnabledPass
             raise IO::Error.new(Default::Invalid % path)
         end
