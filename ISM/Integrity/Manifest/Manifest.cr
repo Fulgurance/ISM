@@ -11,5 +11,6 @@ class ISM::Integrity::Manifest
     property previous = String.new
     property securityMap = String.new
     property protections = String.new
+    property compilationGrants = String.new
     property files = Array(ISM::Software::Information::InstalledFile).new
 end

@@ -178,7 +178,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.guess(script : String, checksum : String) : String
+            def self.guess(script : String, checksum : String, grants : String, key : String) : String
                 if Digest::SHA512.hexdigest(script) != checksum.downcase
                     raise ArgumentError.new(Default::Changed)
                 end
@@ -196,8 +196,21 @@ module ISM
                 output = IO::Memory.new
                 ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::Guess)
 
-                process = Process.new(command: Default::Timeout, args: Default::Isolation, shell: false, clear_env: true,
-                                     env: Default::Environment, input: IO::Memory.new(script), error: Process::Redirect::Close, output: Process::Redirect::Pipe)
+                arguments = Default::Isolation[0...-3]
+                filter = nil
+
+                begin
+                    if Ism.buildSettings.systemCallFiltering != Core::Security::Policy::Default::Off
+                        calls = Core::CallFilter.authorised(grants: grants, key: key)
+                        filter = Core::CallFilter.attach(arguments: arguments, calls: calls)
+                    end
+
+                    arguments.concat(Default::Isolation.last(3))
+                    process = Process.new(command: Default::Timeout, args: arguments, shell: false, clear_env: true,
+                                          env: Default::Environment, input: IO::Memory.new(script), error: Process::Redirect::Close, output: Process::Redirect::Pipe)
+                ensure
+                    filter.try(&.close)
+                end
 
                 begin
                     IO.copy(process.output, output, Default::OutputLimit.to_i64 + 1)

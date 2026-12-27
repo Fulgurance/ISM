@@ -98,6 +98,12 @@ module ISM
                         {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
                     end
 
+                    unless software.compilationGrants.empty?
+                        unless Core::CallFilter.selection(software: software, installer: fileContent.join('\n')).try(&.to_json) == software.compilationGrants
+                            raise ArgumentError.new(Core::CallFilter::Default::Invalid % software.fullVersionName)
+                        end
+                    end
+
                     tree = Crystal::Parser.parse(fileContent.join('\n')).as(Crystal::ClassDef)
                     constructor = tree.superclass.to_s
 
@@ -153,6 +159,8 @@ module ISM
                     next
                 end
 
+                requiredTargetOptionsResult << "targets[#{index}].information.compilationGrants = #{software.compilationGrants.inspect}\n"
+
                 checksums.each do |name, digest|
                     requiredTargetOptionsResult << "targets[#{index}].installerChecksums[#{name.inspect}] = #{digest.inspect}\n"
                 end
@@ -200,6 +208,77 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        @reviewedPermissions = Hash(Tuple(String, String), String).new
+
+        private def reviewCompilationPolicies(plan)
+            mode = buildSettings.individualCompilationPolicies
+
+            if mode == Core::Security::Policy::Default::Off
+                plan.each { |item| item.compilationGrants = String.new }
+                return
+            end
+
+            plan.reject(&.declarative?).each do |item|
+                key = {item.fullVersionName, item.getEnabledPass}
+                selected = Core::CallFilter.selection(software: item)
+                snapshot = selected.try(&.to_json) || String.new
+
+                if previous = @reviewedPermissions[key]?
+                    unless snapshot == previous
+                        raise ArgumentError.new(Core::CallFilter::Default::Invalid % item.fullVersionName)
+                    end
+
+                    item.compilationGrants = previous
+                    next
+                end
+
+                if selected
+                    prior = Core::CallFilter::Grants.new
+                    path = item.installedFilePath
+
+                    if File.file?(path)
+                        record = Integrity.authenticate(path: path, content: PatchInformation.readRegular(path: path))
+
+                        unless record.compilationGrants.empty?
+                            prior = Core::CallFilter::Grants.from_json(record.compilationGrants)
+                        end
+                    end
+
+                    displayed = false
+
+                    selected.each do |id, calls|
+                        added = calls - (prior[id]? || [] of String)
+
+                        unless added.empty?
+                            unless displayed
+                                Core::Display.heading(text: Core::CallFilter::Default::Review)
+                                puts "    #{item.colouredFullVersionName}"
+                                displayed = true
+                            end
+
+                            phase, _, command = id.partition('/')
+                            label = Software::LocalTools::Default::Phases.find! { |name| name.upcase == phase }
+
+                            Core::Interface.field(label: Core::CallFilter::Default::Phase, value: label, colour: Core::Colour::Default::Purple)
+                            Core::Interface.field(label: Core::CallFilter::Default::Command, value: command)
+                            added.each_slice(4).with_index do |group, index|
+                                Core::Interface.field(label: index.zero? ? Core::CallFilter::Default::Added : "", value: "+ #{group.join(", ")}", colour: Core::Colour::Default::Amber)
+                            end
+                        end
+                    end
+                elsif mode == Core::Security::Policy::Default::Required
+                    raise ArgumentError.new(Core::CallFilter::Default::Missing % item.fullVersionName)
+                else
+                    puts (Core::CallFilter::Default::Skipped % item.fullVersionName).colorize(Core::Colour::Default::Amber)
+                end
+
+                item.compilationGrants = snapshot
+                @reviewedPermissions[key] = snapshot
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         # Cleanup runs on the machine hosting ISM, even when the target is a separate root.
         def verifyTaskCleanup(plan : Array(Software::Information))
             if plan.all?(&.declarative?)
@@ -214,6 +293,8 @@ module ISM
             end
 
             resolveBuildControls(plan: plan)
+
+            reviewCompilationPolicies(plan: plan)
 
             if buildSettings.processIsolation != Core::Security::Policy::Default::Off
                 Core::Worker.identities
@@ -334,7 +415,7 @@ module ISM
                     Ism.installEmergencyCleanup
                     ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@hostSettings.targetPath.inspect}) }
 
-                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect})
+                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect}, filtering: #{buildSettings.systemCallFiltering.inspect}, individual: #{buildSettings.individualCompilationPolicies.inspect})
                     Ism.planningSoftware = true
 
                     Ism.loadBaseDirectories
@@ -1015,6 +1096,7 @@ module ISM
                         channel.viewPath = images.try(&.view)
                         channel.protections = Core::Security::Policy.history(
                             images: !!images.try(&.namespace) && !!images.try(&.view), review: !!@securityAssessment, settings: buildSettings,
+                            individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: !@sourceKeys.has_key?(software.fullVersionName),
                             signatures: sourceEvidence(software: software).last,
@@ -1024,6 +1106,7 @@ module ISM
                     if declarative.includes?(index)
                         software.protectionHistory = Core::Security::Policy.history(
                             images: false, review: !!@securityAssessment, settings: buildSettings,
+                            individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: true)
 

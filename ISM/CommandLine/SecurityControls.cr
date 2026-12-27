@@ -262,6 +262,10 @@ class ISM::CommandLine
             settings.networkIsolation = state
         when 11
             settings.resourceRestrictions = state
+        when 12
+            settings.systemCallFiltering = state
+        when 13
+            settings.individualCompilationPolicies = state
         else
             raise ArgumentError.new(Labels::Foundation)
         end
@@ -296,6 +300,8 @@ class ISM::CommandLine
             when 9 then settings.processIsolation = value
             when 10 then settings.networkIsolation = value
             when 11 then settings.resourceRestrictions = value
+            when 12 then settings.systemCallFiltering = value
+            when 13 then settings.individualCompilationPolicies = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -393,6 +399,8 @@ class ISM::CommandLine
             after.processIsolation = selection.processIsolation
             after.networkIsolation = selection.networkIsolation
             after.resourceRestrictions = selection.resourceRestrictions
+            after.systemCallFiltering = selection.systemCallFiltering
+            after.individualCompilationPolicies = selection.individualCompilationPolicies
         else
             index = policyIndex(name: ARGV[3])
             state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]

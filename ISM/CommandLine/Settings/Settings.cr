@@ -21,6 +21,8 @@ module ISM
             property processIsolation : String
             property networkIsolation : String
             property resourceRestrictions : String
+            property systemCallFiltering : String
+            property individualCompilationPolicies : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -79,6 +81,8 @@ module ISM
                             @processIsolation = Controls::Off,
                             @networkIsolation = Controls::Required,
                             @resourceRestrictions = Controls::Off,
+                            @systemCallFiltering = Controls::Auto,
+                            @individualCompilationPolicies = Controls::Off,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -225,6 +229,8 @@ module ISM
                                         processIsolation : String,
                                         networkIsolation : String,
                                         resourceRestrictions : String,
+                                        systemCallFiltering : String,
+                                        individualCompilationPolicies : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -270,6 +276,8 @@ module ISM
                             processIsolation: processIsolation,
                             networkIsolation: networkIsolation,
                             resourceRestrictions: resourceRestrictions,
+                            systemCallFiltering: systemCallFiltering,
+                            individualCompilationPolicies: individualCompilationPolicies,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -340,6 +348,8 @@ module ISM
                                                 @processIsolation,
                                                 @networkIsolation,
                                                 @resourceRestrictions,
+                                                @systemCallFiltering,
+                                                @individualCompilationPolicies,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -388,6 +398,8 @@ module ISM
                                             processIsolation = targetConfiguration.processIsolation,
                                             networkIsolation = targetConfiguration.networkIsolation,
                                             resourceRestrictions = targetConfiguration.resourceRestrictions,
+                                            systemCallFiltering = targetConfiguration.systemCallFiltering,
+                                            individualCompilationPolicies = targetConfiguration.individualCompilationPolicies,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
@@ -432,6 +444,8 @@ module ISM
                                                 processIsolation,
                                                 networkIsolation,
                                                 resourceRestrictions,
+                                                systemCallFiltering,
+                                                individualCompilationPolicies,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

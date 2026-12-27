@@ -11,11 +11,13 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    def setBuildControls(filesystem : String, processes : String, limits : String)
+    def setBuildControls(filesystem : String, processes : String, limits : String, filtering : String, individual : String)
         effective = @hostSettings.dup
         effective.filesystemIsolation = filesystem
         effective.processIsolation = processes
         effective.resourceRestrictions = limits
+        effective.systemCallFiltering = filtering
+        effective.individualCompilationPolicies = individual
         @resolvedBuild = effective
     rescue failure
         ISM::Error.propagate(failure)
@@ -27,6 +29,16 @@ class ISM::CommandLine
         end
 
         effective = @hostSettings.dup
+
+        if effective.systemCallFiltering != Tools::Disabled && !Core::CallFilter.available?
+            if effective.systemCallFiltering != Tools::Automatic
+                raise IO::Error.new(Core::CallFilter::Default::Unavailable)
+            end
+
+            puts Core::CallFilter::Default::Unavailable.colorize(Core::Colour::Default::Amber)
+            effective.systemCallFiltering = Tools::Disabled
+            effective.individualCompilationPolicies = Tools::Disabled
+        end
 
         if effective.filesystemIsolation == Tools::Automatic && plan.any? { |item| !item.declarative? && !item.platformRequirements.empty? }
             puts Tools::SkipFilesystem.colorize(Core::Colour::Default::Amber)
@@ -107,6 +119,22 @@ class ISM::CommandLine
             arguments << "--unshare-net"
         end
 
+        filter = nil
+        key = owner.commandKey
+
+        if buildSettings.systemCallFiltering != off
+            calls = case key
+                    when Core::CallFilter::Default::Probe
+                        Core::CallFilter::Default::Lookup
+                    when Core::CallFilter::Default::Internal
+                        Core::CallFilter::Default::Workspace
+                    else
+                        Core::CallFilter.authorised(grants: owner.information.compilationGrants, key: key)
+                    end
+
+            filter = Core::CallFilter.attach(arguments: arguments, calls: calls)
+        end
+
         arguments.concat(["--", Default::CommandFile::Shell, "-c", reader])
         executable = Tools::Launcher
 
@@ -122,9 +150,17 @@ class ISM::CommandLine
                 view.not_nil!.close_on_exec = false
             end
 
-            ISM::Log.run(command: executable, args: arguments, shell: false, clear_env: true,
-                         env: environment, input: input, output: output, error: error)
+            status = ISM::Log.run(command: executable, args: arguments, shell: false, clear_env: true,
+                                  env: environment, input: input, output: output, error: error)
+
+            if filter && (status.exit_code == Core::CallFilter::Default::BlockedStatus || (status.exit_signal? == Signal::SYS))
+                raise IO::Error.new(Core::CallFilter::Default::Blocked % key)
+            end
+
+            status
         ensure
+            filter.try(&.close)
+
             if separate
                 view.not_nil!.close_on_exec = true
             end

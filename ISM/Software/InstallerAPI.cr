@@ -509,7 +509,7 @@ module ISM
             end
 
             command = Process.quote(program + values)
-            process = Ism.runSystemCommand(command: checkedCommand(command: command, path: path, api: {{@def.name.stringify}}), path: path, environment: settings, installerOutput: true)
+            process = Ism.runSystemCommand(command: checkedCommand(command: command, path: path, api: {{@def.name.stringify}}, tool: name), path: path, environment: settings, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: self.class.name, functionName: {{@def.name.stringify}}, errorTitle: ISM::Error::Default::ExecutionTitle,
@@ -646,7 +646,15 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def checkedCommand(command : String, path : String, api : String)
+        getter commandKey = String.new
+
+        def startOperation(operation : String)
+            @commandKey = Core::CallFilter::Default::Helpers.includes?(operation) ? Core::CallFilter::Default::Internal : String.new
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def checkedCommand(command : String, path : String, api : String, tool : String? = nil)
             if Default::Operators.matches?(command)
                 raise ArgumentError.new(Default::Refused)
             end
@@ -660,11 +668,28 @@ module ISM
 
             validateBuildArguments(api, parts[1..], path)
 
+            identifier = tool || api.lchop("run").rchop("Command")
+
+            if !tool && @buildDirectory
+                entry = @buildDirectoryNames.keys.find { |key| key != Default::MainBuildDirectoryEntry && buildPath(entry: key) == path }
+
+                if entry
+                    identifier += "-#{entry}"
+                end
+            end
+
+            key = "#{@toolPhase.upcase}/#{identifier}"
+            @commandKey = Core::CallFilter::Default::Probe
+
+            Core::CallFilter.authorised(grants: information.compilationGrants, key: key)
+
             status = Ism.runSystemCommand(command: Default::CheckTool % Process.quote(executable), path: path, quiet: true)
 
             if !status.success?
                 raise IO::Error.new(Default::MissingCommand % {information.fullVersionName, @toolPhase, executable, api})
             end
+
+            @commandKey = key
 
             return Process.quote(parts)
         rescue ismFailure

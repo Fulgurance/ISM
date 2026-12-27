@@ -81,6 +81,8 @@ class ISM::Core::Worker
                 raise ArgumentError.new(Default::Invalid)
             end
 
+            target.startOperation(operation: operation)
+
             if Default::Phases.includes?(operation)
                 if phase != operation || called
                     raise ArgumentError.new(Default::Invalid)
@@ -120,12 +122,18 @@ class ISM::Core::Worker
             end
         end
 
-        arguments.concat(["--", Default::Program, phase])
+        filter = nil
 
         begin
+            if Ism.buildSettings.systemCallFiltering != Security::Policy::Default::Off
+                filter = CallFilter.attach(arguments: arguments, calls: CallFilter::Default::Worker)
+            end
+
+            arguments.concat(["--", Default::Program, phase])
             file.close_on_exec = false
             process = launch(phase: phase, arguments: arguments)
         ensure
+            filter.try(&.close)
             file.close
         end
 
@@ -134,7 +142,13 @@ class ISM::Core::Worker
             process.input.close
             process.output.close
 
-            unless process.wait.success?
+            status = process.wait
+
+            if filter && (status.exit_code == CallFilter::Default::BlockedStatus || status.exit_signal? == Signal::SYS)
+                raise IO::Error.new(CallFilter::Default::Blocked % phase)
+            end
+
+            unless status.success?
                 raise IO::Error.new(Default::Failed % phase)
             end
         ensure

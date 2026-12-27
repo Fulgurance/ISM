@@ -19,7 +19,7 @@ module ISM::Integrity::Default
     Retired = "retired"
     Evidence = "Integrity.inf"
     Signature = "Integrity.sig"
-    Format = "ISM-Installation-3"
+    Format = "ISM-Installation-4"
     Missing = "Absent"
     Invalid = "Invalid or missing installation evidence for %s"
     Unsafe = "Unsafe integrity path %s"

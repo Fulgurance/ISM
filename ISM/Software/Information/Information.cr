@@ -19,6 +19,8 @@ module ISM
             @[ISM::Core::Data::Ignore]
             property protectionHistory = String.new
             @[ISM::Core::Data::Ignore]
+            property compilationGrants = String.new
+            @[ISM::Core::Data::Ignore]
             property installationGeneration = String.new
             @[ISM::Core::Data::Ignore]
             property authenticatedMap = String.new

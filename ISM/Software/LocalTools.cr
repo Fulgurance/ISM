@@ -9,6 +9,7 @@ module ISM
         def withToolPhase(*, phase : String, &)
             previous = @toolPhase
             @toolPhase = phase
+            @commandKey = String.new
 
             begin
                 if LocalTools::Default::Phases.includes?(phase)
@@ -76,7 +77,7 @@ module ISM
                 raise ArgumentError.new(LocalTools::Default::Changed)
             end
 
-            return @triplets[checksum] ||= LocalTools.guess(script: script, checksum: checksum)
+            return @triplets[checksum] ||= LocalTools.guess(script: script, checksum: checksum, grants: information.compilationGrants, key: "#{@toolPhase.upcase}/#{name}")
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

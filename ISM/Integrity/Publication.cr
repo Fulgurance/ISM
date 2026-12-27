@@ -121,6 +121,7 @@ module ISM::Integrity
             end
 
             history = software.protectionHistory
+            grants = software.compilationGrants
 
             if File.exists?(path)
                 original = read(path: path)
@@ -128,6 +129,7 @@ module ISM::Integrity
 
                 if transition || preserveInformation
                     history = prior.protections
+                    grants = prior.compilationGrants
                 end
 
                 if preserveInformation
@@ -141,6 +143,7 @@ module ISM::Integrity
             current = previous.empty? ? 0_u64 : previous.partition(' ').first.to_u64
             record = Manifest.new
             record.protections = history
+            record.compilationGrants = grants
             record.format = Default::Format
             record.package = package
             record.generation = (current + 1_u64).to_s

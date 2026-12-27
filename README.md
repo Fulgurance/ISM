@@ -588,7 +588,7 @@ A registered addition requires its matching port and security review. Requesting
 
 Keep the host service account `ism` (UID and private GID 250, home `/var/lib/ism`) locked, without supplementary groups. Use `/usr/bin/false`, `/usr/sbin/nologin` or `/sbin/nologin` as its shell. Place authorised operators in `ism-admin` (GID 251). Check for conflicting IDs before provisioning either group. Keep the service group empty.
 
-Install Bubblewrap with user namespace support, Crystal and setpriv on the host. Use matching ISM sources, including the worker runtime. The new settings format requires a fresh configuration. The four architecture and vendor settings commands also accept lowercase names.
+Install Bubblewrap with user namespace support, Crystal, setpriv and the libseccomp runtime (libseccomp.so.2) on the host. Use matching ISM sources, including the worker runtime. The new settings format requires a fresh configuration. The four architecture and vendor settings commands also accept lowercase names.
 
 ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the installation task. Only the task controls publication. ISM verifies the cached executable before each phase. With filesystem isolation enabled, it can compile one upcoming installer while the current software builds. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
 
@@ -621,6 +621,8 @@ ism security show target
 | ProcessIsolation | Disabled | Use private PID, IPC and hostname namespaces for build commands and separate subordinate IDs for recipe phases. |
 | NetworkIsolation | Required | Keep build commands off the external network. |
 | ResourceRestrictions | Disabled | Use prlimit to cap processes per build UID at 4,096 and prevent core dumps. |
+| SystemCallFiltering | Automatic | Probe Linux seccomp support before building. Restrict recipe workers and build commands. |
+| IndividualCompilationPolicies | Disabled | Narrow the permitted calls for each external command with a reviewed CompilationPolicy.inf. |
 
 ```sh
 ism security show cataloguefreshness
@@ -632,6 +634,40 @@ ism security set host individualsourcesignatures required
 
 
 The first three protections are mandatory. For configurable protections, `required` stops the operation if a prerequisite is missing. `automatic` allows missing prerequisites during discovery. A failed integrity check still stops the operation. `disabled` skips the optional protection. Requiring vulnerability checks needs a valid, unexpired SHA-512 pin in the host's `AdvisoryTrust.inf` and matching advisory data for every assessed package. The severity and response settings below control how ISM handles findings.
+
+### Test compilation policies
+
+Use a fresh configuration and installation database. Rebuild ISM with its matching sources and synchronise the updated ports. The first policies cover normal x86_64 builds of Zlib 1.3.1 (including Minizip), Make 4.4.1 and Bash 5.3.
+
+```sh
+ism security show systemcallfiltering
+ism security show individualcompilationpolicies
+ism security set host systemcallfiltering required
+ism security set host individualcompilationpolicies automatic
+```
+
+Review the permission changes in `ism plan resolve` before confirming. Automatic individual policies report uncovered versions and passes and use basic filtering for them. With required individual policies, every non-declarative build needs coverage. Keep individual policies automatic or disabled during bootstrap while the port collection is being measured. Set individual policies to disabled before disabling basic filtering.
+
+When basic filtering is automatic, ISM reports a failed host probe before continuing without either filter. Required filtering stops the plan instead. The libseccomp runtime is a link dependency in both cases. Once a policy applies, invalid entries, missing command permissions and denied calls never trigger a retry with broader access. A SIGSYS exit can indicate a blocked call. Check the phase, command and build log. Exit status alone cannot identify the precise call.
+
+ISM uses separate rules for the recipe process, tool lookup and workspace helpers. Command rules apply to the shell and its children. They restrict namespace flags, socket families, file types and memory protections. With basic filtering enabled, commands can create Unix sockets only. ISM returns ENOSYS for an authorised clone3 attempt so compatible libraries can use the checked clone operation. The internal rules retain process exit and child reaping. Trusted publication runs separately.
+
+### Review a port policy
+
+Place `CompilationPolicy.inf` beside `Installer.cr`. Use PREPARE, CONFIGURE, BUILD and PREPAREINSTALLATION in that order. Local tools use their declared names. Other commands use the helper name without the run prefix and Command suffix. A named secondary build directory adds its key, as in `Make-Minizip`. Each entry has a command, optional option and passes filters, and a complete calls list. Only one entry may match a command in each phase.
+
+Collect summaries with `strace -f -c -o FILE` during explicitly authorised, isolated provider tests. Include the shell wrapper and directory change. The provider utility reads those summaries offline. For example, use the following with a single normal build.
+
+```sh
+Tools/generate-ism-compilation-policy /path/to/Installer.cr \
+    --trace Configure Configure configure.summary \
+    --trace Build Make build.summary \
+    --trace PrepareInstallation Make stage.summary > candidate.inf
+```
+
+Use `Make-Minizip:Minizip:Normal` for a conditional command or `Make::Pass1` for a pass. Repeated traces for one entry are combined. Inspect the proposed permissions and test the exact options and toolchain before publishing a policy. A trace may contain failed probes or omit legitimate paths. The generator never installs its output or changes the running policy.
+
+The installer fingerprint binds the policy to the reviewed recipe. Effective permissions are recorded with signed installation evidence and included in checkpoint validation. Recheck the policy after a recipe or toolchain change.
 
 **Host changes** take effect after confirmation. **Target changes** are saved for the selected root. Review the current and requested values in the plan. The installation runs under the host policy. The target uses its own settings when it runs ISM.
 
@@ -663,7 +699,7 @@ Run `ism security verify` to check every installed package or `ism security -v N
 
 ISM signs each `Integrity.inf` inventory with Ed25519 using OpenSSL 3. The signature covers the digest of `Information.inf`, file contents, symbolic link targets, hard-link groups, owners, groups, modes and readable persistent extended attributes, including ACLs, capabilities and SELinux labels where present. ISM keeps original configuration defaults and security maps in protected storage and verifies their digests against the signed inventory. The host keeps the temporary bootstrap key outside the target. After verification, ISM signs the records with a separate installation key. Keep the root-only state under `/var/lib/ism-integrity` with its installation when backing up the system.
 
-The `ISM-Installation-3` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
+The `ISM-Installation-4` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
 
 Build resources normally come from standard tool, library and header directories. An exceptional file or directory belongs in the consuming package’s `Information.inf`. For example, a package with a declared `Examples` option and an active dependency on the provider could request the following.
 
