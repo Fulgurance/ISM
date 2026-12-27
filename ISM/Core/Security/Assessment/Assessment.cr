@@ -7,13 +7,15 @@ module ISM
                 getter policy : String
                 getter threshold : String
                 getter architecture : String
+                getter unavailable = Set(String).new
                 getter expected = Hash(String, String).new
 
                 def initialize(settings : CommandLine::Settings)
                     target = settings.targetSecuritySettings
                     @root = settings.rootPath
-                    @policy = target.securityPolicy
-                    @threshold = target.securitySeverity
+                    @policy = settings.securityPolicy
+                    @requireCatalogue = settings.vulnerabilityChecks == Policy::Default::Required
+                    @threshold = settings.securitySeverity
                     @architecture = target.systemTargetArchitecture
 
                     ISM::Error.guard { settings.validateSecurity(policy: @policy, severity: @threshold) }
@@ -68,6 +70,10 @@ module ISM
                         path = File.join(@root, Path::SoftwaresDirectory, software.port, software.name, Vulnerability::Default::Filename)
                         pin = @pins[software.fullName]?
 
+                        if @requireCatalogue && !pin
+                            raise ArgumentError.new(Default::TrustError % software.fullName)
+                        end
+
                         if File.info?(path, follow_symlinks: false)
                             content = PatchInformation.readRegular(path: path)
 
@@ -79,6 +85,8 @@ module ISM
                         elsif pin
                             raise ArgumentError.new(Default::TrustError % software.fullName)
                         else
+                            @unavailable << software.fullName
+
                             Array(Vulnerability).new
                         end
                     end

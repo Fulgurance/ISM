@@ -8,7 +8,7 @@ module ISM
 
                         ShortText = "-sp"
                         LongText = "setsecuritypolicy"
-                        Description = "Set the system security policy to disabled, permissive, interactive or strict."
+                        Description = "Set the system security policy to permissive, interactive or strict."
                         Usage = "#{CommandLine::Default::Name} settings system setsecuritypolicy [policy]"
                         Examples = Array(String){"#{CommandLine::Default::Name} settings system setsecuritypolicy strict"}
 

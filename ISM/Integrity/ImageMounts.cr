@@ -39,22 +39,32 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
+    def self.imageAvailable?
+        Default::ImageTools.all? do |tool|
+            Default::ImageBins.any? { |directory| File::Info.executable?(path: File.join(directory, tool)) }
+        end && File.exists?(Default::ImageNamespace)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def self.imagePreflight
+        settings = Ism.settings
+        policy = settings.dependencyImages
+
+        if policy == Core::Security::Policy::Default::Off
+            return false
+        end
+
+        if policy == Core::Security::Policy::Default::Auto && settings.dmVerity != Core::Security::Policy::Default::Required && !imageAvailable?
+            unless @@reportedUnavailable
+                puts Default::ImageUnavailable.colorize(Core::Colour::Default::Amber)
+                @@reportedUnavailable = true
+            end
+
+            return false
+        end
+
         Core::Security.runAsSuperUser(propagate: true) do
-            policy = Default::ImagePolicy
-
-            unless File.info?(policy, follow_symlinks: false)
-                return false
-            end
-
-            protectedDirectory(path: File.dirname(policy))
-
-            info = File.info(path: policy, follow_symlinks: false)
-
-            unless info.file? && info.owner_id == "0" && info.permissions.value & 0o022 == 0 && read(path: policy).strip == Default::ImageEnabled
-                raise IO::Error.new(Default::Unsafe % policy)
-            end
-
             Default::ImageTools.each { |tool| imageTool(tool: tool) }
 
             true
@@ -62,6 +72,8 @@ module ISM::Integrity
     rescue failure
         ISM::Error.propagate(failure)
     end
+
+    @@reportedUnavailable = false
 
     # A mount namespace belongs to an OS thread. Keep the entire manager loop
     # on one thread, including waits for the task and external helpers.

@@ -341,7 +341,9 @@ module ISM
                         Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
                         ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
 
-                        manager.request(ISM::Core::TaskChannel::Operation::Prepare)
+                        manager.request(operation: ISM::Core::TaskChannel::Operation::Prepare)
+
+                        information.protectionHistory = manager.protections
 
                         checkpoint = ISM::Software::InstallationCheckpoint::Session.new(target, "#{apiDigest.hexfinal}")
                         bypass = freshBuilds.includes?({fullVersionName, information.getEnabledPass})
@@ -933,9 +935,19 @@ module ISM
                         else
                             verifyBuildResources(consumer: software)
                         end
+
+                        channel.protections = Core::Security::Policy.history(
+                            images: !!images.try(&.view), review: !!@securityAssessment, settings: @settings,
+                            unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
+                            empty: !!images && !images.view)
                     end
                 when .begin_installation?
                     if declarative.includes?(index)
+                        software.protectionHistory = Core::Security::Policy.history(
+                            images: false, review: !!@securityAssessment, settings: @settings,
+                            unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
+                            metadata: true)
+
                         verifyBuildResources(consumer: software)
                     elsif images
                         Integrity.releaseView(session: images)

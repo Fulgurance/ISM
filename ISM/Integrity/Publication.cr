@@ -119,9 +119,15 @@ module ISM::Integrity
                 raise IO::Error.new(Default::Interrupted)
             end
 
+            history = software.protectionHistory
+
             if File.exists?(path)
                 original = read(path: path)
                 prior = authenticate(path: path, content: original)
+
+                if transition || preserveInformation
+                    history = prior.protections
+                end
 
                 if preserveInformation
                     content = original
@@ -133,6 +139,7 @@ module ISM::Integrity
 
             current = previous.empty? ? 0_u64 : previous.partition(' ').first.to_u64
             record = Manifest.new
+            record.protections = history
             record.format = Default::Format
             record.package = package
             record.generation = (current + 1_u64).to_s

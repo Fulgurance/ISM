@@ -18,7 +18,7 @@ module ISM::Integrity::Default
     Retired = "retired"
     Evidence = "Integrity.inf"
     Signature = "Integrity.sig"
-    Format = "ISM-Installation-2"
+    Format = "ISM-Installation-3"
     Missing = "Absent"
     Invalid = "Invalid or missing installation evidence for %s"
     Unsafe = "Unsafe integrity path %s"
@@ -61,8 +61,7 @@ module ISM::Integrity::Default
 
     # The host administrator enables manager-side image preparation independently
     # of any installer, target or inherited process environment.
-    ImagePolicy = "/etc/ism/DependencyImages.inf"
-    ImageEnabled = "ENABLED\n    true"
+    ImageUnavailable = "    Dependency images unavailable on this host (Automatic)"
     ImageCache = "DependencyImages"
     ImageIdentity = "Identity"
     ImageFile = "Data.erofs"

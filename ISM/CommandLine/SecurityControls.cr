@@ -1,0 +1,427 @@
+class ISM::CommandLine
+    alias Rules = Core::Security::Policy
+    alias Labels = Core::Security::Policy::Default
+    alias SecurityAction = ISM::Option::Security
+    alias PaintPolicy = Core::Colour::Default
+
+    private def policyIndex(name)
+        Labels::Names.index { |key| key.downcase == name.downcase } || raise ArgumentError.new(Labels::Unknown)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def policySettings(scope, current = false)
+        case scope.downcase
+        when Labels::Host
+            @settings
+        when Labels::Target
+            target = TargetRegistry.root
+
+            if target == "/"
+                raise ArgumentError.new(Settings::Default::ErrorChrootPathNotSetText)
+            end
+
+            if fields = pendingSettings(target: target)
+                if current
+                    return Settings.fromData(content: fields[TargetDefaults::Baseline], source: TargetDefaults::Draft)
+                end
+
+                return readDraft(fields: fields)
+            end
+
+            currentTargetSettings
+        else
+            raise ArgumentError.new(Labels::Scope)
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def policyRow(label, value, colour = PaintPolicy::White)
+        Core::Interface.field(label: label, value: value, colour: colour, span: Labels::Width)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def policyDetail(index)
+        Core::Display.heading(text: Labels::Labels[index])
+        policyRow(label: Labels::Identifier, value: Labels::Names[index], colour: PaintPolicy::Purple)
+        policyRow(label: Labels::DefaultLabel, value: Rules.values(settings: Settings.new)[index])
+        policyRow(label: Labels::HostLabel, value: Rules.values(settings: @settings)[index])
+
+        if TargetRegistry.root != "/"
+            active = Rules.values(settings: policySettings(scope: Labels::Target, current: true))[index]
+            wanted = Rules.values(settings: policySettings(scope: Labels::Target))[index]
+
+            policyRow(label: Labels::TargetLabel, value: active)
+
+            if wanted != active
+                policyRow(label: Labels::Requested, value: wanted, colour: PaintPolicy::Amber)
+            end
+        end
+
+        puts
+        Core::Interface.paragraph(text: Labels::Descriptions[index])
+
+        if index < 3
+            Core::Interface.paragraph(text: Labels::Foundation)
+        else
+            Core::Display.heading(text: Labels::WhenDisabled)
+            Core::Interface.paragraph(text: Labels::Effects[index - 3])
+        end
+
+        puts
+        hint = case index
+               when 2 then Labels::Verify
+               when 5 then Labels::Audit
+               else Labels::Manual
+               end
+
+        puts Core::Interface.hint(text: hint)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def policyView(settings, host, snapshot = false)
+        values = Rules.values(settings: settings)
+
+        if !settings.securityProfile.empty?
+            policyRow(label: Labels::Profile, value: settings.securityProfile, colour: PaintPolicy::Purple)
+        end
+
+        unless snapshot
+            puts Labels::Table
+        end
+
+        values.each_with_index do |state, i|
+            if snapshot
+                policyRow(label: Labels::Labels[i], value: state)
+                next
+            end
+
+            effective = if state == Labels::Off
+                            Labels::Off
+                        elsif !host
+                            Labels::Activation
+                        elsif i.in?(3, 4)
+                            Integrity.imageAvailable? ? Labels::Preflight : Labels::Unavailable
+                        elsif i == 5 && state == Labels::Auto
+                            Labels::ByCatalogue
+                        else
+                            Labels::Enabled
+                        end
+            colour = case effective
+                     when Labels::Enabled then PaintPolicy::Green
+                     when Labels::Off, Labels::Unavailable then PaintPolicy::SoftRed
+                     else PaintPolicy::Amber
+                     end
+
+            puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{state.ljust(16)}#{effective.colorize(colour)}"
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def securityOverview(scope)
+        if scope && !{Labels::Host, Labels::Target}.includes?(scope.downcase)
+            return policyDetail(index: policyIndex(name: scope))
+        end
+
+        if !scope || scope.downcase == Labels::Host
+            Core::Display.heading(text: Labels::HostTitle)
+            policyView(settings: @settings, host: true)
+        end
+
+        if scope.try(&.downcase) == Labels::Target || (!scope && TargetRegistry.root != "/")
+            current = policySettings(scope: Labels::Target, current: true)
+            requested = policySettings(scope: Labels::Target)
+
+            Core::Display.heading(text: Labels::TargetTitle)
+            policyRow(label: Labels::TargetLabel, value: Core::Display.safe(text: TargetRegistry.root), colour: PaintPolicy::Purple)
+            policyView(settings: current, host: false)
+            securityChanges(before: current, after: requested, host: false, pending: true)
+        end
+
+        puts
+        puts Core::Interface.hint(text: Labels::Inspection)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def securityChanges(before, after, host, pending = false)
+        previous = Rules.values(settings: before)
+        values = Rules.values(settings: after)
+        changed = values.each_index.select { |i| previous[i] != values[i] }.to_a
+
+        if changed.empty? && before.securityProfile == after.securityProfile
+            return false
+        end
+
+        Core::Display.heading(text: pending ? Labels::PendingTitle : (host ? Labels::HostTitle : Labels::TargetTitle))
+
+        unless after.securityProfile.empty?
+            policyRow(label: Labels::Profile, value: after.securityProfile, colour: PaintPolicy::Purple)
+        else
+            if !before.securityProfile.empty?
+                policyRow(label: Labels::Profile, value: Labels::NoProfile)
+            end
+        end
+
+        unless changed.empty?
+            puts Labels::Changes
+        end
+
+        changed.each do |i|
+            colour = values[i] == Labels::Off ? PaintPolicy::SoftRed : PaintPolicy::Amber
+
+            puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{previous[i].ljust(13)}→  #{values[i].colorize(colour)}"
+        end
+
+        changed.each do |i|
+            if i == 4 && changed.includes?(3) && values[i] == values[3]
+                next
+            end
+
+            if values[i] == Labels::Off
+                puts "    #{Labels::Effects[i - 3].colorize(PaintPolicy::Amber)}"
+            elsif previous[i] == Labels::Required
+                puts (Labels::Reduced % Labels::Labels[i]).colorize(PaintPolicy::Amber)
+            end
+        end
+
+        unless host
+            puts Labels::Future
+            policyRow(label: Labels::HostChecks, value: @settings.vulnerabilityChecks)
+            policyRow(label: Labels::HostImages, value: @settings.dependencyImages)
+        end
+
+        true
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def securitySummary
+        scopes = [Labels::Host]
+
+        if TargetRegistry.root != "/" && targetMounted? && !TargetRegistry.pending
+            scopes << Labels::Target
+        end
+
+        scopes.each do |scope|
+            settings = policySettings(scope: scope)
+            defaults = Rules.values(settings: Settings.new)
+            values = Rules.values(settings: settings)
+
+            if defaults == values && settings.securityProfile.empty?
+                next
+            end
+
+            Core::Display.heading(text: scope == Labels::Host ? Labels::HostTitle : Labels::TargetTitle)
+
+            unless settings.securityProfile.empty?
+                policyRow(label: Labels::Profile, value: settings.securityProfile, colour: PaintPolicy::Purple)
+            end
+
+            values.each_with_index do |state, i|
+                if state != defaults[i]
+                    policyRow(label: Labels::Labels[i], value: state, colour: {Labels::Off, Labels::Unavailable}.includes?(state) ? PaintPolicy::SoftRed : PaintPolicy::Green)
+                end
+            end
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def editPolicy(settings, index, value)
+        state = Labels::States.find { |entry| entry.downcase == value.downcase } || raise ArgumentError.new(Labels::State)
+
+        case index
+        when 3
+            settings.dependencyImages = state
+            settings.dmVerity = state
+        when 4
+            settings.dmVerity = state
+        when 5
+            settings.vulnerabilityChecks = state
+        else
+            raise ArgumentError.new(Labels::Foundation)
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def snapshot(name)
+        unless Integrity.profiles.includes?(name)
+            raise ArgumentError.new(Labels::Missing)
+        end
+
+        content = Integrity.profileFile(name: name)
+        settings = Settings.new
+        seen = Set(Int32).new
+
+        content.lines.each do |line|
+            key, delimiter, value = line.partition(": ")
+            i = policyIndex(name: key)
+
+            unless !delimiter.empty? && seen.add?(i)
+                raise ArgumentError.new(Labels::Invalid)
+            end
+
+            case i
+            when 3 then settings.dependencyImages = value
+            when 4 then settings.dmVerity = value
+            when 5 then settings.vulnerabilityChecks = value
+            else raise ArgumentError.new(Labels::Foundation)
+            end
+        end
+
+        if seen.empty?
+            raise ArgumentError.new(Labels::Invalid)
+        end
+
+        settings.securityProfile = name
+
+        Rules.validate(settings: settings)
+        settings
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def confirmPolicy(text)
+        Storage::View.ask(text: text, warning: true)
+        accepted = getUserAgreement
+
+        puts
+        accepted
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def policyProfiles(option)
+        names = Integrity.profiles
+
+        if option.is_a?(SecurityAction::Profile::List)
+            Core::Display.heading(text: Labels::Profiles)
+
+            if names.empty?
+                puts Labels::None
+            end
+
+            names.each { |item| puts "    #{item.colorize(PaintPolicy::Purple)}" }
+            return
+        end
+
+        name = Integrity.profileName(name: ARGV[3])
+
+        case option
+        when SecurityAction::Profile::Save
+            settings = policySettings(scope: ARGV[4])
+            values = Rules.values(settings: settings)
+            content = (3..5).map { |i| "#{Labels::Names[i]}: #{values[i]}\n" }.join
+
+            if names.includes?(name)
+                if Integrity.profileFile(name: name) == content
+                    puts Labels::Same
+                    return
+                end
+
+                unless confirmPolicy(text: Labels::Replace)
+                    return
+                end
+            end
+
+            Integrity.profileFile(name: name, content: content)
+            puts Labels::Saved
+        when SecurityAction::Profile::Show
+            Core::Display.heading(text: Labels::Profiles)
+            policyView(settings: snapshot(name: name), host: false, snapshot: true)
+        when SecurityAction::Profile::Delete
+            unless names.includes?(name)
+                raise ArgumentError.new(Labels::Missing)
+            end
+
+            if confirmPolicy(text: Labels::Delete)
+                Integrity.profileFile(name: name, delete: true)
+                puts Labels::Removed
+            end
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def policyEdit(option)
+        apply = option.is_a?(SecurityAction::Profile::Apply)
+        scope = apply ? ARGV.last : ARGV[2]
+        host = scope.downcase == Labels::Host
+        before = policySettings(scope: scope)
+        after = Settings.fromData(content: before.toData, source: Labels::Changes)
+
+        if apply || (option.is_a?(SecurityAction::Reset) && ARGV.size == 3)
+            selection = apply ? snapshot(name: Integrity.profileName(name: ARGV[3])) : Settings.new
+            after.securityProfile = selection.securityProfile
+            after.dependencyImages = selection.dependencyImages
+            after.dmVerity = selection.dmVerity
+            after.vulnerabilityChecks = selection.vulnerabilityChecks
+        else
+            index = policyIndex(name: ARGV[3])
+            state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]
+
+            editPolicy(settings: after, index: index, value: state)
+
+            if !after.securityProfile.empty? && Rules.values(settings: before) != Rules.values(settings: after)
+                after.securityProfile = after.securityProfile.rchop(Labels::Custom) + Labels::Custom
+            end
+        end
+
+        Rules.validate(settings: after)
+
+        unless securityChanges(before: before, after: after, host: host)
+            puts Labels::Same
+            return
+        end
+
+        if host
+            if confirmPolicy(text: Labels::HostQuestion)
+                after.storeProtections
+                @settings = after
+
+                puts Labels::Updated
+            end
+        else
+            @requestedConfiguration = after
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def manageSecurity(option)
+        case option
+        when SecurityAction::Show
+            securityOverview(scope: ARGV[2]?)
+        when SecurityAction::History
+            installedTargets(names: ARGV[2..]).each do |item|
+                Core::Display.heading(text: Labels::History)
+                Core::Notification::CatalogueDisplay.title(software: item)
+                policyRow(label: Labels::Generation, value: item.installationGeneration)
+                policyRow(label: Labels::Record, value: Labels::Verified, colour: PaintPolicy::Green)
+
+                if item.protectionHistory.empty?
+                    puts Labels::Unrecorded
+                else
+                    item.protectionHistory.split(Labels::Separator).each_with_index do |state, i|
+                        policyRow(label: Labels::Labels[i], value: state, colour: {Labels::Off, Labels::Unavailable}.includes?(state) ? PaintPolicy::SoftRed : PaintPolicy::Green)
+                    end
+                end
+            end
+        when SecurityAction::Set, SecurityAction::Reset, SecurityAction::Profile::Apply
+            policyEdit(option: option)
+        else
+            policyProfiles(option: option)
+        end
+    rescue error : ArgumentError
+        Core::Notification.error(message: error.message.to_s, error: nil)
+        exitProgram(code: Core::ExitCode::InvalidSetting)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+end

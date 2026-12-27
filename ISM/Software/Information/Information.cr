@@ -13,6 +13,11 @@ module ISM
             property website : String
             property builtExcludedDependencies = Array(String).new
             property appliedMap : String? = nil
+            @[ISM::Core::Data::Ignore]
+            property protectionHistory = String.new
+            @[ISM::Core::Data::Ignore]
+            property installationGeneration = String.new
+            @[ISM::Core::Data::Ignore]
             property authenticatedMap = String.new
             property installedRecord = false
             property builtAdditionalDependencies = Array(String).new

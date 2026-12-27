@@ -1,0 +1,77 @@
+module ISM::Core::Security::Policy::Default
+    Host = "host"
+    Target = "target"
+    Required = "Required"
+    Auto = "Automatic"
+    Off = "Disabled"
+    States = [Required, Auto, Off]
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks"]
+    Fields = %w(dependencyImages dmVerity vulnerabilityChecks securityProfile)
+    Descriptions = [
+        "Verifies the signed checksum and downloaded source before extraction.",
+        "Signs the installed inventory and the recorded build protections.",
+        "Authenticates installation records and checks selected build inputs. Full file verification is a separate operation.",
+        "Prepares read-only images of verified build dependencies. Requires dm-verity, EROFS and additional disk space.",
+        "Checks image blocks against a verified hash tree when they are read. This protection accompanies dependency images.",
+        "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
+    ]
+    Effects = ["Image preparation is skipped. Signed records remain in use.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available."]
+    Directory = "/etc/ism/security/profiles"
+    Extension = ".inf"
+    Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
+    Invalid = "Invalid security policy or profile"
+    Missing = "Security profile not found"
+    Unknown = "Unknown protection. Run ism security show to list protections."
+    Scope = "Choose host or target"
+    State = "Choose Required, Automatic or Disabled"
+    Foundation = "This protection is mandatory"
+    Conflict = "Dependency images require dm-verity. Change DependencyImages to adjust both."
+    UsePolicy = "Use ism security set to disable automatic vulnerability checks."
+    Cancelled = "    Pending changes cleared"
+    Same = "    No changes needed"
+    HostQuestion = "Apply this change to the host now?"
+    Replace = "Replace this saved profile?"
+    Delete = "Delete this saved profile?"
+    Updated = "    Host security updated"
+    Saved = "    Snapshot saved"
+    Removed = "    Snapshot deleted"
+    Identifier = "Identifier"
+    DefaultLabel = "Default"
+    HostLabel = "Host"
+    TargetLabel = "Target"
+    Requested = "Requested"
+    WhenDisabled = "When disabled"
+    Profile = "Profile"
+    Activation = "At activation"
+    Preflight = "At preflight"
+    ByCatalogue = "Per catalogue"
+    NoProfile = "None"
+    Generation = "Generation"
+    Record = "Installation record"
+    Verified = "Verified"
+    Reduced = "    %s may be skipped when unavailable"
+    Width = 25
+    Separator = "|"
+    PendingTitle = "Pending security changes"
+    HostChecks = "Host advisory checks"
+    HostImages = "Host dependency images"
+    HostTitle = "Host security"
+    TargetTitle = "Target security"
+    Profiles = "Security profiles"
+    History = "Installation security"
+    Table = "    Protection               Policy          Effective"
+    Changes = "    Protection               Current         Requested"
+    None = "    No saved profiles"
+    NoAdvisories = "    Advisory catalogues unavailable for %d packages (Automatic)"
+    Unavailable = "Unavailable"
+    Enabled = "Enabled"
+    Skipped = "Not applicable"
+    Unrecorded = "Not recorded"
+    Custom = " (customised)"
+    Inspection = "    Run ism security show dependencyimages to see policy details."
+    Audit = "    Run ism security audit to check installed software."
+    Verify = "    Run ism security verify to check all installed files."
+    Manual = "    Run ism security show host to see all protections."
+    Future = "    The host policy governs this installation."
+end

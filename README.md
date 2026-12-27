@@ -89,7 +89,7 @@ The first command saves a choice. The second shows the pending change. The third
 | **[Plan](#the-system-plan)** | The difference between your selections and the last applied configuration | Review a request to enable Btrfs and apply it. |
 | **[Software](#individual-software)** | A package you can install, configure or update directly | Install Firefox or rebuild a particular version of GCC. |
 
-[Build checkpoints](#build-checkpoints) · [Security policy](#decide-how-to-handle-vulnerabilities) · [Unified configuration](#unified-configuration) · [Kernel settings](#build-the-kernel-your-software-needs) · [Maintenance](#maintain-the-system)
+[Build checkpoints](#build-checkpoints) · [Security profiles](#choose-security-protections) · [Advisories](#decide-how-to-handle-vulnerabilities) · [Unified configuration](#unified-configuration) · [Kernel settings](#build-the-kernel-your-software-needs) · [Maintenance](#maintain-the-system)
 
 ## What ISM manages centrally
 
@@ -527,13 +527,63 @@ These controls apply at different stages. A successful check in one stage does n
 | Configuration | ISM validates staged setting requests, tracks ownership, preserves administrator choices and checks for concurrent edits. Configuration history supports review. |
 | Recovery and diagnostics | Build checkpoints record completed work. Task recovery and diagnostic logs help locate failures. A checkpoint cannot undo publication or recover an erased disk. |
 
+### Choose security protections
+
+Run `ism security show` for an overview. Ask about a protection by name to read its description, default, host policy, target value and any pending change. No destination argument is needed for details.
+
+```sh
+ism security show dependencyimages
+ism security show vulnerabilitychecks
+ism security show host
+ism security show target
+```
+
+![Policy descriptions and a pending target change in a test VM](Documentation/README/SecurityPolicies.gif)
+
+**Minimal defaults** keep dependency resolution and advisory-aware version selection active without requiring image tools on the live system.
+
+| Protection | Default | Behaviour |
+| --- | --- | --- |
+| SourceAuthentication | Required | Check signed source checksums before extraction. |
+| InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
+| IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
+| DependencyImages | Disabled | Prepare verified images when requested. Changing this setting also sets dm-verity. |
+| DmVerity | Disabled | Protect prepared images. ISM rejects incompatible combinations. |
+| VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
+
+The first three protections are mandatory. For configurable protections, `required` stops the operation if a prerequisite is missing. `automatic` allows missing prerequisites during discovery. A failed integrity check still stops the operation. `disabled` skips the optional protection. Requiring vulnerability checks needs a valid, unexpired SHA-512 pin in the host's `AdvisoryTrust.inf` and matching advisory data for every assessed package. The severity and response settings below control how ISM handles findings.
+
+**Host changes** take effect after confirmation. **Target changes** are saved for the selected root. Review the current and requested values in the plan. The installation runs under the host policy. The target uses its own settings when it runs ISM.
+
+```sh
+ism security set host dependencyimages automatic
+ism security profile save Workstation host
+ism security profile list
+ism security profile show Workstation
+ism security profile apply Workstation target
+ism security set target vulnerabilitychecks required
+ism plan show
+ism plan resolve
+```
+
+A profile copies protection settings only. It excludes keys, advisory pins and general system settings. Saving the target includes pending choices. Profiles are stored under `/etc/ism/security/profiles/`. Replacing or deleting one leaves applied snapshots intact. Omitted protections inherit defaults.
+
+```sh
+ism security reset target vulnerabilitychecks
+ism security reset target
+ism security profile delete Workstation
+ism security history Bash
+```
+
+History reads the currently accepted signed generation. It describes the conditions recorded for that installation. It cannot establish that earlier builds were isolated or that all advisories were available. A later policy change does not rewrite previous evidence.
+
 ### Verify installed software
 
 Run `ism security verify` to check every installed package or `ism security -v NAME` to check one. A failed check leaves the installed files untouched. Review the reported paths and the session log before reinstalling. Administrator edits to tracked configuration files can also appear here. Use `ism security audit` separately for known vulnerabilities.
 
 ISM signs each `Integrity.inf` inventory with Ed25519 using OpenSSL 3. The signature covers the digest of `Information.inf`, file contents, symbolic link targets, hard-link groups, owners, groups, modes and readable persistent extended attributes, including ACLs, capabilities and SELinux labels where present. ISM keeps original configuration defaults and security maps in protected storage and verifies their digests against the signed inventory. The host keeps the temporary bootstrap key outside the target. After verification, ISM signs the records with a separate installation key. Keep the root-only state under `/var/lib/ism-integrity` with its installation when backing up the system.
 
-The `ISM-Installation-2` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
+The `ISM-Installation-3` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
 
 Build resources normally come from standard tool, library and header directories. An exceptional file or directory belongs in the consuming package’s `Information.inf`. For example, a package with a declared `Examples` option and an active dependency on the provider could request the following.
 
@@ -548,20 +598,19 @@ Omit `option` for an unconditional request. Use literal paths without wildcards.
 
 #### Verified dependency images
 
-To test image preparation in a disposable VM, create the following root-owned file on the machine running ISM at `/etc/ism/DependencyImages.inf`. Only root may write the file or its parent directories.
+To require image preparation on the machine running ISM, use the command below.
 
-```text
-ENABLED
-    true
+```sh
+ism security set host dependencyimages required
 ```
 
 The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `losetup`, `readelf`, `mount`, `umount`, `df` and `uname`. Its kernel must support loop devices, dm-verity, EROFS with Zstandard, OverlayFS and private mount namespaces. Install these on the host before resolving the plan. Adding a port to the target alone cannot supply a missing host tool.
 
-With this file present, ISM checks host tools during installer analysis. At preparation time it checks live dependency resources against the signed inventory, selects runtime libraries from indirect dependencies and prepares read-only EROFS images with Zstandard level 3. Each target has a separate cache identity. ISM verifies the signed manifest and hash tree before reuse. A damaged image or changed input stops preparation. A lost cache key invalidates disposable images. Keep the installation signing identity intact.
+With image preparation enabled, ISM checks host tools during installer analysis. At preparation time it checks live dependency resources against the signed inventory, selects runtime libraries from indirect dependencies and prepares read-only EROFS images with Zstandard level 3. Each target has a separate cache identity. ISM verifies the signed manifest and hash tree before reuse. A damaged image or changed input stops preparation. A lost cache key invalidates disposable images. Keep the installation signing identity intact.
 
 The manager combines images with read-only OverlayFS and groups large selections to stay within 400 layers. Active mappings stay pinned during the transaction. ISM evicts the least recently used inactive images first, targeting a 15% cache limit and 10% free space.
 
-This stage prepares and verifies a private view in the installation manager. The ordinary installer process still uses its existing build environment. Enforcing that view as the only compiler input requires the separate build isolation stage. Without the host file, ordinary installation continues with the existing integrity checks.
+This stage prepares and verifies a private view in the installation manager. The ordinary installer process still uses its existing build environment. Enforcing that view as the only compiler input requires the separate build isolation stage. Automatic mode skips preparation if host tools or the mount namespace interface are missing. Kernel, mapping or mount failures during setup stop preparation.
 
 Start with a fresh installation database. Unsigned records from older builds cannot be verified. The generation check depends on the protected local state. Restoring that state together with the entire filesystem can also restore an earlier generation.
 
@@ -587,7 +636,7 @@ This example uses the test catalogue. Run `ism software Python showvulnerabiliti
 | `interactive` | ISM asks whether to continue. Declining stops the whole plan. Without an interactive terminal, ISM refuses the plan. |
 | `strict` | ISM refuses the plan before compilation. |
 | `permissive` | ISM warns and allows the plan to continue. |
-| `disabled` | ISM skips the advisory check. |
+
 
 For example, to block unresolved high and critical findings on the system, use the following settings.
 

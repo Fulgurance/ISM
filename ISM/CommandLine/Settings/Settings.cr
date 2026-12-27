@@ -3,12 +3,17 @@ module ISM
         class Settings
 
             include ISM::Core::Data::Exportable
+            alias Controls = ISM::Core::Security::Policy::Default
 
             #Generic parameters
             getter    rootPath : String
             getter    defaultMirror : String
             getter    securityPolicy : String
             getter    securitySeverity : String
+            property dependencyImages : String
+            property dmVerity : String
+            property vulnerabilityChecks : String
+            property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
             getter    autoDeployServices : Bool
@@ -57,6 +62,10 @@ module ISM
                             @defaultMirror = Default::DefaultMirror,
                             @securityPolicy = Default::SecurityPolicy,
                             @securitySeverity = Default::SecuritySeverity,
+                            @dependencyImages = Controls::Off,
+                            @dmVerity = Controls::Off,
+                            @vulnerabilityChecks = Controls::Auto,
+                            @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
                             @autoDeployServices = Default::AutoDeployServices,
@@ -176,6 +185,8 @@ module ISM
                     raise ArgumentError.new(Default::ErrorBuildJobsInvalidValueAdviceText)
                 end
 
+                Core::Security::Policy.validate(settings: settings)
+
                 return settings
 
                 rescue exception
@@ -191,6 +202,10 @@ module ISM
                                         defaultMirror : String,
                                         securityPolicy : String,
                                         securitySeverity : String,
+                                        dependencyImages : String,
+                                        dmVerity : String,
+                                        vulnerabilityChecks : String,
+                                        securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
                                         autoDeployServices : Bool,
@@ -226,6 +241,10 @@ module ISM
                             defaultMirror: defaultMirror,
                             securityPolicy: securityPolicy,
                             securitySeverity: securitySeverity,
+                            dependencyImages: dependencyImages,
+                            dmVerity: dmVerity,
+                            vulnerabilityChecks: vulnerabilityChecks,
+                            securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
                             autoDeployServices: autoDeployServices,
@@ -270,6 +289,13 @@ module ISM
                                       message: ISM::Error::Default::WriteConfigurationFileFailure % path)
             end
 
+            def storeProtections
+                Core::Security::Policy.validate(settings: self)
+                writeSystemConfiguration
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             private def writeSystemConfiguration
                 self.class.writeConfiguration(  #File path
                                                 self.class.filePath,
@@ -279,6 +305,10 @@ module ISM
                                                 @defaultMirror,
                                                 @securityPolicy,
                                                 @securitySeverity,
+                                                @dependencyImages,
+                                                @dmVerity,
+                                                @vulnerabilityChecks,
+                                                @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
                                                 @autoDeployServices,
@@ -317,6 +347,10 @@ module ISM
             private def writeChrootConfiguration(   defaultMirror = chrootConfiguration.defaultMirror,
                                             securityPolicy = chrootConfiguration.securityPolicy,
                                             securitySeverity = chrootConfiguration.securitySeverity,
+                                            dependencyImages = chrootConfiguration.dependencyImages,
+                                            dmVerity = chrootConfiguration.dmVerity,
+                                            vulnerabilityChecks = chrootConfiguration.vulnerabilityChecks,
+                                            securityProfile = chrootConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = chrootConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = chrootConfiguration.autoBuildKernel,
                                             autoDeployServices = chrootConfiguration.autoDeployServices,
@@ -351,6 +385,10 @@ module ISM
                                                 defaultMirror,
                                                 securityPolicy,
                                                 securitySeverity,
+                                                dependencyImages,
+                                                dmVerity,
+                                                vulnerabilityChecks,
+                                                securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,
                                                 autoDeployServices,
@@ -951,6 +989,11 @@ module ISM
 
                 selectedPolicy = policy || target.securityPolicy
                 selectedSeverity = severity || target.securitySeverity
+
+                if policy == Core::Security::Assessment::Default::Disabled
+                    raise ArgumentError.new(Controls::UsePolicy)
+                end
+
                 validateSecurity(policy: selectedPolicy, severity: selectedSeverity)
 
                 if chroot

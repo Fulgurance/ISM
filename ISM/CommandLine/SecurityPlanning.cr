@@ -5,7 +5,7 @@ module ISM
             @planningSoftware = true
             @securityAssessment = nil
             @securityVersions.clear
-            if @settings.targetSecuritySettings.securityPolicy == Core::Security::Assessment::Default::Disabled
+            if @settings.vulnerabilityChecks == Core::Security::Policy::Default::Off
                 return
             end
 
@@ -126,6 +126,12 @@ module ISM
                 end
             end
 
+            unless review.unavailable.empty?
+                message = Core::Security::Policy::Default::NoAdvisories % review.unavailable.size
+
+                puts message.colorize(Core::Colour::Default::Amber)
+            end
+
             unless warned
                 return
             end
@@ -190,7 +196,7 @@ module ISM
 
             review = nil
 
-            if @settings.targetSecuritySettings.securityPolicy != Core::Security::Assessment::Default::Disabled
+            if @settings.vulnerabilityChecks != Core::Security::Policy::Default::Off
                 review = Core::Security::Assessment.new(settings: @settings)
             end
 

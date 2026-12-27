@@ -17,6 +17,8 @@ module ISM
 
       if fields
         showTargetSummary(target: target, fields: fields)
+      else
+        securitySummary
       end
 
       @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, changedBuilds: changed.size, summary: !!fields, pendingTarget: !!fields)
@@ -203,6 +205,10 @@ module ISM
         statuses = getInstallationSoftwareStatuses(softwares: plan)
 
         Core::Notification.softwareList(neededSoftwares: plan, installationStatuses: statuses)
+      end
+
+      unless targetReview || @resolutionDraft
+        securitySummary
       end
 
       if targetReview

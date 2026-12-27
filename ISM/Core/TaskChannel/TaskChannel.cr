@@ -1,9 +1,10 @@
 module ISM::Core
-    # Only operation codes cross this channel. The parent selects the package and paths.
+    # The task sends operation codes. Preparation returns a bounded policy record. The parent selects the package and paths.
     class TaskChannel
 
         Descriptor = "ISM_TASK_CONTROL_FD"
         Accepted = 0_u8
+        property protections = String.new
 
         def initialize(@socket : UNIXSocket)
 
@@ -26,8 +27,14 @@ module ISM::Core
 
         def request(operation : Operation)
             @socket.write_byte(operation.value)
+
             unless @socket.read_byte == Accepted
                 raise IO::Error.new("Installation manager rejected #{operation}")
+            end
+
+            if operation.prepare?
+                length = @socket.read_byte || raise IO::EOFError.new
+                @protections = @socket.read_string(length.to_i)
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -60,6 +67,11 @@ module ISM::Core
             end
             yield operation, index
             @socket.write_byte(Accepted)
+
+            if operation.prepare?
+                @socket.write_byte(@protections.bytesize.to_u8)
+                @socket.print(@protections)
+            end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

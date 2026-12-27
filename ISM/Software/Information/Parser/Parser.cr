@@ -414,6 +414,8 @@ module ISM
 
                     if evidence
                         information.authenticatedMap = evidence.securityMap
+                        information.protectionHistory = evidence.protections
+                        information.installationGeneration = evidence.generation
                     end
 
                     information.installedRecord = installed

@@ -68,7 +68,7 @@ module ISM
 
         private def regenerateHeaders(provider : Software::Information)
             verifyAllowed(provider)
-            if @settings.targetSecuritySettings.securityPolicy != Core::Security::Assessment::Default::Disabled
+            if @settings.vulnerabilityChecks != Core::Security::Policy::Default::Off
                 review = Core::Security::Assessment.new(@settings)
 
                 if review.exposed(provider, installed: true)

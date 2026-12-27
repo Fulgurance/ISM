@@ -41,7 +41,7 @@ module ISM
                 raise ArgumentError.new(TargetDefaults::Edited)
             end
 
-            settings.validateSecurity(policy: settings.securityPolicy, severity: settings.securitySeverity)
+            Core::Security::Policy.validate(settings: settings)
             settings
         rescue failure
             ISM::Error.propagate(failure)
@@ -68,6 +68,7 @@ module ISM
 
             if baseline == body
                 TargetRegistry.remove(target: target, name: TargetDefaults::Draft)
+                puts Core::Security::Policy::Default::Cancelled
                 return
             end
 
@@ -97,12 +98,64 @@ module ISM
             end
 
             lines.each do |line|
+                if Core::Security::Policy::Default::Fields.includes?(line.strip.partition(':').first)
+                    next
+                end
+
                 unless baseline.includes?(line)
                     label, _, value = line.strip.partition(':')
                     span = summary ? Component::Registry::Default::PlanWidth : Core::Interface::Default::LabelWidth
                     colour = resolving ? Core::Colour::Default::Amber : Core::Colour::Default::Green
 
                     Core::Interface.field(label: label.underscore.tr("_", " ").capitalize, value: Storage::View.safe(value: value.strip), colour: colour, span: span)
+                end
+            end
+
+            before = Settings.fromData(content: fields[TargetDefaults::Baseline], source: TargetDefaults::Draft)
+
+            unless securityChanges(before: before, after: readDraft(fields: fields), host: false)
+                securitySummary
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        # A manually registered disk may have a root-owned, empty filesystem.
+        # Bootstrap roots already writable by the service use the ordinary path.
+        private def prepareSettingsDirectory(target, directory)
+            if File.info?(path: directory, follow_symlinks: false) || File.dirname(target) != TargetDefaults::Parent
+                return
+            end
+
+            unless Storage::Target.protected?(info: File.info(path: target, follow_symlinks: false)) &&
+                   Storage::Target.protected?(info: File.info(path: TargetDefaults::Parent, follow_symlinks: false)) &&
+                   TargetRegistry.read(target: target, name: TargetDefaults::ActiveFile).try(&.has_key?("/"))
+                return
+            end
+
+            runtime = File.dirname(directory)
+            parent = File.dirname(runtime)
+            service = Core::Security::Default::Id
+
+            Core::Security.runAsSuperUser(propagate: true) do
+                TargetRegistry.verify(target: target)
+
+                [parent, runtime, directory].each do |path|
+                    if info = File.info?(path: path, follow_symlinks: false)
+                        if info.directory? && info.owner_id == service.to_s
+                            break
+                        end
+
+                        unless Storage::Target.protected?(info: info)
+                            raise ArgumentError.new(TargetDefaults::Unsafe)
+                        end
+                    else
+                        Dir.mkdir(path: path, mode: TargetDefaults::Mode.to_i)
+
+                        if path == directory
+                            File.chown(path: path, uid: service, gid: service, follow_symlinks: false)
+                        end
+                    end
                 end
             end
         rescue failure
@@ -119,6 +172,7 @@ module ISM
             directory = File.join(target, Path::SettingsDirectory).rstrip('/')
             path = File.join(directory, Filename::Settings)
 
+            prepareSettingsDirectory(target: target, directory: directory)
             ensureTargetDirectory(path: directory)
 
             unless File.realpath(directory) == directory && (!File.exists?(path) || File.realpath(path) == path)
@@ -416,6 +470,10 @@ module ISM
                 Core::Interface.field(label: Component::Registry::Default::PlanPorts, value: Component::Registry::Default::PortCount % count, colour: Core::Colour::Default::Green, span: span)
             end
 
+            unless fields
+                securitySummary
+            end
+
             if proposal
                 Storage::View.planSummary(fields: proposal, span: span)
             end
@@ -424,7 +482,15 @@ module ISM
         end
 
         private def showPendingChanges(fields, count)
-            if fields || count > 0
+            other = fields.try do |record|
+                baseline = record[TargetDefaults::Baseline].lines
+
+                readDraft(fields: record).toData.lines.any? do |line|
+                    !baseline.includes?(line) && !Core::Security::Policy::Default::Fields.includes?(line.strip.partition(':').first)
+                end
+            end
+
+            if other || count > 0
                 Core::Display.heading(text: TargetDefaults::PendingChanges)
             end
 
@@ -530,6 +596,11 @@ module ISM
 
         private def showTargetReview(review)
             showPendingChanges(fields: review[:fields], count: review[:count])
+
+            unless review[:fields]
+                securitySummary
+            end
+
             Storage::Transaction.review(target: review[:target], disk: review[:disk], layout: review[:layout])
         rescue failure
             ISM::Error.propagate(failure)
@@ -600,7 +671,7 @@ module ISM
                     end
                 end
 
-                Storage::View.ask(text: TargetDefaults::ApplySettings)
+                Storage::View.ask(text: TargetDefaults::ApplySettings, warning: true)
 
                 unless getUserAgreement
                     return true

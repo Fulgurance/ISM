@@ -125,7 +125,9 @@ module ISM
                 return nil
             end
 
-            if (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
+            if (option.is_a?(ISM::Option::Security::Show) && count > 1) ||
+               (option.is_a?(ISM::Option::Security::Reset) && count > 2) ||
+               (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
                (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
                (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
@@ -177,11 +179,12 @@ module ISM
             when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::Verify, ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
+                 ISM::Option::Security::History, ISM::Option::Security::Verify, ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Storage::Show, ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
+            when ISM::Option::Security::Show, ISM::Option::Security::Profile::Show, ISM::Option::Security::Profile::List,
+                 ISM::Option::Storage::Show, ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
             when ISM::Option::Security::Keyring::List
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Keyring]
@@ -259,7 +262,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Security::Verify
+            when ISM::Option::Security::History, ISM::Option::Security::Verify
                 Storage::Registry.verify
                 loadConfigurationOwners
                 Integrity.checkInventory(softwares: @installedSoftwares)
@@ -355,7 +358,18 @@ module ISM
             @settings = Settings.loadConfiguration(createMissing: false)
 
             case option
-            when ISM::Option::Storage::Plan, ISM::Option::Settings::SetRootPath
+            when ISM::Option::Security::Set, ISM::Option::Security::Reset, ISM::Option::Security::Profile::Apply
+                scope = option.is_a?(ISM::Option::Security::Profile::Apply) ? ARGV.last : ARGV[2]
+
+                if scope.downcase == Core::Security::Policy::Default::Target
+                    configureTarget(option: option)
+                else
+                    executeOption(option: option)
+                end
+
+                return
+            when ISM::Option::Security::Profile::Delete, ISM::Option::Security::Profile::Save,
+                 ISM::Option::Storage::Plan, ISM::Option::Settings::SetRootPath
                 executeOption(option: option)
                 return
             end
@@ -459,7 +473,8 @@ module ISM
         # Execute the same action used to select resource locks.
         private def executeOption(option : Option)
             # Keep arbitrary build values out of terminal control sequences.
-            if option.is_a?(ISM::Option::Storage::Plan) || option.is_a?(ISM::Option::Storage::Show) || option.is_a?(ISM::Option::Settings::SetRootPath) ||
+            if {ISM::Option::Security::Default::LongText, ISM::Option::Security::Default::ShortText}.includes?(ARGV.first?) ||
+               option.is_a?(ISM::Option::Storage::Plan) || option.is_a?(ISM::Option::Storage::Show) || option.is_a?(ISM::Option::Settings::SetRootPath) ||
                option.is_a?(ISM::Option::Software::ReviewConfiguration) || option.is_a?(ISM::Option::Software::ShowConfigurationHistory) ||
                option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
