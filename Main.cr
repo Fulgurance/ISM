@@ -7,9 +7,9 @@ begin
     if ISM::Core::Security.ranAsSuperUser
         ISM::Core::Notification.ranAsSuperUserError
         Ism.exitProgram(code: ISM::Core::ExitCode::ExecutedAsSuperUser)
-    elsif !ISM::Core::Security.ranAsMemberOfIsmGroup
-        ISM::Core::Notification.notRanAsMemberOfIsmGroupError
-        Ism.exitProgram(code: ISM::Core::ExitCode::MissingIsmGroupMembership)
+    elsif !ISM::Core::Security.ranAsMemberOfAdminGroup
+        ISM::Core::Notification.notRanAsMemberOfAdminGroupError
+        Ism.exitProgram(code: ISM::Core::ExitCode::MissingAdminGroupMembership)
     else
         command = Ism.options.find { |item| item.matches(argument: ARGV.first?.to_s) }.try(&.longText) || ISM::CommandLine::Default::Name
 

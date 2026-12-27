@@ -55,7 +55,7 @@ module ISM
                         end
 
                         showStep(label: Default::Switch, success: process.success?)
-                        process = ISM::Log.run(command: "CRYSTAL_WORKERS=#{Ism.settings.buildJobs} crystal build --release Main.cr -o #{"#{Ism.settings.targetPath}#{Path::BinaryDirectory}#{Filename::IsmBinary}"}",
+                        process = ISM::Log.run(command: "CRYSTAL_WORKERS=#{Ism.hostSettings.buildJobs} crystal build --release Main.cr -o #{"#{Ism.hostSettings.targetPath}#{Path::BinaryDirectory}#{Filename::IsmBinary}"}",
                                                 shell: true,
                                                 chdir: "/#{Path::LibraryDirectory}")
 

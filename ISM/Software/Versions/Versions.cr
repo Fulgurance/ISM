@@ -19,7 +19,7 @@ module ISM
             end
 
             def self.current(port : String, name : String)
-                path = File.join(Ism.settings.targetPath, ISM::Path::SoftwaresDirectory, port, name, Default::Filename)
+                path = File.join(Ism.hostSettings.targetPath, ISM::Path::SoftwaresDirectory, port, name, Default::Filename)
 
                 @@cache[path] ||= read(path)
             rescue ismFailure

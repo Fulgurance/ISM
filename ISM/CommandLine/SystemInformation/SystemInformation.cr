@@ -14,7 +14,7 @@ module ISM
             end
 
             def self.filePath : String
-                return "#{Ism.settings.targetPath}#{Default::SystemInformationFilePath}"
+                return "#{Ism.hostSettings.targetPath}#{Default::SystemInformationFilePath}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

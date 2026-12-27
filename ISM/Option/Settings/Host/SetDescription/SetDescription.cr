@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.systemDescription(forTarget: false)
-                        Ism.settings.setSystemDescription(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemDescription(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.systemDescription(forTarget: false)
+                        Ism.hostSettings.setSystemDescription(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.systemDescription(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

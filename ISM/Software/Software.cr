@@ -2,14 +2,14 @@ module ISM
 
     class Software
 
-        delegate autoBuildKernel, autoDeployServices, to: Ism.settings
+        delegate autoBuildKernel, autoDeployServices, to: Ism.hostSettings
 
         delegate targetPath, toolsPath, sourcesPath, buildJobs, targetTriplet,
-                 systemTarget, systemTargetArchitecture, systemTargetOs, systemTargetAbi,
+                 triplet, architecture, operatingSystem, abi,
                  systemId, systemName, systemFullName, systemRelease, systemVersion, systemVersionId,
                  systemVariant, systemVariantId, systemBuildId, systemCodeName, systemCpeName,
                  systemAnsiColor, systemDescription, systemHomeUrl, systemSupportUrl,
-                 systemBugReportUrl, systemPrivacyPolicyUrl, to: Ism.settings
+                 systemBugReportUrl, systemPrivacyPolicyUrl, to: Ism.hostSettings
 
         delegate handleChroot, to: Ism.targetSystemInformation
 
@@ -59,7 +59,7 @@ module ISM
 
         protected def recordCrossToolchainAsFullyBuilt
             @finishBootstrapSecurityMaps = true
-            @removeCrossToolchain = File.realpath(Ism.settings.targetPath) != "/"
+            @removeCrossToolchain = File.realpath(Ism.hostSettings.targetPath) != "/"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -71,41 +71,41 @@ module ISM
         end
 
         #Special function to improve performance (Internal use only)
-        def workPathNoChroot : String
-            return "#{Ism.settings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
+        def hostWorkspacePath : String
+            return "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
-        def sourcePathNoChroot : String
-            return "#{workPathNoChroot}/#{@mainSourceDirectoryName}"
+        def hostSourcePath : String
+            return "#{hostWorkspacePath}/#{@mainSourceDirectoryName}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
-        def buildPathNoChroot(entry = Default::MainBuildDirectoryEntry) : String
-            return "#{sourcePathNoChroot}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+        def hostBuildPath(entry = Default::MainBuildDirectoryEntry) : String
+            return "#{hostSourcePath}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         #Special function to improve performance (Internal use only)
         def stagingPathNoChroot : String
-            return "#{Ism.settings.targetPath}#{@information.stagingPath}"
+            return "#{Ism.hostSettings.targetPath}#{@information.stagingPath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def workPath : String
-            return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}" : "#{Ism.settings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
+        def workspacePath : String
+            return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}" : "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def sourcePath : String
-            return "#{workPath}/#{@mainSourceDirectoryName}"
+            return "#{workspacePath}/#{@mainSourceDirectoryName}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -117,7 +117,7 @@ module ISM
         end
 
         def stagingPath : String
-            return Ism.targetSystemInformation.handleChroot ? "/#{@information.stagingPath}" : "#{Ism.settings.targetPath}#{@information.stagingPath}"
+            return Ism.targetSystemInformation.handleChroot ? "/#{@information.stagingPath}" : "#{Ism.hostSettings.targetPath}#{@information.stagingPath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -157,15 +157,15 @@ module ISM
         end
 
         def prepareKernelSourcesInstallation
-            staged = File.join(stagingPathNoChroot, Ism.settings.targetPath)
+            staged = File.join(stagingPathNoChroot, Ism.hostSettings.targetPath)
             makeDirectoryNoChroot(File.join(staged, KernelHeaders::Default::SourcesDirectory))
             if Ism.exportsKernelHeaders(@information)
-                KernelHeaders.generate(Ism, "#{workPath}/Sources") do |output|
+                KernelHeaders.generate(Ism, "#{workspacePath}/Sources") do |output|
                     KernelHeaders.stage(output, File.join(staged, KernelHeaders::Default::IncludeDirectory))
                 end
             end
 
-            moveFileNoChroot(path: "#{workPathNoChroot}/Sources",
+            moveFileNoChroot(path: "#{hostWorkspacePath}/Sources",
                              newPath: File.join(staged, KernelHeaders.sourceDirectory(@information)))
 
             rescue exception
@@ -177,7 +177,7 @@ module ISM
         def setupChrootPermissions
             ISM::Core::Notification.setupChrootPermissions
 
-            root = File.realpath(Ism.settings.targetPath)
+            root = File.realpath(Ism.hostSettings.targetPath)
 
             if root == "/"
                 raise ArgumentError.new(Default::ChrootOwnershipRequiresOfflineRoot)
@@ -232,7 +232,7 @@ module ISM
         def prepareChrootNetwork
             ISM::Core::Notification.prepareChrootNetwork
 
-            destination = File.join(Ism.settings.targetPath, "etc/resolv.conf")
+            destination = File.join(Ism.hostSettings.targetPath, "etc/resolv.conf")
             process = Ism.runSystemCommand(executable: "/usr/bin/cp",
                                            arguments: ["--dereference", "/etc/resolv.conf", destination],
                                            error: STDERR)
@@ -246,7 +246,7 @@ module ISM
 
         # Keep successful mounts available to later tasks. Roll back only mounts created here.
         protected def prepareChrootFileSystem
-            mounts = ChrootMounts.new(root: Ism.settings.targetPath)
+            mounts = ChrootMounts.new(root: Ism.hostSettings.targetPath)
             mounts.checkTargets
 
             ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
@@ -293,7 +293,7 @@ module ISM
         private def sourceFile(name)
             file = name == information.archiveName ? Default::SourcesArchiveName : name
 
-            File.join(workPathNoChroot, file)
+            File.join(hostWorkspacePath, file)
         rescue failure
             ISM::Error.propagate(failure)
         end
@@ -310,7 +310,7 @@ module ISM
                 input = Core::Security.runAsSuperUser(propagate: true) { File.open(cache) }
 
                 begin
-                    File.tempfile(Default::InstallationFilePrefix, dir: workPathNoChroot) do |destination|
+                    File.tempfile(Default::InstallationFilePrefix, dir: hostWorkspacePath) do |destination|
                         IO.copy(input, destination)
                         destination.flush
                         File.rename(destination.path, sourceFile(name: name))
@@ -344,7 +344,7 @@ module ISM
                 raise ArgumentError.new(Default::InvalidAddition % file)
             end
 
-            File.join(workPath, selected[file] ? Mirror::Default::Unpacked + file : file)
+            File.join(workspacePath, selected[file] ? Mirror::Default::Unpacked + file : file)
         rescue failure
             ISM::Error.propagate(failure)
         end
@@ -358,21 +358,21 @@ module ISM
                     next
                 end
 
-                unpackDirectory(file: file, destination: File.join(workPathNoChroot, Mirror::Default::Unpacked + file))
+                unpackDirectory(file: file, destination: File.join(hostWorkspacePath, Mirror::Default::Unpacked + file))
             end
         rescue failure
             ISM::Error.propagate(failure)
         end
 
         private def extractSources
-            unpackDirectory(file: information.archiveName, destination: File.join(workPathNoChroot, Default::SourcesDirectoryName.rstrip('/')),
+            unpackDirectory(file: information.archiveName, destination: File.join(hostWorkspacePath, Default::SourcesDirectoryName.rstrip('/')),
                             expected: information.versionName)
         rescue failure
             ISM::Error.propagate(failure)
         end
 
         private def unpackDirectory(file, destination, expected = nil)
-            temporary = File.join(workPathNoChroot, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
+            temporary = File.join(hostWorkspacePath, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
 
             Dir.mkdir(temporary, 0o700)
 
@@ -399,7 +399,7 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        def extractArchive(archivePath : String, destinationPath = workPathNoChroot)
+        def extractArchive(archivePath : String, destinationPath = hostWorkspacePath)
             requestedCommands = Process.quote(["tar", "-xf", archivePath, "-C", destinationPath])
             process = Ism.runSystemCommand(command: requestedCommands, viaChroot: false, quiet: true)
 
@@ -431,7 +431,7 @@ module ISM
                 end
             end
 
-            SourceVerification.verify(root: sourcePathNoChroot, entries: entries, records: @information.appliedPatches)
+            SourceVerification.verify(root: hostSourcePath, entries: entries, records: @information.appliedPatches)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -441,7 +441,7 @@ module ISM
             Core::Notification.applyingPatch(entry: entry)
             process = Ism.runSystemCommand(executable: "patch",
                                            arguments: ["--batch", "--forward", "-p#{entry.information.stripLevel}"],
-                                           path: sourcePathNoChroot,
+                                           path: hostSourcePath,
                                            input: IO::Memory.new(entry.content),
                                            quiet: true)
 
@@ -457,8 +457,8 @@ module ISM
 
             #Generate all build directories
             @buildDirectoryNames.keys.each do |key|
-                if !Dir.exists?(buildPathNoChroot(key))
-                    makeDirectoryNoChroot(buildPathNoChroot(key))
+                if !Dir.exists?(hostBuildPath(key))
+                    makeDirectoryNoChroot(hostBuildPath(key))
                 end
             end
 
@@ -637,7 +637,7 @@ module ISM
             when :symbolicLink
                 command = "ln -s"
             when :symbolicLinkByOverwrite
-                symlinkRealPath = (Ism.targetSystemInformation.handleChroot ? "#{Ism.settings.targetPath}/#{path}" : "/#{path}")
+                symlinkRealPath = (Ism.targetSystemInformation.handleChroot ? "#{Ism.hostSettings.targetPath}/#{path}" : "/#{path}")
 
                 if File.symlink?(symlinkRealPath)
                     deleteFileNoChroot(symlinkRealPath)
@@ -995,7 +995,7 @@ module ISM
 
             # Some extraction failures leave an empty bundle even with a zero exit status.
             requiredFiles.each do |relative|
-                path = File.join(stagingPathNoChroot, Ism.settings.targetPath, relative)
+                path = File.join(stagingPathNoChroot, Ism.hostSettings.targetPath, relative)
 
                 if !File.file?(path) || File.size(path) == 0
                     raise IO::Error.new(Default::MissingCertificateOutput % relative)
@@ -1460,7 +1460,7 @@ module ISM
             ISM::Core::Notification.install(@information)
 
             handleChroot = Ism.targetSystemInformation.handleChroot
-            condition = handleChroot || Ism.settings.targetPath == "/"
+            condition = handleChroot || Ism.hostSettings.targetPath == "/"
 
             if manager = Ism.installationManager
                 manager.request(Core::TaskChannel::Operation::OpenPublication)
@@ -1468,8 +1468,8 @@ module ISM
                 ISM::Core::Security.unlockSystemAccess(commandLine: Ism)
             end
 
-            targetRoot = File.realpath(Ism.settings.targetPath)
-            stagedRoot = File.expand_path("#{stagingPathNoChroot}/#{Ism.settings.targetPath}").rstrip('/')
+            targetRoot = File.realpath(Ism.hostSettings.targetPath)
+            stagedRoot = File.expand_path("#{stagingPathNoChroot}/#{Ism.hostSettings.targetPath}").rstrip('/')
             stageDefaultSymlinks(stagedRoot: stagedRoot)
             # Publish the header set together with its ownership transfer.
             if self.is_a?(KernelSourcesSoftware)
@@ -1541,7 +1541,7 @@ module ISM
 
             if stripping.enabled
                 ISM::Core::Notification.stripFiles
-                stripping.run(stagedRoot, fileList, Ism.settings.systemTargetArchitecture)
+                stripping.run(stagedRoot, fileList, Ism.hostSettings.architecture)
             end
 
             preservedConfigurations = Hash(String, String?).new
@@ -2067,7 +2067,7 @@ module ISM
         end
 
         def kernelOptionsDatabasePath : String
-            return "#{Ism.settings.targetPath}#{ISM::Path::KernelOptionsDirectory}#{mainKernelName}"
+            return "#{Ism.hostSettings.targetPath}#{ISM::Path::KernelOptionsDirectory}#{mainKernelName}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -2134,12 +2134,12 @@ module ISM
 
         def cleanWorkDirectoryPath
             Core::Security.runAsSuperUser {
-                if Dir.exists?(workPathNoChroot)
-                    deleteDirectoryNoChroot(workPathNoChroot)
+                if Dir.exists?(hostWorkspacePath)
+                    deleteDirectoryNoChroot(hostWorkspacePath)
                 end
             }
 
-            makeDirectoryNoChroot(workPathNoChroot)
+            makeDirectoryNoChroot(hostWorkspacePath)
 
             rescue exception
                 ISM::Error.report(exception, information.colouredFullVersionName)
@@ -2277,7 +2277,7 @@ module ISM
         end
 
         def architecture(architecture : String) : Bool
-            return Ism.settings.systemTargetArchitecture == architecture
+            return Ism.hostSettings.architecture == architecture
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

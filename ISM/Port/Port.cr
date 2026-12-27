@@ -94,13 +94,13 @@ module ISM
         end
 
         def self.filePathPrefix : String
-            return "#{Ism.settings.targetPath}#{Path::PortsDirectory}"
+            return "#{Ism.hostSettings.targetPath}#{Path::PortsDirectory}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def self.directoryPathPrefix : String
-            return "#{Ism.settings.targetPath}#{Path::SoftwaresDirectory}"
+            return "#{Ism.hostSettings.targetPath}#{Path::SoftwaresDirectory}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -121,7 +121,7 @@ module ISM
         end
 
         def self.delete(name : String)
-            lockPath = File.join(Ism.settings.targetPath, Path::KeyringDirectory, ".port-open.lock")
+            lockPath = File.join(Ism.hostSettings.targetPath, Path::KeyringDirectory, ".port-open.lock")
 
             File.open(lockPath, "a") do |lock|
                 lock.flock_exclusive
@@ -219,7 +219,7 @@ module ISM
                     validateTree(checkoutPath)
                 end
 
-                keyring = Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
+                keyring = Core::Security::Keyring.new(targetPath: Ism.hostSettings.targetPath)
                 newEntries = approvePublicKeys(checkoutPath: checkoutPath, keyring: keyring)
 
                 if !newEntries
@@ -663,7 +663,7 @@ module ISM
         # Registers the checked-out port after approval and serializes competing opens.
         # Example: two opens of the same name can publish only one checkout.
         private def publishOpenedPort(staging : String, checkoutPath : String, keyring : Core::Security::Keyring, newEntries : Array(ISM::Software::PublicKey)) : Bool
-            lockPath = File.join(Ism.settings.targetPath, Path::KeyringDirectory, ".port-open.lock")
+            lockPath = File.join(Ism.hostSettings.targetPath, Path::KeyringDirectory, ".port-open.lock")
             lock = File.open(lockPath, "a")
 
             begin
@@ -782,7 +782,7 @@ module ISM
                 checkout = File.join(staging, @name)
                 stageLocalDirectory(checkoutPath: checkout)
                 validateHistories(directoryPath, checkout)
-                keyring = Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
+                keyring = Core::Security::Keyring.new(targetPath: Ism.hostSettings.targetPath)
                 newEntries = approvePublicKeys(checkoutPath: checkout, keyring: keyring)
 
                 if !newEntries
@@ -803,7 +803,7 @@ module ISM
         # Replaces the snapshot under the port lock and restores it if publication fails.
         # Example: staging an update cannot replace a different port registration.
         private def publishLocalRefresh(staging : String, checkout : String, keyring : Core::Security::Keyring, newEntries : Array(ISM::Software::PublicKey))
-            lockPath = File.join(Ism.settings.targetPath, Path::KeyringDirectory, ".port-open.lock")
+            lockPath = File.join(Ism.hostSettings.targetPath, Path::KeyringDirectory, ".port-open.lock")
 
             File.open(lockPath, "a") do |lock|
                 lock.flock_exclusive

@@ -28,7 +28,7 @@ module ISM
         private def latestSources(name : String, excluding = Set(String).new)
             eligible = kernelSources.select do |item|
                 (name.empty? || item.fullName.compare(name, case_insensitive: true) == 0) &&
-                    item.architectures.includes?(@settings.systemTargetArchitecture) && !blocked?(item) &&
+                    item.architectures.includes?(@hostSettings.architecture) && !blocked?(item) &&
                     !excluding.includes?(item.fullVersionName) && !@pendingSoftwareInstallations.includes?(item.fullVersionName)
             end
 
@@ -70,8 +70,8 @@ module ISM
 
         private def regenerateHeaders(provider : Software::Information)
             verifyAllowed(provider)
-            if @settings.vulnerabilityChecks != Core::Security::Policy::Default::Off
-                review = Core::Security::Assessment.new(@settings)
+            if @hostSettings.vulnerabilityChecks != Core::Security::Policy::Default::Off
+                review = Core::Security::Assessment.new(@hostSettings)
 
                 if review.exposed(provider, installed: true)
                     approveAddition(provider, review)
@@ -79,7 +79,7 @@ module ISM
             end
 
             relative = KernelHeaders.sourceDirectory(provider)
-            directory = File.join(File.realpath(@settings.targetPath), relative)
+            directory = File.join(File.realpath(@hostSettings.targetPath), relative)
             makefile = File.join(directory, KernelHeaders::Default::Makefile)
             record = provider.installedFiles.find { |file| file.path == "#{relative}/#{KernelHeaders::Default::Makefile}" }
 
@@ -113,7 +113,7 @@ module ISM
                 transfer = regenerateHeaders(provider)
             end
 
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
             transfer.check(root, Software::SecurityMetadata::MountGuard.new(root))
             transfer
         rescue ismFailure
@@ -121,7 +121,7 @@ module ISM
         end
 
         def publishKernelHeaders(transfer : KernelHeaders)
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
             privileged = targetSystemInformation.handleChroot || root == "/"
 
             if privileged

@@ -8,7 +8,7 @@ module ISM
         @root : String
 
         def initialize
-            @root = ISM::Error.guard { File.realpath(Ism.settings.targetPath) }
+            @root = ISM::Error.guard { File.realpath(Ism.hostSettings.targetPath) }
 
             @guard = Software::SecurityMetadata::MountGuard.new(@root)
         end
@@ -259,7 +259,7 @@ module ISM
         end
 
         def self.registerInstalledPasses(completed)
-            if File.realpath(Ism.settings.targetPath) == "/"
+            if File.realpath(Ism.hostSettings.targetPath) == "/"
                 raise IO::Error.new("Shell initialization requires an offline target")
             end
 

@@ -223,7 +223,7 @@ class ISM::Software::Configuration
                 return
             end
 
-            root = File.realpath(Ism.settings.targetPath)
+            root = File.realpath(Ism.hostSettings.targetPath)
             guard = ISM::Software::SecurityMetadata::MountGuard.new(root)
 
             incoming.files.each do |file|
@@ -330,7 +330,7 @@ class ISM::Software::Configuration
                 return
             end
 
-            folder = File.join(Ism.settings.targetPath, ISM::Path::RuntimeDataDirectory, Default::RetainedDirectory)
+            folder = File.join(Ism.hostSettings.targetPath, ISM::Path::RuntimeDataDirectory, Default::RetainedDirectory)
             Dir.mkdir_p(folder, 0o700)
             destination = File.join(folder, "#{Digest::SHA256.hexdigest(software.fullVersionName)}.inf")
 

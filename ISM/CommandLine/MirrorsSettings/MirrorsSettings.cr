@@ -12,7 +12,7 @@ module ISM
             end
 
             def self.filePath : String
-                return "#{Ism.settings.targetPath}#{Default::MirrorsSettingsFilePath}"
+                return "#{Ism.hostSettings.targetPath}#{Default::MirrorsSettingsFilePath}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.systemHomeUrl
-                        Ism.settings.setTargetSystemHomeUrl(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemHomeUrl, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.systemHomeUrl
+                        Ism.hostSettings.setTargetSystemHomeUrl(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.systemHomeUrl, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

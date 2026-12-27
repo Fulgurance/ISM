@@ -18,7 +18,7 @@ module ISM
             privateBin = File.join(prefix, ISM::PythonDependency::Default::BinDirectory)
             privateExecutable = File.join(privateBin, ISM::PythonDependency::Default::InterpreterFormat % {series})
             minorExecutable = ISM::PythonDependency::Default::GlobalMinorExecutableFormat % {series}
-            @root = ISM::Error.guard { File.realpath(Ism.settings.targetPath) }
+            @root = ISM::Error.guard { File.realpath(Ism.hostSettings.targetPath) }
 
             @offline = @root != File::SEPARATOR_STRING && !Ism.targetSystemInformation.handleChroot
 

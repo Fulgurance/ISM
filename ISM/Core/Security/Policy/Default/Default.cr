@@ -1,13 +1,14 @@
 module ISM::Core::Security::Policy::Default
+
     Host = "host"
     Target = "target"
     Required = "Required"
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness IndividualSourceSignatures)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Individual signatures"]
-    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures securityProfile)
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness IndividualSourceSignatures FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Individual signatures", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions"]
+    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures filesystemIsolation processIsolation networkIsolation resourceRestrictions securityProfile)
     Descriptions = [
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
@@ -17,8 +18,12 @@ module ISM::Core::Security::Policy::Default
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
         "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
         "Verifies a separate Ed25519 signature on each source checksum. Automatic reports missing pairs. Invalid signatures always stop installation.",
+        "Build commands see verified dependencies and writable work areas. Without dependency images ISM creates private verified copies, requiring extra space and preparation time.",
+        "Runs build commands in private process, IPC and hostname namespaces. Recipe workers need four subordinate user and group IDs assigned to ism. Remaining processes are terminated when the command exits.",
+        "Places build commands in a private network namespace without external connectivity.",
+        "Limits the number of processes per build account and prevents core dumps during compilation.",
     ]
-    Effects = ["Image preparation is skipped. Signed records remain in use.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Only catalogue signatures and authenticated source digests are checked."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Only catalogue signatures and authenticated source digests are checked.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/

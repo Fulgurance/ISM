@@ -183,7 +183,7 @@ module ISM
             requests = sources.map(&.[1])
             available = permitted(available: getAvailableSoftware(userEntry: name))
             pins = recorded.map(&.version).uniq
-            candidates = available.versions.select { |item| item.architectures.includes?(@settings.systemTargetArchitecture) }
+            candidates = available.versions.select { |item| item.architectures.includes?(@hostSettings.architecture) }
 
             unless requests.any?(&.passEnabled) || candidates.any? { |item| item.options.any?(&.isPass) }
                 return nil
@@ -230,7 +230,7 @@ module ISM
             requirements = Hash(String, Array(BootstrapRequest)).new
             boundary = nil
 
-            if @settings.targetPath != "/" && !@systemInformation.crossToolchainFullyBuilt
+            if @hostSettings.targetPath != "/" && !@systemInformation.crossToolchainFullyBuilt
                 owners = plan.values.select { |node| !node.passEnabled && node.resources.has_key?("BOOTSTRAP") }
 
                 if owner = owners.first?

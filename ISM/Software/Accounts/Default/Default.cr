@@ -1,9 +1,14 @@
 module ISM
+
     class Software
+
         class Accounts
+
             module Default
 
                 UserDatabase = "passwd"
+                ShadowDatabase = "shadow"
+                Locked = /\A[!*]/
                 GroupDatabase = "group"
                 UserAdd = "useradd"
                 UserDel = "userdel"

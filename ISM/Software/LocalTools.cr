@@ -26,7 +26,7 @@ module ISM
                         end
                     end
 
-                    Ism.withBuildNetworkDisabled { yield }
+                    Ism.withBuildCommands(owner: self) { yield }
 
                     generated.each do |entry|
                         physical = workspaceFile(path: toolLocation(entry))
@@ -70,7 +70,7 @@ module ISM
 
             path = tool[LocalTools::Default::PathField]
             checksum = tool[LocalTools::Default::Checksum]
-            script = SourceVerification.read(root: sourcePathNoChroot, path: path, limit: LocalTools::Default::ScriptLimit)
+            script = SourceVerification.read(root: hostSourcePath, path: path, limit: LocalTools::Default::ScriptLimit)
 
             if Digest::SHA512.hexdigest(script) != checksum.downcase
                 raise ArgumentError.new(LocalTools::Default::Changed)
@@ -141,7 +141,7 @@ module ISM
                          tool[LocalTools::Default::Kind] == LocalTools::Default::ShellScript || File::Info.executable?(physical)
 
             if name == LocalTools::Default::Guess || !File.file?(physical) || !executable ||
-               !File.realpath(physical).starts_with?(File.realpath(sourcePathNoChroot) + Default::Separator)
+               !File.realpath(physical).starts_with?(File.realpath(hostSourcePath) + Default::Separator)
                 raise ArgumentError.new(LocalTools::Default::Rejected % name)
             end
 

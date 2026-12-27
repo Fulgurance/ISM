@@ -27,7 +27,7 @@ module ISM
         end
 
         def self.generate(command : CommandLine, sources : String, &)
-            base = command.settings.temporaryPath
+            base = command.hostSettings.temporaryPath
             Dir.mkdir_p(base)
             name = "#{Default::TemporaryDirectoryPrefix}#{Random::Secure.hex(16)}"
             scratch = File.join(base, name)
@@ -36,7 +36,7 @@ module ISM
                 chroot = command.targetSystemInformation.handleChroot
                 output = chroot ? "/#{Path::TemporaryDirectory}#{name}" : scratch
 
-                options = chroot ? command.settings.targetBuildJobs : command.settings.buildJobs
+                options = chroot ? command.hostSettings.targetBuildJobs : command.hostSettings.buildJobs
 
                 jobs = "-j#{options.to_i}"
                 arch = KernelOptionCatalog.makeArchitecture(command.kernelConfigurationArchitecture)

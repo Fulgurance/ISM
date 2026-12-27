@@ -18,8 +18,8 @@ module ISM
                 alias Paint = ISM::Core::Colour::Default
 
                 def start
-                    settings = Ism.settings
-                    target = settings.targetSecuritySettings
+                    settings = Ism.hostSettings
+                    target = settings.targetSettings
                     View.heading(text: Core::Interface::Default::HostSettings)
                     View.field(label: Default::TargetPath, value: settings.targetPath, colour: Paint::Green)
                     View.field(label: Default::Tools, value: settings.toolsPath, colour: Paint::Green)
@@ -45,11 +45,11 @@ module ISM
                     View.field(label: Default::AutoDeployServices, value: Core::Interface.settingText(value: settings.autoDeployServices(forTarget: false)), colour: Paint::Green)
                     View.field(label: Default::BuildJobs, value: settings.buildJobs(forTarget: false), colour: Paint::Green)
                     View.field(label: Default::BuildOptions, value: settings.buildOptions(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemTargetArchitecture, value: settings.systemTargetArchitecture(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemTargetVendor, value: settings.systemTargetVendor(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemTargetOs, value: settings.systemTargetOs(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemTargetAbi, value: settings.systemTargetAbi(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemTarget, value: settings.systemTarget(forTarget: false), colour: Paint::Green)
+                    View.field(label: Default::Architecture, value: settings.architecture(forTarget: false), colour: Paint::Green)
+                    View.field(label: Default::Vendor, value: settings.vendor(forTarget: false), colour: Paint::Green)
+                    View.field(label: Default::OperatingSystem, value: settings.operatingSystem(forTarget: false), colour: Paint::Green)
+                    View.field(label: Default::Abi, value: settings.abi(forTarget: false), colour: Paint::Green)
+                    View.field(label: Default::Triplet, value: settings.triplet(forTarget: false), colour: Paint::Green)
                     View.field(label: Default::SystemName, value: settings.systemName(forTarget: false), colour: Paint::Green)
                     View.field(label: Default::SystemFullName, value: settings.systemFullName(forTarget: false), colour: Paint::Green)
                     View.field(label: Default::SystemId, value: settings.systemId(forTarget: false), colour: Paint::Green)

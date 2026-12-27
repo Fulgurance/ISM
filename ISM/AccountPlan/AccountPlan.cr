@@ -72,7 +72,7 @@ module ISM
         end
 
         def install(software : Software::Information)
-            root = File.realpath(Ism.settings.targetPath)
+            root = File.realpath(Ism.hostSettings.targetPath)
             account = Accounts.new(@name, @user, root)
 
             if protectedAccount? && root == "/" && !account.fingerprint
@@ -93,9 +93,14 @@ module ISM
 
                 created = if @user
                     addUser(name: @name, uid: @id, group: @group, comment: @comment, homeDirectory: @home,
+                            encryptedPassword: @id == Core::Security::Default::Id ? Core::Security::Default::LockedPassword : nil,
                             shell: @shell, supplementaryGroups: @supplementary, createHome: @createHome, system: @system)
                 else
                     addGroup(name: @name, gid: @id, system: @system)
+                end
+
+                if @user && @id == Core::Security::Default::Id
+                    account.verifyService
                 end
 
                 if created && !protectedAccount?
@@ -117,7 +122,7 @@ module ISM
 
         # Removal uses the original receipt even if the port has since changed.
         def remove(software : Software::Information)
-            root = File.realpath(Ism.settings.targetPath)
+            root = File.realpath(Ism.hostSettings.targetPath)
 
             Core::Security.runAsSuperUser(propagate: true) do
                 path = AccountPlan.receipt(software, root, key, false)

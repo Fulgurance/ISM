@@ -152,7 +152,7 @@ module ISM
 
         # Keep each local release independent, even across ports offering the same name.
         def self.localDirectory(software : Software::Information) : String
-            directory = File.join(Ism.settings.targetPath, Path::PatchesDirectory.rstrip('/'))
+            directory = File.join(Ism.hostSettings.targetPath, Path::PatchesDirectory.rstrip('/'))
 
             [software.port, software.name, software.version].each do |part|
                 if part.empty? || part == "." || part == ".." || part.includes?('/') || part.includes?('\0') || File.symlink?(directory)
@@ -295,7 +295,7 @@ module ISM
                 return all
             end
 
-            architecture = Ism.settings.systemTargetArchitecture
+            architecture = Ism.hostSettings.architecture
 
             selected = all.select do |entry|
                 entry.information.selected(software: software, architecture: architecture)

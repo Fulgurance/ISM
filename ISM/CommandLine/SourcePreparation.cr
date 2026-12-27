@@ -49,8 +49,8 @@ class ISM::CommandLine
         end
 
         unless @sourceQueue.empty?
-            root = @planningRoot ? "/" : @settings.targetPath
-            mirror = @settings.defaultMirror(forTarget: false)
+            root = @planningRoot ? "/" : @hostSettings.targetPath
+            mirror = @hostSettings.defaultMirror(forTarget: false)
             @sourceHost = Mirror.hostname(codeName: mirror, root: root)
         end
     rescue failure
@@ -65,7 +65,7 @@ class ISM::CommandLine
         Core::Notification.runningProcess(SourceDefaults::Preparing)
 
         @sourceQueue.each do |key, queue|
-            request = {@sourceHost, key, @settings.catalogueFreshness, @settings.individualSourceSignatures, queue.to_a}
+            request = {@sourceHost, key, @hostSettings.catalogueFreshness, @hostSettings.individualSourceSignatures, queue.to_a}
             output = IO::Memory.new
             diagnostics = IO::Memory.new
 
@@ -108,7 +108,7 @@ class ISM::CommandLine
     private def sourceEvidence(software)
         evidence = Hash(String, String).new
         key = @sourceKeys[software.fullVersionName]?
-        status = @settings.individualSourceSignatures
+        status = @hostSettings.individualSourceSignatures
 
         if key
             receipts = @sourceReceipts[key]

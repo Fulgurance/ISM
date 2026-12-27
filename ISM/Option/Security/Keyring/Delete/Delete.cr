@@ -26,7 +26,7 @@ module ISM
                             return
                         end
 
-                        keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
+                        keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.hostSettings.targetPath)
 
                         number = ARGV[3].to_i?
 

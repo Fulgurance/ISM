@@ -1,6 +1,9 @@
 module ISM
+
     module Core
+
         module Notification
+
             module Default
 
                 OperationBusyText = "ISM is busy"
@@ -81,7 +84,7 @@ module ISM
                 AcceptThisPublicKeyText = "Accept this public key? [%s/%s] "
 
                 RanAsSuperUserText = "#{CommandLine::Default::Name.capitalize} can't be run as root. Operation aborted."
-                NotRanAsMemberOfIsmGroupText = "The current user is not in the #{CommandLine::Default::Name} group (id: #{Core::Security::Default::Id.to_s}). Operation aborted."
+                NotRanAsMemberOfAdminGroupText = "The current user is not in the #{Core::Security::Default::AdminGroup} group (id: #{Core::Security::Default::AdminId}). Operation aborted."
                 ProcessNotificationCharacters = Terminal::Default::Marker
                 RestoreInstalledSecurityMapsText = "Establishing file ownership and permissions based on security maps"
                 FinishInstalledSecurityMapsText = "Adjusting file ownership and permissions based on security maps"

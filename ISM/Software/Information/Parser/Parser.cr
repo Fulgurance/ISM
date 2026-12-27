@@ -86,7 +86,7 @@ module ISM
 
                     currentSection = String.new
 
-                    installed = File.dirname(File.dirname(File.dirname(File.dirname(path)))) == File.expand_path(File.join(Ism.settings.targetPath, Path::InstalledSoftwaresDirectory)).chomp('/')
+                    installed = File.dirname(File.dirname(File.dirname(File.dirname(path)))) == File.expand_path(File.join(Ism.hostSettings.targetPath, Path::InstalledSoftwaresDirectory)).chomp('/')
                     baseBlock = RequirementBlock.new
                     optionBlock = RequirementBlock.new
 

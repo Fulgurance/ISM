@@ -35,6 +35,10 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 ```sh
 ism settings host setbuildjobs 12
 ism settings target setbuildjobs 16
+ism settings target setArchitecture x86_64
+ism settings target setVendor ism
+ism settings target setOperatingSystem linux
+ism settings target setAbi gnu
 ism settings target setname Fulgurance
 ism plan show
 ```
@@ -532,7 +536,7 @@ These controls apply at different stages. A successful check in one stage does n
 
 | Area | What ISM checks or protects |
 | --- | --- |
-| Access and privileges | The CLI rejects direct root invocation and checks membership in the ISM group. It clears supplementary groups, drops to the ISM account and restores elevated access around privileged work. Restrict membership to trusted administrators. |
+| Access and privileges | The CLI rejects direct root invocation and checks membership in the `ism-admin` group (GID 251). It clears supplementary groups, drops to the ISM account and restores elevated access around privileged work. Restrict membership to trusted administrators. |
 | Concurrent operations | A writer lock serialises changes. Resource locks coordinate queries and updates. Generated tasks inherit the locks needed to protect active work. |
 | Trusted inputs | ISM requires HTTPS for remote ports, public keys and mirror downloads. It verifies both signed catalogues and every selected archive digest. Local repositories require an explicit path. |
 | Ports and dependencies | Descriptor validation checks identity, version history, target architecture, options and component selections. The resolver checks dependency constraints, blocked releases and protected component replacements. Local rules and provider changes deserve the same review as upstream recipes. |
@@ -580,6 +584,14 @@ end
 
 A registered addition requires its matching port and security review. Requesting its archive does not install the package. Standalone files use the consuming software's catalogue authority. Installers can override `prepare`, `configure`, `build` and `prepareInstallation`. ISM manages retrieval, verification and extraction. Full worker isolation remains a separate development step.
 
+### Running installers
+
+Keep the host service account `ism` (UID and private GID 250, home `/var/lib/ism`) locked, without supplementary groups. Use `/usr/bin/false`, `/usr/sbin/nologin` or `/sbin/nologin` as its shell. Place authorised operators in `ism-admin` (GID 251). Check for conflicting IDs before provisioning either group. Keep the service group empty.
+
+Install Bubblewrap with user namespace support, Crystal and setpriv on the host. Use matching ISM sources, including the worker runtime. The new settings format requires a fresh configuration. The four architecture and vendor settings commands also accept lowercase names.
+
+ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the installation task. Only the task controls publication. ISM verifies the cached executable before each phase. With filesystem isolation enabled, it can compile one upcoming installer while the current software builds. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
+
 ### Choose security protections
 
 Run `ism security show` for an overview. Ask about a protection by name to read its description, default, host policy, target value and any pending change. No destination argument is needed for details.
@@ -605,6 +617,10 @@ ism security show target
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
 | CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
 | IndividualSourceSignatures | Disabled | Required checks each .sha512 and .sig pair as well. Automatic reports missing pairs and rejects incomplete or invalid pairs. |
+| FilesystemIsolation | Disabled | Use the verified dependency view for build commands. Without images ISM prepares private verified copies. |
+| ProcessIsolation | Disabled | Use private PID, IPC and hostname namespaces for build commands and separate subordinate IDs for recipe phases. |
+| NetworkIsolation | Required | Keep build commands off the external network. |
+| ResourceRestrictions | Disabled | Use prlimit to cap processes per build UID at 4,096 and prevent core dumps. |
 
 ```sh
 ism security show cataloguefreshness
@@ -674,7 +690,9 @@ With image preparation enabled, ISM checks host tools during installer analysis.
 
 The manager combines images with read-only OverlayFS and groups large selections to stay within 400 layers. Active mappings stay pinned during the transaction. ISM evicts the least recently used inactive images first, targeting a 15% cache limit and 10% free space.
 
-This stage prepares and verifies a private view in the installation manager. The ordinary installer process still uses its existing build environment. Enforcing that view as the only compiler input requires the separate build isolation stage. Automatic mode skips preparation if host tools or the mount namespace interface are missing. Kernel, mapping or mount failures during setup stop preparation.
+Enable `FilesystemIsolation` to run build commands from this view. With images disabled ISM creates a temporary verified copy and needs additional space. A missing shell or unavailable bootstrap environment can prevent isolated builds. With filesystem isolation disabled, compilation retains access to the normal host or target tree.
+
+For `ProcessIsolation`, reserve a non-overlapping range of at least four subordinate IDs for `ism` in each of `/etc/subuid` and `/etc/subgid`. Each range must start at 65536 or above. ISM reuses the four slots across sequential installers. Resource restrictions require prlimit. Check the prerequisites before enabling these protections.
 
 Start with a fresh installation database. Unsigned records from older builds cannot be verified. The generation check depends on the protected local state. Restoring that state together with the entire filesystem can also restore an earlier generation.
 

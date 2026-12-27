@@ -14,7 +14,7 @@ class ISM::CommandLine
     private def policySettings(scope, current = false)
         case scope.downcase
         when Labels::Host
-            @settings
+            @hostSettings
         when Labels::Target
             target = TargetRegistry.root
 
@@ -48,7 +48,7 @@ class ISM::CommandLine
         Core::Display.heading(text: Labels::Labels[index])
         policyRow(label: Labels::Identifier, value: Labels::Names[index], colour: PaintPolicy::Purple)
         policyRow(label: Labels::DefaultLabel, value: Rules.values(settings: Settings.new)[index])
-        policyRow(label: Labels::HostLabel, value: Rules.values(settings: @settings)[index])
+        policyRow(label: Labels::HostLabel, value: Rules.values(settings: @hostSettings)[index])
 
         if TargetRegistry.root != "/"
             active = Rules.values(settings: policySettings(scope: Labels::Target, current: true))[index]
@@ -106,6 +106,8 @@ class ISM::CommandLine
                             Labels::Activation
                         elsif i.in?(3, 4)
                             Integrity.imageAvailable? ? Labels::Preflight : Labels::Unavailable
+                        elsif i >= 8
+                            Labels::Preflight
                         elsif i >= 5 && state == Labels::Auto
                             Labels::ByCatalogue
                         else
@@ -130,7 +132,7 @@ class ISM::CommandLine
 
         if !scope || scope.downcase == Labels::Host
             Core::Display.heading(text: Labels::HostTitle)
-            policyView(settings: @settings, host: true)
+            policyView(settings: @hostSettings, host: true)
         end
 
         if scope.try(&.downcase) == Labels::Target || (!scope && TargetRegistry.root != "/")
@@ -178,6 +180,10 @@ class ISM::CommandLine
             puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{previous[i].ljust(13)}→  #{values[i].colorize(colour)}"
         end
 
+        if after.filesystemIsolation != Labels::Off && after.dependencyImages == Labels::Off && (changed.includes?(3) || changed.includes?(8))
+            Core::Interface.paragraph(text: Labels::Effects.first)
+        end
+
         changed.each do |i|
             if i == 4 && changed.includes?(3) && values[i] == values[3]
                 next
@@ -192,8 +198,8 @@ class ISM::CommandLine
 
         unless host
             puts Labels::Future
-            policyRow(label: Labels::HostChecks, value: @settings.vulnerabilityChecks)
-            policyRow(label: Labels::HostImages, value: @settings.dependencyImages)
+            policyRow(label: Labels::HostChecks, value: @hostSettings.vulnerabilityChecks)
+            policyRow(label: Labels::HostImages, value: @hostSettings.dependencyImages)
         end
 
         true
@@ -248,6 +254,14 @@ class ISM::CommandLine
             settings.catalogueFreshness = state
         when 7
             settings.individualSourceSignatures = state
+        when 8
+            settings.filesystemIsolation = state
+        when 9
+            settings.processIsolation = state
+        when 10
+            settings.networkIsolation = state
+        when 11
+            settings.resourceRestrictions = state
         else
             raise ArgumentError.new(Labels::Foundation)
         end
@@ -278,6 +292,10 @@ class ISM::CommandLine
             when 5 then settings.vulnerabilityChecks = value
             when 6 then settings.catalogueFreshness = value
             when 7 then settings.individualSourceSignatures = value
+            when 8 then settings.filesystemIsolation = value
+            when 9 then settings.processIsolation = value
+            when 10 then settings.networkIsolation = value
+            when 11 then settings.resourceRestrictions = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -324,7 +342,7 @@ class ISM::CommandLine
         when SecurityAction::Profile::Save
             settings = policySettings(scope: ARGV[4])
             values = Rules.values(settings: settings)
-            content = (3..7).map { |i| "#{Labels::Names[i]}: #{values[i]}\n" }.join
+            content = (3...Labels::Names.size).map { |i| "#{Labels::Names[i]}: #{values[i]}\n" }.join
 
             if names.includes?(name)
                 if Integrity.profileFile(name: name) == content
@@ -371,6 +389,10 @@ class ISM::CommandLine
             after.vulnerabilityChecks = selection.vulnerabilityChecks
             after.catalogueFreshness = selection.catalogueFreshness
             after.individualSourceSignatures = selection.individualSourceSignatures
+            after.filesystemIsolation = selection.filesystemIsolation
+            after.processIsolation = selection.processIsolation
+            after.networkIsolation = selection.networkIsolation
+            after.resourceRestrictions = selection.resourceRestrictions
         else
             index = policyIndex(name: ARGV[3])
             state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]
@@ -392,12 +414,12 @@ class ISM::CommandLine
         if host
             if confirmPolicy(text: Labels::HostQuestion)
                 after.storeProtections
-                @settings = after
+                @hostSettings = after
 
                 puts Labels::Updated
             end
         else
-            @requestedConfiguration = after
+            @requestedTargetSettings = after
         end
     rescue failure
         ISM::Error.propagate(failure)

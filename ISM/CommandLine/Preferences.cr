@@ -4,7 +4,7 @@ class ISM::CommandLine
     @globalBuild : Hash(String, String)?
 
     def environmentPreferences
-        @environmentPreferences ||= Core::Environment.preferences(root: File.realpath(@settings.targetPath))
+        @environmentPreferences ||= Core::Environment.preferences(root: File.realpath(@hostSettings.targetPath))
     rescue ismFailure
         ISM::Error.propagate(ismFailure)
     end
@@ -12,14 +12,14 @@ class ISM::CommandLine
     def globalBuild
         @globalBuild ||= Core::Environment::Resolution.new.resolve(providers: @installedSoftwares,
             scope: Core::Environment::Default::Build, preferences: environmentPreferences,
-            root: @settings.targetPath, verify: true).values
+            root: @hostSettings.targetPath, verify: true).values
     rescue ismFailure
         ISM::Error.propagate(ismFailure)
     end
 
     def refreshEnvironment(choices = environmentPreferences)
         @globalBuild = nil
-        root = File.realpath(@settings.targetPath)
+        root = File.realpath(@hostSettings.targetPath)
 
         Core::Security.runAsSuperUser(propagate: true) do
             Core::Environment.publish(root: root, providers: @installedSoftwares, choices: choices)

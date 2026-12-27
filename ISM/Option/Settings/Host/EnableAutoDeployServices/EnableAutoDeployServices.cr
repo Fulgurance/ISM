@@ -17,9 +17,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.autoDeployServices(forTarget: false)
-                        Ism.settings.setAutoDeployServices(true)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.autoDeployServices(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.autoDeployServices(forTarget: false)
+                        Ism.hostSettings.setAutoDeployServices(true)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.autoDeployServices(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

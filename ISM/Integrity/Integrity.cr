@@ -4,7 +4,7 @@ module ISM::Integrity
     alias Package = Software::Information
 
     def self.root
-        File.realpath(Ism.settings.targetPath)
+        File.realpath(Ism.hostSettings.targetPath)
     rescue failure
         ISM::Error.propagate(failure)
     end

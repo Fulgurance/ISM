@@ -137,7 +137,7 @@ module ISM
                            !(members + shared).all? { |dependency| dependency.options.all? { |option| installed.option(option) } }
                             raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Unavailable % provider.fullVersionName)
                         end
-                        result.verify(installed, @settings.targetPath, chroot: targetSystemInformation.handleChroot)
+                        result.verify(installed, @hostSettings.targetPath, chroot: targetSystemInformation.handleChroot)
                     end
                 end
             end
@@ -165,7 +165,7 @@ module ISM
                     raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::Ambiguous % variable)
                 end
 
-                prefix = targetSystemInformation.handleChroot ? "/" : @settings.targetPath
+                prefix = targetSystemInformation.handleChroot ? "/" : @hostSettings.targetPath
 
                 before, after = matching.partition { |entry| entry.operation != Software::ProvidedEnvironmentVariable::Default::Append }
                 paths = (before + after).map { |entry| File.join(prefix, entry.path) }.uniq
@@ -181,7 +181,7 @@ module ISM
             end
             # Provider executables already passed target-aware symlink and checksum verification.
             if override && Software::ProvidedEnvironmentVariable::Default::Executables.includes?(variable)
-                path = targetSystemInformation.handleChroot ? File.join(@settings.targetPath, value) : value
+                path = targetSystemInformation.handleChroot ? File.join(@hostSettings.targetPath, value) : value
 
                 unless value.starts_with?('/') && File.file?(path) && File::Info.executable?(path)
                     raise Core::BuildEnvironment::Conflict.new(Core::BuildEnvironment::Default::InvalidExecutable % variable)

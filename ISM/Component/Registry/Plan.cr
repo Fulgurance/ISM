@@ -18,7 +18,7 @@ module ISM
     end
 
     def planPath
-      File.join(File.realpath(Ism.settings.targetPath), Path::AppliedFile)
+      File.join(File.realpath(Ism.hostSettings.targetPath), Path::AppliedFile)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end
@@ -140,7 +140,7 @@ module ISM
 
     def applyPlan
       previous = applied
-      root = File.realpath(Ism.settings.targetPath)
+      root = File.realpath(Ism.hostSettings.targetPath)
       validateValues
       Managed::Default::Supported.each do |key, path|
         unless @values.has_key?(key)

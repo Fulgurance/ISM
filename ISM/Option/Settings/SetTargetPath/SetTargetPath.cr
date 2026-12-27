@@ -25,15 +25,15 @@ module ISM
                             path = "#{path}/"
                         end
 
-                        previous = Ism.settings.targetPath
+                        previous = Ism.hostSettings.targetPath
                         active = ISM::Storage::Registry.register(target: path, configuring: true)
 
                         if active.nil?
                             return
                         end
 
-                        Ism.settings.setTargetPath(targetPath: path)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetPath, forTarget: false, pathValue: true)
+                        Ism.hostSettings.setTargetPath(targetPath: path)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetPath, forTarget: false, pathValue: true)
                     end
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)

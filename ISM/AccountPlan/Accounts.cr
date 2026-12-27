@@ -101,7 +101,7 @@ module ISM
             accountFlag(arguments, "-F", addSubIds)
             accountDefaults(arguments, overrides)
 
-            Accounts.new(name: name, user: true, root: Ism.settings.targetPath).create(arguments: arguments, id: uid, group: group, nonUnique: nonUnique, privateGroup: userGroup == true)
+            Accounts.new(name: name, user: true, root: Ism.hostSettings.targetPath).create(arguments: arguments, id: uid, group: group, nonUnique: nonUnique, privateGroup: userGroup == true)
         rescue exception
             accountError(operation: "addUser", exception: exception)
         end
@@ -118,7 +118,7 @@ module ISM
             accountNames(arguments, "-U", users)
             accountDefaults(arguments, overrides)
 
-            Accounts.new(name: name, user: false, root: Ism.settings.targetPath).create(arguments: arguments, id: gid, group: nil, nonUnique: nonUnique)
+            Accounts.new(name: name, user: false, root: Ism.hostSettings.targetPath).create(arguments: arguments, id: gid, group: nil, nonUnique: nonUnique)
         rescue exception
             accountError(operation: "addGroup", exception: exception)
         end

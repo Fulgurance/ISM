@@ -8,8 +8,8 @@ module ISM
             SecuritySections = {"DEFAULTCONFIGURATION" => "DEFAULT_CONFIGURATION", "DESCRIPTORS" => "DESCRIPTORS"}
             SettingsSections = {
                 "GENERAL" => %w(targetPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices buildJobs buildOptions),
-                "PROTECTIONS" => %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures securityProfile),
-                "SYSTEM" => %w(systemTargetArchitecture systemTargetVendor systemTargetOs systemTargetAbi systemTarget systemName systemFullName systemId systemRelease systemCodeName systemDescription systemVersion systemVersionId systemAnsiColor systemCpeName systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl systemBuildId systemVariant systemVariantId),
+                "PROTECTIONS" => %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures filesystemIsolation processIsolation networkIsolation resourceRestrictions securityProfile),
+                "SYSTEM" => %w(architecture vendor operatingSystem abi triplet systemName systemFullName systemId systemRelease systemCodeName systemDescription systemVersion systemVersionId systemAnsiColor systemCpeName systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl systemBuildId systemVariant systemVariantId),
             }
             DefaultFields = %w(fileUser fileGroup fileMode directoryUser directoryGroup directoryMode capabilities acl selinux)
             DescriptorFields = %w(target type user group mode capabilities acl selinux)

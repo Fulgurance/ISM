@@ -7,7 +7,7 @@ module ISM
             Success = 0
             ExecutionFailure = 1
             ExecutedAsSuperUser = 2
-            MissingIsmGroupMembership = 3
+            MissingAdminGroupMembership = 3
             InvalidArgument = 4
             InvalidSetting = 5
             TargetPathNotConfigured = 6
@@ -65,7 +65,7 @@ module ISM
                 code = status.exit_code
 
                 case code
-                when ExecutionFailure, ExecutedAsSuperUser, MissingIsmGroupMembership,
+                when ExecutionFailure, ExecutedAsSuperUser, MissingAdminGroupMembership,
                      InvalidArgument, InvalidSetting, TargetPathNotConfigured,
                      SoftwareNotFound, SoftwareVersionUnavailable, AmbiguousSoftwareName,
                      DependencyResolutionFailure, CircularDependency, MissingSelectedDependency,

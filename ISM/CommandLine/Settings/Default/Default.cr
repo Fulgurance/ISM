@@ -36,11 +36,11 @@ module ISM
                 BuildOptions = "-march=native -O2 -pipe"
 
                 #Host related parameters
-                SystemTargetArchitecture = "x86_64"
-                SystemTargetVendor = "unknown"
-                SystemTargetOs = "linux"
-                SystemTargetAbi = "gnu"
-                SystemTarget = "#{SystemTargetArchitecture}-#{SystemTargetVendor}-#{SystemTargetOs}-#{SystemTargetAbi}"
+                Architecture = "x86_64"
+                Vendor = "unknown"
+                OperatingSystem = "linux"
+                Abi = "gnu"
+                Triplet = "#{Architecture}-#{Vendor}-#{OperatingSystem}-#{Abi}"
                 SystemName = "Unknown"
                 SystemFullName ="Unknown Linux System"
                 SystemId = "?"

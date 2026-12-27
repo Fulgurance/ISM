@@ -1,0 +1,63 @@
+module ISM::Core::Worker::Default
+
+    Runtime = {{ read_file("#{__DIR__}/../Runtime/Runtime.cr") }}
+    Entry = <<-'CODE'
+
+        phase = ARGV.first
+        state = ISM::Software::State.from_json(STDIN.read_line)
+        installer = Target.new(state: state)
+
+        case phase
+        when "prepare"
+            installer.prepare
+        when "configure"
+            installer.configure
+        when "build"
+            installer.build
+        when "prepareInstallation"
+            installer.prepareInstallation
+        else
+            raise ArgumentError.new(phase)
+        end
+
+        installer.finish
+        CODE
+    Automatic = ISM::Core::Security::Policy::Default::Auto
+    Disabled = ISM::Core::Security::Policy::Default::Off
+    SkipFilesystem = "    Filesystem isolation unavailable for this bootstrap plan (Automatic)"
+    SkipProcess = "    Process isolation unavailable without exclusive subordinate IDs (Automatic)"
+    SkipLimits = "    Resource restrictions unavailable without prlimit (Automatic)"
+    PrivateHome = "/tmp"
+    Command = %w(--unshare-user --die-with-parent --new-session --cap-drop ALL --chdir /)
+    Processes = %w(--unshare-pid --unshare-ipc --unshare-uts --proc /proc)
+    Workspace = "/workspace/Sources"
+    Stage = "/workspace/Staged"
+    MissingView = "Filesystem isolation requires a verified build environment with a shell. No host fallback is permitted."
+    Limiter = "/usr/bin/prlimit"
+    Limits = %w(--nproc=4096:4096 --core=0:0 --)
+    Launcher = "/usr/bin/bwrap"
+    Libraries = %w(/lib64 /lib /usr/lib64 /usr/lib)
+    Launch = %w(--unshare-all --new-session --die-with-parent --cap-drop ALL --clearenv --dev /dev --proc /proc --tmpfs /tmp --dir /workspace --chdir /workspace --perms 0555 --ro-bind-data)
+    Aliases = {"currentArchitecture" => "architecture", "dirEntries" => "dirEach"}
+    Probe = %w(--unshare-all --new-session --die-with-parent --cap-drop ALL --ro-bind / / -- /usr/bin/true)
+    Program = "/worker"
+    MaxMessage = 1048576
+    MaxDirectories = 64
+    MaxPath = 4096
+    Phases = %w(prepare configure build prepareInstallation)
+    Finish = "finish"
+    Invalid = "Invalid installation worker request"
+    Failed = "The installation worker failed during %s"
+    Unsafe = "Unsafe worker cache or signing key"
+    Cache = "workers"
+    Key = "identity"
+    Temporary = ".partial"
+    Signature = ".sig"
+    Subordinates = {"/etc/subuid", "/etc/subgid"}
+    FirstSubordinate = 65536
+    NoRange = "Process isolation requires at least four exclusive subordinate IDs for ism in both /etc/subuid and /etc/subgid."
+    MissingLimits = "Build resource restrictions require prlimit on the host."
+    Compiler = TaskWorkspace::Default::Compiler
+    Missing = "Installation workers require bubblewrap and unprivileged user namespaces on the host."
+    Kinds = {:work, :source, :build, :staged, :symbolicLink, :symbolicLinkByOverwrite, :hardLink}
+end

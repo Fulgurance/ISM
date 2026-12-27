@@ -1,5 +1,7 @@
 module ISM
+
   class CommandLine
+
     @preparedPlan : Array(Software::Information)?
 
     def installedTargets(names)
@@ -272,7 +274,7 @@ module ISM
       end
 
       if plan.empty?
-        if @settings.autoBuildKernel && kernelIsSelected
+        if @hostSettings.autoBuildKernel && kernelIsSelected
           rebuildKernelForInstalledRequirements
         end
       else

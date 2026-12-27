@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.systemBugReportUrl
-                        Ism.settings.setTargetSystemBugReportUrl(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemBugReportUrl, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.systemBugReportUrl
+                        Ism.hostSettings.setTargetSystemBugReportUrl(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.systemBugReportUrl, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

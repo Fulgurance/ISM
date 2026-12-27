@@ -5,7 +5,7 @@ module ISM
         module Registry
 
             def self.root
-                File.expand_path(Ism.planningRoot || Ism.settings.targetPath).rstrip('/').presence || "/"
+                File.expand_path(Ism.planningRoot || Ism.hostSettings.targetPath).rstrip('/').presence || "/"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

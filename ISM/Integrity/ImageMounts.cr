@@ -1,4 +1,5 @@
 module ISM::Integrity
+
     private def self.imageTool(tool)
         unless Default::ImageTools.includes?(tool)
             raise IO::Error.new(Default::Unsafe % tool)
@@ -48,7 +49,7 @@ module ISM::Integrity
     end
 
     def self.imagePreflight
-        settings = Ism.settings
+        settings = Ism.hostSettings
         policy = settings.dependencyImages
 
         if policy == Core::Security::Policy::Default::Off
@@ -78,7 +79,7 @@ module ISM::Integrity
     # A mount namespace belongs to an OS thread. Keep the entire manager loop
     # on one thread, including waits for the task and external helpers.
     def self.withImages(&block : ImageSession? ->)
-        unless imagePreflight
+        unless imagePreflight || Ism.buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
             block.call(nil)
             return
         end
@@ -126,6 +127,11 @@ module ISM::Integrity
         session = ImageSession.new
 
         Core::Security.runAsSuperUser(propagate: true) do
+            unless imagePreflight
+                session.workspace = protectedDirectory(path: File.join(Default::ImageRuntime, Random::Secure.hex(12)), create: true)
+                next
+            end
+
             previous = File.open(filename: Default::ImageNamespace)
 
             unless LibC.ismUnshare(Default::MountNamespace) == 0
@@ -210,7 +216,12 @@ module ISM::Integrity
     def self.releaseView(session : ImageSession)
         if path = session.view
             Core::Security.runAsSuperUser(propagate: true) do
-                imageCommand(tool: Default::UnmountTool, arguments: ["-i", "-n", path])
+                if session.namespace
+                    imageCommand(tool: Default::UnmountTool, arguments: ["-i", "-n", path])
+                else
+                    FileUtils.rm_r(path: path)
+                end
+
                 session.view = nil
             end
         end
@@ -240,11 +251,21 @@ module ISM::Integrity
                 return nil
             end
 
+            unless session.namespace
+                directory = File.join(session.workspace, Default::ImageView)
+
+                Dir.mkdir(path: directory, mode: 0o755)
+                materialise(tree: directory, entries: sets.flat_map(&.[1]))
+                File.chmod(path: directory, permissions: 0o555)
+                session.view = directory
+                return
+            end
+
             cache = cacheDirectory(session: session)
             layers = Array(String).new
 
             imageGroups(sets: sets).each do |group|
-                key = Digest::SHA256.hexdigest(group.map(&.[0]).join)
+                key = Digest::SHA256.hexdigest(Default::MountPoints.join + group.map(&.[0]).join)
                 directory = File.join(cache, key)
 
                 unless Dir.exists?(directory)

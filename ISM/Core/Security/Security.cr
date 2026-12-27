@@ -78,23 +78,28 @@ module ISM
             def self.member?(line : String, name : String, primary : String) : Bool
                 fields = line.chomp.split(':')
 
-                unless fields.size == 4 && fields[0] == CommandLine::Default::Name && fields[2] == Default::Id.to_s
+                unless fields.size == 4 && fields[0] == Default::AdminGroup && fields[2] == Default::AdminId.to_s
                     return false
                 end
-                primary == fields[2] || fields[3].split(',').includes?(name)
+                name != CommandLine::Default::Name && !name.empty? &&
+                    (primary == fields[2] || fields[3].split(',').includes?(name))
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.ranAsMemberOfIsmGroup : Bool
-                user = System::User.find_by(id: LibC.getuid.to_s)
-
-                File.each_line("/etc/group") do |line|
-                    if member?(line, user.username, LibC.getgid.to_s)
-                        return true
-                    end
+            def self.ranAsMemberOfAdminGroup : Bool
+                if LibC.getuid == Default::Id
+                    return false
                 end
-                return false
+
+                user = System::User.find_by(id: LibC.getuid.to_s)
+                groups = File.read_lines(filename: Default::GroupFile).select do |line|
+                    fields = line.split(':')
+
+                    fields.first == Default::AdminGroup || fields[2]? == Default::AdminId.to_s
+                end
+
+                groups.size == 1 && member?(line: groups.first, name: user.username, primary: LibC.getgid.to_s)
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -202,7 +207,7 @@ module ISM
 
             # Finish the other directories after a failure so that a relock still covers them.
             def self.setSystemAccess(commandLine : CommandLine, locked : Bool, explicitRequest : Bool = false)
-                root = File.realpath(commandLine.settings.targetPath)
+                root = File.realpath(commandLine.hostSettings.targetPath)
                 guard = Software::SecurityMetadata::MountGuard.new(root: root)
                 failures = Array(String).new
                 available = 0

@@ -1,4 +1,5 @@
 module ISM::Integrity
+
     alias ImageSet = Tuple(String, Array(Entry))
 
     private def self.imageLink(entry)
@@ -130,6 +131,10 @@ module ISM::Integrity
     end
 
     private def self.materialise(tree, entries)
+        Default::MountPoints.each do |directory|
+            Dir.mkdir_p(path: File.join(tree, directory))
+        end
+
         entries.sort_by(&.path).each do |entry|
             path = File.join(tree, entry.path.lchop('/'))
 

@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.systemVersion(forTarget: false)
-                        Ism.settings.setSystemVersion(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemVersion(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.systemVersion(forTarget: false)
+                        Ism.hostSettings.setSystemVersion(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.systemVersion(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

@@ -1,4 +1,5 @@
 module ISM
+
     class PackagedSoftware < ISM::Software
 
         def prepare
@@ -21,11 +22,11 @@ module ISM
 
             makeDirectoryNoChroot(stagingPathNoChroot)
 
-            filesList = Dir.glob("#{sourcePathNoChroot}/*", match: :dot_files)
+            filesList = Dir.glob("#{hostSourcePath}/*", match: :dot_files)
 
             filesList.each do |entry|
 
-                filename = "#{entry.gsub(sourcePathNoChroot,"")}"
+                filename = "#{entry.gsub(hostSourcePath,"")}"
 
                 moveFileNoChroot(entry,"#{stagingPathNoChroot}#{filename}")
 

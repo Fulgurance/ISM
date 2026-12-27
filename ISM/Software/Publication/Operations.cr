@@ -83,7 +83,7 @@ module ISM
                     raise ArgumentError.new("Unknown maintenance operation")
                 end
 
-                root = File.realpath(Ism.settings.targetPath)
+                root = File.realpath(Ism.hostSettings.targetPath)
                 entry = Default::Executables.map { |dir| File.join(dir, program) }.find do |candidate|
                     File.info?(File.join(root, candidate)).try { |info| info.file? && (info.permissions.value & 0o111) != 0 }
                 end

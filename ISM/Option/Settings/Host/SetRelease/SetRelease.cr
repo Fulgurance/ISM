@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.systemRelease(forTarget: false)
-                        Ism.settings.setSystemRelease(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemRelease(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.systemRelease(forTarget: false)
+                        Ism.hostSettings.setSystemRelease(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.systemRelease(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

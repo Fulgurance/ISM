@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.defaultMirror
-                        Ism.settings.setTargetDefaultMirror(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.defaultMirror, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.defaultMirror
+                        Ism.hostSettings.setTargetDefaultMirror(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.defaultMirror, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

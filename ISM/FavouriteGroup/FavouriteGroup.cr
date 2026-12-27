@@ -13,7 +13,7 @@ module ISM
         end
 
         def self.filePath : String
-            return File.join(Ism.settings.targetPath, Path::RequestedFile)
+            return File.join(Ism.hostSettings.targetPath, Path::RequestedFile)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

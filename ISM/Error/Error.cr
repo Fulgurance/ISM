@@ -95,7 +95,7 @@ module ISM
                 return session.path
             end
 
-            directory = File.join(Ism.settings.targetPath, Path::LogsDirectory)
+            directory = File.join(Ism.hostSettings.targetPath, Path::LogsDirectory)
 
             unless Dir.exists?(directory)
                 return

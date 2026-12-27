@@ -1,8 +1,13 @@
 module ISM::Core
+
     # The task sends operation codes. Preparation returns a bounded policy record. The parent selects the package and paths.
     class TaskChannel
 
         Descriptor = "ISM_TASK_CONTROL_FD"
+        Rights = 1
+        CloseOnReceipt = 0x40000000
+        Truncated = 8
+        InvalidView = "Cannot transfer verified dependency directory"
         Accepted = 0_u8
         property protections = String.new
 
@@ -35,12 +40,25 @@ module ISM::Core
             if operation.prepare?
                 length = @socket.read_byte || raise IO::EOFError.new
                 @protections = @socket.read_string(length.to_i)
+
+                case @socket.read_byte
+                when 1
+                    @socket.write_byte(Accepted)
+                    transferView(descriptor: nil)
+                when 0
+                else
+                    raise IO::Error.new(InvalidView)
+                end
+            elsif operation.begin_installation?
+                @view.try(&.close)
+                @view = nil
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def close
+            @view.try(&.close)
             @socket.close
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -71,6 +89,20 @@ module ISM::Core
             if operation.prepare?
                 @socket.write_byte(@protections.bytesize.to_u8)
                 @socket.print(@protections)
+
+                if path = @viewPath
+                    @socket.write_byte(1_u8)
+
+                    unless @socket.read_byte == Accepted
+                        raise IO::Error.new(InvalidView)
+                    end
+
+                    Security.runAsSuperUser(propagate: true) do
+                        File.open(filename: path) { |file| transferView(descriptor: file.fd) }
+                    end
+                else
+                    @socket.write_byte(0_u8)
+                end
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)

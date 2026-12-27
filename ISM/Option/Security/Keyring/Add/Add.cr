@@ -25,7 +25,7 @@ module ISM
                             return
                         end
 
-                        keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
+                        keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.hostSettings.targetPath)
 
                         entry = ISM::Core::Security::Keyring.importPublicKey(source: ARGV[3])
                         added = keyring.addEntries(newEntries: [entry])

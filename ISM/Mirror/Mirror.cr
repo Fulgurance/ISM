@@ -14,7 +14,7 @@ module ISM
         end
 
         def self.filePath(codeName = Default::CodeName) : String
-            return "#{Ism.settings.targetPath}#{Path::MirrorsDirectory}#{codeName}.inf"
+            return "#{Ism.hostSettings.targetPath}#{Path::MirrorsDirectory}#{codeName}.inf"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -54,7 +54,7 @@ module ISM
         end
 
         def self.sourcesLink(codeName : String) : String
-            "#{hostname(codeName: codeName, root: Ism.settings.targetPath)}#{Default::SourcesLinkDirectory}"
+            "#{hostname(codeName: codeName, root: Ism.hostSettings.targetPath)}#{Default::SourcesLinkDirectory}"
         rescue failure
             ISM::Error.propagate(failure)
         end

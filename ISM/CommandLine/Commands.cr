@@ -251,7 +251,7 @@ module ISM
             @readOnly = true
 
             if !option.is_a?(ISM::Option::Version::Show)
-                @settings = Settings.loadConfiguration
+                @hostSettings = Settings.loadConfiguration
             end
 
             if targetQuery(option: option)
@@ -259,7 +259,7 @@ module ISM
             end
 
             if option.is_a?(ISM::Option::Component::Show) && option.contextual?
-                option.showContext(root: @settings.targetPath)
+                option.showContext(root: @hostSettings.targetPath)
                 return
             end
 
@@ -282,16 +282,16 @@ module ISM
             when ISM::Option::Software::ShowSecurityMap
                 # The map belongs to the catalogue. Installed records can remain in use.
                 if ARGV.size == 3
-                    if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
+                    if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))
                         loadSoftwareDatabase
                     end
 
-                    if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
+                    if Dir.exists?(File.join(@hostSettings.targetPath, Path::PortsDirectory))
                         loadPortsDatabase
                     end
                 end
             when ISM::Option::Port::Search
-                if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
+                if Dir.exists?(File.join(@hostSettings.targetPath, Path::PortsDirectory))
                     loadPortsDatabase
                 end
             end
@@ -307,7 +307,7 @@ module ISM
 
         # Keep pending owners for collision checks. Only completed records can be selected.
         private def loadConfigurationOwners
-            if Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
+            if Dir.exists?(File.join(@hostSettings.targetPath, Path::InstalledSoftwaresDirectory))
                 loadInstalledSoftwareDatabase
             end
             loadPendingSoftwareInstallations
@@ -319,12 +319,12 @@ module ISM
         end
 
         private def loadReadOnlySoftwareDatabases
-            if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
+            if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))
                 loadSoftwareDatabase
             end
 
             unless @planningRoot
-                if Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
+                if Dir.exists?(File.join(@hostSettings.targetPath, Path::InstalledSoftwaresDirectory))
                     loadInstalledSoftwareDatabase
                 end
 
@@ -334,7 +334,7 @@ module ISM
                 end
             end
 
-            if Dir.exists?(File.join(@settings.targetPath, Path::PortsDirectory))
+            if Dir.exists?(File.join(@hostSettings.targetPath, Path::PortsDirectory))
                 loadPortsDatabase
             end
         rescue ismFailure
@@ -342,7 +342,7 @@ module ISM
         end
 
         private def requirePorts
-            folder = File.join(@settings.targetPath, Path::SoftwaresDirectory)
+            folder = File.join(@hostSettings.targetPath, Path::SoftwaresDirectory)
 
             if Dir.exists?(folder) && Dir.children(folder).any? do |entry|
                 !entry.starts_with?(".") && !entry.starts_with?(ISM::Port::Default::OpeningDirectoryPrefix) &&
@@ -357,7 +357,7 @@ module ISM
         end
 
         def start(option : Option)
-            @settings = Settings.loadConfiguration(createMissing: false)
+            @hostSettings = Settings.loadConfiguration(createMissing: false)
 
             case option
             when ISM::Option::Security::Set, ISM::Option::Security::Reset, ISM::Option::Security::Profile::Apply
@@ -400,15 +400,15 @@ module ISM
 
             case option
             when ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
-                @settings = Settings.loadConfiguration
+                @hostSettings = Settings.loadConfiguration
                 loadConfigurationOwners
                 executeOption(option: option)
                 return
             when ISM::Option::Tools::CompileDependencies
                 @readOnly = true
-                @settings = Settings.loadConfiguration(createMissing: false)
+                @hostSettings = Settings.loadConfiguration(createMissing: false)
 
-                if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
+                if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))
                     loadSoftwareDatabase
                 end
                 executeOption(option: option)
@@ -417,9 +417,9 @@ module ISM
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
-                @settings = Settings.loadConfiguration
+                @hostSettings = Settings.loadConfiguration
 
-                if Dir.exists?(File.join(@settings.targetPath, Path::SoftwaresDirectory))
+                if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))
                     loadSoftwareDatabase
                 end
                 executeOption(option: option)
@@ -463,7 +463,7 @@ module ISM
 
             loadSoftwareDatabase
 
-            if !@planningRoot && Dir.exists?(File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory))
+            if !@planningRoot && Dir.exists?(File.join(@hostSettings.targetPath, Path::InstalledSoftwaresDirectory))
                 loadInstalledSoftwareDatabase
             end
 

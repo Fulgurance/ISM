@@ -1,5 +1,7 @@
 module ISM::Component
+
   class Registry
+
     def guardFiles(root, stage, files, identity)
       if files.includes?(File.join(stage, Core::Environment::Default::Profile))
         raise ArgumentError.new(Core::Interface.conflict(Core::Environment::Default::Profile, Core::Environment::Default::Name, identity))
@@ -24,7 +26,7 @@ module ISM::Component
         end
         validate(key)
       end
-      if @values.has_key?(Managed::Default::Architecture) && Ism.settings.systemTargetArchitecture != Managed::Default::Target
+      if @values.has_key?(Managed::Default::Architecture) && Ism.hostSettings.architecture != Managed::Default::Target
         raise ArgumentError.new(Managed::Default::InvalidTarget)
       end
       unless @values.has_key?(Managed::Default::Language)

@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.buildJobs
-                        Ism.settings.setTargetBuildJobs(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.buildJobs, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.buildJobs
+                        Ism.hostSettings.setTargetBuildJobs(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.buildJobs, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

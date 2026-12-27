@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.systemCpeName(forTarget: false)
-                        Ism.settings.setSystemCpeName(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemCpeName(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.systemCpeName(forTarget: false)
+                        Ism.hostSettings.setSystemCpeName(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.systemCpeName(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

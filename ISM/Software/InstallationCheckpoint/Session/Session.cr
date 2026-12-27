@@ -1,7 +1,11 @@
 module ISM
+
     class Software
+
         class InstallationCheckpoint
+
             class Session
+
                 @directory : String
                 @state : InstallationCheckpoint?
                 @enabled = false
@@ -75,7 +79,7 @@ module ISM
                         input.rewind
                         @target.cleanWorkDirectoryPath
                         unless Ism.runSystemCommand(executable: Default::Tar,
-                            arguments: ["-xf", "-", "--no-same-owner"], path: @target.workPathNoChroot,
+                            arguments: ["-xf", "-", "--no-same-owner"], path: @target.hostWorkspacePath,
                             input: input, quiet: true).success?
                             return reject(Default::Invalid)
                         end
@@ -159,7 +163,7 @@ module ISM
                     state.separateBuild = @target.buildDirectory
                     state.source = @target.mainSourceDirectoryName
                     state.seconds = duration.total_seconds.to_i
-                    work = @target.workPathNoChroot
+                    work = @target.hostWorkspacePath
 
                     unless Dir.exists?(work) && !File.symlink?(work)
                         return failed

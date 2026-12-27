@@ -1,5 +1,7 @@
 module ISM
+
     class Software
+
         class Accounts
 
             def initialize(@name : String, @user : Bool, @root : String)
@@ -190,6 +192,36 @@ module ISM
                 record = entries.first
                 # Membership changes must not transfer account ownership.
                 Digest::SHA256.hexdigest((@user ? record : record.first(3)).join(':'))
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
+            def verifyService
+                policy = Core::Security::Default::Id.to_s
+                users = records(database: Default::UserDatabase)
+                groups = records(database: Default::GroupDatabase)
+                service = users.select { |row| row[0] == @name || row[2] == policy || row[3] == policy }
+                privateGroup = groups.select { |row| row[0] == @name || row[2] == policy }
+                shadow = File.join(@root, "etc", Default::ShadowDatabase)
+
+                unless service.size == 1 && service.first[0] == @name && service.first[2..3] == [policy, policy] &&
+                       service.first.size == 7 && service.first[5] == Core::Security::Default::ServiceHome &&
+                       Core::Security::Default::ServiceShells.includes?(service.first[6]) &&
+                       privateGroup.size == 1 && privateGroup.first == [@name, privateGroup.first[1], policy, ""] &&
+                       groups.none? { |row| row[3].split(',').includes?(@name) } && !File.symlink?(shadow) && File.file?(shadow)
+                    raise IO::Error.new(Core::Security::Default::UnsafeService)
+                end
+
+                passwords = File.read_lines(filename: shadow).select { |row| row.starts_with?("#{@name}:") }
+                password = service.first[1]
+
+                if password == "x" && passwords.size == 1
+                    password = passwords.first.split(':')[1]
+                end
+
+                unless Default::Locked.matches?(password)
+                    raise IO::Error.new(Core::Security::Default::UnsafeService)
+                end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

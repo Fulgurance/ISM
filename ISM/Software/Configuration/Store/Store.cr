@@ -11,7 +11,7 @@ class ISM::Software::Configuration
         @created = Array(String).new
 
         def initialize(@software : ISM::Software::Information)
-            @root = ISM::Error.guard { File.realpath(Ism.settings.targetPath) }
+            @root = ISM::Error.guard { File.realpath(Ism.hostSettings.targetPath) }
 
             @records = @software.installedFiles.clone
             @recordDigest = ISM::Error.guard { Digest::SHA512.new.file(@software.installedFilePath).hexfinal }

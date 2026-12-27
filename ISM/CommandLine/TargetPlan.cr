@@ -58,11 +58,11 @@ module ISM
 
             previous = pendingSettings(target: target)
             baseline = previous.try { |record| record[TargetDefaults::Baseline] } || currentTargetSettings.toData
-            @requestedConfiguration = previous ? readDraft(fields: previous) : Settings.fromData(content: baseline, source: TargetDefaults::Draft)
-            before = @requestedConfiguration.not_nil!.toData
+            @requestedTargetSettings = previous ? readDraft(fields: previous) : Settings.fromData(content: baseline, source: TargetDefaults::Draft)
+            before = @requestedTargetSettings.not_nil!.toData
 
             executeOption(option: option)
-            body = @requestedConfiguration.not_nil!.toData
+            body = @requestedTargetSettings.not_nil!.toData
 
             if before == body
                 return
@@ -183,7 +183,7 @@ module ISM
 
             Core::OperationGuard.publishConfiguration(path: path, configuration: readDraft(fields: fields))
             TargetRegistry.remove(target: target, name: TargetDefaults::Draft)
-            @requestedConfiguration = nil
+            @requestedTargetSettings = nil
         rescue failure
             ISM::Error.propagate(failure)
         end
@@ -195,7 +195,7 @@ module ISM
             when ISM::Option::Settings::Show
                 if target != "/"
                     fields = pendingSettings(target: target)
-                    @requestedConfiguration = fields ? readDraft(fields: fields) : currentTargetSettings
+                    @requestedTargetSettings = fields ? readDraft(fields: fields) : currentTargetSettings
                     executeOption(option: option)
 
                     if fields
@@ -388,7 +388,7 @@ module ISM
 
             TargetRegistry.verify(target: target)
 
-            unless target == @preparedTarget && @settings.toData == @preparedHost && currentTargetSettings.toData == @preparedSettings
+            unless target == @preparedTarget && @hostSettings.toData == @preparedHost && currentTargetSettings.toData == @preparedSettings
                 raise ArgumentError.new(TargetDefaults::Edited)
             end
 
@@ -404,7 +404,7 @@ module ISM
                 raise ArgumentError.new(TargetDefaults::ChoicesChanged)
             end
 
-            @securityAssessment.try &.useTransferredProfile(root: @settings.targetPath)
+            @securityAssessment.try &.useTransferredProfile(root: @hostSettings.targetPath)
         rescue failure
             ISM::Error.propagate(failure)
         end
@@ -526,8 +526,8 @@ module ISM
             end
 
             @planningRoot = target
-            @settings = @settings.forPlanning(root: root)
-            @requestedConfiguration = draft ? readDraft(fields: draft) : Settings.new
+            @hostSettings = @hostSettings.forPlanning(root: root)
+            @requestedTargetSettings = draft ? readDraft(fields: draft) : Settings.new
         rescue failure
             ISM::Error.propagate(failure)
         end
@@ -635,22 +635,22 @@ module ISM
                     review = {fields: fields, count: count, target: target, disk: disk, layout: layout}
 
                     if components
-                        @preparedHost = @settings.toData
+                        @preparedHost = @hostSettings.toData
                         @preparedTarget = target
                         @preparedLayers = Storage::Requirements.layers(layout: layout)
 
                         useProfile(target: target, create: true)
                         requirePorts
 
-                        @preparedSettings = @settings.targetSecuritySettings.toData
+                        @preparedSettings = @hostSettings.targetSettings.toData
                         @preparedFiles = profileEvidence(root: root)
 
                         loadSoftwareDatabase
                         resolvePlan(update: false, targetReview: review)
 
                         @planningRoot = nil
-                        @settings = Settings.loadConfiguration(createMissing: false)
-                        @requestedConfiguration = nil
+                        @hostSettings = Settings.loadConfiguration(createMissing: false)
+                        @requestedTargetSettings = nil
 
                         @ports.clear
                     else
@@ -664,7 +664,7 @@ module ISM
             else
                 TargetRegistry.verify(target: target)
                 if fields && Dir.exists?(File.join(target, Path::SoftwaresDirectory))
-                    @requestedConfiguration = readDraft(fields: fields)
+                    @requestedTargetSettings = readDraft(fields: fields)
                     loadSoftwareDatabase
 
                     unless @registry.changes.empty?

@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.systemSupportUrl(forTarget: false)
-                        Ism.settings.setSystemSupportUrl(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.systemSupportUrl(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.systemSupportUrl(forTarget: false)
+                        Ism.hostSettings.setSystemSupportUrl(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.systemSupportUrl(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

@@ -14,7 +14,7 @@ module ISM
             end
 
             def self.path : String
-                return File.join(Ism.settings.targetPath, Path::SettingsDirectory, Filename::SelectedKernel)
+                return File.join(Ism.hostSettings.targetPath, Path::SettingsDirectory, Filename::SelectedKernel)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

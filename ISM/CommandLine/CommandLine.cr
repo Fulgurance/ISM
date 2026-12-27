@@ -4,7 +4,7 @@ module ISM
 
         # Retain the real caller before the command drops to the service account.
         getter storageCaller = LibC.getuid.to_s
-        property requestedConfiguration : Settings?
+        property requestedTargetSettings : Settings?
         property planningRoot : String?
         getter systemInformation : CommandLine::SystemInformation
         property requestedSoftwares : Array(Software::Information)
@@ -21,7 +21,7 @@ module ISM
         property installationManager : Core::TaskChannel?
         property systemAccessNeedsRestore : Bool = false
         getter readOnly : Bool = false
-        getter settings : CommandLine::Settings
+        getter hostSettings : CommandLine::Settings
         @availableKernels : Array(ISM::AvailableKernel)
         getter softwares : Array(ISM::AvailableSoftware)
         getter installedSoftwares : Array(Software::Information)
@@ -59,7 +59,7 @@ module ISM
                 Colorize.enabled = false
             end
 
-            @settings = CommandLine::Settings.new
+            @hostSettings = CommandLine::Settings.new
             @availableKernels = Array(ISM::AvailableKernel).new
             @softwares = Array(ISM::AvailableSoftware).new
             @installedSoftwares = Array(Software::Information).new
@@ -83,10 +83,10 @@ module ISM
                 end
 
                 #Special case: if we are doing cross compilation, we need to set all files and dirs as normal user/group
-                if File.exists?(targetSystemInformationFilePath) && !targetSystemInformation.handleChroot && @settings.targetPath != "/" || !File.exists?(targetSystemInformationFilePath) && @settings.targetPath != "/"
-                    splitPath = path.gsub(@settings.targetPath,"").split("/").reject { |entry| entry.empty?}
+                if File.exists?(targetSystemInformationFilePath) && !targetSystemInformation.handleChroot && @hostSettings.targetPath != "/" || !File.exists?(targetSystemInformationFilePath) && @hostSettings.targetPath != "/"
+                    splitPath = path.gsub(@hostSettings.targetPath,"").split("/").reject { |entry| entry.empty?}
 
-                    targetedPath = @settings.targetPath
+                    targetedPath = @hostSettings.targetPath
 
                     splitPath.each do |dir|
                         targetedPath = "#{targetedPath}/#{dir}"
@@ -113,9 +113,9 @@ module ISM
                 raise ArgumentError.new(Storage::Default::WrongTarget)
             end
 
-            @settings = Settings.loadConfiguration(createMissing: false)
+            @hostSettings = Settings.loadConfiguration(createMissing: false)
 
-            unless @settings.targetPath == expectedRoot
+            unless @hostSettings.targetPath == expectedRoot
                 raise ArgumentError.new(Storage::Default::WrongTarget)
             end
 
@@ -127,11 +127,11 @@ module ISM
         end
 
         def loadSettingsFiles
-            settingsPath = "#{@settings.targetPath}#{Path::SettingsDirectory}"
+            settingsPath = "#{@hostSettings.targetPath}#{Path::SettingsDirectory}"
 
             createSystemDirectory(settingsPath)
 
-            @settings = CommandLine::Settings.loadConfiguration
+            @hostSettings = CommandLine::Settings.loadConfiguration
             @mirrorsSettings = CommandLine::MirrorsSettings.loadConfiguration
 
             rescue exception
@@ -140,7 +140,7 @@ module ISM
         end
 
         def loadSystemInformationFile
-            systemInformationPath = "#{@settings.targetPath}#{Path::SettingsDirectory}"
+            systemInformationPath = "#{@hostSettings.targetPath}#{Path::SettingsDirectory}"
 
             createSystemDirectory(systemInformationPath)
 
@@ -152,17 +152,17 @@ module ISM
         end
 
         def loadBaseDirectories
-            pathList = ["#{@settings.targetPath}#{Path::TemporaryDirectory}",
-                        "#{@settings.targetPath}#{Path::LogsDirectory}",
-                        "#{@settings.targetPath}#{Path::NeededKernelOptionsDirectory}",
-                        "#{@settings.targetPath}#{Path::KernelOptionsDirectory}",
-                        "#{@settings.targetPath}#{Path::SoftwaresDirectory}",
-                        "#{@settings.targetPath}#{Path::PortsDirectory}",
-                        "#{@settings.targetPath}#{Path::KeyringDirectory}",
-                        "#{@settings.targetPath}#{Path::MirrorsDirectory}",
-                        "#{@settings.targetPath}#{Path::PlanDirectory}",
-                        "#{@settings.targetPath}#{Path::InstallationCheckpointsDirectory}",
-                        "#{@settings.targetPath}#{Path::InstalledSoftwaresDirectory}"]
+            pathList = ["#{@hostSettings.targetPath}#{Path::TemporaryDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::LogsDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::NeededKernelOptionsDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::KernelOptionsDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::SoftwaresDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::PortsDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::KeyringDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::MirrorsDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::PlanDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::InstallationCheckpointsDirectory}",
+                        "#{@hostSettings.targetPath}#{Path::InstalledSoftwaresDirectory}"]
 
             pathList.each do |path|
                 if !Dir.exists?(path)
@@ -174,7 +174,7 @@ module ISM
         end
 
         def loadNeededKernelOptions
-            path = "#{@settings.targetPath}#{Path::NeededKernelOptionsDirectory}"
+            path = "#{@hostSettings.targetPath}#{Path::NeededKernelOptionsDirectory}"
 
             neededKernelOptions = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
@@ -199,7 +199,7 @@ module ISM
         end
 
         private def loadKernelOptionDatabase
-            path = "#{@settings.targetPath}#{Path::KernelOptionsDirectory}"
+            path = "#{@hostSettings.targetPath}#{Path::KernelOptionsDirectory}"
 
             kernelDirectories = Dir.children(path)
 
@@ -226,7 +226,7 @@ module ISM
         end
 
         private def loadSoftware(port : String, name : String, version : String, data : CatalogueData, stamp) : Software::Information
-            path = "#{@settings.targetPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}"
+            path = "#{@hostSettings.targetPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}"
             software = data.fetch(path, stamp) { Software::Information.loadConfiguration(path) }
 
             path = software.settingsFilePath
@@ -321,9 +321,9 @@ module ISM
             @blacklistSelections.clear
 
             Software::Versions.reset
-            path = "#{@settings.targetPath}#{Path::SoftwaresDirectory}"
+            path = "#{@hostSettings.targetPath}#{Path::SoftwaresDirectory}"
 
-            index = CatalogueIndex.new(@settings.targetPath, writable: !@readOnly)
+            index = CatalogueIndex.new(@hostSettings.targetPath, writable: !@readOnly)
             portDirectories = Dir.children(path).sort
 
             @registry = Component::Registry.new
@@ -392,7 +392,7 @@ module ISM
         end
 
         def loadPortsDatabase
-            path = "#{@settings.targetPath}#{Path::PortsDirectory}"
+            path = "#{@hostSettings.targetPath}#{Path::PortsDirectory}"
 
             portsFiles = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
@@ -406,7 +406,7 @@ module ISM
         end
 
         private def loadMirrorsDatabase
-            path = "#{@settings.targetPath}#{Path::MirrorsDirectory}"
+            path = "#{@hostSettings.targetPath}#{Path::MirrorsDirectory}"
 
             mirrorsFiles = Dir.children(path).select { |filename| filename.ends_with?(".inf") }
 
@@ -424,7 +424,7 @@ module ISM
         end
 
         private def loadInstalledSoftware(port : String, name : String, version : String) : Software::Information
-            path = File.join(@settings.targetPath, Path::InstalledSoftwaresDirectory, port, name, version, Filename::Information)
+            path = File.join(@hostSettings.targetPath, Path::InstalledSoftwaresDirectory, port, name, version, Filename::Information)
 
             Software::Information.loadConfiguration(path: path)
         rescue failure
@@ -432,7 +432,7 @@ module ISM
         end
 
         def loadInstalledSoftwareDatabase
-            path = "#{@settings.targetPath}#{Path::InstalledSoftwaresDirectory}"
+            path = "#{@hostSettings.targetPath}#{Path::InstalledSoftwaresDirectory}"
 
             portDirectories = Dir.children(path)
             authenticated = Array(Software::Information).new
@@ -584,7 +584,7 @@ module ISM
 
                 updateInstalledRecords do
                     files = software.installedFiles.dup
-                    retireObsoleteFiles(previous: previous, installedFiles: files, privileged: unlock || @settings.targetPath == "/")
+                    retireObsoleteFiles(previous: previous, installedFiles: files, privileged: unlock || @hostSettings.targetPath == "/")
                     replaceInstalledFileList(software: software, remaining: files)
                     Integrity.retire(software: previous)
                     File.delete?(Software::Configuration::Lifecycle.descriptor(previous))
@@ -627,7 +627,7 @@ module ISM
         end
 
         private def pendingSoftwareInstallationsDirectory : String
-            return File.join(@settings.targetPath, Path::PendingInstallationsDirectory)
+            return File.join(@hostSettings.targetPath, Path::PendingInstallationsDirectory)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -771,13 +771,13 @@ module ISM
         # Cleans only recorded entries in the offline target after SystemBase finishes.
         # Example: an unrecorded /tools/local file keeps its parent directory in place.
         def removeCrossToolchain
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
 
             if root == "/"
                 return
             end
 
-            tools = File.expand_path(@settings.toolsPath).rstrip('/')
+            tools = File.expand_path(@hostSettings.toolsPath).rstrip('/')
 
             if tools != File.join(root, Path::ToolsDirectory.rstrip('/'))
                 return
@@ -899,7 +899,7 @@ module ISM
                 directories = Set(String).new
 
                 packages.each_with_index do |software, index|
-                    root = File.realpath(@settings.targetPath)
+                    root = File.realpath(@hostSettings.targetPath)
                     removed = removalPlan[index].map { |path| "/" + path.lchop(root).lchop('/') }
 
                     Software::Publication.withdraw(software: software, removed: removed)
@@ -992,7 +992,7 @@ module ISM
                 return false
             end
 
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
 
             ISM::Core::Security.runAsSuperUser(validCondition: privileged) do
                 mountGuard = ISM::Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
@@ -1051,7 +1051,7 @@ module ISM
         # Keep the selected runtime links intact and check the resulting cache before continuing.
         # Example: a downgrade must still select the lower release after ldconfig runs.
         def refreshLibraryCache
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
 
             if root != "/" && !targetSystemInformation.handleChroot
                 return
@@ -1073,7 +1073,7 @@ module ISM
         # Check again after deployment before clearing the pending installation marker.
         # Example: a deploy hook may have redirected the SONAME link.
         private def verifyLibraryCache
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
             loader = @libraryProviders.loader(root: root)
 
             if !loader
@@ -1108,7 +1108,7 @@ module ISM
         # Check the installed system before retirement and recheck after removal.
         # Example: a missing provider keeps the previous libraries available for repair.
         def verifyInstalledLibraries : Core::LibraryDependencies::RuntimeReport
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
 
             if root != "/" && !targetSystemInformation.handleChroot
                 return Core::LibraryDependencies::RuntimeReport.new
@@ -1156,7 +1156,7 @@ module ISM
                 return false
             end
 
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
             guard = Software::SecurityMetadata::MountGuard.new(root: root, reportSkippedMounts: false)
             removable = removableLibraryPaths(root: root, guard: guard, installed: installed)
 
@@ -1389,7 +1389,7 @@ module ISM
         # Assigns a shared path to the last removed owner and excludes retained owners.
         # Example: removing both versions schedules their shared binary exactly once.
         private def planUninstallPaths(packages : Array(Software::Information), retainedFilePaths : Set(String) = Set(String).new) : Array(Array(String))
-            root = File.realpath(@settings.targetPath)
+            root = File.realpath(@hostSettings.targetPath)
             removedVersions = packages.map { |software| software.fullVersionName }.to_set
             retainedPaths = Set(String).new
             resolvedPaths = Hash(String, String?).new
@@ -2139,7 +2139,7 @@ module ISM
 
         # Removes the old software staging directory and recreates it as the service account.
         def cleanBuildingDirectory(path : String)
-            prefix = File.expand_path(File.join(@settings.targetPath, Path::BuiltSoftwaresDirectory)).rstrip('/')
+            prefix = File.expand_path(File.join(@hostSettings.targetPath, Path::BuiltSoftwaresDirectory)).rstrip('/')
             workspace = File.expand_path(path).rstrip('/')
 
             if !workspace.starts_with?("#{prefix}/")
@@ -2152,7 +2152,7 @@ module ISM
                 raise IO::Error.new(Default::InvalidBuildWorkspaceText % {path.inspect})
             end
 
-            targetRoot = File.realpath(@settings.targetPath)
+            targetRoot = File.realpath(@hostSettings.targetPath)
             directory = targetRoot
 
             Core::Security.runAsSuperUser do
@@ -2232,7 +2232,7 @@ module ISM
             PatchInformation.checkSource(software: software)
             patch = PatchInformation.patchPath(path: path)
             entry = PatchInformation::Entry.new(path: patch, local: true)
-            entry.information.validateLocalAdvisories(software: software, settings: @settings)
+            entry.information.validateLocalAdvisories(software: software, settings: @hostSettings)
             entries = PatchInformation.entries(software: software)
             entries << entry
             PatchInformation.ordered(entries: entries)
@@ -2320,28 +2320,13 @@ module ISM
         end
 
         def targetSystemInformationFilePath : String
-            return "#{@settings.targetPath}#{CommandLine::SystemInformation::Default::SystemInformationFilePath}"
+            return "#{@hostSettings.targetPath}#{CommandLine::SystemInformation::Default::SystemInformationFilePath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def targetSystemInformation : CommandLine::SystemInformation
             return CommandLine::SystemInformation.loadConfiguration(targetSystemInformationFilePath)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        @offlineBuild = false
-
-        def withBuildNetworkDisabled(&)
-            previous = @offlineBuild
-            @offlineBuild = true
-
-            begin
-                yield
-            ensure
-                @offlineBuild = previous
-            end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -2373,6 +2358,18 @@ module ISM
                 if tasks.includes?('\0')
                     raise ArgumentError.new("Invalid command text")
                 end
+
+                if owner = @buildOwner
+                    if asRoot
+                        raise IO::Error.new(Tools::Invalid)
+                    end
+
+                    if buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
+                        tasks = tasks.gsub(owner.stagingPath, Tools::Stage).gsub(owner.workspacePath, Tools::Workspace)
+                        tasks = tasks.gsub("HOME=/var/lib/#{Default::Name} ", "HOME=#{Tools::PrivateHome} ")
+                    end
+                end
+
                 script.print(tasks)
                 script.write_byte(0_u8)
                 script.flush
@@ -2383,19 +2380,21 @@ module ISM
 
                 reader = %q(IFS= read -r -d '' ism_script <&) + descriptor.to_s +
                          " && exec #{descriptor}<&- && " + %q(eval "$ism_script")
+
+                if owner = @buildOwner
+                    return buildCommand(owner: owner, script: script, reader: reader, viaChroot: viaChroot,
+                                        input: quiet ? Process::Redirect::Close : input,
+                                        output: quiet ? Process::Redirect::Close : output,
+                                        error: quiet ? Process::Redirect::Close : error)
+                end
+
                 arguments = ["-c", reader]
 
                 if viaChroot
                     user = asRoot ? "0" : Core::Security::Default::Id.to_s
 
-                    arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @settings.targetPath, command] + arguments
+                    arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @hostSettings.targetPath, command] + arguments
                     command = Default::CommandFile::Chroot.find! { |path| File::Info.executable?(path) }
-                end
-
-                if @offlineBuild
-                    flags = viaChroot || asRoot || LibC.geteuid == 0 ? Default::CommandFile::Network : Default::CommandFile::UserNetwork
-                    arguments = flags + [command] + arguments
-                    command = Default::CommandFile::Unshare
                 end
 
                 return Core::Security.runAsSuperUser(validCondition: viaChroot || asRoot) do
@@ -2427,6 +2426,10 @@ module ISM
         # Run a privileged host utility without writing its arguments into the task script.
         # Example: a user comment is one literal argument even when it contains spaces.
         def runSystemCommand(executable : String, arguments : Array(String), error : IO, installerOutput : Bool = false) : Process::Status
+            if @buildOwner
+                raise IO::Error.new(Tools::Invalid)
+            end
+
             if installerOutput
                 Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::InstallerCommandStartEvent)
             end
@@ -2483,7 +2486,7 @@ module ISM
             environmentCommand = String.build do |output|
                 # Recipe arguments win. Never export software preferences to privileged helpers.
                 if !asRoot && viaChroot
-                    prefix = chrootAvailable ? "/" : @settings.targetPath
+                    prefix = chrootAvailable ? "/" : @hostSettings.targetPath
                     output << @providedBuild.exports(@buildSeries, @buildVariables, environment, prefix)
                     @buildVariables.each do |name, value|
                         if !environment.has_key?(name) || Core::Environment::Default::Flags.includes?(name)
@@ -2502,7 +2505,7 @@ module ISM
                 end
             end
 
-            if chrootAvailable || @settings.targetPath == "/"
+            if chrootAvailable || @hostSettings.targetPath == "/"
                 profile = <<-PROFILE
                 if \[ -f "/etc/profile" \]; then
                     source /etc/profile
@@ -2514,7 +2517,7 @@ module ISM
                 profile = <<-PROFILE
                 umask 022
                 LC_ALL=POSIX
-                PATH=#{@settings.toolsPath}/bin:/usr/bin:/usr/sbin
+                PATH=#{@hostSettings.toolsPath}/bin:/usr/bin:/usr/sbin
                 PROFILE
             end
 
@@ -2545,7 +2548,7 @@ module ISM
 
             process = runTasks( tasks: tasks,
                                 asRoot: rootMode,
-                                viaChroot: chrootAvailable && viaChroot && @settings.targetPath != "/",
+                                viaChroot: chrootAvailable && viaChroot && @hostSettings.targetPath != "/",
                                 quiet: quiet,
                                 input: (quiet ? Process::Redirect::Close : input),
                                 output: (quiet ? Process::Redirect::Close : output),
@@ -2602,13 +2605,13 @@ module ISM
         # Rebuilds after an install batch when its requirements are absent from the installed kernel.
         # Example: a package requiring CONFIG_USB triggers one build when USB is disabled.
         def rebuildKernelForInstalledRequirements
-            if !@settings.autoBuildKernel || !kernelIsSelected
+            if !@hostSettings.autoBuildKernel || !kernelIsSelected
                 return
             end
 
             puts
             Core::Notification.runningProcess(Core::Notification::Default::CheckingKernel)
-            image = File.join(@settings.targetPath, "boot", "vmlinuz-#{publishedRelease}")
+            image = File.join(@hostSettings.targetPath, "boot", "vmlinuz-#{publishedRelease}")
 
             if !kernelInstallationPresent?(image: image)
                 return
@@ -2694,8 +2697,8 @@ module ISM
         # A selected source tree alone does not mean this release was installed.
         # For example, System.map can survive deletion of both boot files.
         private def kernelInstallationPresent?(image : String) : Bool
-            systemMap = File.join(@settings.targetPath, "boot", "System.map-#{publishedRelease}")
-            modules = File.join(@settings.targetPath, "lib", "modules", publishedRelease)
+            systemMap = File.join(@hostSettings.targetPath, "boot", "System.map-#{publishedRelease}")
+            modules = File.join(@hostSettings.targetPath, "lib", "modules", publishedRelease)
             return File.file?(image) || File.file?(installedKernelConfigPath) || File.file?(systemMap) || Dir.exists?(modules)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -2786,7 +2789,7 @@ module ISM
 
         # Never use the host kernel as evidence about a separate installation.
         private def runningKernelMatches? : Bool
-            if @settings.targetPath != "/" || !File.file?("/proc/config.gz")
+            if @hostSettings.targetPath != "/" || !File.file?("/proc/config.gz")
                 return false
             end
 
@@ -2868,7 +2871,7 @@ module ISM
         # Locates the saved configuration of the kernel that ISM last installed.
         # Example: version 6.18 uses boot/config-linux-6.18 inside the target root.
         private def installedKernelConfigPath : String
-            return File.join(@settings.targetPath, "boot", "config-#{publishedRelease}")
+            return File.join(@hostSettings.targetPath, "boot", "config-#{publishedRelease}")
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -3150,7 +3153,7 @@ module ISM
         # Reads the selected build mode from the target's ISM settings.
         # Example: buildKernelOptionsAsModule=false prefers a built-in USB driver.
         private def kernelBuildPreference : ISM::KernelDependencySolver::Default::KconfigTristate
-            if @settings.buildKernelOptionsAsModule
+            if @hostSettings.buildKernelOptionsAsModule
                 return ISM::KernelDependencySolver::Default::KconfigTristate::Module
             end
 
@@ -3203,7 +3206,7 @@ module ISM
         # Locates ISM's writable scratch directory for the target system.
         # Example: a chroot under /mnt/target uses /mnt/target/tmp/ism.
         private def kernelConfigTemporaryDirectory : String
-            return File.join(@settings.targetPath, Path::TemporaryDirectory)
+            return File.join(@hostSettings.targetPath, Path::TemporaryDirectory)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -3604,7 +3607,7 @@ module ISM
 
         # Returns the target system's replacement database, independent of the active .config.
         private def kernelReplacementSettingsPath : String
-            return File.join(@settings.targetPath, Path::SettingsDirectory, Default::KernelReplacementSettingsFilename)
+            return File.join(@hostSettings.targetPath, Path::SettingsDirectory, Default::KernelReplacementSettingsFilename)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -3899,7 +3902,7 @@ module ISM
         # Reads the architecture using Settings' host/target selection.
         # Example: a build under a separate root uses that root's target architecture.
         def kernelConfigurationArchitecture : String
-            return @settings.systemTargetArchitecture
+            return @hostSettings.architecture
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -3944,7 +3947,7 @@ module ISM
             end
 
             makeArchitecture = KernelOptionCatalog.makeArchitecture(architecture: architecture)
-            return "make -j#{@settings.buildJobs} ARCH=#{makeArchitecture}"
+            return "make -j#{@hostSettings.buildJobs} ARCH=#{makeArchitecture}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -3952,8 +3955,8 @@ module ISM
         # Translates a host-side target path into the pathname seen inside the chroot.
         # Example: /mnt/target/tmp/ism becomes /tmp/ism when running inside /mnt/target.
         private def kernelPathForCommand(path : String) : String
-            if targetSystemInformation.handleChroot && @settings.targetPath != "/"
-                root = ::Path[File.expand_path(@settings.targetPath)].normalize.to_s
+            if targetSystemInformation.handleChroot && @hostSettings.targetPath != "/"
+                root = ::Path[File.expand_path(@hostSettings.targetPath)].normalize.to_s
                 absolutePath = File.expand_path(path)
 
                 if root == "/"
@@ -3981,7 +3984,7 @@ module ISM
         end
 
         private def runKernelSteps(stage : String, steps : Array(Tuple(String, String)), publishing : Bool = false)
-            directory = File.join(@settings.targetPath, Path::LogsDirectory)
+            directory = File.join(@hostSettings.targetPath, Path::LogsDirectory)
 
             unless Dir.exists?(directory)
                 createSystemDirectory(directory)
@@ -4030,7 +4033,7 @@ module ISM
         end
 
         def installKernel
-            bootDirectory = File.join(@settings.targetPath, "boot")
+            bootDirectory = File.join(@hostSettings.targetPath, "boot")
             release = kernelOutput("kernelrelease")
             image = kernelOutput("image_name")
             source = selectedKernel
@@ -4043,7 +4046,7 @@ module ISM
 
             owner = releaseOwner(release)
             target = File.join(bootDirectory, "vmlinuz-#{release}")
-            modules = File.join(@settings.targetPath, "lib/modules", release)
+            modules = File.join(@hostSettings.targetPath, "lib/modules", release)
 
             if File.exists?(owner)
                 unless File.read(owner).strip == source.fullVersionName
@@ -4052,7 +4055,7 @@ module ISM
             elsif [target, modules, File.join(bootDirectory,"System.map-#{release}"), File.join(bootDirectory,"config-#{release}")].any? { |path| File.info?(path, follow_symlinks: false) }
                 raise IO::Error.new("Unmanaged kernel release #{release}. Choose another local version.")
             end
-            if @settings.targetPath != "/" && !targetSystemInformation.handleChroot
+            if @hostSettings.targetPath != "/" && !targetSystemInformation.handleChroot
                 raise IO::Error.new("Kernel publication requires the target chroot.")
             end
             saveKernelValue(owner, source.fullVersionName)
@@ -4092,13 +4095,13 @@ module ISM
         end
 
         private def releaseRecord
-            File.join(@settings.targetPath, Path::SettingsDirectory, "kernel-release-#{Digest::SHA256.hexdigest(selectedKernel(identityOnly: true).fullVersionName)}")
+            File.join(@hostSettings.targetPath, Path::SettingsDirectory, "kernel-release-#{Digest::SHA256.hexdigest(selectedKernel(identityOnly: true).fullVersionName)}")
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         private def releaseOwner(release)
-            File.join(@settings.targetPath, Path::SettingsDirectory, "kernel-owner-#{Digest::SHA256.hexdigest(release)}")
+            File.join(@hostSettings.targetPath, Path::SettingsDirectory, "kernel-owner-#{Digest::SHA256.hexdigest(release)}")
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -4143,7 +4146,7 @@ module ISM
         end
 
         def kernelSourcesPath : String
-            return "#{File.join(@settings.targetPath, KernelHeaders::Default::SourcesDirectory, mainKernelName)}/"
+            return "#{File.join(@hostSettings.targetPath, KernelHeaders::Default::SourcesDirectory, mainKernelName)}/"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

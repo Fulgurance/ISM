@@ -17,6 +17,10 @@ module ISM
             property vulnerabilityChecks : String
             property catalogueFreshness : String
             property individualSourceSignatures : String
+            property filesystemIsolation : String
+            property processIsolation : String
+            property networkIsolation : String
+            property resourceRestrictions : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -25,11 +29,11 @@ module ISM
             getter    buildOptions : String
 
             #Host related parameters
-            getter    systemTargetArchitecture : String
-            getter    systemTargetVendor : String
-            getter    systemTargetOs : String
-            getter    systemTargetAbi : String
-            getter    systemTarget : String
+            getter    architecture : String
+            getter    vendor : String
+            getter    operatingSystem : String
+            getter    abi : String
+            getter    triplet : String
             getter    systemName : String
             getter    systemFullName : String
             getter    systemId : String
@@ -71,6 +75,10 @@ module ISM
                             @vulnerabilityChecks = Controls::Auto,
                             @catalogueFreshness = Controls::Required,
                             @individualSourceSignatures = Controls::Off,
+                            @filesystemIsolation = Controls::Off,
+                            @processIsolation = Controls::Off,
+                            @networkIsolation = Controls::Required,
+                            @resourceRestrictions = Controls::Off,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -79,11 +87,11 @@ module ISM
                             @buildOptions = Default::BuildOptions,
 
                             #Host related parameters
-                            @systemTargetArchitecture = Default::SystemTargetArchitecture,
-                            @systemTargetVendor = Default::SystemTargetVendor,
-                            @systemTargetOs = Default::SystemTargetOs,
-                            @systemTargetAbi = Default::SystemTargetAbi,
-                            @systemTarget = Default::SystemTarget,
+                            @architecture = Default::Architecture,
+                            @vendor = Default::Vendor,
+                            @operatingSystem = Default::OperatingSystem,
+                            @abi = Default::Abi,
+                            @triplet = Default::Triplet,
                             @systemName = Default::SystemName,
                             @systemFullName = Default::SystemFullName,
                             @systemId = Default::SystemId,
@@ -213,6 +221,10 @@ module ISM
                                         vulnerabilityChecks : String,
                                         catalogueFreshness : String,
                                         individualSourceSignatures : String,
+                                        filesystemIsolation : String,
+                                        processIsolation : String,
+                                        networkIsolation : String,
+                                        resourceRestrictions : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -221,11 +233,11 @@ module ISM
                                         buildOptions : String,
 
                                         #Host related parameters
-                                        systemTargetArchitecture : String,
-                                        systemTargetVendor : String,
-                                        systemTargetOs : String,
-                                        systemTargetAbi : String,
-                                        systemTarget : String,
+                                        architecture : String,
+                                        vendor : String,
+                                        operatingSystem : String,
+                                        abi : String,
+                                        triplet : String,
                                         systemName : String,
                                         systemFullName : String,
                                         systemId : String,
@@ -254,6 +266,10 @@ module ISM
                             vulnerabilityChecks: vulnerabilityChecks,
                             catalogueFreshness: catalogueFreshness,
                             individualSourceSignatures: individualSourceSignatures,
+                            filesystemIsolation: filesystemIsolation,
+                            processIsolation: processIsolation,
+                            networkIsolation: networkIsolation,
+                            resourceRestrictions: resourceRestrictions,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -262,11 +278,11 @@ module ISM
                             buildOptions: buildOptions,
 
                             #Host related parameters
-                            systemTargetArchitecture: systemTargetArchitecture,
-                            systemTargetVendor: systemTargetVendor,
-                            systemTargetOs: systemTargetOs,
-                            systemTargetAbi: systemTargetAbi,
-                            systemTarget: systemTarget,
+                            architecture: architecture,
+                            vendor: vendor,
+                            operatingSystem: operatingSystem,
+                            abi: abi,
+                            triplet: triplet,
                             systemName: systemName,
                             systemFullName: systemFullName,
                             systemId: systemId,
@@ -286,8 +302,8 @@ module ISM
                             systemVariantId: systemVariantId)
 
 
-                if path != filePath && Ism.requestedConfiguration
-                    Ism.requestedConfiguration = settings
+                if path != filePath && Ism.requestedTargetSettings
+                    Ism.requestedTargetSettings = settings
                     return
                 end
 
@@ -320,6 +336,10 @@ module ISM
                                                 @vulnerabilityChecks,
                                                 @catalogueFreshness,
                                                 @individualSourceSignatures,
+                                                @filesystemIsolation,
+                                                @processIsolation,
+                                                @networkIsolation,
+                                                @resourceRestrictions,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -328,11 +348,11 @@ module ISM
                                                 @buildOptions,
 
                                                 #Host related parameters
-                                                @systemTargetArchitecture,
-                                                @systemTargetVendor,
-                                                @systemTargetOs,
-                                                @systemTargetAbi,
-                                                @systemTarget,
+                                                @architecture,
+                                                @vendor,
+                                                @operatingSystem,
+                                                @abi,
+                                                @triplet,
                                                 @systemName,
                                                 @systemFullName,
                                                 @systemId,
@@ -364,17 +384,21 @@ module ISM
                                             vulnerabilityChecks = targetConfiguration.vulnerabilityChecks,
                                             catalogueFreshness = targetConfiguration.catalogueFreshness,
                                             individualSourceSignatures = targetConfiguration.individualSourceSignatures,
+                                            filesystemIsolation = targetConfiguration.filesystemIsolation,
+                                            processIsolation = targetConfiguration.processIsolation,
+                                            networkIsolation = targetConfiguration.networkIsolation,
+                                            resourceRestrictions = targetConfiguration.resourceRestrictions,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
                                             autoDeployServices = targetConfiguration.autoDeployServices,
                                             buildJobs = targetConfiguration.buildJobs,
                                             buildOptions = targetConfiguration.buildOptions,
-                                            systemTargetArchitecture = targetConfiguration.systemTargetArchitecture,
-                                            systemTargetVendor = targetConfiguration.systemTargetVendor,
-                                            systemTargetOs = targetConfiguration.systemTargetOs,
-                                            systemTargetAbi = targetConfiguration.systemTargetAbi,
-                                            systemTarget = targetConfiguration.systemTarget,
+                                            architecture = targetConfiguration.architecture,
+                                            vendor = targetConfiguration.vendor,
+                                            operatingSystem = targetConfiguration.operatingSystem,
+                                            abi = targetConfiguration.abi,
+                                            triplet = targetConfiguration.triplet,
                                             systemName = targetConfiguration.systemName,
                                             systemFullName = targetConfiguration.systemFullName,
                                             systemId = targetConfiguration.systemId,
@@ -404,17 +428,21 @@ module ISM
                                                 vulnerabilityChecks,
                                                 catalogueFreshness,
                                                 individualSourceSignatures,
+                                                filesystemIsolation,
+                                                processIsolation,
+                                                networkIsolation,
+                                                resourceRestrictions,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,
                                                 autoDeployServices,
                                                 buildJobs,
                                                 buildOptions,
-                                                systemTargetArchitecture,
-                                                systemTargetVendor,
-                                                systemTargetOs,
-                                                systemTargetAbi,
-                                                systemTarget,
+                                                architecture,
+                                                vendor,
+                                                operatingSystem,
+                                                abi,
+                                                triplet,
                                                 systemName,
                                                 systemFullName,
                                                 systemId,
@@ -458,7 +486,7 @@ module ISM
             end
 
             private def targetConfiguration
-                if requested = Ism.requestedConfiguration
+                if requested = Ism.requestedTargetSettings
                     return requested
                 end
 
@@ -537,55 +565,55 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def systemTargetArchitecture(forTarget = true) : String
+            def architecture(forTarget = true) : String
                 if forTarget && @targetPath != "/"
-                    return targetConfiguration.systemTargetArchitecture
+                    return targetConfiguration.architecture
                 else
-                    return @systemTargetArchitecture
+                    return @architecture
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def systemTargetVendor(forTarget = true) : String
+            def vendor(forTarget = true) : String
                 if forTarget && @targetPath != "/"
-                    return targetConfiguration.systemTargetVendor
+                    return targetConfiguration.vendor
                 else
-                    return @systemTargetVendor
+                    return @vendor
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def systemTargetOs(forTarget = true) : String
+            def operatingSystem(forTarget = true) : String
                 if forTarget && @targetPath != "/"
-                    return targetConfiguration.systemTargetOs
+                    return targetConfiguration.operatingSystem
                 else
-                    return @systemTargetOs
+                    return @operatingSystem
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def systemTargetAbi(forTarget = true) : String
+            def abi(forTarget = true) : String
                 if forTarget && @targetPath != "/"
-                    return targetConfiguration.systemTargetAbi
+                    return targetConfiguration.abi
                 else
-                    return @systemTargetAbi
+                    return @abi
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def systemTarget(forTarget = true) : String
+            def triplet(forTarget = true) : String
                 if forTarget && @targetPath != "/"
-                    return targetConfiguration.systemTarget
+                    return targetConfiguration.triplet
                 else
-                    return @systemTarget
+                    return @triplet
                 end
 
                 rescue exception
@@ -817,32 +845,32 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def targetTripletArchitecture : String
-                return targetConfiguration.systemTargetArchitecture
+            def targetArchitecture : String
+                return targetConfiguration.architecture
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def targetTripletVendor : String
-                return targetConfiguration.systemTargetVendor
+            def targetVendor : String
+                return targetConfiguration.vendor
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def targetTripletOs : String
-                return targetConfiguration.systemTargetOs
+            def targetOperatingSystem : String
+                return targetConfiguration.operatingSystem
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
-            def targetTripletAbi : String
-                return targetConfiguration.systemTargetAbi
+            def targetAbi : String
+                return targetConfiguration.abi
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             def targetTriplet : String
-                return targetConfiguration.systemTarget
+                return targetConfiguration.triplet
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -981,12 +1009,12 @@ module ISM
             end
 
             # Use the destination settings whenever a separate installation root is selected.
-            def targetSecuritySettings : Settings
+            def targetSettings : Settings
                 if @targetPath == "/"
                     return self
                 end
 
-                if requested = Ism.requestedConfiguration
+                if requested = Ism.requestedTargetSettings
                     return requested
                 end
 
@@ -1001,7 +1029,7 @@ module ISM
                     raise ArgumentError.new(Default::ErrorTargetPathNotSetText)
                 end
 
-                target = forTarget ? targetSecuritySettings : self
+                target = forTarget ? targetSettings : self
 
                 selectedPolicy = policy || target.securityPolicy
                 selectedSeverity = severity || target.securitySeverity
@@ -1075,40 +1103,40 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def setSystemTargetArchitecture(@systemTargetArchitecture)
-                setSystemTarget
+            def setArchitecture(@architecture)
+                setTriplet
                 writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setSystemTargetVendor(@systemTargetVendor)
-                setSystemTarget
+            def setVendor(@vendor)
+                setTriplet
                 writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setSystemTargetOs(@systemTargetOs)
-                setSystemTarget
+            def setOperatingSystem(@operatingSystem)
+                setTriplet
                 writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setSystemTargetAbi(@systemTargetAbi)
-                setSystemTarget
+            def setAbi(@abi)
+                setTriplet
                 writeHostConfiguration
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setSystemTarget
-                @systemTarget = "#{@systemTargetArchitecture}-#{@systemTargetVendor}-#{@systemTargetOs}-#{@systemTargetAbi}"
+            def setTriplet
+                @triplet = "#{@architecture}-#{@vendor}-#{@operatingSystem}-#{@abi}"
 
                 rescue exception
                     ISM::Error.report(exception)
@@ -1235,7 +1263,7 @@ module ISM
 
             #   Target
             def setTargetDefaultMirror(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1247,7 +1275,7 @@ module ISM
             end
 
             def setTargetBuildKernelOptionsAsModule(value : Bool)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1259,7 +1287,7 @@ module ISM
             end
 
             def setTargetAutoBuildKernel(value : Bool)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1271,7 +1299,7 @@ module ISM
             end
 
             def setTargetAutoDeployServices(value : Bool)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1283,7 +1311,7 @@ module ISM
             end
 
             def setTargetBuildJobs(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1302,7 +1330,7 @@ module ISM
             end
 
             def setTargetBuildOptions(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1313,67 +1341,67 @@ module ISM
                     ISM::Error.report(exception)
             end
 
-            def setTargetTripletArchitecture(value : String)
-                if Ism.settings.targetPath == "/"
+            def setTargetArchitecture(value : String)
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
                     setTargetTriplet(architecture: value)
-                    writeTargetConfiguration(systemTargetArchitecture: value)
+                    writeTargetConfiguration(architecture: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setTargetTripletVendor(value : String)
-                if Ism.settings.targetPath == "/"
+            def setTargetVendor(value : String)
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
                     setTargetTriplet(vendor: value)
-                    writeTargetConfiguration(systemTargetVendor: value)
+                    writeTargetConfiguration(vendor: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setTargetTripletOs(value : String)
-                if Ism.settings.targetPath == "/"
+            def setTargetOperatingSystem(value : String)
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    setTargetTriplet(os: value)
-                    writeTargetConfiguration(systemTargetOs: value)
+                    setTargetTriplet(operatingSystem: value)
+                    writeTargetConfiguration(operatingSystem: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setTargetTripletAbi(value : String)
-                if Ism.settings.targetPath == "/"
+            def setTargetAbi(value : String)
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
                     setTargetTriplet(abi: value)
-                    writeTargetConfiguration(systemTargetAbi: value)
+                    writeTargetConfiguration(abi: value)
                 end
 
                 rescue exception
                     ISM::Error.report(exception)
             end
 
-            def setTargetTriplet(architecture = targetConfiguration.systemTargetArchitecture,
-                                vendor = targetConfiguration.systemTargetVendor,
-                                os = targetConfiguration.systemTargetOs,
-                                abi = targetConfiguration.systemTargetAbi)
-                if Ism.settings.targetPath == "/"
+            def setTargetTriplet(architecture = targetConfiguration.architecture,
+                                vendor = targetConfiguration.vendor,
+                                operatingSystem = targetConfiguration.operatingSystem,
+                                abi = targetConfiguration.abi)
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
-                    writeTargetConfiguration(systemTarget: "#{architecture}-#{vendor}-#{os}-#{abi}")
+                    writeTargetConfiguration(triplet: "#{architecture}-#{vendor}-#{operatingSystem}-#{abi}")
                 end
 
                 rescue exception
@@ -1381,7 +1409,7 @@ module ISM
             end
 
             def setTargetSystemName(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1394,7 +1422,7 @@ module ISM
 
 
             def setTargetSystemFullName(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1406,7 +1434,7 @@ module ISM
             end
 
             def setTargetSystemId(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1418,7 +1446,7 @@ module ISM
             end
 
             def setTargetSystemRelease(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1430,7 +1458,7 @@ module ISM
             end
 
             def setTargetSystemCodeName(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1442,7 +1470,7 @@ module ISM
             end
 
             def setTargetSystemDescription(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1454,7 +1482,7 @@ module ISM
             end
 
             def setTargetSystemVersion(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1466,7 +1494,7 @@ module ISM
             end
 
             def setTargetSystemVersionId(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1478,7 +1506,7 @@ module ISM
             end
 
             def setTargetSystemAnsiColor(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1490,7 +1518,7 @@ module ISM
             end
 
             def setTargetSystemCpeName(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1502,7 +1530,7 @@ module ISM
             end
 
             def setTargetSystemHomeUrl(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1514,7 +1542,7 @@ module ISM
             end
 
             def setTargetSystemSupportUrl(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1526,7 +1554,7 @@ module ISM
             end
 
             def setTargetSystemBugReportUrl(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1538,7 +1566,7 @@ module ISM
             end
 
             def setTargetSystemPrivacyPolicyUrl(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1550,7 +1578,7 @@ module ISM
             end
 
             def setTargetSystemBuildId(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1562,7 +1590,7 @@ module ISM
             end
 
             def setTargetSystemVariant(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else
@@ -1574,7 +1602,7 @@ module ISM
             end
 
             def setTargetSystemVariantId(value : String)
-                if Ism.settings.targetPath == "/"
+                if Ism.hostSettings.targetPath == "/"
                     Core::Notification.error(Default::ErrorTargetPathNotSetText, nil, title: "Target settings unavailable", action: "Set the target path with ism settings settargetpath.")
                     Ism.exitProgram(code: ISM::Core::ExitCode::TargetPathNotConfigured)
                 else

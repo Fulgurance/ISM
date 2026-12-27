@@ -262,7 +262,7 @@ module ISM
             end
 
             def mainDirectoryPath : String
-                return "#{Ism.settings.targetPath}#{Path::SoftwaresDirectory}#{@port}/#{@name}/#{@version}/"
+                return "#{Ism.hostSettings.targetPath}#{Path::SoftwaresDirectory}#{@port}/#{@name}/#{@version}/"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -280,19 +280,19 @@ module ISM
             end
 
             def settingsFilePath : String
-                return Settings.path(root: Ism.settings.targetPath, port: @port, name: @name, version: @version)
+                return Settings.path(root: Ism.hostSettings.targetPath, port: @port, name: @name, version: @version)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             def installedDirectoryPath : String
-                return "#{Ism.settings.targetPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/"
+                return "#{Ism.hostSettings.targetPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             def installedFilePath : String
-                return "#{Ism.settings.targetPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/#{@version}/#{Filename::Information}"
+                return "#{Ism.hostSettings.targetPath}#{Path::InstalledSoftwaresDirectory}#{@port}/#{@name}/#{@version}/#{Filename::Information}"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -560,7 +560,7 @@ module ISM
             end
 
             def sourcesPublicKeyLink : String
-                keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.settings.targetPath)
+                keyring = ISM::Core::Security::Keyring.new(targetPath: Ism.hostSettings.targetPath)
                 return keyring.acceptedPublicKeyUrl(path: publicKeyFilePath)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

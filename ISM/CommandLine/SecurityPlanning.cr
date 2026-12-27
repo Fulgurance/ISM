@@ -1,15 +1,16 @@
 module ISM
+
     class CommandLine
 
         def beginSecurityPlanning
             @planningSoftware = true
             @securityAssessment = nil
             @securityVersions.clear
-            if @settings.vulnerabilityChecks == Core::Security::Policy::Default::Off
+            if @hostSettings.vulnerabilityChecks == Core::Security::Policy::Default::Off
                 return
             end
 
-            review = Core::Security::Assessment.new(settings: @settings)
+            review = Core::Security::Assessment.new(settings: @hostSettings)
             @securityAssessment = review
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -332,7 +333,7 @@ module ISM
         # Audit uses recorded patches, even when the currently available recipe has changed.
         def auditSecurity
             Core::Display.heading(text: Core::Interface::Default::Audit)
-            review = Core::Security::Assessment.new(settings: @settings)
+            review = Core::Security::Assessment.new(settings: @hostSettings)
             installed = completedInstalledSoftwares
             exposed = 0
             affected = 0
@@ -396,7 +397,7 @@ module ISM
         # Show every matching installed release plus the versions still in the port.
         def showVulnerabilities(request : String)
             Core::Interface.title(label: Core::Interface::Default::Vulnerabilities)
-            review = Core::Security::Assessment.new(settings: @settings)
+            review = Core::Security::Assessment.new(settings: @hostSettings)
             installed = completedInstalledSoftwares
             all = installed + @softwares.flat_map { |available| available.versions }
 

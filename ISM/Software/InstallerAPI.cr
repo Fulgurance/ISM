@@ -9,7 +9,7 @@ module ISM
 
             clean = File.expand_path(path).rstrip(Default::Separator)
 
-            root = [workPath, stagingPath].map { |value| File.expand_path(value).rstrip(Default::Separator) }.find do |value|
+            root = [workspacePath, stagingPath].map { |value| File.expand_path(value).rstrip(Default::Separator) }.find do |value|
                 !value.empty? && (clean == value || clean.starts_with?(value + Default::Separator))
             end
 
@@ -20,7 +20,7 @@ module ISM
             cursor = clean
 
             loop do
-                physical = handleChroot ? File.join(Ism.settings.targetPath, cursor) : cursor
+                physical = handleChroot ? File.join(Ism.hostSettings.targetPath, cursor) : cursor
 
                 if File.symlink?(physical) && !(link && cursor == clean && cursor != root)
                     raise ArgumentError.new(Default::LinkRefused % {path.inspect, cursor.inspect})
@@ -33,7 +33,7 @@ module ISM
                 cursor = File.dirname(cursor)
             end
 
-            return handleChroot ? File.join(Ism.settings.targetPath, clean) : clean
+            return handleChroot ? File.join(Ism.hostSettings.targetPath, clean) : clean
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -46,10 +46,10 @@ module ISM
                     raise ArgumentError.new(Default::Refused)
                 end
 
-                physical = handleChroot ? File.join(Ism.settings.targetPath, path) : path
+                physical = handleChroot ? File.join(Ism.hostSettings.targetPath, path) : path
 
                 matches = Dir.glob(physical).sort.map do |match|
-                    resolved = handleChroot ? match.lchop(Ism.settings.targetPath.rstrip(Default::Separator)) : match
+                    resolved = handleChroot ? match.lchop(Ism.hostSettings.targetPath.rstrip(Default::Separator)) : match
                     workspaceFile(path: resolved, link: link)
                     resolved
                 end
@@ -169,7 +169,7 @@ module ISM
 
         private def scopedPath(path : String, type : Symbol) : String
             base = case type
-                   when Default::Work then workPath
+                   when Default::Work then workspacePath
                    when Default::Source then sourcePath
                    when Default::Build then buildPath
                    when Default::Staged then stagedPath
@@ -444,7 +444,7 @@ module ISM
                 raise ArgumentError.new(Default::Refused)
             end
 
-            entries = [checkedEntry(root: workPathNoChroot, path: path)]
+            entries = [checkedEntry(root: hostWorkspacePath, path: path)]
 
             pattern.split(Default::Separator).each do |part|
                 entries = entries.flat_map do |parent|

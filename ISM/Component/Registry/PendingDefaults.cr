@@ -6,7 +6,7 @@ module ISM::Component
     private alias Requests = Hash(String, Tuple(Array(String), Array(String)))
 
     private def pendingPath
-      File.join(Ism.settings.targetPath, Path::SettingsComponentsDirectory, Default::PendingFile)
+      File.join(Ism.hostSettings.targetPath, Path::SettingsComponentsDirectory, Default::PendingFile)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
     end

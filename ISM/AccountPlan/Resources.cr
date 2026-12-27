@@ -1,5 +1,7 @@
 module ISM
+
     class AccountPlan
+
         def_clone
         getter group, supplementary, shell
 
@@ -8,6 +10,10 @@ module ISM
         getter user : Bool
 
         private def number(value : String) : Int32
+            if value == "adminGroupId"
+                return Core::Security::Default::AdminId
+            end
+
             if value == "securityId"
                 return Core::Security::Default::Id
             end
@@ -47,6 +53,16 @@ module ISM
                        (@id == Core::Security::Default::Id) == (@name == CommandLine::Default::Name)
                     raise ArgumentError.new("Account name or reserved ID conflict for #{@name}")
                 end
+                securityGroup = @name == Core::Security::Default::AdminGroup
+
+                if (@id == Core::Security::Default::AdminId) != securityGroup || (securityGroup && @user)
+                    raise ArgumentError.new("Reserved administrator group conflict")
+                end
+
+                if !@system && (@id == Core::Security::Default::Id || securityGroup)
+                    raise ArgumentError.new("ISM accounts require system registration")
+                end
+
                 unless @user
                     return
                 end
@@ -71,6 +87,12 @@ module ISM
                         raise ArgumentError.new("Invalid supplementary groups")
                     end
                 end
+                if @group == Core::Security::Default::AdminGroup || @group == Core::Security::Default::AdminId ||
+                   @supplementary.includes?(Core::Security::Default::AdminGroup) ||
+                   (@id == Core::Security::Default::Id && (@shell != Core::Security::Default::ServiceShell || !@createHome))
+                    raise ArgumentError.new(Core::Security::Default::UnsafeService)
+                end
+
                 @shell.try { |shell| Software::Information.validateProgram(shell) }
                 if protectedAccount? && !@supplementary.empty?
                     raise ArgumentError.new("Reserved accounts cannot request extra groups")
@@ -90,7 +112,7 @@ module ISM
         end
 
         protected def protectedAccount?
-            @id.zero? || @id == Core::Security::Default::Id
+            @id.zero? || @id == Core::Security::Default::Id || @id == Core::Security::Default::AdminId
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

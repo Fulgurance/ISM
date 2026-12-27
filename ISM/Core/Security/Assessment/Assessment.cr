@@ -14,12 +14,12 @@ module ISM
                 getter expected = Hash(String, String).new
 
                 def initialize(settings : CommandLine::Settings)
-                    target = settings.targetSecuritySettings
+                    target = settings.targetSettings
                     @root = settings.targetPath
                     @policy = settings.securityPolicy
                     @requireCatalogue = settings.vulnerabilityChecks == Policy::Default::Required
                     @threshold = settings.securitySeverity
-                    @architecture = target.systemTargetArchitecture
+                    @architecture = target.architecture
 
                     ISM::Error.guard { settings.validateSecurity(policy: @policy, severity: @threshold) }
 

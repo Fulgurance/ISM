@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.securityPolicy
-                        Ism.settings.setSecurity(forTarget: false, policy: ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.securityPolicy, forTarget: false)
+                        previous = Ism.hostSettings.securityPolicy
+                        Ism.hostSettings.setSecurity(forTarget: false, policy: ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.securityPolicy, forTarget: false)
                     rescue exception : ArgumentError
                         Core::Notification.error(message: exception.message.to_s, error: nil)
                         Ism.exitProgram(code: ISM::Core::ExitCode::InvalidSetting)

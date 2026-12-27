@@ -1,6 +1,24 @@
 module ISM::Integrity
+
     def self.guard(staged, files)
-        [Default::State, Path::InstalledSoftwaresDirectory].each do |relative|
+        if File.symlink?(staged)
+            raise IO::Error.new(Default::Unsafe % staged)
+        end
+
+        files.each do |path|
+            info = File.info(path: path, follow_symlinks: false)
+
+            unless info.file? || info.directory? || info.symlink?
+                raise IO::Error.new(Default::Unsafe % path)
+            end
+
+            if !info.symlink? && (info.permissions.value & 0o6000) != 0
+                raise IO::Error.new(Default::Unsafe % path)
+            end
+        end
+
+        [Default::State, Path::InstalledSoftwaresDirectory, Core::TaskWorkspace::Default::Base,
+         Core::Security::Policy::Default::Directory].each do |relative|
             reserved = File.join(staged, relative).rstrip('/')
 
             if files.any? { |path| path == reserved || path.starts_with?(reserved + "/") }

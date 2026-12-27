@@ -10,8 +10,8 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.notRanAsMemberOfIsmGroupError
-                error(Default::NotRanAsMemberOfIsmGroupText, nil, title: "Access denied")
+            def self.notRanAsMemberOfAdminGroupError
+                error(Default::NotRanAsMemberOfAdminGroupText, nil, title: "Access denied")
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -661,7 +661,7 @@ module ISM
                 environmentFilePathText = String.new
 
                 if !path.empty?
-                    pathText = "#{Default::ErrorRunSystemCommandText2}#{(Ism.targetSystemInformation.handleChroot ? Ism.settings.targetPath : "")}#{path}".squeeze("/")
+                    pathText = "#{Default::ErrorRunSystemCommandText2}#{(Ism.targetSystemInformation.handleChroot ? Ism.hostSettings.targetPath : "")}#{path}".squeeze("/")
                 end
 
                 if !environment.empty?

@@ -1,4 +1,5 @@
 module ISM::Integrity::Default
+
     Algorithm = "ED25519"
     SeedBytes = 32
     SignatureBytes = 64
@@ -69,6 +70,7 @@ module ISM::Integrity::Default
     ImageSignature = "Image.sig"
     ImageLock = "Cache.lock"
     ImageWork = ".work-"
+    MountPoints = %w(dev proc tmp workspace)
     ImageView = "view"
     ImageSource = "tree"
     ImageRuntime = "/run/ism-images"

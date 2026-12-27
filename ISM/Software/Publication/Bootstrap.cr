@@ -40,7 +40,7 @@ module ISM
             def self.plan(software)
                 @@transitions.clear
 
-                if Ism.settings.targetPath == "/" || Ism.targetSystemInformation.crossToolchainFullyBuilt || software.empty?
+                if Ism.hostSettings.targetPath == "/" || Ism.targetSystemInformation.crossToolchainFullyBuilt || software.empty?
                     return
                 end
 

@@ -17,9 +17,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.autoBuildKernel(forTarget: false)
-                        Ism.settings.setAutoBuildKernel(false)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.autoBuildKernel(forTarget: false), forTarget: false)
+                        previous = Ism.hostSettings.autoBuildKernel(forTarget: false)
+                        Ism.hostSettings.setAutoBuildKernel(false)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.autoBuildKernel(forTarget: false), forTarget: false)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

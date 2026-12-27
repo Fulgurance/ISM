@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.systemAnsiColor
-                        Ism.settings.setTargetSystemAnsiColor(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemAnsiColor, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.systemAnsiColor
+                        Ism.hostSettings.setTargetSystemAnsiColor(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.systemAnsiColor, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

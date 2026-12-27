@@ -56,7 +56,7 @@ module ISM
 
             # The record belongs to the service and its provider, across releases.
             def self.registration(software, name, stage, automatic, removing = false, existing = false)
-                root = Ism.settings.targetPath
+                root = Ism.hostSettings.targetPath
                 levels = File.join(root, Default::Levels)
                 links = Dir.glob(File.join(levels, "*", name))
                 identity = Digest::SHA256.hexdigest([software.fullName, name].join("/"))
@@ -138,7 +138,7 @@ module ISM
 
                 unless definition == "Staged"
                     location, _, file = definition.partition('/')
-                    source = File.join(location == "Work" ? workPath : buildPath, file)
+                    source = File.join(location == "Work" ? workspacePath : buildPath, file)
                     physical = workspaceFile(path: source)
 
                     unless File.info(physical, follow_symlinks: false).file?

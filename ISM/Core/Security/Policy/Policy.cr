@@ -1,8 +1,9 @@
 module ISM::Core::Security::Policy
+
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.individualSourceSignatures]
+        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.individualSourceSignatures, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -30,7 +31,7 @@ module ISM::Core::Security::Policy
             checks = D::Unavailable
         end
 
-        [source, D::Required, D::Required, (metadata || empty) ? D::Skipped : image, (metadata || empty) ? D::Skipped : image, checks, metadata ? D::Skipped : settings.catalogueFreshness, metadata ? D::Skipped : (signatures || settings.individualSourceSignatures)].join(D::Separator)
+        [source, D::Required, D::Required, (metadata || empty) ? D::Skipped : image, (metadata || empty) ? D::Skipped : image, checks, metadata ? D::Skipped : settings.catalogueFreshness, metadata ? D::Skipped : (signatures || settings.individualSourceSignatures)].concat(values(settings: settings).last(4).map { |state| metadata ? D::Skipped : (state == D::Off ? D::Off : D::Enabled) }).join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

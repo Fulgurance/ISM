@@ -18,9 +18,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.systemPrivacyPolicyUrl
-                        Ism.settings.setTargetSystemPrivacyPolicyUrl(ARGV.last)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.systemPrivacyPolicyUrl, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.systemPrivacyPolicyUrl
+                        Ism.hostSettings.setTargetSystemPrivacyPolicyUrl(ARGV.last)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.systemPrivacyPolicyUrl, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

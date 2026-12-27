@@ -17,9 +17,9 @@ module ISM
                     end
 
                     def start
-                        previous = Ism.settings.targetSecuritySettings.buildKernelOptionsAsModule
-                        Ism.settings.setTargetBuildKernelOptionsAsModule(false)
-                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.settings.targetSecuritySettings.buildKernelOptionsAsModule, forTarget: true)
+                        previous = Ism.hostSettings.targetSettings.buildKernelOptionsAsModule
+                        Ism.hostSettings.setTargetBuildKernelOptionsAsModule(false)
+                        Core::Interface.setting(label: Default::Label, previous: previous, current: Ism.hostSettings.targetSettings.buildKernelOptionsAsModule, forTarget: true)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end
