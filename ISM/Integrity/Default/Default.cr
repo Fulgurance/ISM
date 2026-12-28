@@ -77,18 +77,25 @@ module ISM::Integrity::Default
     ImageNamespace = "/proc/thread-self/ns/mnt"
     PrivateFileSystem = 0x200
     MountNamespace = 0x20000
-    ImagePolicyVersion = "ISM-EROFS-1 zstd:3 sha256:4096"
+    ImageAlgorithm = Core::Linux::Default::VerityAlgorithm
+    ImageBlock = Core::Linux::Default::VerityBlock
+    ImageSaltBytes = Core::Linux::Default::VeritySaltBytes
+    ImageFanout = ImageBlock // Core::Linux::Default::VerityDigestBytes
+    ImageSectors = ImageBlock // 512
+    ImagePolicyVersion = "ISM-EROFS-2 zstd:3 #{ImageAlgorithm}:#{ImageBlock}"
+    ImageParameters = ["--format=1", "--hash=#{ImageAlgorithm}", "--data-block-size=#{ImageBlock}", "--hash-block-size=#{ImageBlock}"]
     ImageMaxPercent = 15
     ImageFreePercent = 10
     ImageLayers = 400
-    ImageBlock = 4096
     ImageName = /\A[0-9a-f]{64}\z/
-    ImageHash = /^Root hash:\s+([a-f0-9]{64})$/m
-    ImageSalt = /^Salt:\s+([a-f0-9]{64})$/m
+    ImageRoot = /\A[0-9a-f]{128}\z/
+    ImageSalt = /\A[0-9a-f]{64}\z/
+    ReportRoot = /^Root hash:[ \t]+([a-f0-9]+)$/m
+    ReportSalt = /^Salt:[ \t]+([a-f0-9]+)$/m
     ImageFailure = "Dependency image failure: %s"
     ImageSpace = "Insufficient space at %s. Need %d bytes including reserve, available %d bytes, short by %d bytes"
     ImageCollision = "Conflicting dependency paths at %s"
-    ImageFormat = %w(-d0 -T0 --workers=4 -b4096 -zzstd,level=3 -C4096)
+    ImageFormat = ["-d0", "-T0", "--workers=4", "-b#{ImageBlock}", "-zzstd,level=3", "-C#{ImageBlock}"]
     ImageBuilder = "mkfs.erofs"
     Verity = "veritysetup"
     Mapper = "dmsetup"
@@ -103,6 +110,6 @@ module ISM::Integrity::Default
     ImageNeeded = /\(NEEDED\).*?\[([^\]\/]+)\]/
     ImageDevice = "/dev/dm-"
     ImagePrefix = "ism-"
-    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\n"
+    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\nALGORITHM\n    #{ImageAlgorithm}\nBLOCKSIZE\n    #{ImageBlock}\n"
     ImageMinor = /\A\d+\z/
 end

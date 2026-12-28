@@ -616,7 +616,7 @@ ism security target
 | SourceAuthentication | Required | Authenticate the catalogue and verify SHA-512 before extraction. |
 | InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
 | IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
-| DependencyIntegrity | Disabled | Verified images need dm-verity and native Linux loop support. Private verified copies provide reduced protection. |
+| DependencyIntegrity | Disabled | Verified images use dm-verity with SHA-512 and native Linux loop devices. Private verified copies provide reduced protection. |
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
 | CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
 | FilesystemIsolation | Disabled | Use the verified dependency view for build commands. Without images ISM prepares private verified copies. |
@@ -834,6 +834,10 @@ The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `r
 ISM uses the Linux [loop device interface](https://man7.org/linux/man-pages/man4/loop.4.html) directly. The host must expose `/dev/loop-control` and usable loop devices with `LOOP_CONFIGURE` (Linux 5.8 or a backport). ISM tests a temporary mapping before using this method. Installing `losetup` cannot supply missing kernel support. If support is unavailable, ISM follows the configured dependency integrity rules. Required protection prevents switching to a reduced copy.
 
 ISM opens the signed manifest’s image read-only, checks its ownership and attaches that same open file. It verifies the backing device, inode, length and flags, then runs `veritysetup verify` on the loop device before mounting or reusing the layer. A mismatch stops the build. Allocation retries are bounded. Linux releases each association after the last reference closes, including references held by dm-verity.
+
+New dependency images use SHA-512, a random 32-byte salt and 4096-byte blocks. ISM signs the root hash and verification parameters together. The first build that needs an older SHA-256 cache entry prepares a new image from verified files. Installed software stays in place.
+
+The native Linux fs-verity helper can test a filesystem with a temporary file, enable protection and compare a file’s measured digest with an authenticated value. Missing protection on an already protected file stops verification. This helper is available internally. ISM still uses dm-verity for dependency images.
 
 With image preparation enabled, ISM checks host tools during installer analysis. At preparation time it checks live dependency resources against the signed inventory, selects runtime libraries from indirect dependencies and prepares read-only EROFS images with Zstandard level 3. Each target has a separate cache identity. ISM verifies the signed manifest and hash tree before reuse. A damaged image or changed input stops preparation. A lost cache key invalidates disposable images. Keep the installation signing identity intact.
 

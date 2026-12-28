@@ -69,6 +69,38 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
+    # Count the superblock and every level of the dm-verity hash tree.
+    private def self.treeSize(bytes : Int64)
+        blocks = (bytes + Default::ImageBlock - 1) // Default::ImageBlock
+        total = 1_i64
+
+        while blocks > 1
+            blocks = (blocks + Default::ImageFanout - 1) // Default::ImageFanout
+            total += blocks
+        end
+
+        total * Default::ImageBlock
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def self.formatImage(data, key, size)
+        salt = Random::Secure.hex(Default::ImageSaltBytes)
+        arguments = ["format"] + Default::ImageParameters + ["--salt=#{salt}", "--hash-offset=#{size}", data, data]
+        report = imageCommand(tool: Default::Verity, arguments: arguments)
+        hash = report.match(Default::ReportRoot).try(&.[1])
+        reportedSalt = report.match(Default::ReportSalt).try(&.[1])
+        length = File.size(data)
+
+        unless hash && Default::ImageRoot.matches?(hash) && reportedSalt == salt && length == size + treeSize(bytes: size)
+            raise IO::Error.new(Default::Invalid % data)
+        end
+
+        Default::ImageFields % {key, length, size, hash, salt}
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     private def self.createImage(session, cache, key, entries)
         temp = File.join(cache, Default::ImageWork + key)
         tree = File.join(temp, Default::ImageSource)
@@ -88,7 +120,7 @@ module ISM::Integrity
             end
         end
 
-        pruneImages(session: session, cache: cache, reserve: bytes + bytes // 64 + Default::ImageBlock)
+        pruneImages(session: session, cache: cache, reserve: bytes + treeSize(bytes: bytes))
         imageCommand(tool: Default::ImageBuilder, arguments: Default::ImageFormat + [data, tree])
         FileUtils.rm_r(path: tree)
 
@@ -98,16 +130,9 @@ module ISM::Integrity
             raise IO::Error.new(Default::Invalid % data)
         end
 
-        report = imageCommand(tool: Default::Verity, arguments: ["format", "--hash=sha256", "--data-block-size=4096",
-            "--hash-block-size=4096", "--hash-offset=#{size}", data, data])
-        hash = report.match(Default::ImageHash).try(&.[1])
-        salt = report.match(Default::ImageSalt).try(&.[1])
+        pruneImages(session: session, cache: cache, reserve: treeSize(bytes: size))
 
-        unless hash && salt
-            raise IO::Error.new(Default::Invalid % data)
-        end
-
-        body = Default::ImageFields % {key, File.size(data), size, hash, salt}
+        body = formatImage(data: data, key: key, size: size)
 
         File.open(filename: data) { |file| file.fsync }
         atomic(path: File.join(temp, Default::ImageManifest), data: body)
@@ -138,19 +163,28 @@ module ISM::Integrity
         end
 
         fields = body.lines.map(&.strip)
+        unless fields.size == 14 && Default::ImageName.matches?(key)
+            raise IO::Error.new(Default::Invalid % directory)
+        end
+
         size = fields[3].to_i64
         offset = fields[5].to_i64
         hash = fields[7]
         salt = fields[9]
 
-        unless fields[1] == key && offset > 0 && offset < size &&
-               offset.divisible_by?(Default::ImageBlock) && Default::ImageName.matches?(hash) && Default::ImageName.matches?(salt)
+        unless offset > 0 && offset.divisible_by?(Default::ImageBlock) && size == offset + treeSize(bytes: offset) &&
+               Default::ImageRoot.matches?(hash) && Default::ImageSalt.matches?(salt) &&
+               body == Default::ImageFields % {key, size, offset, hash, salt}
             raise IO::Error.new(Default::Invalid % directory)
         end
 
         Core::Linux::LoopDevice.withImage(path: data, size: size) do |image|
             Core::Linux::LoopDevice.withDevice(image: image, size: size, existing: previous.try(&.number)) do |path, number, device|
-                imageCommand(tool: Default::Verity, arguments: ["verify", "--hash-offset=#{offset}", path, path, hash])
+                # Use the authenticated parameters and skip the on-disk superblock, just like the kernel table.
+                arguments = ["verify", "--no-superblock"] + Default::ImageParameters + ["--salt=#{salt}",
+                    "--data-blocks=#{offset // Default::ImageBlock}", "--hash-offset=#{offset + Default::ImageBlock}", path, path, hash]
+
+                imageCommand(tool: Default::Verity, arguments: arguments)
                 File.touch(filename: directory)
 
                 yield device, number, body, offset // Default::ImageBlock, hash, salt

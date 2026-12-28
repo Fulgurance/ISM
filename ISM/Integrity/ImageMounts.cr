@@ -206,7 +206,7 @@ module ISM::Integrity
 
     private def self.mountImage(session, device, blocks, hash, salt)
         name = Default::ImagePrefix + Random::Secure.hex(12)
-        table = "0 #{blocks * 8} verity 1 #{device} #{device} 4096 4096 #{blocks} #{blocks + 1} sha256 #{hash} #{salt}"
+        table = "0 #{blocks * Default::ImageSectors} verity 1 #{device} #{device} #{Default::ImageBlock} #{Default::ImageBlock} #{blocks} #{blocks + 1} #{Default::ImageAlgorithm} #{hash} #{salt}"
 
         imageCommand(tool: Default::Mapper, arguments: ["create", name, "--noudevsync", "--readonly", "--table", table])
 

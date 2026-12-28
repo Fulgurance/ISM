@@ -14,14 +14,13 @@ module ISM::Core::Linux::Filesystem
         ISM::Error.propagate(failure)
     end
 
-    # Walk from / without following links. Never change an existing directory's mode.
-    def self.createMountDirectory(path : String, mode : UInt32)
-        if !path.starts_with?("/") || path == "/" || path.includes?('\0') || File.expand_path(path: path) != path
+    # Pin each path component without following links.
+    def self.withOwnedDirectory(path : String, &)
+        if !path.starts_with?("/") || path.includes?('\0') || File.expand_path(path: path) != path
             raise ArgumentError.new(Default::DirectoryFailure % path)
         end
 
-        parts = path.lchop("/").split('/')
-        leaf = parts.pop
+        parts = path.split('/', remove_empty: true)
         parent = directory(parent: Default::CurrentDirectory, name: "/")
 
         begin
@@ -37,6 +36,22 @@ module ISM::Core::Linux::Filesystem
                 raise IO::Error.new(Default::DirectoryFailure % path)
             end
 
+            yield parent
+        ensure
+            parent.close
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.createMountDirectory(path : String, mode : UInt32)
+        if path == "/" || path.includes?('\0') || File.expand_path(path: path) != path
+            raise ArgumentError.new(Default::DirectoryFailure % path)
+        end
+
+        leaf = File.basename(path)
+
+        withOwnedDirectory(path: File.dirname(path)) do |parent|
             if LibC.makeDirectoryAt(directory: parent.fd, path: leaf, mode: Default::PrivateMode).negative?
                 raise IO::Error.from_errno(Default::DirectoryFailure % path)
             end
@@ -50,8 +65,6 @@ module ISM::Core::Linux::Filesystem
             ensure
                 child.close
             end
-        ensure
-            parent.close
         end
     rescue failure
         ISM::Error.propagate(failure)
