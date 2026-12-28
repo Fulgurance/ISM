@@ -486,7 +486,7 @@ class ISM::CommandLine
 
                 Dir.mkdir(path: target.hostWorkspacePath, mode: 0o700)
                 Dir.mkdir(path: target.stagingPathNoChroot, mode: 0o700)
-                sourceEvidence(software: item).first.each { |name, hash| target.sourceDigests[name] = hash }
+                sourceEvidence(software: item).each { |name, hash| target.sourceDigests[name] = hash }
 
                 @analysisView = Core::Security.runAsSuperUser(propagate: true) { File.open(filename: path) }
                 worker = Core::Worker.new(recipe: recipe, compiler: Core::Worker.compilerIdentity, permissions: permissions)

@@ -104,7 +104,7 @@ module ISM
                     requiredTargetArrayResult << "] }"
                 end
 
-                sourceEvidence(software: software).first.each do |file, digest|
+                sourceEvidence(software: software).each do |file, digest|
                     requiredTargetOptionsResult << "targets[#{index}].sourceDigests[#{file.inspect}] = #{digest.inspect}\n"
                 end
 
@@ -1092,7 +1092,6 @@ module ISM
                             individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: !@sourceKeys.has_key?(software.fullVersionName),
-                            signatures: sourceEvidence(software: software).last,
                             empty: !!images && !images.view)
                     end
                 when .begin_installation?

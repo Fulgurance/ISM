@@ -6,9 +6,9 @@ module ISM::Core::Security::Policy::Default
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness IndividualSourceSignatures FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Individual signatures", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis"]
-    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis securityProfile)
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis"]
+    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis securityProfile)
     Descriptions = [
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
@@ -17,7 +17,6 @@ module ISM::Core::Security::Policy::Default
         "Checks image blocks against a verified hash tree when they are read. This protection accompanies dependency images.",
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
         "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
-        "Verifies a separate Ed25519 signature on each source checksum. Automatic reports missing pairs. Invalid signatures always stop installation.",
         "Build commands see verified dependencies and writable work areas. Without dependency images ISM creates private verified copies, requiring extra space and preparation time.",
         "Runs build commands in private process, IPC and hostname namespaces. Recipe workers need four subordinate user and group IDs assigned to ism. Remaining processes are terminated when the command exits.",
         "Places build commands in a private network namespace without external connectivity.",
@@ -28,7 +27,7 @@ module ISM::Core::Security::Policy::Default
         "Counts external build calls and selected arguments in a private cgroup. ISM tries eBPF first, then strace. Required stops if neither passes preflight. Measurements never grant permissions.",
         "Permits explicit isolated policy detection and testing on this host. Both require verified inputs, isolation, filtering and live measurement. No analysis starts automatically.",
     ]
-    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Only catalogue signatures and authenticated source digests are checked.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
@@ -71,6 +70,7 @@ module ISM::Core::Security::Policy::Default
     HostTitle = "Host security"
     TargetTitle = "Target security"
     Profiles = "Security profiles"
+    InvalidHistory = "Unexpected installation security history format"
     History = "Installation security"
     Table = "    Protection               Policy          Effective"
     Changes = "    Protection               Current         Requested"

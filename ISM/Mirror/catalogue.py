@@ -49,7 +49,7 @@ class SameOrigin(urllib.request.HTTPRedirectHandler):
         require(new.scheme == 'https' and new.netloc == urllib.parse.urlsplit(req.full_url).netloc, 'Unsafe mirror redirect')
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
-def fetch(url, limit, out=None, optional=False):
+def fetch(url, limit, out=None):
     parsed = urllib.parse.urlsplit(url)
     require(parsed.scheme=='https' and parsed.hostname and parsed.username is None and not parsed.fragment, 'Expected HTTPS')
     client = urllib.request.build_opener(urllib.request.ProxyHandler({}), SameOrigin(), urllib.request.HTTPSHandler(context=ssl.create_default_context()))
@@ -70,8 +70,6 @@ def fetch(url, limit, out=None, optional=False):
                     raise IOError('Incomplete download')
                 return
         except urllib.error.HTTPError as e:
-            if optional and e.code==404:
-                return None
             if e.code<500 or attempt==2:
                 raise
         except (OSError, http.client.IncompleteRead):
@@ -131,7 +129,7 @@ def read_pair(get, key, directory, freshness, pin=None):
     atomic(stamp,f'{dates[0]} {identity}'.encode())
     return {'sources':sources,'additions':additions}
 
-def transfer(base, directory, requests, records, key, policy):
+def transfer(base, directory, requests, records):
     jobs={}
     results=[]
     for kind,name,owner in requests:
@@ -155,34 +153,15 @@ def transfer(base, directory, requests, records, key, policy):
                 os.fsync(f.fileno())
             require(valid(path,size,checksum),'Archive integrity failure '+name)
             os.replace(path,directory/checksum)
-    def individual(job):
-        kind,name,_=job
-        url=base+kind+'/'+name
-        optional=policy=='Automatic'
-        body=fetch(url+'.sha512',129,optional=optional)
-        sig=fetch(url+'.sig',64,optional=optional)
-        if body is None and sig is None:
-            print('Individual signature unavailable for '+name,file=sys.stderr)
-            return False
-        require(body==(records[kind][name][2]+'\n').encode() and sig is not None,'Inconsistent individual checksum '+name)
-        verify(key,body,sig)
-        return True
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        if policy!='Disabled':
-            statuses=list(pool.map(individual,requests))
-            for row,ok in zip(results,statuses):
-                row.append('Enabled' if ok else 'Unavailable')
-        else:
-            for row in results:
-                row.append('Disabled')
         list(pool.map(download,missing))
     return results
 
 def prepare(config):
-    host,url,freshness,policy,requests=config
+    host,url,freshness,requests=config
     require(re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]*(?::[0-9]+)?',host),'Invalid mirror hostname')
     base='https://'+host+'/'
-    require(freshness in ('Required','Disabled','Automatic') and policy in ('Required','Disabled','Automatic'),'Invalid mirror policy')
+    require(freshness in ('Required','Disabled','Automatic'),'Invalid mirror policy')
     root=Path('/var/cache/ism')
     state=Path('/var/lib/ism-catalogues')/digest(url.encode())
     cache=root/'sources'
@@ -201,7 +180,7 @@ def prepare(config):
         def get(kind,ext):
             return fetch(base+kind.lower()+'/'+kind+ext,LIMIT if ext=='.inf' else 64)
         records=read_pair(get,key,state,freshness,pin)
-        return transfer(base,cache,requests,records,key,policy)
+        return transfer(base,cache,requests,records)
 
 if __name__=='__main__':
     try:

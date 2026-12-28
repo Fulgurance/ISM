@@ -3,7 +3,7 @@ class ISM::CommandLine
     alias SourceDefaults = Mirror::Default
     alias SourceRequest = Tuple(String, String, String)
     @sourceQueue = Hash(String, Set(SourceRequest)).new
-    @sourceReceipts = Hash(String, Hash(String, Tuple(String, String))).new
+    @sourceReceipts = Hash(String, Hash(String, String)).new
     @sourceKeys = Hash(String, String).new
     @sourceHost = String.new
     @sourcesReady = false
@@ -65,7 +65,7 @@ class ISM::CommandLine
         Core::Notification.runningProcess(SourceDefaults::Preparing)
 
         @sourceQueue.each do |key, queue|
-            request = {@sourceHost, key, @hostSettings.catalogueFreshness, @hostSettings.individualSourceSignatures, queue.to_a}
+            request = {@sourceHost, key, @hostSettings.catalogueFreshness, queue.to_a}
             output = IO::Memory.new
             diagnostics = IO::Memory.new
 
@@ -83,20 +83,20 @@ class ISM::CommandLine
             end
 
             rows = Array(Array(String)).from_json(output.to_s)
-            receipts = @sourceReceipts[key] = Hash(String, Tuple(String, String)).new
+            receipts = @sourceReceipts[key] = Hash(String, String).new
 
             unless rows.size == queue.size
                 raise IO::Error.new(SourceDefaults::Failed)
             end
 
             rows.each_with_index do |row, index|
-                _, file, owner = request[4][index]
+                _, file, owner = request[3][index]
 
-                unless row.size == 4 && row[0] == file && row[1] == owner && SourceDefaults::DigestPattern.matches?(row[2])
+                unless row.size == 3 && row[0] == file && row[1] == owner && SourceDefaults::DigestPattern.matches?(row[2])
                     raise IO::Error.new(SourceDefaults::Invalid % file)
                 end
 
-                receipts[file] = {row[2], row[3]}
+                receipts[file] = row[2]
             end
         end
 
@@ -108,23 +108,16 @@ class ISM::CommandLine
     private def sourceEvidence(software)
         evidence = Hash(String, String).new
         key = @sourceKeys[software.fullVersionName]?
-        status = @hostSettings.individualSourceSignatures
 
         if key
             receipts = @sourceReceipts[key]
-            states = Array(String).new
 
             ([software.archiveName] + Mirror.selection(software: software).keys).each do |name|
-                checksum, state = receipts[name]
-                evidence[name] = checksum
-
-                states << state
+                evidence[name] = receipts[name]
             end
-
-            status = states.includes?(Labels::Unavailable) ? Labels::Unavailable : states.first
         end
 
-        {evidence, status}
+        evidence
     rescue failure
         ISM::Error.propagate(failure)
     end

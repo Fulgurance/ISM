@@ -106,7 +106,7 @@ class ISM::CommandLine
                             Labels::Activation
                         elsif i.in?(3, 4)
                             Integrity.imageAvailable? ? Labels::Preflight : Labels::Unavailable
-                        elsif i >= 8
+                        elsif i >= 7
                             Labels::Preflight
                         elsif i >= 5 && state == Labels::Auto
                             Labels::ByCatalogue
@@ -180,7 +180,7 @@ class ISM::CommandLine
             puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{previous[i].ljust(13)}→  #{values[i].colorize(colour)}"
         end
 
-        if after.filesystemIsolation != Labels::Off && after.dependencyImages == Labels::Off && (changed.includes?(3) || changed.includes?(8))
+        if after.filesystemIsolation != Labels::Off && after.dependencyImages == Labels::Off && (changed.includes?(3) || changed.includes?(7))
             Core::Interface.paragraph(text: Labels::Effects.first)
         end
 
@@ -253,24 +253,22 @@ class ISM::CommandLine
         when 6
             settings.catalogueFreshness = state
         when 7
-            settings.individualSourceSignatures = state
-        when 8
             settings.filesystemIsolation = state
-        when 9
+        when 8
             settings.processIsolation = state
-        when 10
+        when 9
             settings.networkIsolation = state
-        when 11
+        when 10
             settings.resourceRestrictions = state
-        when 12
+        when 11
             settings.systemCallFiltering = state
-        when 13
+        when 12
             settings.individualCompilationPolicies = state
-        when 14
+        when 13
             settings.individualArgumentRestrictions = state
-        when 15
+        when 14
             settings.compilationMeasurement = state
-        when 16
+        when 15
             settings.compilationAnalysis = state
         else
             raise ArgumentError.new(Labels::Foundation)
@@ -301,16 +299,15 @@ class ISM::CommandLine
             when 4 then settings.dmVerity = value
             when 5 then settings.vulnerabilityChecks = value
             when 6 then settings.catalogueFreshness = value
-            when 7 then settings.individualSourceSignatures = value
-            when 8 then settings.filesystemIsolation = value
-            when 9 then settings.processIsolation = value
-            when 10 then settings.networkIsolation = value
-            when 11 then settings.resourceRestrictions = value
-            when 12 then settings.systemCallFiltering = value
-            when 13 then settings.individualCompilationPolicies = value
-            when 14 then settings.individualArgumentRestrictions = value
-            when 15 then settings.compilationMeasurement = value
-            when 16 then settings.compilationAnalysis = value
+            when 7 then settings.filesystemIsolation = value
+            when 8 then settings.processIsolation = value
+            when 9 then settings.networkIsolation = value
+            when 10 then settings.resourceRestrictions = value
+            when 11 then settings.systemCallFiltering = value
+            when 12 then settings.individualCompilationPolicies = value
+            when 13 then settings.individualArgumentRestrictions = value
+            when 14 then settings.compilationMeasurement = value
+            when 15 then settings.compilationAnalysis = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -403,7 +400,6 @@ class ISM::CommandLine
             after.dmVerity = selection.dmVerity
             after.vulnerabilityChecks = selection.vulnerabilityChecks
             after.catalogueFreshness = selection.catalogueFreshness
-            after.individualSourceSignatures = selection.individualSourceSignatures
             after.filesystemIsolation = selection.filesystemIsolation
             after.processIsolation = selection.processIsolation
             after.networkIsolation = selection.networkIsolation
@@ -459,7 +455,13 @@ class ISM::CommandLine
                 if item.protectionHistory.empty?
                     puts Labels::Unrecorded
                 else
-                    item.protectionHistory.split(Labels::Separator).each_with_index do |state, i|
+                    states = item.protectionHistory.split(Labels::Separator)
+
+                    unless states.size == Labels::Names.size
+                        raise ArgumentError.new(Labels::InvalidHistory)
+                    end
+
+                    states.each_with_index do |state, i|
                         policyRow(label: Labels::Labels[i], value: state, colour: {Labels::Off, Labels::Unavailable}.includes?(state) ? PaintPolicy::SoftRed : PaintPolicy::Green)
                     end
                 end

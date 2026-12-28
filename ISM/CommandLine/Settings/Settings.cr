@@ -16,7 +16,6 @@ module ISM
             property dmVerity : String
             property vulnerabilityChecks : String
             property catalogueFreshness : String
-            property individualSourceSignatures : String
             property filesystemIsolation : String
             property processIsolation : String
             property networkIsolation : String
@@ -79,7 +78,6 @@ module ISM
                             @dmVerity = Controls::Off,
                             @vulnerabilityChecks = Controls::Auto,
                             @catalogueFreshness = Controls::Required,
-                            @individualSourceSignatures = Controls::Off,
                             @filesystemIsolation = Controls::Off,
                             @processIsolation = Controls::Off,
                             @networkIsolation = Controls::Required,
@@ -230,7 +228,6 @@ module ISM
                                         dmVerity : String,
                                         vulnerabilityChecks : String,
                                         catalogueFreshness : String,
-                                        individualSourceSignatures : String,
                                         filesystemIsolation : String,
                                         processIsolation : String,
                                         networkIsolation : String,
@@ -280,7 +277,6 @@ module ISM
                             dmVerity: dmVerity,
                             vulnerabilityChecks: vulnerabilityChecks,
                             catalogueFreshness: catalogueFreshness,
-                            individualSourceSignatures: individualSourceSignatures,
                             filesystemIsolation: filesystemIsolation,
                             processIsolation: processIsolation,
                             networkIsolation: networkIsolation,
@@ -355,7 +351,6 @@ module ISM
                                                 @dmVerity,
                                                 @vulnerabilityChecks,
                                                 @catalogueFreshness,
-                                                @individualSourceSignatures,
                                                 @filesystemIsolation,
                                                 @processIsolation,
                                                 @networkIsolation,
@@ -408,7 +403,6 @@ module ISM
                                             dmVerity = targetConfiguration.dmVerity,
                                             vulnerabilityChecks = targetConfiguration.vulnerabilityChecks,
                                             catalogueFreshness = targetConfiguration.catalogueFreshness,
-                                            individualSourceSignatures = targetConfiguration.individualSourceSignatures,
                                             filesystemIsolation = targetConfiguration.filesystemIsolation,
                                             processIsolation = targetConfiguration.processIsolation,
                                             networkIsolation = targetConfiguration.networkIsolation,
@@ -457,7 +451,6 @@ module ISM
                                                 dmVerity,
                                                 vulnerabilityChecks,
                                                 catalogueFreshness,
-                                                individualSourceSignatures,
                                                 filesystemIsolation,
                                                 processIsolation,
                                                 networkIsolation,
