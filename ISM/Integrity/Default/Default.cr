@@ -91,18 +91,16 @@ module ISM::Integrity::Default
     ImageFormat = %w(-d0 -T0 --workers=4 -b4096 -zzstd,level=3 -C4096)
     ImageBuilder = "mkfs.erofs"
     Verity = "veritysetup"
-    Loop = "losetup"
     Mapper = "dmsetup"
     MountTool = "mount"
     UnmountTool = "umount"
     ElfReader = "readelf"
-    ImageTools = [ImageBuilder, Verity, Loop, Mapper, MountTool, UnmountTool, ElfReader]
+    ImageTools = [ImageBuilder, Verity, Mapper, MountTool, UnmountTool, ElfReader]
     ImageBins = %w(/usr/bin /usr/sbin /bin /sbin)
     ImageEnvironment = {"PATH" => ImageBins.join(":"), "LC_ALL" => "C"}
     ImageFailureContext = "Image cleanup"
     ImageOptions = "ro,nosuid,nodev"
     ImageNeeded = /\(NEEDED\).*?\[([^\]\/]+)\]/
-    ImageLoop = /\A\/dev\/loop\d+\z/
     ImageDevice = "/dev/dm-"
     ImagePrefix = "ism-"
     ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\n"

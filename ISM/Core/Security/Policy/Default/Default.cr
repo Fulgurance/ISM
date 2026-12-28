@@ -56,7 +56,7 @@ module ISM::Core::Security::Policy::Default
     Trace = "Strace"
     Methods = {Integrity => [Verity, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
-        Verity => %w(ErofsImageCreation VerityDeviceManagement LoopDeviceManagement DeviceMapperManagement ElfInspection),
+        Verity => %w(ErofsImageCreation VerityDeviceManagement DeviceMapperManagement ElfInspection),
         Bpf => %w(BpfMeasurement),
         Trace => %w(SystemCallTracing),
     }
@@ -69,7 +69,6 @@ module ISM::Core::Security::Policy::Default
     Probe = "Check during build preparation"
     TraceEvent = "/sys/kernel/tracing/events/raw_syscalls/sys_enter/id"
     MapperControl = "/dev/mapper/control"
-    LoopControl = "/dev/loop-control"
     Reason = "Selection reason"
     MissingTool = "Missing %s"
     ReducedCopy = "Reduced — no continuous verification"

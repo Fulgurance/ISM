@@ -1,4 +1,5 @@
 module ISM::Integrity
+
     private def self.cacheDirectory(session)
         cache = protectedDirectory(path: File.join(vault, Default::ImageCache), create: true)
 
@@ -121,33 +122,40 @@ module ISM::Integrity
         end
     end
 
-    private def self.verifyImage(cache, key)
+    private def self.withVerifiedImage(cache, key, previous, &)
         directory = protectedDirectory(path: File.join(cache, key))
         data = File.join(directory, Default::ImageFile)
         body = read(path: File.join(directory, Default::ImageManifest))
         signature = read(path: File.join(directory, Default::ImageSignature))
         publicKey = read(path: File.join(cache, Default::ImageIdentity, Default::Public))
-        info = File.info(path: data, follow_symlinks: false)
 
-        unless info.file? && info.owner_id == "0" && info.permissions.value & 0o022 == 0 &&
-               Signing.valid?(publicKey: publicKey.hexbytes, message: body, signature: signature)
+        if previous && previous.manifest != body
+            raise IO::Error.new(Default::Untrusted % directory)
+        end
+
+        unless Signing.valid?(publicKey: publicKey.hexbytes, message: body, signature: signature)
             raise IO::Error.new(Default::Untrusted % directory)
         end
 
         fields = body.lines.map(&.strip)
+        size = fields[3].to_i64
         offset = fields[5].to_i64
         hash = fields[7]
         salt = fields[9]
 
-        unless fields[1] == key && fields[3].to_i64 == info.size && offset > 0 && offset < info.size &&
+        unless fields[1] == key && offset > 0 && offset < size &&
                offset.divisible_by?(Default::ImageBlock) && Default::ImageName.matches?(hash) && Default::ImageName.matches?(salt)
             raise IO::Error.new(Default::Invalid % directory)
         end
 
-        imageCommand(tool: Default::Verity, arguments: ["verify", "--hash-offset=#{offset}", data, data, hash])
-        File.touch(filename: directory)
+        Core::Linux::LoopDevice.withImage(path: data, size: size) do |image|
+            Core::Linux::LoopDevice.withDevice(image: image, size: size, existing: previous.try(&.number)) do |path, number, device|
+                imageCommand(tool: Default::Verity, arguments: ["verify", "--hash-offset=#{offset}", path, path, hash])
+                File.touch(filename: directory)
 
-        {data, offset // Default::ImageBlock, hash, salt}
+                yield device, number, body, offset // Default::ImageBlock, hash, salt
+            end
+        end
     rescue failure
         ISM::Error.propagate(failure)
     end

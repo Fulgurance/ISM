@@ -36,7 +36,15 @@ class ISM::CommandLine
         rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
         decision = Core::Security::Resolution.resolve(name: Core::Security::Policy::Default::Integrity,
             state: settings.dependencyIntegrity, rules: rules) do |method|
-            Core::Security::Resolution.unavailable(method: method, settings: settings)
+            reason = Core::Security::Resolution.unavailable(method: method, settings: settings)
+
+            if !reason && method == Core::Security::Policy::Default::Verity
+                reason = Core::Security.runAsSuperUser(propagate: true) do
+                    Core::Linux::LoopDevice.unavailable
+                end
+            end
+
+            reason
         end
 
         if previous = @dependencyDecision

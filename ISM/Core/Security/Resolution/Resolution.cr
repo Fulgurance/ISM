@@ -245,7 +245,7 @@ module ISM::Core::Security::Resolution
                 return missing
             end
 
-            [D::MapperControl, D::LoopControl].each do |path|
+            [D::MapperControl, Linux::LoopDevice::Default::Control].each do |path|
                 unless File.exists?(path)
                     return D::MissingTool % path
                 end

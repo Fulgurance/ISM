@@ -36,7 +36,7 @@ lib LibC
         pixelHeight : UInt16
     end
 
-    fun terminal_ioctl = ioctl(fd : Int, request : ULong, size : TerminalWindowSize*) : Int
+    fun deviceControl = ioctl(fd : Int, request : ULong, argument : Void*) : Int
     fun terminalLocale = newlocale(mask : Int, name : UInt8*, base : Void*) : Void*
     fun terminalUseLocale = uselocale(locale : Void*) : Void*
     fun terminalCellWidth = wcwidth(character : Int) : Int

@@ -1,5 +1,7 @@
 module ISM
+
     module Core
+
         module Terminal
 
             def self.isInteractive : Bool
@@ -60,7 +62,7 @@ module ISM
 
             private def self.dimensions(descriptor : Int32) : Tuple(Int32, Int32)
                 size = LibC::TerminalWindowSize.new
-                result = LibC.terminal_ioctl(descriptor, LibC::ULong.new(Default::SizeRequest), pointerof(size))
+                result = LibC.deviceControl(fd: descriptor, request: LibC::ULong.new(Default::SizeRequest), argument: pointerof(size))
 
                 if result == 0 && size.columns > 0 && size.rows > 0
                     return {size.columns.to_i, size.rows.to_i}

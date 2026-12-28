@@ -76,7 +76,7 @@ module ISM::Integrity
     def self.imageAvailable?
         Default::ImageTools.all? do |tool|
             Default::ImageBins.any? { |directory| File::Info.executable?(path: File.join(directory, tool)) }
-        end && File.exists?(Default::ImageNamespace)
+        end && File.exists?(Default::ImageNamespace) && File.exists?(Core::Linux::LoopDevice::Default::Control)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -188,22 +188,23 @@ module ISM::Integrity
 
     private def self.mapImage(session, cache, key)
         directory = File.join(cache, key)
-        data, blocks, hash, salt = verifyImage(cache: cache, key: key)
+        previous = session.layers[directory]?
 
-        if layer = session.layers[directory]?
-            return layer
+        withVerifiedImage(cache: cache, key: key, previous: previous) do |device, number, body, blocks, hash, salt|
+            if previous
+                previous.name
+            else
+                layer = mountImage(session: session, device: device, blocks: blocks, hash: hash, salt: salt)
+
+                session.layers[directory] = ImageSession::Layer.new(name: layer, number: number, manifest: body)
+                layer
+            end
         end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
 
-        device = imageCommand(tool: Default::Loop, arguments: ["--find", "--show", "--read-only", data])
-
-        unless Default::ImageLoop.matches?(device)
-            raise IO::Error.new(Default::Unsafe % device)
-        end
-
-        detach = {Default::Loop, ["-d", device]}
-
-        session.cleanup << detach
-
+    private def self.mountImage(session, device, blocks, hash, salt)
         name = Default::ImagePrefix + Random::Secure.hex(12)
         table = "0 #{blocks * 8} verity 1 #{device} #{device} 4096 4096 #{blocks} #{blocks + 1} sha256 #{hash} #{salt}"
 
@@ -231,10 +232,8 @@ module ISM::Integrity
         # A worker exit will then release them with the private namespace.
         imageCommand(tool: remove[0], arguments: remove[1])
         session.cleanup.delete(remove)
-        imageCommand(tool: detach[0], arguments: detach[1])
-        session.cleanup.delete(detach)
 
-        session.layers[directory] = layer
+        layer
     rescue failure
         ISM::Error.propagate(failure)
     end
