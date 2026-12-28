@@ -24,6 +24,7 @@ module ISM
             property systemCallFiltering : String
             property individualCompilationPolicies : String
             property individualArgumentRestrictions : String
+            property compilationMeasurement : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -85,6 +86,7 @@ module ISM
                             @systemCallFiltering = Controls::Auto,
                             @individualCompilationPolicies = Controls::Off,
                             @individualArgumentRestrictions = Controls::Off,
+                            @compilationMeasurement = Controls::Off,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -234,6 +236,7 @@ module ISM
                                         systemCallFiltering : String,
                                         individualCompilationPolicies : String,
                                         individualArgumentRestrictions : String,
+                                        compilationMeasurement : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -282,6 +285,7 @@ module ISM
                             systemCallFiltering: systemCallFiltering,
                             individualCompilationPolicies: individualCompilationPolicies,
                             individualArgumentRestrictions: individualArgumentRestrictions,
+                            compilationMeasurement: compilationMeasurement,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -355,6 +359,7 @@ module ISM
                                                 @systemCallFiltering,
                                                 @individualCompilationPolicies,
                                                 @individualArgumentRestrictions,
+                                                @compilationMeasurement,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -406,6 +411,7 @@ module ISM
                                             systemCallFiltering = targetConfiguration.systemCallFiltering,
                                             individualCompilationPolicies = targetConfiguration.individualCompilationPolicies,
                                             individualArgumentRestrictions = targetConfiguration.individualArgumentRestrictions,
+                                            compilationMeasurement = targetConfiguration.compilationMeasurement,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
@@ -453,6 +459,7 @@ module ISM
                                                 systemCallFiltering,
                                                 individualCompilationPolicies,
                                                 individualArgumentRestrictions,
+                                                compilationMeasurement,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

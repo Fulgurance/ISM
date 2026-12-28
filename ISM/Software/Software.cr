@@ -25,6 +25,7 @@ module ISM
         @removeCrossToolchain = false
         @bootstrapInstalledPaths = Array(String).new
 
+        property measurementRecipe = String.new
         property information : Software::Information
         property mainSourceDirectoryName : String
         property buildDirectory : Bool

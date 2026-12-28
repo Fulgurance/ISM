@@ -3,7 +3,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.individualSourceSignatures, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions]
+        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.individualSourceSignatures, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -42,7 +42,7 @@ module ISM::Core::Security::Policy
         end
 
         build = [settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation,
-                 settings.resourceRestrictions, settings.systemCallFiltering, individual ? D::Enabled : D::Off, individual ? settings.individualArgumentRestrictions : D::Off]
+                 settings.resourceRestrictions, settings.systemCallFiltering, individual ? D::Enabled : D::Off, individual ? settings.individualArgumentRestrictions : D::Off, settings.compilationMeasurement]
         applied = build.map { |state| metadata ? D::Skipped : (state == D::Off ? D::Off : D::Enabled) }
         verified = (metadata || empty) ? D::Skipped : image
 

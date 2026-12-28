@@ -626,6 +626,7 @@ ism security show target
 | SystemCallFiltering | Automatic | Probe Linux seccomp support before building. Restrict recipe workers and build commands. |
 | IndividualCompilationPolicies | Disabled | Narrow the permitted calls for each external command with a reviewed CompilationPolicy.inf. |
 | IndividualArgumentRestrictions | Disabled | Apply a command's narrower socket and memory limits. Requires individual compilation policies. |
+| CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Automatic reports unavailable coverage. |
 
 ```sh
 ism security show cataloguefreshness
@@ -681,15 +682,41 @@ ism security syscall usage wait4
 
 Numbers use the native architecture. For conflicting entries, specify `SystemCalls-Main:socket`. Usage reads signed grants for the selected installation. A grant does not establish that a call ran. A build without an individual policy has no such list.
 
-### Generate a candidate
+### Measure a build
 
-During an authorised test, save per-command eBPF counts such as `@calls[0]: 12` in `measurements/BUILD.Make.bpf`, or save the aggregate output of `strace -f -c -o measurements/BUILD.Make.strace` followed by the test command. Use a separate directory per recipe. Summaries contain counts without raw arguments. ISM imports these files. It does not start tracing or remove your inputs.
+The **host** collects the measurements. A target setting takes effect when that system manages its own builds. Minimal leaves measurement disabled. Filtering remains independent.
+
+![Compilation measurement details](.readme/CompilationMeasurement.gif)
+
+Install the monitor on the host from the same checkout as ISM. These commands assume Linux x86-64, a C compiler and Linux development headers. Keep the helper and its directory under root control. Never set the setuid bit.
 
 ```sh
-ism tools generatecompilationpolicy ./Zlib/1.3.1 ./measurements > candidate.inf
+cc -O2 -Wall -Wextra ISM/Core/Measurement/Monitor.c -ldl -o ism-measure
+sudo install -d -o root -g root -m 0755 /usr/lib/ism
+sudo install -o root -g root -m 0755 ism-measure /usr/lib/ism/ism-measure
 ```
 
-With an open port, `ism tools generatecompilationpolicy Zlib` reads the local `measurements` directory. Use `BUILD.Make-Minizip:Minizip:Normal.strace` for an option or `BUILD.Make::Pass1.bpf` for a pass. Review missing build paths and failed probes. The generator prints a proposal and leaves the active policy unchanged.
+The host needs Bubblewrap, a writable cgroup v2 hierarchy with cgroup.kill and permission to create a child group. For eBPF, install libbpf.so.1 and provide tracefs at /sys/kernel/tracing with raw syscall events. The alternative needs /usr/bin/strace and permission to follow the isolated process. Installing these only on the target cannot cover an earlier host build.
+
+```sh
+ism security show compilationmeasurement
+ism security set host compilationmeasurement required
+ism plan show
+```
+
+Review the pending changes before running `ism plan resolve`. The host tests eBPF first and tries strace if needed. Required stops when both probes fail. Automatic warns and continues without measurement if neither works. A failure after launch stops the measured command. ISM never reruns it with a weaker policy.
+
+### Generate a candidate
+
+After a measured build, resolve a software name through an open port or supply its version directory. Use a fresh output filename outside the active port.
+
+```sh
+ism tools generatecompilationpolicy Zlib > candidate.inf
+```
+
+ISM verifies signed summaries in /var/lib/ism-measurements. If several sets match, repeat the command with one listed directory as the second argument. The local signing identity is private. Keep it out of mirrors and ports. There is no automatic pruning of summaries.
+
+The candidate includes calls with observed successes and supported socket and memory argument groups. Failed probes, optional features and other architectures need manual review. Repeated commands have separate entries. A count cannot prove a call is safe or required. The generator reads evidence only and leaves the installed software and active policy unchanged.
 
 ### Install the file worker
 

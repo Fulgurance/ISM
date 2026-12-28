@@ -5,8 +5,7 @@ module ISM::Core::SystemCalls::Default
     Missing = "No description available. Open a SystemCall catalogue for details."
     Kind = "SystemCall"
     Details = %w(CATEGORY ARGUMENTS EXAMPLES RELATED REFERENCES)
-    Summary = /\A(PREPARE|CONFIGURE|BUILD|PREPAREINSTALLATION)\.([A-Za-z][\w+.-]*(?::[\w+.-]*:(?:Normal|Pass[1-9]\d*))?)\.(bpf|strace)\z/
-    NoData = "Expected PHASE.Command.bpf or PHASE.Command.strace summaries"
+    NoData = "No usable signed command measurements"
     Unknown = "Unsupported or malformed measurement in %s"
 
 end

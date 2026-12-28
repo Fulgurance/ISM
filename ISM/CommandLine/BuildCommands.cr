@@ -11,7 +11,9 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    def setBuildControls(filesystem : String, processes : String, limits : String, filtering : String, individual : String, restrictions : String)
+    getter measurementBackend = String.new
+
+    def setBuildControls(filesystem : String, processes : String, limits : String, filtering : String, individual : String, restrictions : String, measurement : String, backend : String)
         effective = @hostSettings.dup
         effective.filesystemIsolation = filesystem
         effective.processIsolation = processes
@@ -19,6 +21,8 @@ class ISM::CommandLine
         effective.systemCallFiltering = filtering
         effective.individualCompilationPolicies = individual
         effective.individualArgumentRestrictions = restrictions
+        effective.compilationMeasurement = measurement
+        @measurementBackend = backend
         @resolvedBuild = effective
     rescue failure
         ISM::Error.propagate(failure)
@@ -59,6 +63,12 @@ class ISM::CommandLine
         if effective.resourceRestrictions == Tools::Automatic && !File::Info.executable?(Tools::Limiter)
             puts Tools::SkipLimits.colorize(Core::Colour::Default::Amber)
             effective.resourceRestrictions = Tools::Disabled
+        end
+
+        @measurementBackend = Core::Measurement.resolve(state: effective.compilationMeasurement)
+
+        if @measurementBackend.empty?
+            effective.compilationMeasurement = Tools::Disabled
         end
 
         @resolvedBuild = effective
@@ -163,7 +173,7 @@ class ISM::CommandLine
                 view.not_nil!.close_on_exec = false
             end
 
-            Core::Worker.supervise(key: key, executable: executable, arguments: arguments, input: input,
+            Core::Worker.supervise(owner: owner, key: key, executable: executable, arguments: arguments, input: input,
                                    output: output, error: error, filtered: !filter.nil?)
         ensure
             filter.try(&.close)

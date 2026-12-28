@@ -92,6 +92,7 @@ module ISM
                     tree.accept(plan)
 
                     recipe = fileContent.join('\n').sub(/^([ \t]*class[ \t]+Target[ \t]*<[ \t]*)ISM::[A-Za-z:]+/) { |header| header.sub(constructor, "ISM::Software") }
+                    requiredTargetOptionsResult << "targets[#{index}].measurementRecipe = #{Digest::SHA512.hexdigest(fileContent.join('\n')).inspect}\n"
                     workers << "ISM::Core::Worker.new(recipe: #{recipe.inspect}, compiler: compilerIdentity, permissions: #{plan.permissions.to_json.inspect})"
                 end
 
@@ -396,7 +397,7 @@ module ISM
                     Ism.installEmergencyCleanup
                     ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@hostSettings.targetPath.inspect}) }
 
-                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect}, filtering: #{buildSettings.systemCallFiltering.inspect}, individual: #{buildSettings.individualCompilationPolicies.inspect}, restrictions: #{buildSettings.individualArgumentRestrictions.inspect})
+                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect}, filtering: #{buildSettings.systemCallFiltering.inspect}, individual: #{buildSettings.individualCompilationPolicies.inspect}, restrictions: #{buildSettings.individualArgumentRestrictions.inspect}, measurement: #{buildSettings.compilationMeasurement.inspect}, backend: #{measurementBackend.inspect})
                     Ism.planningSoftware = true
 
                     Ism.loadBaseDirectories

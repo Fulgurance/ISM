@@ -184,44 +184,70 @@ module ISM::Core::SystemCalls
         grants = CallFilter::Grants.new
         passes = Set(String).new
 
-        Dir.children(measurements).sort.each do |file|
-            unless match = D::Summary.match(file)
-                raise ArgumentError.new(D::NoData)
+        limits = Hash(String, Hash(String, Set(String))).new
+        directory = File.expand_path(directory)
+        expected = "@#{File.basename(File.dirname(File.dirname(directory)))}:#{File.basename(File.dirname(directory))}-#{File.basename(directory)}"
+        selection = measurements || Measurement.locate(software: expected, installer: digest)
+        source = Measurement.read(directory: selection)
+        context = source.map { |row| {row[:software], row[:installer], row[:architecture], row[:pass], row[:options], row[:environment], row[:backend]} }.uniq
+
+        unless context.size == 1 && context.first[0] == expected && context.first[1] == digest && context.first[2] == CallFilter::Default::Architecture
+            raise ArgumentError.new(Measurement::Default::Invalid)
+        end
+
+        source.each do |row|
+            phase, _, command = row[:command].partition('/')
+
+            unless CallFilter::Default::Phases.includes?(phase) && CallFilter::Default::Identifier.matches?(command)
+                next
             end
 
-            command, _, suffix = match[2].partition(':')
-            condition, _, pass = suffix.partition(':')
-            pass = pass.empty? ? "Normal" : pass
-
-            unless CallFilter::Default::Identifier.matches?(command) && (condition.empty? || CallFilter::Default::Identifier.matches?(condition)) &&
-                   pass.matches?(/\A(Normal|Pass[1-9]\d*)\z/)
-                raise ArgumentError.new(D::Unknown % file)
-            end
+            pass = row[:pass]
+            key = "#{phase}/#{command}::#{pass}"
+            counts = row[:counters]
+            calls = grants[key] ||= [] of String
+            arguments = limits[key] ||= Hash(String, Set(String)).new
 
             passes << pass
-            key = "#{match[1]}/#{command}:#{condition}:#{pass}"
-            calls = grants[key] ||= [] of String
 
-            PatchInformation.readRegular(path: File.join(measurements, file)).each_line do |line|
-                row = line.strip
+            Measurement::Default::Calls.times do |index|
+                total = counts.fetch(index, 0_u64)
+                failures = counts.fetch(index + Measurement::Default::Calls, 0_u64)
 
-                if row.empty? || row.starts_with?("% time") || row.starts_with?("---") || row.ends_with?(" total")
+                if total <= failures
                     next
                 end
 
-                if match[3] == "bpf" && (metric = /\A@calls\[(\d+)\]: +[1-9]\d*\z/.match(row))
-                    name = lookup(query: metric[1]).first
-                elsif match[3] == "strace" && row.matches?(/\A[\d.]+\s+[\d.]+\s+\d+\s+\d+\s+(?:\d+\s+)?\w+\z/)
-                    name = row.split.last
-                else
-                    raise ArgumentError.new(D::Unknown % file)
-                end
+                name = lookup(query: index.to_s).first
 
                 unless CallFilter::Default::Commands.includes?(name)
-                    raise ArgumentError.new(D::Unknown % file)
+                    raise ArgumentError.new(D::Unknown % name)
                 end
 
                 calls << name
+
+                if position = Measurement::Default::Arguments.index(name)
+                    values = arguments[name] ||= Set(String).new
+                    offset = Measurement::Default::Calls * 2 + position * Measurement::Default::Width
+
+                    Measurement::Default::Width.times do |value|
+                        unless counts.has_key?(offset + value)
+                            next
+                        end
+
+                        if name.starts_with?("socket") && value == 1
+                            values << "AF_UNIX"
+                        elsif !name.starts_with?("socket") && value <= 5
+                            CallFilter::Default::ProtectionBits.each do |label, mask|
+                                if value == mask || (mask > 0 && (value.to_u64 & mask) != 0)
+                                    values << label
+                                end
+                            end
+                        else
+                            raise ArgumentError.new(D::Unknown % name)
+                        end
+                    end
+                end
             end
         end
 
@@ -247,6 +273,10 @@ module ISM::Core::SystemCalls
                     puts "    passes: #{pass}\n    calls:"
 
                     calls.uniq.sort.each { |call| puts "        #{call}" }
+
+                    limits[key].each do |name, values|
+                        puts "    #{name}:\n        #{CallFilter::Default::Arguments[name]}: #{values.to_a.sort.join(' ')}"
+                    end
                 end
             end
         end
