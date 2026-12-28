@@ -1,4 +1,4 @@
-![ISM — Ingenius System Manager. Build Linux from source.](.readme/ISM.png)
+![ISM — Ingenius System Manager. Build Linux from source.](.readme/ISM.gif)
 
 # ISM · Ingenius System Manager
 
@@ -601,13 +601,13 @@ ISM compiles each analysed installer separately. Each phase starts a new worker 
 Run `ism security show` for an overview. Ask about a protection by name to read its description, default, host policy, target value and any pending change. No destination argument is needed for details.
 
 ```sh
-ism security show dependencyimages
+ism security show dependencyintegrity
 ism security show vulnerabilitychecks
-ism security show host
-ism security show target
+ism security host
+ism security target
 ```
 
-![Policy descriptions and a pending target change in a test VM](.readme/SecurityPolicies.gif)
+![Preview of host and target fallback settings](.readme/SecurityPolicies.gif)
 
 **Minimal defaults** keep dependency resolution and advisory-aware version selection active without requiring image tools on the live system.
 
@@ -616,8 +616,7 @@ ism security show target
 | SourceAuthentication | Required | Authenticate the catalogue and verify SHA-512 before extraction. |
 | InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
 | IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
-| DependencyImages | Disabled | Prepare verified images when requested. Changing this setting also sets dm-verity. |
-| DmVerity | Disabled | Protect prepared images. ISM rejects incompatible combinations. |
+| DependencyIntegrity | Disabled | Use dm-verity for verified images. A private verified copy provides reduced protection. |
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
 | CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
 | FilesystemIsolation | Disabled | Use the verified dependency view for build commands. Without images ISM prepares private verified copies. |
@@ -628,12 +627,12 @@ ism security show target
 | IndividualCompilationPolicies | Disabled | Narrow the permitted calls for each external command with a reviewed CompilationPolicy.inf. |
 | IndividualArgumentRestrictions | Disabled | Apply a command's narrower socket and memory limits. Requires individual compilation policies. |
 | CompilationAnalysis | Disabled | Allow dedicated temporary policy builds with mandatory isolation and measurement. |
-| CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Automatic reports unavailable coverage. |
+| CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Enabled measurement needs a working collector. |
 
 ```sh
 ism security show sourceauthentication
 ism security show cataloguefreshness
-ism security set host cataloguefreshness required
+ism security host cataloguefreshness setState required
 ```
 
 ![Mirror policy details preview](.readme/MirrorSecurity.gif)
@@ -649,8 +648,8 @@ Use a fresh configuration and installation database. Rebuild ISM with its matchi
 ism security show systemcallfiltering
 ism security show individualcompilationpolicies
 ism security show individualargumentrestrictions
-ism security set host systemcallfiltering required
-ism security set host individualcompilationpolicies automatic
+ism security host systemcallfiltering setState required
+ism security host individualcompilationpolicies setState automatic
 ```
 
 Review the permission changes in `ism plan resolve` before confirming. Automatic individual policies report uncovered versions and passes and use basic filtering for them. With required individual policies, every non-declarative build needs coverage. Keep individual policies automatic or disabled during bootstrap while the port collection is being measured. Set individual policies to disabled before disabling basic filtering.
@@ -702,18 +701,18 @@ The host needs Bubblewrap, a writable cgroup v2 hierarchy with cgroup.kill and p
 
 ```sh
 ism security show compilationmeasurement
-ism security set host compilationmeasurement required
+ism security host compilationmeasurement setState required
 ism plan show
 ```
 
-Review the pending changes before running `ism plan resolve`. The host tests eBPF first and tries strace if needed. Required stops when both probes fail. Automatic warns and continues without measurement if neither works. A failure after launch stops the measured command. ISM never reruns it with a weaker policy.
+Review the pending changes before running `ism plan resolve`. By default the host tests eBPF first and tries strace for a recognised capability gap. If measurement is enabled and no authorised collector works, preparation stops. A failure after launch stops the measured command. ISM never reruns it with a weaker policy.
 
 ### Detect and test a compilation policy
 
 Enable dedicated analysis on the host and use a working directory outside your port. Rebuild ISM and install the matching monitor first. Analysis needs an isolated worker, filtering, a working collector and authenticated dependencies already available. Missing dependencies stop the request. ISM does not install them during analysis.
 
 ```sh
-ism security set host compilationanalysis required
+ism security host compilationanalysis setState required
 ism tools detectCompilationPolicy Yajl
 ism tools showCompilationPolicyHistory Yajl
 ism tools generateCompilationPolicy Yajl
@@ -752,12 +751,12 @@ The installer fingerprint binds the policy to the reviewed recipe. Effective per
 **Host changes** take effect after confirmation. **Target changes** are saved for the selected root. Review the current and requested values in the plan. The installation runs under the host policy. The target uses its own settings when it runs ISM.
 
 ```sh
-ism security set host dependencyimages automatic
+ism security host dependencyintegrity setState automatic
 ism security profile save Workstation host
 ism security profile list
 ism security profile show Workstation
 ism security profile apply Workstation target
-ism security set target vulnerabilitychecks required
+ism security target vulnerabilitychecks setState required
 ism plan show
 ism plan resolve
 ```
@@ -765,8 +764,8 @@ ism plan resolve
 A profile copies protection settings only. It excludes keys, advisory pins and general system settings. Saving the target includes pending choices. Profiles are stored under `/etc/ism/security/profiles/`. Replacing or deleting one leaves applied snapshots intact. Omitted protections inherit defaults.
 
 ```sh
-ism security reset target vulnerabilitychecks
-ism security reset target
+ism security target vulnerabilitychecks reset
+ism security target reset
 ism security profile delete Workstation
 ism security history Bash
 ```
@@ -792,12 +791,42 @@ ALLOWEDBUILDRESOURCES
 
 Omit `option` for an unconditional request. Use literal paths without wildcards. ISM checks the request against the authenticated inventory of an active dependency.
 
+#### Choosing a fallback
+
+A protection describes what you want ISM to check. An implementation is the method ISM uses. For example, compilation measurement can use eBPF or strace. Inspect the host first. Target support stays unverified until ISM can check it on the target.
+
+```sh
+ism security host compilationmeasurement
+ism security host compilationmeasurement setImplementation ebpf
+ism security host compilationmeasurement setFallback equivalent
+ism security target compilationmeasurement setState required
+ism security target compilationmeasurement addAlternative strace
+ism plan show
+```
+
+The default **Equivalent** permits a switch only when the replacement covers the requested guarantees. **Disabled** prevents switching. **Reduced** permits a weaker method for an automatic protection. Required protections still need every guarantee. A failed integrity check stops preparation. ISM never treats it as a missing feature.
+
+Use `setImplementation automatic` to restore the usual order. A standby alternative adds its tools to the target plan when the protection is enabled. Use `removeAlternative strace` to remove that request. The host still needs its own tools.
+
+```sh
+ism security target setFallback equivalent
+ism security target dependencyintegrity setFallback reduced
+ism security target dependencyintegrity setFallback inherit
+ism security target resetFallback
+```
+
+These examples first grant an exception, then remove it. **Inherit** follows future changes to the scope default. **resetFallback** restores Equivalent, clears every fallback exception in that scope and clears an incompatible VerifiedCopy preference. Review pending target changes with `ism plan show`.
+
+VerifiedCopy requires automatic dependency integrity, filesystem isolation and Reduced fallback. ISM checks the private copy during preparation. It lacks continuous block verification. If the cache runs out of space, free space on that filesystem and retry. ISM does not select another disk.
+
+Use fresh settings, profiles and installation records for this format. Rebuild ISM, the measurement monitor and generated tasks from the same revision.
+
 #### Verified dependency images
 
 To require image preparation on the machine running ISM, use the command below.
 
 ```sh
-ism security set host dependencyimages required
+ism security host dependencyintegrity setState required
 ```
 
 The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `losetup`, `readelf`, `mount`, `umount`, `df` and `uname`. Its kernel must support loop devices, dm-verity, EROFS with Zstandard, OverlayFS and private mount namespaces. Install these on the host before resolving the plan. Adding a port to the target alone cannot supply a missing host tool.

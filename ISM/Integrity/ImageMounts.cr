@@ -40,6 +40,39 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
+    def self.imageMissing : String?
+        missing = nil
+
+        Default::ImageTools.each do |tool|
+            present = Default::ImageBins.any? do |directory|
+                begin
+                    File.info(path: File.join(directory, tool), follow_symlinks: false)
+                    true
+                rescue File::NotFoundError
+                    false
+                end
+            end
+
+            if present
+                imageTool(tool: tool)
+            else
+                missing ||= Core::Security::Policy::Default::MissingTool % tool
+            end
+        end
+
+        if missing
+            return missing
+        end
+
+        unless File.exists?(Default::ImageNamespace)
+            return Default::ImageNamespace
+        end
+
+        nil
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def self.imageAvailable?
         Default::ImageTools.all? do |tool|
             Default::ImageBins.any? { |directory| File::Info.executable?(path: File.join(directory, tool)) }
@@ -49,32 +82,25 @@ module ISM::Integrity
     end
 
     def self.imagePreflight
-        settings = Ism.hostSettings
-        policy = settings.dependencyImages
+        settings = Ism.buildSettings
 
-        if policy == Core::Security::Policy::Default::Off
+        if settings.dependencyIntegrity == Core::Security::Policy::Default::Off
             return false
         end
 
-        if policy == Core::Security::Policy::Default::Auto && settings.dmVerity != Core::Security::Policy::Default::Required && !imageAvailable?
-            unless @@reportedUnavailable
-                puts Default::ImageUnavailable.colorize(Core::Colour::Default::Amber)
-                @@reportedUnavailable = true
-            end
+        decision = Ism.dependencyDecision(settings: settings)
 
+        if decision.selected.name == Core::Security::Policy::Default::Copy
             return false
         end
 
         Core::Security.runAsSuperUser(propagate: true) do
             Default::ImageTools.each { |tool| imageTool(tool: tool) }
-
             true
         end
     rescue failure
         ISM::Error.propagate(failure)
     end
-
-    @@reportedUnavailable = false
 
     # A mount namespace belongs to an OS thread. Keep the entire manager loop
     # on one thread, including waits for the task and external helpers.

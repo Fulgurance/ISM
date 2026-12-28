@@ -7,11 +7,11 @@ module ISM
                 LongText = "security"
                 Description = "Manage system security."
                 Usage = "#{CommandLine::Default::Name} security [command]"
-                Examples = ["#{CommandLine::Default::Name} security show", "#{CommandLine::Default::Name} security show dependencyimages", "#{CommandLine::Default::Name} security profile list"]
+                Examples = ["#{CommandLine::Default::Name} security show", "#{CommandLine::Default::Name} security show dependencyintegrity", "#{CommandLine::Default::Name} security profile list"]
                 Options = Array(CommandLine::Option){
                     Security::Show.new,
-                    Security::Set.new,
-                    Security::Reset.new,
+                    Security::Host.new,
+                    Security::Target.new,
                     Security::History.new,
                     Security::Syscall.new,
                     Security::Profile.new,

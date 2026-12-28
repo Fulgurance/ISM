@@ -83,24 +83,34 @@ module ISM::Core::Measurement
             return ""
         end
 
-        if File.file?(D::Monitor) && File::Info.executable?(D::Monitor)
-            D::Backends.each do |backend|
-                status, _ = collect(backend: backend, executable: Worker::Default::Launcher, arguments: Worker::Default::Probe,
-                                    input: Process::Redirect::Close, output: Process::Redirect::Close, error: Process::Redirect::Close)
-
-                if status.success?
-                    puts (backend == D::Backends.first ? D::Active : D::Fallback).colorize(Colour::Default::Amber)
-                    return backend
-                end
+        settings = Ism.buildSettings
+        rules = Security::Resolution.parse(data: settings.fallbackRules)
+        decision = Security::Resolution.resolve(name: Policy::Measurement, state: state, rules: rules) do |method|
+            if reason = Security::Resolution.unavailable(method: method, settings: settings)
+                next reason
             end
+
+            status, _ = collect(backend: method.downcase, executable: Worker::Default::Launcher, arguments: Worker::Default::Probe,
+                                input: Process::Redirect::Close, output: Process::Redirect::Close, error: Process::Redirect::Close)
+
+            if !status.exit_signal? && status.exit_code == 126
+                next Policy::UnavailableReason
+            end
+
+            unless status.success?
+                raise IO::Error.new(D::Failed)
+            end
+
+            nil
         end
 
-        if state == Policy::Required
-            raise IO::Error.new(D::Unavailable)
+        unless decision.reason.empty?
+            puts decision.reason.colorize(Colour::Default::Amber)
         end
 
-        puts D::Skipped.colorize(Colour::Default::Amber)
-        ""
+        Ism.measurementReason = decision.reason
+        puts (decision.selected.name == Policy::Bpf ? D::Active : D::Fallback).colorize(Colour::Default::Amber)
+        decision.selected.name.downcase
     rescue failure
         ISM::Error.propagate(failure)
     end

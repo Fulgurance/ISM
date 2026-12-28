@@ -12,6 +12,66 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
+    property measurementReason = String.new
+    @dependencyDecision : Core::Security::Resolution::Decision?
+
+    def dependencyDecision(settings)
+        rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
+        decision = Core::Security::Resolution.resolve(name: Core::Security::Policy::Default::Integrity,
+            state: settings.dependencyIntegrity, rules: rules) do |method|
+            Core::Security::Resolution.unavailable(method: method, settings: settings)
+        end
+
+        if previous = @dependencyDecision
+            if previous.selected.name != decision.selected.name
+                raise IO::Error.new(Integrity::Default::ImageUnavailable)
+            end
+        else
+            Core::Display.heading(text: Core::Security::Policy::Default::SelectedMethod)
+            puts "    #{decision.selected.name}"
+
+            unless decision.reason.empty?
+                puts "    #{decision.reason}".colorize(Core::Colour::Default::Amber)
+            end
+
+            unless decision.missing.empty?
+                puts Core::Security::Policy::Default::ReducedCopy.colorize(Core::Colour::Default::Amber)
+            end
+        end
+
+        @dependencyDecision = decision
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def implementationEvidence(images)
+        details = [] of String
+
+        if images && images.view
+            method = images.namespace ? Core::Security::Policy::Default::Verity : Core::Security::Policy::Default::Copy
+
+            details << method
+
+            if decision = @dependencyDecision
+                unless decision.reason.empty?
+                    details << decision.reason
+                end
+            end
+        end
+
+        unless measurementBackend.empty?
+            details << measurementBackend
+
+            unless measurementReason.empty?
+                details << measurementReason
+            end
+        end
+
+        details.empty? ? Core::Security::Policy::Default::None : details.join(", ")
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     getter measurementBackend = String.new
 
     def setBuildControls(filesystem : String, processes : String, limits : String, filtering : String, individual : String, restrictions : String, measurement : String, backend : String)
@@ -29,6 +89,22 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
+    private def checkReduction(settings, index, reason)
+        labels = Core::Security::Policy::Default::Names
+        rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
+        state = Core::Security::Policy.values(settings: settings)[index]
+
+        if state == Tools::Disabled
+            return
+        end
+
+        unless state == Tools::Automatic && rules.fallback(name: labels[index]) == Core::Security::Policy::Default::ReducedMode
+            raise IO::Error.new(Core::Security::Policy::Default::ReductionDenied % {labels[index], reason})
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     private def resolveBuildControls(plan)
         if @resolvedBuild
             return
@@ -37,8 +113,8 @@ class ISM::CommandLine
         effective = @hostSettings.dup
 
         if effective.systemCallFiltering != Tools::Disabled && !Core::CallFilter.available?
-            if effective.systemCallFiltering != Tools::Automatic
-                raise IO::Error.new(Core::CallFilter::Default::Unavailable)
+            (10..12).each do |index|
+                checkReduction(settings: effective, index: index, reason: Core::CallFilter::Default::Unavailable)
             end
 
             puts Core::CallFilter::Default::Unavailable.colorize(Core::Colour::Default::Amber)
@@ -48,6 +124,7 @@ class ISM::CommandLine
         end
 
         if effective.filesystemIsolation == Tools::Automatic && plan.any? { |item| !item.declarative? && !item.platformRequirements.empty? }
+            checkReduction(settings: effective, index: 6, reason: Tools::SkipFilesystem)
             puts Tools::SkipFilesystem.colorize(Core::Colour::Default::Amber)
             effective.filesystemIsolation = Tools::Disabled
         end
@@ -55,13 +132,19 @@ class ISM::CommandLine
         if effective.processIsolation == Tools::Automatic
             begin
                 Core::Worker.identities
-            rescue failure : IO::Error
+            rescue failure : Core::Worker::MissingRange
+                checkReduction(settings: effective, index: 7, reason: Tools::SkipProcess)
                 puts Tools::SkipProcess.colorize(Core::Colour::Default::Amber)
                 effective.processIsolation = Tools::Disabled
             end
         end
 
         if effective.resourceRestrictions == Tools::Automatic && !File::Info.executable?(Tools::Limiter)
+            if File.exists?(Tools::Limiter)
+                raise IO::Error.new(Tools::SkipLimits)
+            end
+
+            checkReduction(settings: effective, index: 9, reason: Tools::SkipLimits)
             puts Tools::SkipLimits.colorize(Core::Colour::Default::Amber)
             effective.resourceRestrictions = Tools::Disabled
         end

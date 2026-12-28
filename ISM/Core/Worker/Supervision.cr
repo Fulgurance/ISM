@@ -24,7 +24,7 @@ class ISM::Core::Worker
                 status, counters = Measurement.collect(backend: backend, executable: executable, arguments: arguments,
                                                        input: input, output: output, error: error)
 
-                if status.exit_signal? || status.exit_code == 125
+                if status.exit_signal? || status.exit_code.in?(125, 126)
                     raise IO::Error.new(Measurement::Default::Failed)
                 end
             end

@@ -10,6 +10,30 @@ module ISM
       ISM::Error.propagate(ismFailure)
     end
 
+    private def securityProviders(settings)
+      entries = Core::Security::Resolution.requirements(settings: settings).map do |name|
+        Software::Information::Parser.parseDependencyDescriptor(descriptor: Core::Security::Policy::Default::ImplementationPrefix + name)
+      end
+
+      @registry.expand(entries: entries)
+    rescue failure
+      ISM::Error.propagate(failure)
+    end
+
+    private def showSecurityProviders(settings)
+      providers = securityProviders(settings: settings)
+
+      unless providers.empty?
+        Core::Display.heading(text: Core::Security::Policy::Default::SecurityTools)
+
+        providers.map(&.fullName).uniq.each do |name|
+          puts "    #{name.colorize(Core::Colour::Default::Purple)}"
+        end
+      end
+    rescue failure
+      ISM::Error.propagate(failure)
+    end
+
     def showPlan
       loadSoftwareDatabase
 
@@ -23,6 +47,7 @@ module ISM
         securitySummary
       end
 
+      showSecurityProviders(settings: fields ? readDraft(fields: fields) : @hostSettings.targetSettings)
       @registry.showPlan(requests: @favouriteGroups.flat_map(&.softwares).uniq, changedBuilds: changed.size, summary: !!fields, pendingTarget: !!fields)
     rescue ismFailure
       ISM::Error.propagate(ismFailure)
@@ -127,7 +152,11 @@ module ISM
       beginSecurityPlanning
       installed = completedInstalledSoftwares.reject(&.passEnabled).group_by(&.fullName)
 
-      roots = @registry.collect.map do |dep|
+      selectedSettings = @hostSettings.targetSettings
+
+      showSecurityProviders(settings: selectedSettings)
+
+      roots = (@registry.collect + securityProviders(settings: selectedSettings)).map do |dep|
         if !update && (existing = installed[dep.fullName]?)
           matches = Software::DependencyGraph.matches(AvailableSoftware.new(dep.port, dep.name, existing), dep.versionDescriptor)
 

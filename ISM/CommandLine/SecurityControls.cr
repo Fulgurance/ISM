@@ -1,5 +1,6 @@
 class ISM::CommandLine
 
+    alias Resolver = Core::Security::Resolution
     alias Rules = Core::Security::Policy
     alias Labels = Core::Security::Policy::Default
     alias SecurityAction = ISM::Option::Security
@@ -62,6 +63,10 @@ class ISM::CommandLine
         end
 
         puts
+        if methods = Labels::Methods[Labels::Names[index]]?
+            policyRow(label: Labels::MethodsTitle, value: methods.join(", "))
+        end
+
         Core::Interface.paragraph(text: Labels::Descriptions[index])
 
         if index < 3
@@ -74,7 +79,7 @@ class ISM::CommandLine
         puts
         hint = case index
                when 2 then Labels::Verify
-               when 5 then Labels::Audit
+               when 4 then Labels::Audit
                else Labels::Manual
                end
 
@@ -90,6 +95,8 @@ class ISM::CommandLine
             policyRow(label: Labels::Profile, value: settings.securityProfile, colour: PaintPolicy::Purple)
         end
 
+        showPreferences(settings: settings)
+
         unless snapshot
             puts Labels::Table
         end
@@ -104,11 +111,11 @@ class ISM::CommandLine
                             Labels::Off
                         elsif !host
                             Labels::Activation
-                        elsif i.in?(3, 4)
-                            Integrity.imageAvailable? ? Labels::Preflight : Labels::Unavailable
-                        elsif i >= 7
+                        elsif Labels::Methods.has_key?(Labels::Names[i])
+                            implementationStatus(settings: settings, name: Labels::Names[i], state: state)
+                        elsif i >= 6
                             Labels::Preflight
-                        elsif i >= 5 && state == Labels::Auto
+                        elsif i >= 4 && state == Labels::Auto
                             Labels::ByCatalogue
                         else
                             Labels::Enabled
@@ -156,7 +163,7 @@ class ISM::CommandLine
         values = Rules.values(settings: after)
         changed = values.each_index.select { |i| previous[i] != values[i] }.to_a
 
-        if changed.empty? && before.securityProfile == after.securityProfile
+        if changed.empty? && before.fallbackRules == after.fallbackRules && before.securityProfile == after.securityProfile
             return false
         end
 
@@ -170,6 +177,10 @@ class ISM::CommandLine
             end
         end
 
+        if before.fallbackRules != after.fallbackRules
+            showRuleChanges(before: before, after: after)
+        end
+
         unless changed.empty?
             puts Labels::Changes
         end
@@ -180,15 +191,11 @@ class ISM::CommandLine
             puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{previous[i].ljust(13)}→  #{values[i].colorize(colour)}"
         end
 
-        if after.filesystemIsolation != Labels::Off && after.dependencyImages == Labels::Off && (changed.includes?(3) || changed.includes?(7))
+        if after.filesystemIsolation != Labels::Off && after.dependencyIntegrity == Labels::Off && (changed.includes?(3) || changed.includes?(6))
             Core::Interface.paragraph(text: Labels::Effects.first)
         end
 
         changed.each do |i|
-            if i == 4 && changed.includes?(3) && values[i] == values[3]
-                next
-            end
-
             if values[i] == Labels::Off
                 puts "    #{Labels::Effects[i - 3].colorize(PaintPolicy::Amber)}"
             elsif previous[i] == Labels::Required
@@ -199,7 +206,7 @@ class ISM::CommandLine
         unless host
             puts Labels::Future
             policyRow(label: Labels::HostChecks, value: @hostSettings.vulnerabilityChecks)
-            policyRow(label: Labels::HostImages, value: @hostSettings.dependencyImages)
+            policyRow(label: Labels::HostImages, value: @hostSettings.dependencyIntegrity)
         end
 
         true
@@ -219,7 +226,7 @@ class ISM::CommandLine
             defaults = Rules.values(settings: Settings.new)
             values = Rules.values(settings: settings)
 
-            if defaults == values && settings.securityProfile.empty?
+            if defaults == values && settings.securityProfile.empty? && settings.fallbackRules == Labels::Equivalent
                 next
             end
 
@@ -228,6 +235,8 @@ class ISM::CommandLine
             unless settings.securityProfile.empty?
                 policyRow(label: Labels::Profile, value: settings.securityProfile, colour: PaintPolicy::Purple)
             end
+
+            showPreferences(settings: settings)
 
             values.each_with_index do |state, i|
                 if state != defaults[i]
@@ -244,31 +253,28 @@ class ISM::CommandLine
 
         case index
         when 3
-            settings.dependencyImages = state
-            settings.dmVerity = state
+            settings.dependencyIntegrity = state
         when 4
-            settings.dmVerity = state
-        when 5
             settings.vulnerabilityChecks = state
-        when 6
+        when 5
             settings.catalogueFreshness = state
-        when 7
+        when 6
             settings.filesystemIsolation = state
-        when 8
+        when 7
             settings.processIsolation = state
-        when 9
+        when 8
             settings.networkIsolation = state
-        when 10
+        when 9
             settings.resourceRestrictions = state
-        when 11
+        when 10
             settings.systemCallFiltering = state
-        when 12
+        when 11
             settings.individualCompilationPolicies = state
-        when 13
+        when 12
             settings.individualArgumentRestrictions = state
-        when 14
+        when 13
             settings.compilationMeasurement = state
-        when 15
+        when 14
             settings.compilationAnalysis = state
         else
             raise ArgumentError.new(Labels::Foundation)
@@ -288,6 +294,15 @@ class ISM::CommandLine
 
         content.lines.each do |line|
             key, delimiter, value = line.partition(": ")
+            if key == Labels::Preferences
+                unless !delimiter.empty? && seen.add?(-1)
+                    raise ArgumentError.new(Labels::Invalid)
+                end
+
+                settings.fallbackRules = value
+                next
+            end
+
             i = policyIndex(name: key)
 
             unless !delimiter.empty? && seen.add?(i)
@@ -295,19 +310,18 @@ class ISM::CommandLine
             end
 
             case i
-            when 3 then settings.dependencyImages = value
-            when 4 then settings.dmVerity = value
-            when 5 then settings.vulnerabilityChecks = value
-            when 6 then settings.catalogueFreshness = value
-            when 7 then settings.filesystemIsolation = value
-            when 8 then settings.processIsolation = value
-            when 9 then settings.networkIsolation = value
-            when 10 then settings.resourceRestrictions = value
-            when 11 then settings.systemCallFiltering = value
-            when 12 then settings.individualCompilationPolicies = value
-            when 13 then settings.individualArgumentRestrictions = value
-            when 14 then settings.compilationMeasurement = value
-            when 15 then settings.compilationAnalysis = value
+            when 3 then settings.dependencyIntegrity = value
+            when 4 then settings.vulnerabilityChecks = value
+            when 5 then settings.catalogueFreshness = value
+            when 6 then settings.filesystemIsolation = value
+            when 7 then settings.processIsolation = value
+            when 8 then settings.networkIsolation = value
+            when 9 then settings.resourceRestrictions = value
+            when 10 then settings.systemCallFiltering = value
+            when 11 then settings.individualCompilationPolicies = value
+            when 12 then settings.individualArgumentRestrictions = value
+            when 13 then settings.compilationMeasurement = value
+            when 14 then settings.compilationAnalysis = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -356,6 +370,8 @@ class ISM::CommandLine
             values = Rules.values(settings: settings)
             content = (3...Labels::Names.size).map { |i| "#{Labels::Names[i]}: #{values[i]}\n" }.join
 
+            content += "#{Labels::Preferences}: #{settings.fallbackRules}\n"
+
             if names.includes?(name)
                 if Integrity.profileFile(name: name) == content
                     puts Labels::Same
@@ -388,16 +404,16 @@ class ISM::CommandLine
 
     private def policyEdit(option)
         apply = option.is_a?(SecurityAction::Profile::Apply)
-        scope = apply ? ARGV.last : ARGV[2]
+        scope = apply ? ARGV.last : scopedName
         host = scope.downcase == Labels::Host
         before = policySettings(scope: scope)
         after = Settings.fromData(content: before.toData, source: Labels::Changes)
 
-        if apply || (option.is_a?(SecurityAction::Reset) && ARGV.size == 3)
+        if apply || (option.longText == Labels::Reset && ARGV.size == 3)
             selection = apply ? snapshot(name: Integrity.profileName(name: ARGV[3])) : Settings.new
             after.securityProfile = selection.securityProfile
-            after.dependencyImages = selection.dependencyImages
-            after.dmVerity = selection.dmVerity
+            after.dependencyIntegrity = selection.dependencyIntegrity
+            after.fallbackRules = selection.fallbackRules
             after.vulnerabilityChecks = selection.vulnerabilityChecks
             after.catalogueFreshness = selection.catalogueFreshness
             after.filesystemIsolation = selection.filesystemIsolation
@@ -410,12 +426,9 @@ class ISM::CommandLine
             after.compilationMeasurement = selection.compilationMeasurement
             after.compilationAnalysis = selection.compilationAnalysis
         else
-            index = policyIndex(name: ARGV[3])
-            state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]
+            changeProtection(settings: after, action: option.longText)
 
-            editPolicy(settings: after, index: index, value: state)
-
-            if !after.securityProfile.empty? && Rules.values(settings: before) != Rules.values(settings: after)
+            if !after.securityProfile.empty? && before.toData != after.toData
                 after.securityProfile = after.securityProfile.rchop(Labels::Custom) + Labels::Custom
             end
         end
@@ -444,7 +457,17 @@ class ISM::CommandLine
     def manageSecurity(option)
         case option
         when SecurityAction::Show
-            securityOverview(scope: ARGV[2]?)
+            if ARGV[2]?
+                policyDetail(index: policyIndex(name: ARGV[2]))
+            else
+                securityOverview(scope: nil)
+            end
+        when SecurityAction::Scope
+            if ARGV[2]?
+                protectionSupport(scope: scopedName, index: policyIndex(name: ARGV[2]))
+            else
+                securityOverview(scope: scopedName)
+            end
         when SecurityAction::History
             installedTargets(names: ARGV[2..]).each do |item|
                 Core::Display.heading(text: Labels::History)
@@ -456,17 +479,20 @@ class ISM::CommandLine
                     puts Labels::Unrecorded
                 else
                     states = item.protectionHistory.split(Labels::Separator)
+                    details = states.pop?
 
                     unless states.size == Labels::Names.size
                         raise ArgumentError.new(Labels::InvalidHistory)
                     end
+
+                    policyRow(label: Labels::Applied, value: details.to_s)
 
                     states.each_with_index do |state, i|
                         policyRow(label: Labels::Labels[i], value: state, colour: {Labels::Off, Labels::Unavailable}.includes?(state) ? PaintPolicy::SoftRed : PaintPolicy::Green)
                     end
                 end
             end
-        when SecurityAction::Set, SecurityAction::Reset, SecurityAction::Profile::Apply
+        when SecurityAction::Change, SecurityAction::Profile::Apply
             policyEdit(option: option)
         else
             policyProfiles(option: option)

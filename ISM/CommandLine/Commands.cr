@@ -46,6 +46,15 @@ module ISM
                 argument = arguments[index]
                 option = options.find { |entry| entry.matches(argument: argument) }
 
+                if parent.is_a?(ISM::Option::Security::Scope) && !option && index + 1 == arguments.size
+                    if explicitHelp
+                        parent.showSubjectHelp(subject: argument)
+                        return nil
+                    end
+
+                    return parent
+                end
+
                 subjectProvided = false
 
                 if !option && parent && !argument.empty? && !argument.starts_with?('-') && options.any?(&.subjectFirst)
@@ -108,6 +117,10 @@ module ISM
                 end
 
                 if index == arguments.size
+                    if option.is_a?(ISM::Option::Security::Scope) && !explicitHelp
+                        return option
+                    end
+
                     option.showHelp
                     return nil
                 end
@@ -129,7 +142,6 @@ module ISM
 
             if (option.is_a?(ISM::Option::Tools::ShowCompilationPolicyHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Security::Show) && count > 1) ||
-               (option.is_a?(ISM::Option::Security::Reset) && count > 2) ||
                (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
                (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
@@ -188,7 +200,7 @@ module ISM
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
             when ISM::Option::Security::Syscall::Show, ISM::Option::Security::Syscall::Search, ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
-            when ISM::Option::Security::Show, ISM::Option::Security::Profile::Show, ISM::Option::Security::Profile::List,
+            when ISM::Option::Security::Scope, ISM::Option::Security::Show, ISM::Option::Security::Profile::Show, ISM::Option::Security::Profile::List,
                  ISM::Option::Storage::Show, ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
                 return [ISM::Core::OperationGuard::Default::Resource::Settings]
             when ISM::Option::Security::Keyring::List
@@ -378,8 +390,8 @@ module ISM
             @hostSettings = Settings.loadConfiguration(createMissing: false)
 
             case option
-            when ISM::Option::Security::Set, ISM::Option::Security::Reset, ISM::Option::Security::Profile::Apply
-                scope = option.is_a?(ISM::Option::Security::Profile::Apply) ? ARGV.last : ARGV[2]
+            when ISM::Option::Security::Change, ISM::Option::Security::Profile::Apply
+                scope = option.is_a?(ISM::Option::Security::Profile::Apply) ? ARGV.last : scopedName
 
                 if scope.downcase == Core::Security::Policy::Default::Target
                     configureTarget(option: option)

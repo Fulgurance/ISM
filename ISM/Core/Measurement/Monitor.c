@@ -203,10 +203,12 @@ static void attach(void *lib,uint64_t id,int exits) {
     I(BPF_ALU64|BPF_MOV|BPF_K,0,0,0,0);
     I(BPF_JMP|BPF_EXIT,0,0,0,0);
     int prog=load(BPF_PROG_TYPE_TRACEPOINT,"ism_counts","GPL",code,n,NULL);
+    if(prog<0 && (errno==ENOSYS || errno==EOPNOTSUPP)) exit(126);
     CHECK(prog>=0);
     FILE *f=fopen(exits?"/sys/kernel/tracing/events/raw_syscalls/sys_exit/id":
                          "/sys/kernel/tracing/events/raw_syscalls/sys_enter/id","r");
     int event;
+    if(!f && errno==ENOENT) exit(126);
     CHECK(f && fscanf(f,"%d",&event)==1);
     fclose(f);
     struct perf_event_attr a={.size=sizeof(a),.type=PERF_TYPE_TRACEPOINT,.config=event,.sample_period=1,.disabled=1};
@@ -218,12 +220,16 @@ static void attach(void *lib,uint64_t id,int exits) {
 }
 static void bpf(void) {
     void *lib=dlopen("libbpf.so.1",RTLD_NOW|RTLD_LOCAL);
-    CHECK(lib);
+    if (!lib) {
+        // The collector failed to load. Do not classify an unknown loader error as missing support.
+        fail("libbpf");
+    }
     int (*create)(int,const char*,unsigned,unsigned,unsigned,const void*)=dlsym(lib,"bpf_map_create");
     lookup=dlsym(lib,"bpf_map_lookup_elem");
     CHECK(create && lookup);
     map=create(BPF_MAP_TYPE_ARRAY,"ism_counts",4,8,Size,NULL);
     arguments_map=create(BPF_MAP_TYPE_HASH,"ism_arguments",8,4,4096,NULL);
+    if(arguments_map<0 && (errno==ENOSYS || errno==EOPNOTSUPP)) exit(126);
     CHECK(arguments_map>=0);
     struct stat st;
     CHECK(map>=0 && !fstat(group,&st));

@@ -987,6 +987,11 @@ module ISM
         # Includes configured system components as roots even when they have no installed file record.
         private def configuredRemovalComponents : Array(Software::Information)
             retainedIds = @registry.applied.values.flatten.to_set
+            activeSettings = @hostSettings.targetPath == "/" ? @hostSettings : currentTargetSettings
+
+            securityProviders(settings: activeSettings).each do |provider|
+                retainedIds << provider.fullName
+            end
 
             @registry.definitions.each do |key, fields|
                 unless key.starts_with?("Component:")

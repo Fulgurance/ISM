@@ -12,8 +12,8 @@ module ISM
             getter    defaultMirror : String
             getter    securityPolicy : String
             getter    securitySeverity : String
-            property dependencyImages : String
-            property dmVerity : String
+            property dependencyIntegrity : String
+            property fallbackRules : String
             property vulnerabilityChecks : String
             property catalogueFreshness : String
             property filesystemIsolation : String
@@ -74,8 +74,8 @@ module ISM
                             @defaultMirror = Default::DefaultMirror,
                             @securityPolicy = Default::SecurityPolicy,
                             @securitySeverity = Default::SecuritySeverity,
-                            @dependencyImages = Controls::Off,
-                            @dmVerity = Controls::Off,
+                            @dependencyIntegrity = Controls::Off,
+                            @fallbackRules = Controls::Equivalent,
                             @vulnerabilityChecks = Controls::Auto,
                             @catalogueFreshness = Controls::Required,
                             @filesystemIsolation = Controls::Off,
@@ -224,8 +224,8 @@ module ISM
                                         defaultMirror : String,
                                         securityPolicy : String,
                                         securitySeverity : String,
-                                        dependencyImages : String,
-                                        dmVerity : String,
+                                        dependencyIntegrity : String,
+                                        fallbackRules : String,
                                         vulnerabilityChecks : String,
                                         catalogueFreshness : String,
                                         filesystemIsolation : String,
@@ -273,8 +273,8 @@ module ISM
                             defaultMirror: defaultMirror,
                             securityPolicy: securityPolicy,
                             securitySeverity: securitySeverity,
-                            dependencyImages: dependencyImages,
-                            dmVerity: dmVerity,
+                            dependencyIntegrity: dependencyIntegrity,
+                            fallbackRules: fallbackRules,
                             vulnerabilityChecks: vulnerabilityChecks,
                             catalogueFreshness: catalogueFreshness,
                             filesystemIsolation: filesystemIsolation,
@@ -347,8 +347,8 @@ module ISM
                                                 @defaultMirror,
                                                 @securityPolicy,
                                                 @securitySeverity,
-                                                @dependencyImages,
-                                                @dmVerity,
+                                                @dependencyIntegrity,
+                                                @fallbackRules,
                                                 @vulnerabilityChecks,
                                                 @catalogueFreshness,
                                                 @filesystemIsolation,
@@ -399,8 +399,8 @@ module ISM
             private def writeTargetConfiguration(   defaultMirror = targetConfiguration.defaultMirror,
                                             securityPolicy = targetConfiguration.securityPolicy,
                                             securitySeverity = targetConfiguration.securitySeverity,
-                                            dependencyImages = targetConfiguration.dependencyImages,
-                                            dmVerity = targetConfiguration.dmVerity,
+                                            dependencyIntegrity = targetConfiguration.dependencyIntegrity,
+                                            fallbackRules = targetConfiguration.fallbackRules,
                                             vulnerabilityChecks = targetConfiguration.vulnerabilityChecks,
                                             catalogueFreshness = targetConfiguration.catalogueFreshness,
                                             filesystemIsolation = targetConfiguration.filesystemIsolation,
@@ -447,8 +447,8 @@ module ISM
                                                 defaultMirror,
                                                 securityPolicy,
                                                 securitySeverity,
-                                                dependencyImages,
-                                                dmVerity,
+                                                dependencyIntegrity,
+                                                fallbackRules,
                                                 vulnerabilityChecks,
                                                 catalogueFreshness,
                                                 filesystemIsolation,

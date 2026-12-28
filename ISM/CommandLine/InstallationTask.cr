@@ -1092,7 +1092,7 @@ module ISM
                             individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: !@sourceKeys.has_key?(software.fullVersionName),
-                            empty: !!images && !images.view)
+                            empty: !!images && !images.view, evidence: implementationEvidence(images: images))
                     end
                 when .begin_installation?
                     if declarative.includes?(index)

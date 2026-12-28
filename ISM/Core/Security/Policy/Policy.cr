@@ -3,7 +3,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyImages, settings.dmVerity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis]
+        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -13,9 +13,7 @@ module ISM::Core::Security::Policy
             raise ArgumentError.new(D::Invalid)
         end
 
-        if (settings.dependencyImages == D::Off) != (settings.dmVerity == D::Off) || (settings.dependencyImages == D::Required && settings.dmVerity != D::Required)
-            raise ArgumentError.new(D::Conflict)
-        end
+        Resolution.validate(settings: settings)
 
         if (settings.individualCompilationPolicies != D::Off && settings.systemCallFiltering == D::Off) ||
            (settings.individualCompilationPolicies == D::Required && settings.systemCallFiltering != D::Required)
@@ -32,7 +30,7 @@ module ISM::Core::Security::Policy
         ISM::Error.propagate(failure)
     end
 
-    def self.history(images, review, settings, metadata = false, empty = false, unavailable = false, individual = false)
+    def self.history(images, review, settings, metadata = false, empty = false, unavailable = false, individual = false, evidence = D::None)
         image = images ? D::Enabled : D::Off
         source = metadata ? D::Skipped : D::Required
         checks = review ? settings.vulnerabilityChecks : D::Off
@@ -45,10 +43,10 @@ module ISM::Core::Security::Policy
                  settings.resourceRestrictions, settings.systemCallFiltering, individual ? D::Enabled : D::Off, individual ? settings.individualArgumentRestrictions : D::Off, settings.compilationMeasurement]
 
         applied = build.map { |state| metadata ? D::Skipped : (state == D::Off ? D::Off : D::Enabled) }
-        verified = (metadata || empty) ? D::Skipped : image
+        verified = (metadata || empty) ? D::Skipped : (evidence.starts_with?(D::Copy) && settings.dependencyIntegrity != D::Off ? D::ReducedMode : image)
 
-        [source, D::Required, D::Required, verified, verified, checks,
-         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).join(D::Separator)
+        [source, D::Required, D::Required, verified, checks,
+         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(evidence).join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

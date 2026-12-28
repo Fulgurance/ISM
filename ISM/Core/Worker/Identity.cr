@@ -1,5 +1,8 @@
 class ISM::Core::Worker
 
+    class MissingRange < IO::Error
+    end
+
     # Each active phase occupies a different slot in a dedicated subordinate ID range.
     def self.range(records : Array(String))
         ranges = records.reject { |line| line.empty? || line.starts_with?('#') }.map do |line|
@@ -18,7 +21,7 @@ class ISM::Core::Worker
             end
         end
 
-        raise IO::Error.new(Default::NoRange)
+        raise MissingRange.new(Default::NoRange)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -34,7 +37,7 @@ class ISM::Core::Worker
             range(records: File.read_lines(filename: path))
         end
     rescue failure : File::NotFoundError
-        raise IO::Error.new(Default::NoRange)
+        raise MissingRange.new(Default::NoRange)
     rescue failure
         ISM::Error.propagate(failure)
     end

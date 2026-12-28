@@ -38,7 +38,7 @@ module ISM::Core
             end
 
             if operation.prepare?
-                length = @socket.read_byte || raise IO::EOFError.new
+                length = @socket.read_bytes(UInt16, IO::ByteFormat::LittleEndian)
                 @protections = @socket.read_string(length.to_i)
 
                 case @socket.read_byte
@@ -87,7 +87,7 @@ module ISM::Core
             @socket.write_byte(Accepted)
 
             if operation.prepare?
-                @socket.write_byte(@protections.bytesize.to_u8)
+                @socket.write_bytes(@protections.bytesize.to_u16, IO::ByteFormat::LittleEndian)
                 @socket.print(@protections)
 
                 if path = @viewPath

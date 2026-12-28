@@ -86,7 +86,7 @@ module ISM::Integrity::Default
     ImageHash = /^Root hash:\s+([a-f0-9]{64})$/m
     ImageSalt = /^Salt:\s+([a-f0-9]{64})$/m
     ImageFailure = "Dependency image failure: %s"
-    ImageSpace = "Insufficient space for verified dependencies"
+    ImageSpace = "Insufficient space at %s. Need %d bytes including reserve, available %d bytes, short by %d bytes"
     ImageCollision = "Conflicting dependency paths at %s"
     ImageFormat = %w(-d0 -T0 --workers=4 -b4096 -zzstd,level=3 -C4096)
     ImageBuilder = "mkfs.erofs"

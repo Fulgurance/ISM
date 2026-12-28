@@ -62,7 +62,7 @@ module ISM::Integrity
         end
 
         if free - reserve < minimum
-            raise IO::Error.new(Default::ImageSpace)
+            raise IO::Error.new(Default::ImageSpace % {cache, reserve + minimum, free, reserve + minimum - free})
         end
     rescue failure
         ISM::Error.propagate(failure)

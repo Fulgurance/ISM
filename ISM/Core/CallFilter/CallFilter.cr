@@ -153,15 +153,19 @@ module ISM::Core::CallFilter
 
             begin
                 arguments.concat(%w(--ro-bind / / --chdir / -- /usr/bin/true))
-                Process.run(command: Worker::Default::Launcher, args: arguments, output: :close, error: :close).success?
+                status = Process.run(command: Worker::Default::Launcher, args: arguments, output: :close, error: :close)
+
+                unless status.success?
+                    raise IO::Error.new(D::Failed)
+                end
+
+                true
             ensure
                 file.close
             end
         {% else %}
             false
         {% end %}
-    rescue failure : IO::Error
-        false
     rescue failure
         ISM::Error.propagate(failure)
     end

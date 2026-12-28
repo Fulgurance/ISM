@@ -218,6 +218,10 @@ module ISM
                         loadSoftwareDatabase
                     end
 
+                    if fields && !ports.empty?
+                        showSecurityProviders(settings: readDraft(fields: fields))
+                    end
+
                     showTargetSummary(target: target, fields: fields, proposal: proposal, count: ports.size)
                     @registry.showPlan(requests: [] of String, summary: true, pendingTarget: !!proposal || !!fields || !ports.empty? || !selections.empty?)
                     return true
@@ -614,6 +618,7 @@ module ISM
             proposal = TargetRegistry.pending
             root = profileRoot(target: target)
             count = profileEntries(root: root, directory: Path::PortsDirectory).size
+            securityTools = fields && !Core::Security::Resolution.requirements(settings: readDraft(fields: fields)).empty?
             components = !profileEntries(root: root, directory: Path::SettingsComponentsDirectory).empty?
             profile = count > 0 || components
 
@@ -635,7 +640,7 @@ module ISM
                 confirmed = Storage::Transaction.resolve(proposal: proposal) do |disk, layout|
                     review = {fields: fields, count: count, target: target, disk: disk, layout: layout}
 
-                    if components
+                    if components || securityTools
                         @preparedHost = @hostSettings.toData
                         @preparedTarget = target
                         @preparedLayers = Storage::Requirements.layers(layout: layout)
@@ -664,11 +669,15 @@ module ISM
                 end
             else
                 TargetRegistry.verify(target: target)
+                if securityTools && !Dir.exists?(File.join(target, Path::SoftwaresDirectory))
+                    raise ArgumentError.new(Component::Registry::Default::NoPorts)
+                end
+
                 if fields && Dir.exists?(File.join(target, Path::SoftwaresDirectory))
                     @requestedTargetSettings = readDraft(fields: fields)
                     loadSoftwareDatabase
 
-                    unless @registry.changes.empty?
+                    if securityTools || !@registry.changes.empty?
                         @resolutionDraft = fields
                         return false
                     end
