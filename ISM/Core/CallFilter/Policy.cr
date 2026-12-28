@@ -2,7 +2,7 @@ module ISM::Core::CallFilter
 
     alias Grants = Hash(String, Array(String))
 
-    def self.selection(software, installer : String? = nil)
+    def self.selection(software, installer : String? = nil, restrict = false)
         path = File.join(software.mainDirectoryPath, D::FileName)
 
         unless File.info?(path, follow_symlinks: false)
@@ -84,6 +84,29 @@ module ISM::Core::CallFilter
                     end
 
                     calls << call
+                end
+
+                limited = Set(String).new
+
+                while lines.last?.try(&.ends_with?(':')) && !lines.last.starts_with?("    command: ")
+                    field = lines.pop
+                    name = field.strip.rchop(':')
+                    label = D::Arguments[name]?
+                    row = lines.pop? || ""
+
+                    unless label && field == "    #{name}:" && calls.includes?(name) && limited.add?(name) && row.starts_with?("        #{label}: ")
+                        raise error
+                    end
+
+                    values = row.partition(':')[2].split
+
+                    if values.empty? || values.uniq != values || !values.all? { |v| label == "domains" ? v == "AF_UNIX" : D::ProtectionBits.has_key?(v) }
+                        raise error
+                    end
+
+                    if restrict
+                        calls[calls.index!(name)] = "#{name}:#{values.sort.join(',')}"
+                    end
                 end
 
                 key = "#{phase}/#{command}"

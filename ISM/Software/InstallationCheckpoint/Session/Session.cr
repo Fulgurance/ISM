@@ -78,7 +78,7 @@ module ISM
                         end
                         input.rewind
                         @target.cleanWorkDirectoryPath
-                        unless Ism.runSystemCommand(executable: Default::Tar,
+                        unless Ism.hostTool(executable: Default::Tar,
                             arguments: ["-xf", "-", "--no-same-owner"], path: @target.hostWorkspacePath,
                             input: input, quiet: true).success?
                             return reject(Default::Invalid)
@@ -131,11 +131,11 @@ module ISM
                     used = IO::Memory.new
                     free = IO::Memory.new
 
-                    unless Ism.runSystemCommand(executable: Default::Du, arguments: ["-sk", "--apparent-size", "."],
+                    unless Ism.hostTool(executable: Default::Du, arguments: ["-sk", "--apparent-size", "."],
                         path: work, input: IO::Memory.new, capture: used, quiet: true).success?
                         return false
                     end
-                    unless Ism.runSystemCommand(executable: Default::Df, arguments: ["-Pk", "."],
+                    unless Ism.hostTool(executable: Default::Df, arguments: ["-Pk", "."],
                         path: @directory, input: IO::Memory.new, capture: free, quiet: true).success?
                         return false
                     end
@@ -172,7 +172,7 @@ module ISM
                         discard
                         return Core::Notification.checkpointWarning(Default::LowSpace)
                     end
-                    unless Ism.runSystemCommand(executable: Default::Tar, arguments: ["-cf", archive, "--sparse", "."],
+                    unless Ism.hostTool(executable: Default::Tar, arguments: ["-cf", archive, "--sparse", "."],
                         path: work, input: IO::Memory.new, quiet: true).success?
                         return failed
                     end

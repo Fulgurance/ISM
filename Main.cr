@@ -70,7 +70,7 @@ begin
 
             Ism.installEmergencyCleanup
 
-            if option.is_a?(ISM::Option::Tools::CompileDependencies)
+            if option.is_a?(ISM::Option::Tools::CompileDependencies) || option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
                 # A provider's output path must be writable by the caller.
                 if LibC.setresgid(callerGid, callerGid, callerGid).negative? || LibC.setresuid(callerUid, callerUid, callerUid).negative?
                     raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)

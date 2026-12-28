@@ -44,6 +44,10 @@ module ISM
       def scan(root, port)
         kind = Component.descriptor(root, port, "Port")["TYPE"].first
 
+        if kind == "Catalogue"
+          return false
+        end
+
         if kind == "Software"
           @origins[port] = root
           return true

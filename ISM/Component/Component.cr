@@ -9,7 +9,9 @@ module ISM
       allowed = %w(NAME DESCRIPTION)
 
       if kind == "Port"
-        allowed << "TYPE"
+        allowed.concat(%w(TYPE CATALOGUE))
+      elsif kind == "Catalogue"
+        allowed.concat(%w(CATEGORY ARGUMENTS EXAMPLES RELATED REFERENCES))
       end
       if kind == "Component"
         allowed << Registry::Default::InitialField
@@ -20,7 +22,7 @@ module ISM
           next
         end
         if line.starts_with?("    ") && !key.empty?
-          unless key == Registry::Default::InitialField || %w(DEPENDENCIES FILES VALUES PROVIDEDENVIRONMENT).includes?(key) || data[key].empty?
+          unless (kind == "Catalogue" && %w(ARGUMENTS EXAMPLES RELATED REFERENCES).includes?(key)) || key == Registry::Default::InitialField || %w(DEPENDENCIES FILES VALUES PROVIDEDENVIRONMENT).includes?(key) || data[key].empty?
             raise ArgumentError.new("Repeated #{key} in #{path}")
           end
           data[key] << line.strip
@@ -37,7 +39,11 @@ module ISM
         raise ArgumentError.new("Invalid #{kind} identity or description in #{path}")
       end
       if kind == "Port"
-        unless %w(Software Component Implementation).includes?(data["TYPE"].first)
+        if (data["TYPE"]? == ["Catalogue"]) != data.has_key?("CATALOGUE") || data["CATALOGUE"]?.try { |items| !items.first.matches?(/\A[A-Za-z][A-Za-z0-9]*\z/) }
+          raise ArgumentError.new("Invalid catalogue in #{path}")
+        end
+
+        unless %w(Software Component Implementation Catalogue).includes?(data["TYPE"].first)
           raise ArgumentError.new("Invalid port type in #{path}")
         end
       elsif kind == "Component"
@@ -91,6 +97,10 @@ module ISM
           end
         end
       end
+      if kind == "Catalogue" && data.values.flatten.any? { |text| text.matches?(/[\p{Cc}\p{Cf}]/) }
+        raise ArgumentError.new("Unsafe catalogue text in #{path}")
+      end
+
       data
     rescue ismFailure
       ISM::Error.propagate(ismFailure)

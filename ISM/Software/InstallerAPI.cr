@@ -509,7 +509,7 @@ module ISM
             end
 
             command = Process.quote(program + values)
-            process = Ism.runSystemCommand(command: checkedCommand(command: command, path: path, api: {{@def.name.stringify}}, tool: name), path: path, environment: settings, installerOutput: true)
+            process = Ism.executeCommand(command: checkedCommand(command: command, path: path, api: {{@def.name.stringify}}, tool: name), path: path, environment: settings, installerOutput: true)
 
             if !process.success?
                 ISM::Error.show(className: self.class.name, functionName: {{@def.name.stringify}}, errorTitle: ISM::Error::Default::ExecutionTitle,
@@ -647,6 +647,7 @@ module ISM
         end
 
         getter commandKey = String.new
+        @commandOccurrences = Hash(String, Int32).new(0)
 
         def startOperation(operation : String)
             @commandKey = Core::CallFilter::Default::Helpers.includes?(operation) ? Core::CallFilter::Default::Internal : String.new
@@ -679,15 +680,15 @@ module ISM
             end
 
             key = "#{@toolPhase.upcase}/#{identifier}"
-            @commandKey = Core::CallFilter::Default::Probe
+
+            @commandOccurrences[key] += 1
+            occurrence = @commandOccurrences[key]
+
+            if occurrence > 1
+                key += ".#{occurrence}"
+            end
 
             Core::CallFilter.authorised(grants: information.compilationGrants, key: key)
-
-            status = Ism.runSystemCommand(command: Default::CheckTool % Process.quote(executable), path: path, quiet: true)
-
-            if !status.success?
-                raise IO::Error.new(Default::MissingCommand % {information.fullVersionName, @toolPhase, executable, api})
-            end
 
             @commandKey = key
 

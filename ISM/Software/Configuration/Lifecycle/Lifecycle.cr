@@ -358,7 +358,7 @@ class ISM::Software::Configuration
                 tmp.flush
                 tmp.fsync
                 tmp.close
-                status = Ism.runSystemCommand(executable: Default::Copy, arguments: Default::Attributes + [destination, tmp.path],
+                status = Ism.hostTool(executable: Default::Copy, arguments: Default::Attributes + [destination, tmp.path],
                                               path: File::SEPARATOR_STRING, input: IO::Memory.new, quiet: true)
 
                 unless status.success? && safeRead(path: tmp.path) == merged && safeRead(path: destination) == original

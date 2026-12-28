@@ -266,6 +266,8 @@ class ISM::CommandLine
             settings.systemCallFiltering = state
         when 13
             settings.individualCompilationPolicies = state
+        when 14
+            settings.individualArgumentRestrictions = state
         else
             raise ArgumentError.new(Labels::Foundation)
         end
@@ -302,6 +304,7 @@ class ISM::CommandLine
             when 11 then settings.resourceRestrictions = value
             when 12 then settings.systemCallFiltering = value
             when 13 then settings.individualCompilationPolicies = value
+            when 14 then settings.individualArgumentRestrictions = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -401,6 +404,7 @@ class ISM::CommandLine
             after.resourceRestrictions = selection.resourceRestrictions
             after.systemCallFiltering = selection.systemCallFiltering
             after.individualCompilationPolicies = selection.individualCompilationPolicies
+            after.individualArgumentRestrictions = selection.individualArgumentRestrictions
         else
             index = policyIndex(name: ARGV[3])
             state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]

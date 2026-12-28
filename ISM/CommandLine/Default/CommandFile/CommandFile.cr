@@ -10,7 +10,6 @@ module ISM
                 AllowSealing = 2_u32
                 AddSeals = 1033
                 SealWriteGrowShrinkAndSeals = 15
-                Shell = "/bin/bash"
                 Chroot = {"/usr/sbin/chroot", "/usr/bin/chroot"}
             end
         end

@@ -8,7 +8,6 @@ module ISM
             AllowedGlob = /\A[\/\w+.,{}*@:-]+\z/
             RootLinks = {"Glibc" => "ld-linux-x86-64.so.2", "Musl" => "ld-musl-x86_64.so.1"}
             LoaderLink = "/lib64/ld-lsb-x86-64.so.3"
-            Write = "printf '%%s\\n' %s > %s"
             Unexpected = "Installer file operation failed at %s"
             Wildcard = '*'
             Refused = "Unauthorised installer path or operation"

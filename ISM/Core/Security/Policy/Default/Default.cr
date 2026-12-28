@@ -6,9 +6,9 @@ module ISM::Core::Security::Policy::Default
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness IndividualSourceSignatures FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Individual signatures", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies"]
-    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies securityProfile)
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyImages DmVerity VulnerabilityChecks CatalogueFreshness IndividualSourceSignatures FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency images", "dm-verity", "Vulnerability checks", "Catalogue freshness", "Individual signatures", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions"]
+    Fields = %w(dependencyImages dmVerity vulnerabilityChecks catalogueFreshness individualSourceSignatures filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions securityProfile)
     Descriptions = [
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
@@ -24,8 +24,9 @@ module ISM::Core::Security::Policy::Default
         "Limits the number of processes per build account and prevents core dumps during compilation.",
         "Limits Linux system calls and sensitive arguments for recipe workers and external build commands using libseccomp and Bubblewrap.",
         "Restricts external commands by phase, command, installation pass and options. Requires system-call filtering. Automatic reports missing coverage. Required refuses it.",
+        "Narrows permitted socket domains and memory protections for an individual command. Requires individual compilation policies. ISM always enforces internal limits.",
     ]
-    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Only catalogue signatures and authenticated source digests are checked.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Verified dependency images cannot be prepared.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Only catalogue signatures and authenticated source digests are checked.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/

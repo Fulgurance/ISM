@@ -50,37 +50,26 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            # Emit only validated identifiers. Existing search paths expand in the child shell.
-            def exports(scope : String, overrides : Hash(String, String), explicit : Hash(String, String), prefix : String) : String
+            # Compose the search path as data before launching the command.
+            def apply(scope : String, overrides : Hash(String, String), explicit : Hash(String, String), prefix : String, output : Hash(String, String))
                 selected = @entries.select { |entry| entry.scope.empty? || entry.scope == scope }
 
-                return String.build do |output|
-                    selected.group_by(&.name).each do |name, group|
-                        if overrides.has_key?(name) || explicit.has_key?(name)
-                            next
-                        end
-                        output << "export " << name << "="
+                selected.group_by(&.name).each do |name, group|
+                    unless overrides.has_key?(name) || explicit.has_key?(name)
                         paths = group.uniq(&.path)
 
                         if paths.first.operation == Software::ProvidedEnvironmentVariable::Default::Set
-                            output << Process.quote(File.join(prefix, paths.first.path))
+                            output[name] = File.join(prefix, paths.first.path)
                         else
                             before, after = paths.partition { |entry| entry.operation == Software::ProvidedEnvironmentVariable::Default::Prepend }
+                            values = before.map { |entry| File.join(prefix, entry.path) }
 
-                            if !before.empty?
-                                output << Process.quote(before.map { |entry| File.join(prefix, entry.path) }.join(':'))
-                                output << "\"${" << name << ":+:$" << name << "}\""
-                                unless after.empty?
-                                    output << ":"
-                                end
-                            else
-                                output << "\"${" << name << ":+$" << name << ":}\""
+                            if current = output[name]?.presence
+                                values << current
                             end
-                            if !after.empty?
-                                output << Process.quote(after.map { |entry| File.join(prefix, entry.path) }.join(':'))
-                            end
+
+                            output[name] = (values + after.map { |entry| File.join(prefix, entry.path) }).join(':')
                         end
-                        output << " && "
                     end
                 end
             rescue ismFailure

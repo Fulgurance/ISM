@@ -1093,8 +1093,20 @@ module ISM
             output = IO::Memory.new
             errors = IO::Memory.new
             locale = {Core::LibraryDependencies::Default::EnvironmentVariable => Core::LibraryDependencies::Default::InspectionLocale}
-            status = runSystemCommand(command: command, environment: locale, asRoot: true,
-                                      output: output, error: errors, input: Process::Redirect::Close)
+            args = Process.parse_arguments(command)
+            loader = args.shift
+
+            unless Core::LibraryProviders::Default::LoaderPaths.includes?(loader) && (args == ["-p"] || args == ["-X"])
+                raise ArgumentError.new(Tools::Invalid)
+            end
+
+            if @hostSettings.targetPath != "/"
+                args = ["-r", @hostSettings.targetPath] + args
+            end
+
+            status = Core::Security.runAsSuperUser do
+                ISM::Log.run(command: loader, args: args, clear_env: true, env: locale, output: output, error: errors)
+            end
 
             if !status.success?
                 raise IO::Error.new(Core::LibraryProviders::Default::CacheFailure % {command, status.exit_code, errors.to_s.strip.inspect})
@@ -2084,6 +2096,8 @@ module ISM
 
         # Removes only unpublished kernel configuration workspaces created by this process.
         private def cleanupTemporaryKernelConfigurations
+            @kernelWork = nil
+
             @temporaryKernelConfigs.each do |path|
                 FileUtils.rm_rf(File.dirname(path))
             end
@@ -2331,102 +2345,10 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def runTasks(   tasks : String,
-                        asRoot = false,
-                        viaChroot = false,
-                        quiet = false,
-                        input = Process::Redirect::Inherit,
-                        output = Process::Redirect::Inherit,
-                        error = Process::Redirect::Inherit) : Process::Status
-
-            # Keep the script out of argv and the filesystem. Read it before starting
-            # commands, even during bootstrap when /proc is unavailable in the target.
-            command = Default::CommandFile::Shell
-            flags = Default::CommandFile::CloseOnExec | Default::CommandFile::AllowSealing
-            descriptor = LibC.createCommandFile("ism-command", flags)
-
-            if descriptor.negative?
-                raise RuntimeError.from_errno("Cannot create command file")
-            end
-
-            script = IO::FileDescriptor.new(descriptor)
-
-            begin
-                if descriptor < 3
-                    raise IO::Error.new("Unsafe command descriptor")
-                end
-                if tasks.includes?('\0')
-                    raise ArgumentError.new("Invalid command text")
-                end
-
-                if owner = @buildOwner
-                    if asRoot
-                        raise IO::Error.new(Tools::Invalid)
-                    end
-
-                    if buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
-                        tasks = tasks.gsub(owner.stagingPath, Tools::Stage).gsub(owner.workspacePath, Tools::Workspace)
-                        tasks = tasks.gsub("HOME=/var/lib/#{Default::Name} ", "HOME=#{Tools::PrivateHome} ")
-                    end
-                end
-
-                script.print(tasks)
-                script.write_byte(0_u8)
-                script.flush
-                script.rewind
-                if LibC.fcntl(descriptor, Default::CommandFile::AddSeals, Default::CommandFile::SealWriteGrowShrinkAndSeals).negative?
-                    raise RuntimeError.from_errno("Cannot seal command file")
-                end
-
-                reader = %q(IFS= read -r -d '' ism_script <&) + descriptor.to_s +
-                         " && exec #{descriptor}<&- && " + %q(eval "$ism_script")
-
-                if owner = @buildOwner
-                    return buildCommand(owner: owner, script: script, reader: reader, viaChroot: viaChroot,
-                                        input: quiet ? Process::Redirect::Close : input,
-                                        output: quiet ? Process::Redirect::Close : output,
-                                        error: quiet ? Process::Redirect::Close : error)
-                end
-
-                arguments = ["-c", reader]
-
-                if viaChroot
-                    user = asRoot ? "0" : Core::Security::Default::Id.to_s
-
-                    arguments = ["--userspec=#{user}:#{user}", "--groups=#{user}", "--", @hostSettings.targetPath, command] + arguments
-                    command = Default::CommandFile::Chroot.find! { |path| File::Info.executable?(path) }
-                end
-
-                return Core::Security.runAsSuperUser(validCondition: viaChroot || asRoot) do
-                    script.close_on_exec = false
-                    ISM::Log.run(command: command, args: arguments, shell: false,
-                                env: viaChroot ? {"HOME" => "/var/lib/#{Default::Name}"} : nil,
-                                input: quiet ? Process::Redirect::Close : input,
-                                output: quiet ? Process::Redirect::Close : output,
-                                error: quiet ? Process::Redirect::Close : error)
-                end
-            ensure
-                script.close
-            end
-
-            rescue exception
-                raisedError =  <<-ERROR
-                System command failure
-                command: #{command}
-                viaChroot: #{viaChroot}
-                ERROR
-
-                ISM::Error.show(className: "ISM::CommandLine",
-                                functionName: "runTasks",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: "Failed to execute the following process:\n#{raisedError}",
-                                exception: exception)
-        end
-
         # Run a privileged host utility without writing its arguments into the task script.
         # Example: a user comment is one literal argument even when it contains spaces.
-        def runSystemCommand(executable : String, arguments : Array(String), error : IO, installerOutput : Bool = false) : Process::Status
-            if @buildOwner
+        def hostMaintenance(executable : String, arguments : Array(String), error : IO, installerOutput : Bool = false) : Process::Status
+            if @buildOwner || !Tools::Maintenance.includes?(executable)
                 raise IO::Error.new(Tools::Invalid)
             end
 
@@ -2436,7 +2358,7 @@ module ISM
 
             status = Core::Security.runAsSuperUser do
                 ISM::Log.run(command: executable, args: arguments, input: :close, output: :inherit,
-                            error: error, env: {"LC_ALL" => "C"}, shell: false)
+                            error: error, env: Core::TaskWorkspace::Default::Environment.merge({"LC_ALL" => "C"}), clear_env: true, shell: false)
             end
 
             if installerOutput
@@ -2456,103 +2378,70 @@ module ISM
 
         # Run a host tool with literal arguments and verified standard input, as the current user.
         # Example: patch reads a verified buffer while the sources remain outside the chroot.
-        def runSystemCommand(executable : String, arguments : Array(String), path : String, input : IO, quiet : Bool = false,
+        def hostTool(executable : String, arguments : Array(String), path : String = "/", input : IO = IO::Memory.new, quiet : Bool = false,
                              capture : IO? = nil) : Process::Status
             destination = quiet ? Process::Redirect::Close : Process::Redirect::Inherit
 
-            return ISM::Log.run(command: executable, args: arguments, chdir: path, input: input,
+            return ISM::Log.run(command: executable, args: arguments, chdir: path, input: input, clear_env: true, env: Core::TaskWorkspace::Default::Environment,
                                output: capture || destination, error: destination, shell: false)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        def runSystemCommand(   command : String | Array(String),
-                                path = "/", environment = Hash(String, String).new,
-                                quiet = false,
-                                asRoot = false,
-                                viaChroot = true,
-                                input = Process::Redirect::Inherit,
-                                output = Process::Redirect::Inherit,
-                                error = Process::Redirect::Inherit,
-                                installerOutput : Bool = false) : Process::Status
-
-            rootMode = false
-
-            profile = String.new
-            requestedCommands = String.new
-
-            chrootAvailable = targetSystemInformation.handleChroot
-
-            environmentCommand = String.build do |output|
-                # Recipe arguments win. Never export software preferences to privileged helpers.
-                if !asRoot && viaChroot
-                    prefix = chrootAvailable ? "/" : @hostSettings.targetPath
-                    output << @providedBuild.exports(@buildSeries, @buildVariables, environment, prefix)
-                    @buildVariables.each do |name, value|
-                        if !environment.has_key?(name) || Core::Environment::Default::Flags.includes?(name)
-                            output << "export " << name << "=" << Process.quote(value) << " && "
-                        end
-                    end
-                end
-
-                output << "HOME=/var/lib/#{Default::Name} "
-                environment.each do |key, value|
-                    if !/\A[A-Za-z_][A-Za-z0-9_]*\z/.matches?(key)
-                        raise ArgumentError.new(Software::Default::Refused)
-                    end
-
-                    output << key << "=" << Process.quote(value) << " "
-                end
-            end
-
-            if chrootAvailable || @hostSettings.targetPath == "/"
-                profile = <<-PROFILE
-                if \[ -f "/etc/profile" \]; then
-                    source /etc/profile
-                fi
-                PROFILE
-
-                rootMode = asRoot
-            else
-                profile = <<-PROFILE
-                umask 022
-                LC_ALL=POSIX
-                PATH=#{@hostSettings.toolsPath}/bin:/usr/bin:/usr/sbin
-                PROFILE
-            end
-
-            if command.is_a?(String)
-                requestedCommands = "cd -- #{Process.quote(path.empty? ? "/" : path)} && #{environmentCommand} #{command}"
-            else
-                commands = command.map { |entry| "cd -- #{Process.quote(path.empty? ? "/" : path)} && #{environmentCommand} #{entry}" }
-
-                if !asRoot && viaChroot && !@providedBuild.entries.empty?
-                    commands.map! { |entry| "( #{entry} )" }
-                end
-
-                requestedCommands = commands.join("\n")
-            end
-
-            tasks = <<-TASKS
-            #{profile}
-
-            #{requestedCommands}
-            TASKS
-
-            # A recipe helper opens the pane only when its command is allowed to emit output.
+        def executeCommand(command : String, path = "/", environment = Hash(String, String).new,
+                           quiet = false, viaChroot = true, input = Process::Redirect::Inherit,
+                           output = Process::Redirect::Inherit, error = Process::Redirect::Inherit,
+                           installerOutput : Bool = false) : Process::Status
+            arguments = Process.parse_arguments(command)
+            target = targetSystemInformation.handleChroot && viaChroot && @hostSettings.targetPath != "/"
+            working = path.empty? ? "/" : path
+            variables = Core::TaskWorkspace::Default::Environment.dup
             showInstallerOutput = installerOutput && !quiet
+
+            if arguments.empty? || arguments.first.empty? || arguments.any?(&.includes?('\0')) || LibC.geteuid == 0
+                raise ArgumentError.new(Tools::Invalid)
+            end
+
+            if !target && @hostSettings.targetPath != "/" && viaChroot
+                variables["PATH"] = "#{@hostSettings.toolsPath}/bin:#{variables["PATH"]}"
+                variables["LC_ALL"] = "POSIX"
+            end
+
+            if viaChroot
+                @providedBuild.apply(scope: @buildSeries, overrides: @buildVariables, explicit: environment,
+                                     prefix: target ? "/" : @hostSettings.targetPath, output: variables)
+                variables.merge!(@buildVariables)
+            end
+
+            environment.each do |key, value|
+                unless /\A[A-Za-z_][A-Za-z0-9_]*\z/.matches?(key)
+                    raise ArgumentError.new(Software::Default::Refused)
+                end
+
+                variables[key] = value
+            end
 
             if showInstallerOutput
                 Core::InstallationOutput.signalTaskNotification(event: Core::InstallationOutput::Default::InstallerCommandStartEvent)
             end
 
-            process = runTasks( tasks: tasks,
-                                asRoot: rootMode,
-                                viaChroot: chrootAvailable && viaChroot && @hostSettings.targetPath != "/",
-                                quiet: quiet,
-                                input: (quiet ? Process::Redirect::Close : input),
-                                output: (quiet ? Process::Redirect::Close : output),
-                                error: (quiet ? Process::Redirect::Close : error))
+            if quiet
+                input = output = error = Process::Redirect::Close
+            end
+
+            process = if owner = @buildOwner
+                buildCommand(owner: owner, program: arguments, directory: working, variables: variables, viaChroot: target,
+                             input: input, output: output, error: error)
+            elsif target
+                options = Tools::Command + ["--bind", @hostSettings.targetPath, "/", "--chdir", working, "--"] + arguments
+
+                ISM::Log.run(command: Tools::Launcher, args: options, clear_env: true, env: variables, input: input, output: output, error: error)
+            else
+                executable = arguments.shift
+
+                ISM::Log.run(command: executable, args: arguments, chdir: working, clear_env: true, env: variables,
+                             input: input, output: output, error: error)
+            end
 
             if showInstallerOutput
                 outputEvent = Core::InstallationOutput::Default::InstallerCommandEndEvent
@@ -2573,11 +2462,11 @@ module ISM
         def runFile(file : String, arguments = String.new, path = String.new, environment = Hash(String, String).new, installerOutput : Bool = false)
             requestedCommands = Process.quote(["./#{file}"] + Process.parse_arguments(arguments))
 
-            process = runSystemCommand(command: requestedCommands, path: path, environment: environment,
+            process = executeCommand(command: requestedCommands, path: path, environment: environment,
                                        installerOutput: installerOutput)
 
             if !process.success?
-                ISM::Core::Notification.runSystemCommandError(arguments: requestedCommands, path: path, environment: environment)
+                ISM::Core::Notification.externalCommandError(arguments: requestedCommands, path: path, environment: environment)
                 exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 
@@ -2589,12 +2478,10 @@ module ISM
             requestedCommands = "#{kernelMakeCommand} clean"
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
 
-            process = runSystemCommand( command: requestedCommands,
-                                        asRoot: true,
-                                        path: path)
+            process = kernelStep(command: requestedCommands)
 
             if !process.success?
-                ISM::Core::Notification.runSystemCommandError(requestedCommands, path)
+                ISM::Core::Notification.externalCommandError(requestedCommands, path)
                 exitProgram(code: ISM::Core::ExitCode::ExternalCommandFailure)
             end
 
@@ -2770,7 +2657,7 @@ module ISM
         # A kernel built without IKCONFIG normally yields no configuration.
         private def extractKernelConfiguration(executable : String, arguments : Array(String)) : String?
             output = IO::Memory.new
-            process = runSystemCommand(executable: executable, arguments: arguments, path: "/",
+            process = hostTool(executable: executable, arguments: arguments, path: "/",
                                        input: IO::Memory.new, quiet: true, capture: output)
 
             if process.success?
@@ -3917,11 +3804,10 @@ module ISM
                 diagnostics = "KCONFIG_WARN_UNKNOWN_SYMBOLS=1 "
             end
 
-            command = "umask 022 && #{kernelMakeCommand} #{diagnostics}KCONFIG_CONFIG=#{configArgument} #{target}"
+            command = "#{kernelMakeCommand} #{diagnostics}KCONFIG_CONFIG=#{configArgument} #{target}"
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
             errorOutput = IO::Memory.new
-            process = runSystemCommand(command: command, asRoot: true, path: path,
-                                       input: Process::Redirect::Close, output: Process::Redirect::Close, error: errorOutput)
+            process = kernelStep(command: command, candidate: configPath, output: Process::Redirect::Close, error: errorOutput)
 
             if !process.success?
                 message = Default::KernelConfigurationTargetFailedText % {target, process.exit_code}
@@ -3975,7 +3861,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        # Quotes a file path for ISM's shell command runner.
+        # Preserve a path as one argument when parsing the Make command.
         # Example: a directory containing spaces stays a single argument.
         private def quoteKernelCommandPath(path : String) : String
             return "'#{path.gsub("'") { "'\\''" }}'"
@@ -3983,7 +3869,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def runKernelSteps(stage : String, steps : Array(Tuple(String, String)), publishing : Bool = false)
+        private def runKernelSteps(stage : String, steps : Array(Tuple(String, String)), moduleStage : String? = nil)
             directory = File.join(@hostSettings.targetPath, Path::LogsDirectory)
 
             unless Dir.exists?(directory)
@@ -3994,22 +3880,14 @@ module ISM
             path = quoteKernelCommandPath(path: kernelPathForCommand(path: kernelSourcesPath))
             output = IO::MultiWriter.new(STDOUT, log)
             errors = IO::MultiWriter.new(STDERR, log)
-            restore = publishing && !systemAccessNeedsRestore && targetSystemInformation.handleChroot
-
-            if restore
-                Core::Security.unlockSystemAccess(self)
-            end
             steps.each do |phase, command|
                 Core::Notification.runningProcess(phase)
                 log.puts "\n#{phase} in #{kernelSourcesPath}\n#{command}"
                 log.flush
-                status = runSystemCommand(command: command, asRoot: true, path: path, output: output, error: errors)
+                status = kernelStep(command: command, output: output, error: errors, stage: moduleStage)
                 log.puts "\nProcess status: #{status}"
                 log.flush
                 unless status.success?
-                    if restore
-                        Core::Security.restoreSystemAccess(self)
-                    end
                     Core::Notification.error(message: "#{phase} failed (process status #{status}).", error: nil,
                                              title: "Kernel #{mainKernelVersion} error", logPath: log.path)
                     exitProgram(code: Core::ExitCode::ExternalCommandFailure)
@@ -4018,15 +3896,185 @@ module ISM
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         ensure
-            if restore
-                Core::Security.restoreSystemAccess(self)
-            end
             log.try &.close
         end
 
+        @kernelWork : String?
+
+        private def kernelWork
+            @kernelWork ||= begin
+                destination = File.join(@hostSettings.temporaryPath, "linux-#{Random::Secure.hex(16)}")
+
+                Dir.mkdir(destination, 0o700)
+                @temporaryKernelConfigs.add(File.join(destination, ".config"))
+
+                status = hostTool(executable: "/usr/bin/cp", arguments: ["-R", "--", kernelSourcesPath.chomp("/") + "/.", destination],
+                                  path: "/", input: IO::Memory.new)
+
+                unless status.success?
+                    raise IO::Error.new(Tools::Invalid)
+                end
+
+                destination
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def exportKernelHeaders(sources : String, scratch : String, architecture : String, jobs : Int32)
+            root = targetSystemInformation.handleChroot ? @hostSettings.targetPath : "/"
+            directory = File.join(root, sources)
+
+            if LibC.geteuid == 0 || !Dir.exists?(directory) || !File.realpath(directory).starts_with?(File.realpath(root).chomp('/') + "/")
+                raise IO::Error.new(Tools::Invalid)
+            end
+
+            arguments = Tools::Command + ["--unshare-all", "--ro-bind", root, "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+                                         "--ro-bind", directory, "/workspace", "--bind", scratch, "/headers", "--chdir", "/workspace"]
+
+            runKernelCommand(arguments: arguments, parts: ["make", "-j#{jobs}", "ARCH=#{architecture}", "O=/headers", "headers"],
+                             output: Process::Redirect::Inherit, error: Process::Redirect::Inherit)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def runKernelCommand(arguments, parts, output, error)
+            if buildSettings.systemCallFiltering != Tools::Disabled
+                filter = Core::CallFilter.attach(arguments: arguments, calls: Core::CallFilter::Default::Commands)
+            end
+
+            arguments.concat(["--"]).concat(parts)
+            executable = Tools::Launcher
+
+            if buildSettings.resourceRestrictions != Tools::Disabled
+                arguments = Tools::Limits + [executable] + arguments
+                executable = Tools::Limiter
+            end
+
+            Core::Worker.supervise(key: "kernel", executable: executable, arguments: arguments,
+                                   input: Process::Redirect::Close, output: output, error: error, filtered: !filter.nil?)
+        rescue failure
+            ISM::Error.propagate(failure)
+        ensure
+            filter.try &.close
+        end
+
+        private def kernelStep(command : String, candidate : String? = nil, stage : String? = nil,
+                               output = Process::Redirect::Inherit, error = Process::Redirect::Inherit)
+            parts = Process.parse_arguments(command)
+            root = targetSystemInformation.handleChroot ? @hostSettings.targetPath : "/"
+
+            if LibC.geteuid == 0 || parts.first? != "make"
+                raise IO::Error.new(Tools::Invalid)
+            end
+
+            options = Tools::Command + ["--unshare-all", "--ro-bind", root, "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp",
+                                       "--bind", kernelWork, "/workspace", "--chdir", "/workspace"]
+
+            if candidate
+                parts.reject!(&.starts_with?("KCONFIG_CONFIG="))
+                parts << "KCONFIG_CONFIG=/tmp/config"
+                scratch = File.join(@hostSettings.temporaryPath, "config-#{Random::Secure.hex(16)}")
+
+                Dir.mkdir(scratch, 0o700)
+                File.copy(candidate, File.join(scratch, "config"))
+                options.concat(["--bind", scratch, "/tmp"])
+            end
+
+            if stage
+                options.concat(["--bind", stage, "/tmp/modules"])
+            end
+
+            result = runKernelCommand(arguments: options, parts: parts, output: output, error: error)
+
+            if result.success? && candidate && scratch
+                writeKernelConfiguration(configPath: candidate, configuration: Software::SourceVerification.read(root: scratch, path: "config"))
+            end
+
+            result
+        rescue failure
+            ISM::Error.propagate(failure)
+        ensure
+            if scratch
+                FileUtils.rm_rf(scratch)
+            end
+        end
+
+        private def publishKernelFiles(stage, modules, boot, release, image)
+            restore = !systemAccessNeedsRestore && targetSystemInformation.handleChroot
+
+            if restore
+                Core::Security.unlockSystemAccess(self)
+            end
+
+            Core::Security.runAsSuperUser(propagate: true) do
+                source = File.join(stage, "lib/modules", release)
+
+                if Dir.exists?(source)
+                    base = File.realpath(File.dirname(File.dirname(modules)))
+                    directory = File.join(base, "modules")
+
+                    if !base.starts_with?(File.realpath(@hostSettings.targetPath).chomp('/') + "/") || File.symlink?(directory)
+                        raise IO::Error.new(Tools::Invalid)
+                    end
+
+                    Dir.mkdir_p(directory)
+                    directory = File.realpath(directory)
+
+                    unless directory.starts_with?(File.realpath(@hostSettings.targetPath).chomp('/') + "/")
+                        raise IO::Error.new(Tools::Invalid)
+                    end
+
+                    dest = File.join(directory, release)
+
+                    if File.symlink?(dest)
+                        raise IO::Error.new(Tools::Invalid)
+                    end
+
+                    Dir.mkdir_p(dest)
+                    Dir.glob(File.join(source, "**/*")).each do |entry|
+                        relative = entry.lchop(source + "/")
+                        target = File.join(dest, relative)
+
+                        if File.symlink?(entry) && {"build", "source"}.includes?(relative)
+                            next
+                        end
+
+                        if File.symlink?(entry) || File.symlink?(target)
+                            raise IO::Error.new(Tools::Invalid)
+                        end
+
+                        if Dir.exists?(entry)
+                            Dir.mkdir_p(target)
+                        else
+                            Core::FileWorker.copy(source: entry, destination: target, trusted: true)
+                        end
+                    end
+                end
+
+                { {"System.map", "System.map"}, {".config", "config"}, {image, "vmlinuz"} }.each do |pair|
+                    input, prefix = pair
+                    target = File.join(boot, "#{prefix}-#{release}")
+
+                    Core::FileWorker.copy(source: File.join(kernelWork, input), destination: target, trusted: true)
+                end
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        ensure
+            if restore
+                Core::Security.restoreSystemAccess(self)
+            end
+        end
+
         def buildKernel
+            if File.file?(kernelConfigPath)
+                Core::FileWorker.copy(source: kernelConfigPath, destination: File.join(kernelWork, ".config"))
+            end
+
             makeCommand = kernelMakeCommand
-            runKernelSteps("build", [{"Preparing kernel modules", "#{makeCommand} modules_prepare"},
+
+            runKernelSteps(stage: "build", steps: [{"Preparing kernel modules", "#{makeCommand} modules_prepare"},
                                      {"Compiling the kernel", makeCommand}])
             rescue exception
                 ISM::Error.report(exception)
@@ -4038,9 +4086,9 @@ module ISM
             image = kernelOutput("image_name")
             source = selectedKernel
             Component::Kernel.verify(source, release, image)
-            imagePath = File.join(kernelSourcesPath, image)
+            imagePath = File.join(kernelWork, image)
 
-            unless File.file?(imagePath) && File.size(imagePath) > 0 && File.realpath(imagePath).starts_with?(File.realpath(kernelSourcesPath).chomp('/') + "/")
+            unless File.file?(imagePath) && File.size(imagePath) > 0 && File.realpath(imagePath).starts_with?(File.realpath(kernelWork).chomp('/') + "/")
                 raise IO::Error.new("Missing kernel image #{image}")
             end
 
@@ -4058,18 +4106,20 @@ module ISM
             if @hostSettings.targetPath != "/" && !targetSystemInformation.handleChroot
                 raise IO::Error.new("Kernel publication requires the target chroot.")
             end
-            saveKernelValue(owner, source.fullVersionName)
-            steps = [{"Installing kernel modules", "#{kernelMakeCommand} modules_install"}]
+            stage = File.join(@hostSettings.temporaryPath, "modules-#{Random::Secure.hex(16)}")
+            Dir.mkdir(stage, 0o700)
 
-            { {"System.map", "System.map"}, {".config", "config"}, {image, "vmlinuz"} }.each do |pair|
-                input, prefix = pair
-                from = quoteKernelCommandPath(input)
-                to = quoteKernelCommandPath(kernelPathForCommand(File.join(bootDirectory, "#{prefix}-#{release}")))
-                # Copy to the destination filesystem before replacing each directory entry.
-                operation = "set -e; tmp=$(mktemp -- #{to}.XXXXXXXX); trap 'rm -f -- \"$tmp\"' EXIT; install -m 0644 -- #{from} \"$tmp\"; cmp -s -- #{from} \"$tmp\"; mv -fT -- \"$tmp\" #{to}"
-                steps << {"Installing #{prefix}-#{release}", "bash -c #{quoteKernelCommandPath(operation)}"}
+            begin
+                if File.read(kernelConfigPath).lines.includes?("CONFIG_MODULES=y")
+                    runKernelSteps(stage: "install", steps: [{"Installing kernel modules", "#{kernelMakeCommand} modules_install INSTALL_MOD_PATH=/tmp/modules"}], moduleStage: stage)
+                end
+
+                publishKernelFiles(stage: stage, modules: modules, boot: bootDirectory, release: release, image: image)
+                saveKernelValue(owner, source.fullVersionName)
+            ensure
+                FileUtils.rm_rf(stage)
             end
-            runKernelSteps("install", steps, publishing: true)
+
             if File.read(kernelConfigPath).lines.includes?("CONFIG_MODULES=y") && !Dir.exists?(modules)
                 raise IO::Error.new("Missing kernel modules for #{release}")
             end
@@ -4084,7 +4134,7 @@ module ISM
         private def kernelOutput(target : String)
             capture = IO::Memory.new
             path = quoteKernelCommandPath(kernelPathForCommand(kernelSourcesPath))
-            status = runSystemCommand(command: "#{kernelMakeCommand} -s --no-print-directory #{target}", asRoot: true, path: path, output: capture)
+            status = kernelStep(command: "#{kernelMakeCommand} -s --no-print-directory #{target}", output: capture)
 
             unless status.success?
                 raise IO::Error.new("Kernel query failed for #{target}")

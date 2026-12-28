@@ -34,14 +34,9 @@ module ISM
             Dir.mkdir(scratch, 0o700)
             begin
                 chroot = command.targetSystemInformation.handleChroot
-                output = chroot ? "/#{Path::TemporaryDirectory}#{name}" : scratch
-
                 options = chroot ? command.hostSettings.targetBuildJobs : command.hostSettings.buildJobs
-
-                jobs = "-j#{options.to_i}"
                 arch = KernelOptionCatalog.makeArchitecture(command.kernelConfigurationArchitecture)
-                arguments = "#{jobs} -C #{Process.quote(sources)} ARCH=#{Process.quote(arch)} O=#{Process.quote(output)} headers"
-                result = command.runSystemCommand(command: "make #{arguments}", installerOutput: true)
+                result = command.exportKernelHeaders(sources: sources, scratch: scratch, architecture: arch, jobs: options.to_i)
 
                 unless result.success?
                     raise IO::Error.new("Failed to export Linux headers from #{sources}")

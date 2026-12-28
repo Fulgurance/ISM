@@ -184,7 +184,7 @@ module ISM
             # Supply literal arguments to the host tools, including roots containing spaces.
             private def execute(program : String, arguments : Array(String))
                 errors = IO::Memory.new
-                status = Ism.runSystemCommand(executable: program, arguments: arguments, error: errors)
+                status = Ism.hostMaintenance(executable: program, arguments: arguments, error: errors)
 
                 if !status.success?
                     raise IO::Error.new(Default::MountFailure % {arguments.last, status, errors.to_s.strip})

@@ -13,6 +13,7 @@ module ISM
                     Security::Set.new,
                     Security::Reset.new,
                     Security::History.new,
+                    Security::Syscall.new,
                     Security::Profile.new,
                     Security::Audit.new,
                     Security::Verify.new,

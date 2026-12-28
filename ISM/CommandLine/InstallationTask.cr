@@ -13,6 +13,7 @@ module ISM
                 return
             end
 
+            Core::FileWorker.verify
             resolveBuildControls(plan: plan)
 
             if Integrity.imagePreflight || buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
@@ -74,7 +75,7 @@ module ISM
                     end
 
                     unless software.compilationGrants.empty?
-                        unless Core::CallFilter.selection(software: software, installer: fileContent.join('\n')).try(&.to_json) == software.compilationGrants
+                        unless Core::CallFilter.selection(restrict: buildSettings.individualArgumentRestrictions != Core::Security::Policy::Default::Off, software: software, installer: fileContent.join('\n')).try(&.to_json) == software.compilationGrants
                             raise ArgumentError.new(Core::CallFilter::Default::Invalid % software.fullVersionName)
                         end
                     end
@@ -195,7 +196,7 @@ module ISM
 
             plan.reject(&.declarative?).each do |item|
                 key = {item.fullVersionName, item.getEnabledPass}
-                selected = Core::CallFilter.selection(software: item)
+                selected = Core::CallFilter.selection(restrict: buildSettings.individualArgumentRestrictions != Core::Security::Policy::Default::Off, software: item)
                 snapshot = selected.try(&.to_json) || String.new
 
                 if previous = @reviewedPermissions[key]?
@@ -267,6 +268,7 @@ module ISM
                 raise IO::Error.new(Core::Worker::Default::Missing)
             end
 
+            Core::FileWorker.verify
             resolveBuildControls(plan: plan)
 
             reviewCompilationPolicies(plan: plan)
@@ -336,6 +338,10 @@ module ISM
                 end
             end
 
+            if neededSoftwares.any? { |item| !item.declarative? }
+                apiDigest.update(File.read(filename: Core::FileWorker::Default::Program))
+            end
+
             apiDigest.update(Core::Worker.compilerIdentity)
             apiDigest.update(Core::Worker::Default::Runtime)
             apiDigest.update(File.read(filename: Core::Worker::Default::Launcher))
@@ -390,7 +396,7 @@ module ISM
                     Ism.installEmergencyCleanup
                     ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@hostSettings.targetPath.inspect}) }
 
-                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect}, filtering: #{buildSettings.systemCallFiltering.inspect}, individual: #{buildSettings.individualCompilationPolicies.inspect})
+                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect}, filtering: #{buildSettings.systemCallFiltering.inspect}, individual: #{buildSettings.individualCompilationPolicies.inspect}, restrictions: #{buildSettings.individualArgumentRestrictions.inspect})
                     Ism.planningSoftware = true
 
                     Ism.loadBaseDirectories

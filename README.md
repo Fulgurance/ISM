@@ -625,6 +625,7 @@ ism security show target
 | ResourceRestrictions | Disabled | Use prlimit to cap processes per build UID at 4,096 and prevent core dumps. |
 | SystemCallFiltering | Automatic | Probe Linux seccomp support before building. Restrict recipe workers and build commands. |
 | IndividualCompilationPolicies | Disabled | Narrow the permitted calls for each external command with a reviewed CompilationPolicy.inf. |
+| IndividualArgumentRestrictions | Disabled | Apply a command's narrower socket and memory limits. Requires individual compilation policies. |
 
 ```sh
 ism security show cataloguefreshness
@@ -644,6 +645,7 @@ Use a fresh configuration and installation database. Rebuild ISM with its matchi
 ```sh
 ism security show systemcallfiltering
 ism security show individualcompilationpolicies
+ism security show individualargumentrestrictions
 ism security set host systemcallfiltering required
 ism security set host individualcompilationpolicies automatic
 ```
@@ -652,22 +654,53 @@ Review the permission changes in `ism plan resolve` before confirming. Automatic
 
 When basic filtering is automatic, ISM reports a failed host probe before continuing without either filter. Required filtering stops the plan instead. The libseccomp runtime is a link dependency in both cases. Once a policy applies, invalid entries, missing command permissions and denied calls never trigger a retry with broader access. A SIGSYS exit can indicate a blocked call. Check the phase, command and build log. Exit status alone cannot identify the precise call.
 
-ISM uses separate rules for the recipe process, tool lookup and workspace helpers. Command rules apply to the shell and its children. They restrict namespace flags, socket families, file types and memory protections. With basic filtering enabled, commands can create Unix sockets only. ISM returns ENOSYS for an authorised clone3 attempt so compatible libraries can use the checked clone operation. The internal rules retain process exit and child reaping. Trusted publication runs separately.
+ISM uses separate rules for the recipe process, tool lookup and workspace helpers. Build commands receive an argument list and a controlled environment. ISM does not interpret shell syntax or load login profiles. A build tool can still run its own scripts. They restrict namespace flags, socket families, file types and memory protections. With basic filtering enabled, commands can create Unix sockets only. ISM returns ENOSYS for an authorised clone3 attempt so compatible libraries can use the checked clone operation. The internal rules retain process exit and child reaping. Trusted publication runs separately.
 
 ### Review a port policy
 
 Place `CompilationPolicy.inf` beside `Installer.cr`. Use PREPARE, CONFIGURE, BUILD and PREPAREINSTALLATION in that order. Local tools use their declared names. Other commands use the helper name without the run prefix and Command suffix. A named secondary build directory adds its key, as in `Make-Minizip`. Each entry has a command, optional option and passes filters, and a complete calls list. Only one entry may match a command in each phase.
 
-Collect summaries with `strace -f -c -o FILE` during explicitly authorised, isolated provider tests. Include the shell wrapper and directory change. The standalone provider utility must be on your PATH. It reads those summaries offline. For example, use the following with a single normal build.
+Repeated uses of one command in a phase receive distinct identifiers such as `Make` and `Make.2`. Review each separately. After the calls list, a command can narrow its arguments with the following fields if the calls are present.
 
-```sh
-generate-ism-compilation-policy /path/to/Installer.cr \
-    --trace Configure Configure configure.summary \
-    --trace Build Make build.summary \
-    --trace PrepareInstallation Make stage.summary > candidate.inf
+```text
+    socket:
+        domains: AF_UNIX
+    mmap:
+        protections: PROT_NONE PROT_READ PROT_WRITE
 ```
 
-Use `Make-Minizip:Minizip:Normal` for a conditional command or `Make::Pass1` for a pass. Repeated traces for one entry are combined. Inspect the proposed permissions and test the exact options and toolchain before publishing a policy. A trace may contain failed probes or omit legitimate paths. The generator never installs its output or changes the running policy.
+### Look up system calls
+
+Open the SystemCalls-Main catalogue like any other port. Descriptions help explain the policy. They cannot change what ISM allows.
+
+```sh
+ism security syscall search socket
+ism security syscall show 41
+ism security syscall usage wait4
+```
+
+Numbers use the native architecture. For conflicting entries, specify `SystemCalls-Main:socket`. Usage reads signed grants for the selected installation. A grant does not establish that a call ran. A build without an individual policy has no such list.
+
+### Generate a candidate
+
+During an authorised test, save per-command eBPF counts such as `@calls[0]: 12` in `measurements/BUILD.Make.bpf`, or save the aggregate output of `strace -f -c -o measurements/BUILD.Make.strace` followed by the test command. Use a separate directory per recipe. Summaries contain counts without raw arguments. ISM imports these files. It does not start tracing or remove your inputs.
+
+```sh
+ism tools generatecompilationpolicy ./Zlib/1.3.1 ./measurements > candidate.inf
+```
+
+With an open port, `ism tools generatecompilationpolicy Zlib` reads the local `measurements` directory. Use `BUILD.Make-Minizip:Minizip:Normal.strace` for an option or `BUILD.Make::Pass1.bpf` for a pass. Review missing build paths and failed probes. The generator prints a proposal and leaves the active policy unchanged.
+
+### Install the file worker
+
+Build the worker from the same checkout as ISM. On Linux x86-64, run the following from the source root. Install the helper on the **host** before resolving a compilation plan.
+
+```sh
+crystal build --release --prelude=empty ISM/Core/FileWorker/Runtime/Runtime.cr -o ism-file-worker
+sudo install -D -o root -g root -m 0755 ism-file-worker /usr/lib/ism/ism-file-worker
+```
+
+ISM checks the worker before compilation. Each file copy starts a fresh helper with an input and an output descriptor. The manager verifies the contents before replacing the destination. This requires Linux `close_range` and seccomp. Use a version of Bubblewrap supporting `--json-status-fd` for command supervision.
 
 The installer fingerprint binds the policy to the reviewed recipe. Effective permissions are recorded with signed installation evidence and included in checkpoint validation. Recheck the policy after a recipe or toolchain change.
 

@@ -177,7 +177,7 @@ module ISM
                 diagnostics = IO::Memory.new
                 mode = locked ? "+i" : "-i"
 
-                status = commandLine.runSystemCommand(executable: Default::AttributeCommand,
+                status = commandLine.hostMaintenance(executable: Default::AttributeCommand,
                                                       arguments: [mode] + paths, error: diagnostics)
 
                 if status.success?

@@ -653,7 +653,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.runSystemCommandError(arguments : String, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, error = nil)
+            def self.externalCommandError(arguments : String, path = String.new, environment = Hash(String, String).new, environmentFilePath = String.new, error = nil)
 
                 argumentText = "#{Default::ErrorRunSystemCommandText1}#{arguments.squeeze(" ")}"
                 pathText = String.new

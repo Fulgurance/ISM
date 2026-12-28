@@ -23,6 +23,7 @@ module ISM
             property resourceRestrictions : String
             property systemCallFiltering : String
             property individualCompilationPolicies : String
+            property individualArgumentRestrictions : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -83,6 +84,7 @@ module ISM
                             @resourceRestrictions = Controls::Off,
                             @systemCallFiltering = Controls::Auto,
                             @individualCompilationPolicies = Controls::Off,
+                            @individualArgumentRestrictions = Controls::Off,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -231,6 +233,7 @@ module ISM
                                         resourceRestrictions : String,
                                         systemCallFiltering : String,
                                         individualCompilationPolicies : String,
+                                        individualArgumentRestrictions : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -278,6 +281,7 @@ module ISM
                             resourceRestrictions: resourceRestrictions,
                             systemCallFiltering: systemCallFiltering,
                             individualCompilationPolicies: individualCompilationPolicies,
+                            individualArgumentRestrictions: individualArgumentRestrictions,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -350,6 +354,7 @@ module ISM
                                                 @resourceRestrictions,
                                                 @systemCallFiltering,
                                                 @individualCompilationPolicies,
+                                                @individualArgumentRestrictions,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -400,6 +405,7 @@ module ISM
                                             resourceRestrictions = targetConfiguration.resourceRestrictions,
                                             systemCallFiltering = targetConfiguration.systemCallFiltering,
                                             individualCompilationPolicies = targetConfiguration.individualCompilationPolicies,
+                                            individualArgumentRestrictions = targetConfiguration.individualArgumentRestrictions,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
@@ -446,6 +452,7 @@ module ISM
                                                 resourceRestrictions,
                                                 systemCallFiltering,
                                                 individualCompilationPolicies,
+                                                individualArgumentRestrictions,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

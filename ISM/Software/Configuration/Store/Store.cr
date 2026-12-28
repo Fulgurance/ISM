@@ -181,7 +181,7 @@ class ISM::Software::Configuration
                 tmp.close
             end
             if change.original
-                status = Ism.runSystemCommand(executable: "/usr/bin/cp", arguments: ["--attributes-only", "--preserve=all", "--", path, tmp.path],
+                status = Ism.hostTool(executable: "/usr/bin/cp", arguments: ["--attributes-only", "--preserve=all", "--", path, tmp.path],
                                               path: "/", input: IO::Memory.new, quiet: true)
 
                 unless status.success?

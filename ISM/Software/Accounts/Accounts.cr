@@ -122,7 +122,7 @@ module ISM
 
                 commandArguments.concat(arguments)
                 commandArguments << "--" << @name
-                return Ism.runSystemCommand(executable: File.join(directory, program), arguments: commandArguments,
+                return Ism.hostMaintenance(executable: File.join(directory, program), arguments: commandArguments,
                                             error: STDERR, installerOutput: true)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

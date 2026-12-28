@@ -230,7 +230,8 @@ module ISM
                 end
             when ISM::Option::Software::Search, ISM::Option::Software::Show, ISM::Option::Software::ShowPatches,
                  ISM::Option::Software::ShowSecurityMap, ISM::Option::Component::Show, ISM::Option::Component::Search,
-                 ISM::Option::Implementation::Show, ISM::Option::Port::Search
+                 ISM::Option::Implementation::Show, ISM::Option::Port::Search,
+                 ISM::Option::Security::Syscall::Search, ISM::Option::Security::Syscall::Show
                 if offlineTarget?
                     useProfile(target: target, create: false)
                 end

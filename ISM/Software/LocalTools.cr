@@ -9,6 +9,7 @@ module ISM
         def withToolPhase(*, phase : String, &)
             previous = @toolPhase
             @toolPhase = phase
+            @commandOccurrences.clear
             @commandKey = String.new
 
             begin

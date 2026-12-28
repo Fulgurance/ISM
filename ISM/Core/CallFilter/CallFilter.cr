@@ -18,7 +18,7 @@ module ISM::Core::CallFilter
         fun export = seccomp_export_bpf(context : Void*, fd : Int32) : Int32
     end
 
-    private def self.rules(context, name)
+    private def self.rules(context, name, limits)
         number = Native.number(name)
         action = name == "clone3" ? D::Unsupported : D::Allow
         argument = 0_u32
@@ -46,6 +46,20 @@ module ISM::Core::CallFilter
             values = [0_u64, 2_u64, 4_u64]
         else
             values.clear
+        end
+
+        unless limits.empty?
+            if name == "mmap" || name == "mprotect"
+                bits = limits.reduce(0_u64) { |sum, entry| sum | D::ProtectionBits[entry] }
+                mask = 0xffffffff_u64
+                values = (0_u64..5_u64).select { |value| value & bits == value && (value != 0 || limits.includes?("PROT_NONE")) }
+
+                if values.empty?
+                    raise IO::Error.new(D::Failed)
+                end
+            elsif !{"socket", "socketpair"}.includes?(name) || limits != ["AF_UNIX"]
+                raise IO::Error.new(D::Failed)
+            end
         end
 
         if number < 0
@@ -79,12 +93,14 @@ module ISM::Core::CallFilter
 
         begin
             # Bubblewrap reaps the namespace child under the same filter.
-            (calls + %w(exit exit_group wait4)).uniq.each do |name|
+            (calls + %w(exit exit_group wait4)).uniq.each do |entry|
+                name, _, limits = entry.partition(':')
+
                 unless D::Commands.includes?(name)
                     raise ArgumentError.new(D::Failed)
                 end
 
-                rules(context: context, name: name)
+                rules(context: context, name: name, limits: limits.split(',', remove_empty: true))
             end
 
             flags = ISM::CommandLine::Default::CommandFile::CloseOnExec | ISM::CommandLine::Default::CommandFile::AllowSealing
@@ -136,7 +152,7 @@ module ISM::Core::CallFilter
             file = attach(arguments: arguments, calls: D::Commands)
 
             begin
-                arguments.concat(%w(--ro-bind / / -- /usr/bin/true))
+                arguments.concat(%w(--ro-bind / / --chdir / -- /usr/bin/true))
                 Process.run(command: Worker::Default::Launcher, args: arguments, output: :close, error: :close).success?
             ensure
                 file.close

@@ -11,13 +11,14 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    def setBuildControls(filesystem : String, processes : String, limits : String, filtering : String, individual : String)
+    def setBuildControls(filesystem : String, processes : String, limits : String, filtering : String, individual : String, restrictions : String)
         effective = @hostSettings.dup
         effective.filesystemIsolation = filesystem
         effective.processIsolation = processes
         effective.resourceRestrictions = limits
         effective.systemCallFiltering = filtering
         effective.individualCompilationPolicies = individual
+        effective.individualArgumentRestrictions = restrictions
         @resolvedBuild = effective
     rescue failure
         ISM::Error.propagate(failure)
@@ -38,6 +39,7 @@ class ISM::CommandLine
             puts Core::CallFilter::Default::Unavailable.colorize(Core::Colour::Default::Amber)
             effective.systemCallFiltering = Tools::Disabled
             effective.individualCompilationPolicies = Tools::Disabled
+            effective.individualArgumentRestrictions = Tools::Disabled
         end
 
         if effective.filesystemIsolation == Tools::Automatic && plan.any? { |item| !item.declarative? && !item.platformRequirements.empty? }
@@ -77,7 +79,13 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    private def buildCommand(owner, script, reader, viaChroot, input, output, error)
+    private def remapWorkspace(value : String, owner : Software)
+        value.gsub(owner.stagingPath, Tools::Stage).gsub(owner.workspacePath, Tools::Workspace)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def buildCommand(owner, program, directory, variables, viaChroot, input, output, error)
         off = Core::Security::Policy::Default::Off
         separate = buildSettings.filesystemIsolation != off
         processes = buildSettings.processIsolation != off
@@ -86,7 +94,7 @@ class ISM::CommandLine
         root = viaChroot ? @hostSettings.targetPath : "/"
         view = installationManager.try(&.view)
         arguments = Tools::Command.dup
-        environment = Core::TaskWorkspace::Default::Environment.dup
+        environment = variables.dup
 
         if LibC.geteuid == 0
             raise IO::Error.new(Tools::Invalid)
@@ -104,6 +112,9 @@ class ISM::CommandLine
                 arguments.concat(["--bind", owner.stagingPathNoChroot, Tools::Stage])
             end
 
+            directory = remapWorkspace(value: directory, owner: owner)
+            program = program.map { |value| remapWorkspace(value: value, owner: owner) }
+            environment.transform_values! { |value| remapWorkspace(value: value, owner: owner) }
             environment["HOME"] = Tools::PrivateHome
         else
             arguments.concat(["--bind", root, "/"])
@@ -135,7 +146,11 @@ class ISM::CommandLine
             filter = Core::CallFilter.attach(arguments: arguments, calls: calls)
         end
 
-        arguments.concat(["--", Default::CommandFile::Shell, "-c", reader])
+        environment.each do |key, value|
+            arguments.concat(["--setenv", key, value])
+        end
+
+        arguments.concat(["--chdir", directory, "--"]).concat(program)
         executable = Tools::Launcher
 
         if limited
@@ -144,20 +159,12 @@ class ISM::CommandLine
         end
 
         begin
-            script.close_on_exec = false
-
             if separate
                 view.not_nil!.close_on_exec = false
             end
 
-            status = ISM::Log.run(command: executable, args: arguments, shell: false, clear_env: true,
-                                  env: environment, input: input, output: output, error: error)
-
-            if filter && (status.exit_code == Core::CallFilter::Default::BlockedStatus || (status.exit_signal? == Signal::SYS))
-                raise IO::Error.new(Core::CallFilter::Default::Blocked % key)
-            end
-
-            status
+            Core::Worker.supervise(key: key, executable: executable, arguments: arguments, input: input,
+                                   output: output, error: error, filtered: !filter.nil?)
         ensure
             filter.try(&.close)
 

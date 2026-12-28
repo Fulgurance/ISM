@@ -1,6 +1,9 @@
 module ISM::Core::CallFilter::Default
 
     FileName = "CompilationPolicy.inf"
+    ArgumentConflict = "Individual argument restrictions need individual compilation policies at the same or a higher level"
+    Arguments = {"socket" => "domains", "socketpair" => "domains", "mprotect" => "protections", "mmap" => "protections"}
+    ProtectionBits = {"PROT_NONE" => 0_u64, "PROT_READ" => 1_u64, "PROT_WRITE" => 2_u64, "PROT_EXEC" => 4_u64}
     Conflict = "Individual compilation policies need system-call filtering at the same or a higher level"
     Missing = "Missing compilation policy for %s"
     Invalid = "Invalid or outdated compilation policy for %s"

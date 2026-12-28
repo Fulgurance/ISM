@@ -132,7 +132,7 @@ module ISM
                (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
                (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
-               (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::CompileDependencies) && count > 2)
+               (count > option.minimumArguments && !option.multiple) || ((option.is_a?(ISM::Option::Tools::CompileDependencies) || option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
             end
@@ -171,6 +171,8 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
+            when ISM::Option::Tools::GenerateCompilationPolicy
+                return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Environment::Action
                 if {ISM::Option::Environment::Default::Show, ISM::Option::Environment::Default::Search}.includes?(option.longText)
                     return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
@@ -181,9 +183,9 @@ module ISM
             when ISM::Option::Software::ShowConfigurationHistory, ISM::Option::Software::ShowConfiguration, ISM::Option::Software::SearchConfiguration,
                  ISM::Option::Software::ShowExcludedDependencies,
                  ISM::Option::Software::ShowAdditionalDependencies, ISM::Option::Software::ShowBuildEnvironment,
-                 ISM::Option::Security::History, ISM::Option::Security::Verify, ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
+                 ISM::Option::Security::Syscall::Usage, ISM::Option::Security::History, ISM::Option::Security::Verify, ISM::Option::Security::Audit, ISM::Option::Software::ShowVulnerabilities, ISM::Option::Software::Show, ISM::Option::Software::Search, ISM::Option::Software::ShowPatches, ISM::Option::Component::Show, ISM::Option::Component::Search, ISM::Option::Implementation::Show
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue, ISM::Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
+            when ISM::Option::Security::Syscall::Show, ISM::Option::Security::Syscall::Search, ISM::Option::Port::Search, ISM::Option::Software::ShowSecurityMap
                 return [ISM::Core::OperationGuard::Default::Resource::Settings, ISM::Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Security::Show, ISM::Option::Security::Profile::Show, ISM::Option::Security::Profile::List,
                  ISM::Option::Storage::Show, ISM::Option::Settings::Show, ISM::Option::Software::ShowBlacklist
@@ -250,6 +252,16 @@ module ISM
         def startReadOnly(option : CommandLine::Option)
             @readOnly = true
 
+            if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
+                if !Dir.exists?(ARGV[2])
+                    @hostSettings = Settings.loadConfiguration
+                    loadSoftwareDatabase
+                end
+
+                option.start
+                return
+            end
+
             if !option.is_a?(ISM::Option::Version::Show)
                 @hostSettings = Settings.loadConfiguration
             end
@@ -264,7 +276,7 @@ module ISM
             end
 
             case option
-            when ISM::Option::Security::History, ISM::Option::Security::Verify
+            when ISM::Option::Security::Syscall::Usage, ISM::Option::Security::History, ISM::Option::Security::Verify
                 Storage::Registry.verify
                 loadConfigurationOwners
                 Integrity.checkInventory(softwares: @installedSoftwares)
@@ -290,7 +302,7 @@ module ISM
                         loadPortsDatabase
                     end
                 end
-            when ISM::Option::Port::Search
+            when ISM::Option::Security::Syscall::Show, ISM::Option::Security::Syscall::Search, ISM::Option::Port::Search
                 if Dir.exists?(File.join(@hostSettings.targetPath, Path::PortsDirectory))
                     loadPortsDatabase
                 end
@@ -406,6 +418,16 @@ module ISM
                 return
             when ISM::Option::Tools::CompileDependencies
                 @readOnly = true
+
+            if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
+                if !Dir.exists?(ARGV[2])
+                    @hostSettings = Settings.loadConfiguration
+                    loadSoftwareDatabase
+                end
+
+                option.start
+                return
+            end
                 @hostSettings = Settings.loadConfiguration(createMissing: false)
 
                 if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))

@@ -387,7 +387,14 @@ module ISM
                     # Use the target policy for the target-relative filename. Query the
                     # installed object type explicitly because the host path is different.
                     kind = File.directory?(path) ? "dir" : "file"
-                    run("label=$(matchpathcon -n -N -f #{quote(contexts)} -m #{kind} -- #{quote(targetPath)}) && chcon -- \"$label\" #{quote(path)}")
+                    buffer = IO::Memory.new
+                    query = ["-n", "-N", "-f", contexts, "-m", kind, "--", targetPath]
+
+                    unless metadataTool(name: "matchpathcon", args: query, output: buffer).success? && !buffer.empty?
+                        raise IO::Error.new("Cannot resolve security context")
+                    end
+
+                    run(Process.quote(["chcon", "--", buffer.to_s.strip, path]))
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -438,8 +445,24 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            private def metadataTool(name : String, args : Array(String), output = Process::Redirect::Inherit)
+                unless %w(setcap setfacl chcon restorecon matchpathcon).includes?(name)
+                    raise ArgumentError.new(name)
+                end
+
+                program = %w(/usr/sbin /usr/bin).map { |dir| File.join(dir, name) }.find! { |file| File::Info.executable?(file) }
+
+                Core::Security.runAsSuperUser do
+                    ISM::Log.run(command: program, args: args, output: output, clear_env: true, env: Core::TaskWorkspace::Default::Environment)
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             private def run(command : String)
-                process = @commandLine.runSystemCommand(command: command, asRoot: true, viaChroot: false)
+                parts = Process.parse_arguments(command)
+                program = parts.shift
+                process = metadataTool(name: program, args: parts)
 
                 unless process.success?
                     raise IO::Error.new("Failed to apply security metadata: #{command}")
