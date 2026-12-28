@@ -127,12 +127,13 @@ module ISM
                 return nil
             end
 
-            if (option.is_a?(ISM::Option::Security::Show) && count > 1) ||
+            if (option.is_a?(ISM::Option::Tools::ShowCompilationPolicyHistory) && count > 1) ||
+               (option.is_a?(ISM::Option::Security::Show) && count > 1) ||
                (option.is_a?(ISM::Option::Security::Reset) && count > 2) ||
                (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
                (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
-               (count > option.minimumArguments && !option.multiple) || ((option.is_a?(ISM::Option::Tools::CompileDependencies) || option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)) && count > 2)
+               (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::ShowCompilationPolicyHistory) && count > 1) || ((option.is_a?(ISM::Option::Tools::CompileDependencyGraphs) || option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
             end
@@ -171,7 +172,7 @@ module ISM
         # Lists the shared files each read-only action needs while it runs.
         def readOperationResources(option : CommandLine::Option?) : Array(Core::OperationGuard::Default::Resource)?
             case option
-            when ISM::Option::Tools::GenerateCompilationPolicy
+            when ISM::Option::Tools::ShowCompilationPolicyHistory, ISM::Option::Tools::GenerateCompilationPolicy
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue]
             when ISM::Option::Environment::Action
                 if {ISM::Option::Environment::Default::Show, ISM::Option::Environment::Default::Search}.includes?(option.longText)
@@ -212,9 +213,9 @@ module ISM
             end
 
             case option
-            when ISM::Option::Environment::Action, ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
+            when ISM::Option::Tools::DetectCompilationPolicy, ISM::Option::Tools::TestCompilationPolicy, ISM::Option::Environment::Action, ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Tools::CompileDependencies, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
+            when ISM::Option::Tools::CompileDependencyGraphs, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
@@ -252,8 +253,13 @@ module ISM
         def startReadOnly(option : CommandLine::Option)
             @readOnly = true
 
+            if option.is_a?(ISM::Option::Tools::ShowCompilationPolicyHistory)
+                option.start
+                return
+            end
+
             if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
-                if !Dir.exists?(ARGV[2])
+                unless @localRecipe
                     @hostSettings = Settings.loadConfiguration
                     loadSoftwareDatabase
                 end
@@ -416,18 +422,9 @@ module ISM
                 loadConfigurationOwners
                 executeOption(option: option)
                 return
-            when ISM::Option::Tools::CompileDependencies
+            when ISM::Option::Tools::CompileDependencyGraphs
                 @readOnly = true
 
-            if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
-                if !Dir.exists?(ARGV[2])
-                    @hostSettings = Settings.loadConfiguration
-                    loadSoftwareDatabase
-                end
-
-                option.start
-                return
-            end
                 @hostSettings = Settings.loadConfiguration(createMissing: false)
 
                 if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))
@@ -445,6 +442,24 @@ module ISM
                     loadSoftwareDatabase
                 end
                 executeOption(option: option)
+                return
+            end
+
+            if option.is_a?(ISM::Option::Tools::DetectCompilationPolicy) || option.is_a?(ISM::Option::Tools::TestCompilationPolicy)
+                if @hostSettings.compilationAnalysis == Core::Security::Policy::Default::Off
+                    raise ArgumentError.new(Core::Measurement::Default::Disabled)
+                end
+
+                @readOnly = true
+
+                Storage::Registry.verify
+                loadSystemInformationFile
+                loadSoftwareDatabase
+                loadInstalledSoftwareDatabase
+                loadPendingSoftwareInstallations
+                loadPortsDatabase
+                loadMirrorsDatabase
+                option.start
                 return
             end
 
@@ -503,7 +518,7 @@ module ISM
                option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
-               option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencies)
+               option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencyGraphs)
                 setTerminalTitle("#{Default::Name.capitalize} #{option.longText}")
             else
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")

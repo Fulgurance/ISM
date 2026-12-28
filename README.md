@@ -483,13 +483,13 @@ Suppose a port adds a newer SQLite release. When the candidate list for SQLite n
 From the root of a local programming tools port, generate a graph for one GCC recipe.
 
 ```sh
-ism tools compiledependencies ./Gcc/15.2.0 ./Gcc/15.2.0/DependencyGraph.inf
+ism tools compiledependencygraphs ./Gcc/15.2.0 ./Gcc/15.2.0/DependencyGraph.inf
 ```
 
 To inspect the result elsewhere, supply an existing output directory or a file path. You can also select a version from an open port.
 
 ```sh
-ism tools compiledependencies @ProgrammingTools-Main:Gcc-15.2.0 /tmp
+ism tools compiledependencygraphs @ProgrammingTools-Main:Gcc-15.2.0 /tmp
 ```
 
 The index lets ISM reuse version lookups within a plan. ISM still evaluates your local choices and security policy for each plan.
@@ -626,6 +626,7 @@ ism security show target
 | SystemCallFiltering | Automatic | Probe Linux seccomp support before building. Restrict recipe workers and build commands. |
 | IndividualCompilationPolicies | Disabled | Narrow the permitted calls for each external command with a reviewed CompilationPolicy.inf. |
 | IndividualArgumentRestrictions | Disabled | Apply a command's narrower socket and memory limits. Requires individual compilation policies. |
+| CompilationAnalysis | Disabled | Allow dedicated temporary policy builds with mandatory isolation and measurement. |
 | CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Automatic reports unavailable coverage. |
 
 ```sh
@@ -706,17 +707,33 @@ ism plan show
 
 Review the pending changes before running `ism plan resolve`. The host tests eBPF first and tries strace if needed. Required stops when both probes fail. Automatic warns and continues without measurement if neither works. A failure after launch stops the measured command. ISM never reruns it with a weaker policy.
 
-### Generate a candidate
+### Detect and test a compilation policy
 
-After a measured build, resolve a software name through an open port or supply its version directory. Use a fresh output filename outside the active port.
+Enable dedicated analysis on the host and use a working directory outside your port. Rebuild ISM and install the matching monitor first. Analysis needs an isolated worker, filtering, a working collector and authenticated dependencies already available. Missing dependencies stop the request. ISM does not install them during analysis.
 
 ```sh
-ism tools generatecompilationpolicy Zlib > candidate.inf
+ism security set host compilationanalysis required
+ism tools detectCompilationPolicy Yajl
+ism tools showCompilationPolicyHistory Yajl
+ism tools generateCompilationPolicy Yajl
+ism tools testCompilationPolicy Yajl ./CompilationPolicy.inf
 ```
 
-ISM verifies signed summaries in /var/lib/ism-measurements. If several sets match, repeat the command with one listed directory as the second argument. The local signing identity is private. Keep it out of mirrors and ports. There is no automatic pruning of summaries.
+Detection runs preparation, configuration, compilation and staged installation. It checks staged files against the security map and records the result without publishing the build. Testing enforces the supplied policy, or the port policy when omitted. A failed test never retries with wider permissions. Dedicated analysis excludes kernel and declarative recipes.
 
-The candidate includes calls with observed successes and supported socket and memory argument groups. Failed probes, optional features and other architectures need manual review. Repeated commands have separate entries. A count cannot prove a call is safe or required. The generator reads evidence only and leaves the installed software and active policy unchanged.
+Both commands accept these optional arguments.
+
+| Argument | Scope |
+| --- | --- |
+| `withOption=NAME` or `withoutOption=NAME` | Change a selection for this run. Use `withOption=Pass1` for a declared bootstrap pass. |
+| `withEachOption` | Include the baseline and vary one option at a time. |
+| `withAllCombinations` | Enumerate compatible option combinations. Ten independent switches can require 1,024 builds. |
+
+Choose one series mode. ISM shows the build count and asks before starting a series. Omit both modes for one build.
+
+History lists signed sessions under `/var/lib/ism-measurements`. Omit the software name to list all. To select a session, append its ID to the generation command. Otherwise review and confirm the latest compatible session. Use a complete detection or eligible measured build. Failed, incomplete and test sessions cannot generate policies.
+
+Generation writes `CompilationPolicy.inf` in the current directory and asks before replacing it. Review calls across all measured configurations, including optional features and failed probes. Measurements alone cannot establish which permissions are necessary. The provider decides whether to include the file in a release. Generation never rebuilds or installs software.
 
 ### Install the file worker
 

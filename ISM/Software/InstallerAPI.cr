@@ -20,7 +20,7 @@ module ISM
             cursor = clean
 
             loop do
-                physical = handleChroot ? File.join(Ism.hostSettings.targetPath, cursor) : cursor
+                physical = handleChroot && !@analysisRoot ? File.join(Ism.hostSettings.targetPath, cursor) : cursor
 
                 if File.symlink?(physical) && !(link && cursor == clean && cursor != root)
                     raise ArgumentError.new(Default::LinkRefused % {path.inspect, cursor.inspect})
@@ -33,7 +33,7 @@ module ISM
                 cursor = File.dirname(cursor)
             end
 
-            return handleChroot ? File.join(Ism.hostSettings.targetPath, clean) : clean
+            return handleChroot && !@analysisRoot ? File.join(Ism.hostSettings.targetPath, clean) : clean
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -46,10 +46,10 @@ module ISM
                     raise ArgumentError.new(Default::Refused)
                 end
 
-                physical = handleChroot ? File.join(Ism.hostSettings.targetPath, path) : path
+                physical = handleChroot && !@analysisRoot ? File.join(Ism.hostSettings.targetPath, path) : path
 
                 matches = Dir.glob(physical).sort.map do |match|
-                    resolved = handleChroot ? match.lchop(Ism.hostSettings.targetPath.rstrip(Default::Separator)) : match
+                    resolved = handleChroot && !@analysisRoot ? match.lchop(Ism.hostSettings.targetPath.rstrip(Default::Separator)) : match
                     workspaceFile(path: resolved, link: link)
                     resolved
                 end

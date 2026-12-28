@@ -25,6 +25,7 @@ module ISM
         @removeCrossToolchain = false
         @bootstrapInstalledPaths = Array(String).new
 
+        property analysisRoot : String?
         property measurementRecipe = String.new
         property information : Software::Information
         property mainSourceDirectoryName : String
@@ -73,6 +74,10 @@ module ISM
 
         #Special function to improve performance (Internal use only)
         def hostWorkspacePath : String
+            if root = @analysisRoot
+                return File.join(root, "work")
+            end
+
             return "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -94,12 +99,20 @@ module ISM
 
         #Special function to improve performance (Internal use only)
         def stagingPathNoChroot : String
+            if root = @analysisRoot
+                return File.join(root, "stage")
+            end
+
             return "#{Ism.hostSettings.targetPath}#{@information.stagingPath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def workspacePath : String
+            if root = @analysisRoot
+                return File.join(root, "work")
+            end
+
             return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}" : "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -118,6 +131,10 @@ module ISM
         end
 
         def stagingPath : String
+            if root = @analysisRoot
+                return File.join(root, "stage")
+            end
+
             return Ism.targetSystemInformation.handleChroot ? "/#{@information.stagingPath}" : "#{Ism.hostSettings.targetPath}#{@information.stagingPath}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -301,7 +318,9 @@ module ISM
         end
 
         def stageSources
-            cleanWorkDirectoryPath
+            unless @analysisRoot
+                cleanWorkDirectoryPath
+            end
 
             unless sourceDigests.has_key?(information.archiveName)
                 raise IO::Error.new(Mirror::Default::Failed)
@@ -2117,7 +2136,9 @@ module ISM
             ISM::Core::Notification.clean(@information)
             cleanCrossToolchain
 
-            cleanWorkDirectoryPath
+            unless @analysisRoot
+                cleanWorkDirectoryPath
+            end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

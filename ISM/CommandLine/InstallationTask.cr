@@ -531,6 +531,12 @@ module ISM
 
                         end
 
+                        measured = !resumed && !Ism.measurementBackend.empty?
+
+                        if measured
+                            ISM::Core::Measurement.beginSession(info: information, digest: target.measurementRecipe, backend: Ism.measurementBackend, mode: ISM::Core::Measurement::Default::Installation, expected: 1)
+                        end
+
                         Ism.beginBuildEnvironment(software: information)
                         begin
                             buildTime = checkpoint.duration
@@ -582,6 +588,11 @@ module ISM
                                 end
                             rescue exception
                                 ISM::Error.reportStep(exception, ISM::Error::Default::Step::PrepareInstallation, information.colouredFullVersionName, colouredFullVersionName)
+                            end
+
+                            if measured
+                                ISM::Core::Measurement.completeBuild
+                                ISM::Core::Measurement.finishSession(success: true)
                             end
                         ensure
                             Ism.endBuildEnvironment

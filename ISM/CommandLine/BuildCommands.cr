@@ -2,6 +2,7 @@ class ISM::CommandLine
 
     alias Tools = Core::Worker::Default
 
+    @analysisView : File?
     @buildOwner : Software?
     @resolvedBuild : Settings?
 
@@ -99,10 +100,10 @@ class ISM::CommandLine
         off = Core::Security::Policy::Default::Off
         separate = buildSettings.filesystemIsolation != off
         processes = buildSettings.processIsolation != off
-        network = @hostSettings.networkIsolation != off
+        network = buildSettings.networkIsolation != off
         limited = buildSettings.resourceRestrictions != off
         root = viaChroot ? @hostSettings.targetPath : "/"
-        view = installationManager.try(&.view)
+        view = @analysisView || installationManager.try(&.view)
         arguments = Tools::Command.dup
         environment = variables.dup
 

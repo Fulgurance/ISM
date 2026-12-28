@@ -2,15 +2,15 @@ module ISM::Core::CallFilter
 
     alias Grants = Hash(String, Array(String))
 
-    def self.selection(software, installer : String? = nil, restrict = false)
+    def self.selection(software, installer : String? = nil, restrict = false, candidate : String? = nil)
         path = File.join(software.mainDirectoryPath, D::FileName)
 
-        unless File.info?(path, follow_symlinks: false)
+        unless candidate || File.info?(path, follow_symlinks: false)
             return nil
         end
 
         error = ArgumentError.new(D::Invalid % software.fullVersionName)
-        lines = PatchInformation.readRegular(path: path).lines.reject(&.empty?).reverse!
+        lines = (candidate || PatchInformation.readRegular(path: path)).lines.reject(&.empty?).reverse!
         headers = D::Header.map do |name|
             unless lines.pop? == name && (value = lines.pop?) && value.starts_with?("    ")
                 raise error

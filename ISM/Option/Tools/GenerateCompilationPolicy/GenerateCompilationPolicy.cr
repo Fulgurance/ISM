@@ -6,10 +6,7 @@ class ISM::Option::Tools::GenerateCompilationPolicy < ISM::CommandLine::Option
     end
 
     def start
-        request = ARGV[2]
-        directory = Dir.exists?(request) ? request : ISM::Option::Software::ShowPatches.resolve(request: request).mainDirectoryPath
-
-        ISM::Core::SystemCalls.generate(directory: directory, measurements: ARGV[3]?)
+        Ism.generatePolicy(request: ARGV[2], selection: ARGV[3]?)
     rescue failure
         ISM::Error.report(failure)
     end

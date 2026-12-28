@@ -22,6 +22,41 @@ begin
             callerUid = LibC.getuid
             callerGid = LibC.getgid
 
+            if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy) && (request = ARGV[2]?)
+                if LibC.setresgid(callerGid, callerGid, 0).negative? || LibC.setresuid(callerUid, callerUid, 0).negative?
+                    raise IO::Error.new(ISM::Core::Measurement::Default::Invalid)
+                end
+
+                if Dir.exists?(request)
+                    directory = File.realpath(request)
+                    recipe = ISM::PatchInformation.readRegular(path: File.join(directory, "Installer.cr"))
+                    policy = File.join(directory, ISM::Core::CallFilter::Default::FileName)
+                    previous = if File.info?(policy, follow_symlinks: false)
+                                   ISM::PatchInformation.readRegular(path: policy)
+                               end
+
+                    Ism.localRecipe = {directory, recipe, previous}
+                end
+
+                if LibC.setresuid(0, 0, 0).negative? || LibC.setresgid(0, 0, 0).negative?
+                    raise IO::Error.new(ISM::Core::Measurement::Default::Invalid)
+                end
+            end
+
+            if option.is_a?(ISM::Option::Tools::TestCompilationPolicy) && (argument = ARGV[3]?)
+                unless argument.downcase.in?("witheachoption", "withallcombinations") || argument.downcase.starts_with?("withoption=") || argument.downcase.starts_with?("withoutoption=")
+                    if LibC.setresgid(callerGid, callerGid, 0).negative? || LibC.setresuid(callerUid, callerUid, 0).negative?
+                        raise IO::Error.new(ISM::Core::Measurement::Default::Invalid)
+                    end
+
+                    Ism.candidatePolicy = ISM::PatchInformation.readRegular(path: argument)
+
+                    if LibC.setresuid(0, 0, 0).negative? || LibC.setresgid(0, 0, 0).negative?
+                        raise IO::Error.new(ISM::Core::Measurement::Default::Invalid)
+                    end
+                end
+            end
+
             if LibC.setuid(id: 0).negative?
                 raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
             end
@@ -70,7 +105,10 @@ begin
 
             Ism.installEmergencyCleanup
 
-            if option.is_a?(ISM::Option::Tools::CompileDependencies) || option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
+            if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
+                Ism.providerIds = {callerUid, callerGid}
+                ISM::Core::Security.dropToIsm
+            elsif option.is_a?(ISM::Option::Tools::CompileDependencyGraphs)
                 # A provider's output path must be writable by the caller.
                 if LibC.setresgid(callerGid, callerGid, callerGid).negative? || LibC.setresuid(callerUid, callerUid, callerUid).negative?
                     raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)

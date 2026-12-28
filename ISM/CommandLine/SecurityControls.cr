@@ -270,6 +270,8 @@ class ISM::CommandLine
             settings.individualArgumentRestrictions = state
         when 15
             settings.compilationMeasurement = state
+        when 16
+            settings.compilationAnalysis = state
         else
             raise ArgumentError.new(Labels::Foundation)
         end
@@ -308,6 +310,7 @@ class ISM::CommandLine
             when 13 then settings.individualCompilationPolicies = value
             when 14 then settings.individualArgumentRestrictions = value
             when 15 then settings.compilationMeasurement = value
+            when 16 then settings.compilationAnalysis = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -409,6 +412,7 @@ class ISM::CommandLine
             after.individualCompilationPolicies = selection.individualCompilationPolicies
             after.individualArgumentRestrictions = selection.individualArgumentRestrictions
             after.compilationMeasurement = selection.compilationMeasurement
+            after.compilationAnalysis = selection.compilationAnalysis
         else
             index = policyIndex(name: ARGV[3])
             state = option.is_a?(SecurityAction::Reset) ? Rules.values(settings: Settings.new)[index] : ARGV[4]

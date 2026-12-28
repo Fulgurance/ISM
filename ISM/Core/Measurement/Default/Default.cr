@@ -3,7 +3,6 @@ module ISM::Core::Measurement::Default
     Monitor = "/usr/lib/ism/ism-measure"
     Directory = "/var/lib/ism-measurements"
     Secret = "identity"
-    Domain = "ISM measurement v1\n"
     Extension = ".inf"
     Backends = %w(ebpf strace)
     Counters = 1286
@@ -17,9 +16,23 @@ module ISM::Core::Measurement::Default
     Failed = "Incomplete compilation measurement. ISM stopped the build."
     Invalid = "Untrusted or incompatible compilation measurement"
     Kernel = "kernel"
-    Name = /\A[0-9a-f]{128}\z/
-    Summary = /\A[0-9a-f]{32}\.inf\z/
-    Missing = "No signed measurements for this installer"
-    Ambiguous = "Choose one measurement directory from the following list"
+    SessionId = /\A[0-9a-f]{24}\z/
+    SessionDomain = "ISM compilation session v1\n"
+    Manifest = "Result.inf"
+    Incomplete = "Incomplete"
+    Complete = "Complete"
+    FailedState = "Failed"
+    Detection = "Detection"
+    Test = "Test"
+    Installation = "Installation"
+    Missing = "No compatible completed measurement session for this installer"
+    Disabled = "Compilation analysis is disabled. Review CompilationAnalysis in the host security settings."
+    Options = "Expected withOption=NAME, withoutOption=NAME, withEachOption or withAllCombinations"
+    NoBuild = "No compatible build configuration"
+    Unsupported = "This installer needs a specialised build environment. Analysis stopped before running it."
+    Each = "witheachoption"
+    All = "withallcombinations"
+    Enable = "withoption"
+    Disable = "withoutoption"
 
 end

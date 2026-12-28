@@ -1,7 +1,7 @@
 module ISM
     module Option
         class Tools
-            class CompileDependencies < CommandLine::Option
+            class CompileDependencyGraphs < CommandLine::Option
 
                 def initialize
                     super(Default::ShortText, Default::LongText, Default::Description,

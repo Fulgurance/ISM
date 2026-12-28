@@ -1,4 +1,5 @@
 module ISM::Component
+
   module Managed
 
     def self.files(role)
@@ -29,7 +30,7 @@ module ISM::Component
         end
         ["X86"]
       when Managed::Default::LanguageRole
-        lines = PatchInformation.readRegular(File.join(folder, Managed::Default::LocaleCatalogue)).lines
+        lines = PatchInformation.readRegular(path: File.join(folder, Managed::Default::LocaleCatalogue)).lines.reject(&.blank?)
 
         unless lines.shift? == "LOCALES"
           raise ArgumentError.new(Managed::Default::LocaleInvalid)
@@ -49,7 +50,7 @@ module ISM::Component
         registry.try(&.localeNames(lines))
         result.uniq
       else
-        lines = PatchInformation.readRegular(File.join(folder, Managed::Default::ZoneCatalogue)).lines
+        lines = PatchInformation.readRegular(path: File.join(folder, Managed::Default::ZoneCatalogue)).lines.reject(&.blank?)
 
         unless lines.shift? == "TIMEZONES"
           raise ArgumentError.new(Managed::Default::TimezoneInvalid)

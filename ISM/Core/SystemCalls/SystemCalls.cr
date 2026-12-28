@@ -178,22 +178,11 @@ module ISM::Core::SystemCalls
         ISM::Error.propagate(failure)
     end
 
-    def self.generate(directory, measurements)
-        recipe = PatchInformation.readRegular(path: File.join(directory, "Installer.cr"))
-        digest = Digest::SHA512.hexdigest(recipe.lines.join('\n'))
+    def self.generate(source, digest)
         grants = CallFilter::Grants.new
         passes = Set(String).new
-
         limits = Hash(String, Hash(String, Set(String))).new
-        directory = File.expand_path(directory)
-        expected = "@#{File.basename(File.dirname(File.dirname(directory)))}:#{File.basename(File.dirname(directory))}-#{File.basename(directory)}"
-        selection = measurements || Measurement.locate(software: expected, installer: digest)
-        source = Measurement.read(directory: selection)
-        context = source.map { |row| {row[:software], row[:installer], row[:architecture], row[:pass], row[:options], row[:environment], row[:backend]} }.uniq
-
-        unless context.size == 1 && context.first[0] == expected && context.first[1] == digest && context.first[2] == CallFilter::Default::Architecture
-            raise ArgumentError.new(Measurement::Default::Invalid)
-        end
+        output = IO::Memory.new
 
         source.each do |row|
             phase, _, command = row[:command].partition('/')
@@ -255,31 +244,41 @@ module ISM::Core::SystemCalls
             raise ArgumentError.new(D::NoData)
         end
 
-        puts "FORMATVERSION\n    #{CallFilter::Default::Version}\nARCHITECTURE\n    #{CallFilter::Default::Architecture}\nINSTALLER\n    #{digest}\nPASSES\n    #{passes.to_a.sort.join(' ')}"
+        output.puts "FORMATVERSION\n    #{CallFilter::Default::Version}\nARCHITECTURE\n    #{CallFilter::Default::Architecture}\nINSTALLER\n    #{digest}\nPASSES\n    #{passes.to_a.sort.join(' ')}"
 
         CallFilter::Default::Phases.each do |phase|
-            puts phase
+            output.puts phase
+
+            first = true
 
             grants.each do |key, calls|
                 if key.starts_with?("#{phase}/")
                     command, condition, pass = key.partition('/').last.split(':')
 
-                    puts "    command: #{command}"
-
-                    unless condition.empty?
-                        puts "    option: #{condition}"
+                    unless first
+                        output.puts
                     end
 
-                    puts "    passes: #{pass}\n    calls:"
+                    first = false
 
-                    calls.uniq.sort.each { |call| puts "        #{call}" }
+                    output.puts "    command: #{command}"
+
+                    unless condition.empty?
+                        output.puts "    option: #{condition}"
+                    end
+
+                    output.puts "    passes: #{pass}\n    calls:"
+
+                    calls.uniq.sort.each { |call| output.puts "        #{call}" }
 
                     limits[key].each do |name, values|
-                        puts "    #{name}:\n        #{CallFilter::Default::Arguments[name]}: #{values.to_a.sort.join(' ')}"
+                        output.puts "    #{name}:\n        #{CallFilter::Default::Arguments[name]}: #{values.to_a.sort.join(' ')}"
                     end
                 end
             end
         end
+
+        output.to_s
     rescue failure
         ISM::Error.propagate(failure)
     end

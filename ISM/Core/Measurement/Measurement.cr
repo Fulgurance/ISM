@@ -149,111 +149,30 @@ module ISM::Core::Measurement
         installer = owner.try(&.measurementRecipe).to_s
         software = info.try(&.fullVersionName) || D::Kernel
         tools = info.try(&.buildDependencies.map(&.fullVersionName).sort)
-        context = {Ism.buildSettings.toData, tools, info.try(&.providerFingerprint), info.try(&.bootstrapReleases),
+        context = {Ism.buildSettings.toData, tools, owner.try(&.sourceDigests), info.try(&.appliedPatches.map(&.toData)), info.try(&.buildEnvironmentDigest), info.try(&.providerFingerprint), info.try(&.bootstrapReleases),
                    info.try(&.providerSelections), info.try(&.selectedDependencies), info.try(&.compilationGrants), (@@compiler ||= Worker.compilerIdentity)}
         environment = Digest::SHA512.hexdigest(context.to_json)
         evidence = {software: software, installer: installer, architecture: CallFilter::Default::Architecture,
                     pass: pass.empty? ? "Normal" : pass, options: options, environment: environment,
                     backend: backend, command: key, time: Time.utc.to_unix_ms, counters: counters}
-        message = evidence.to_json
-        selection = Digest::SHA512.hexdigest({software, installer, pass, options, environment, backend}.to_json)
-        directory = File.join(D::Directory, selection)
-        name = Random::Secure.hex(16)
 
-        Security.runAsSuperUser(propagate: true) do
-            [D::Directory, directory].each do |path|
-                unless File.info?(path: path, follow_symlinks: false)
-                    Dir.mkdir(path: path, mode: 0o700)
+        if @@session
+            @@rows << evidence
+        elsif owner.nil?
+            Security.runAsSuperUser(propagate: true) do
+                unless Dir.exists?(D::Directory)
+                    Dir.mkdir(path: D::Directory, mode: 0o700)
                 end
 
-                check(path: path, directory: true)
-            end
+                check(path: D::Directory, directory: true)
 
-            signature = Integrity::Signing.sign(seed: identity(create: true), message: D::Domain + message)
-            temporary = File.join(D::Directory, name)
+                message = evidence.to_json
+                signature = Integrity::Signing.sign(seed: identity(create: true), message: D::Kernel + message)
+                path = File.join(D::Directory, D::Kernel + Random::Secure.hex(16) + D::Extension)
 
-            File.write(temporary, signature + "\n" + message, perm: 0o600)
-            File.rename(old_filename: temporary, new_filename: File.join(directory, name + D::Extension))
-        end
-
-        ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Completed, detail: selection)
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
-    def self.locate(software : String, installer : String)
-        matches = Security.runAsSuperUser(propagate: true) do
-            unless Dir.exists?(D::Directory)
-                raise ArgumentError.new(D::Missing)
-            end
-
-            check(path: D::Directory, directory: true)
-
-            Dir.children(D::Directory).sort.compact_map do |id|
-                unless D::Name.matches?(id)
-                    next
-                end
-
-                directory = File.join(D::Directory, id)
-
-                check(path: directory, directory: true)
-
-                name = Dir.children(directory).find { |item| D::Summary.matches?(item) }
-
-                if name
-                    row = authenticate(content: PatchInformation.readRegular(path: File.join(directory, name)))
-
-                    if row[:software] == software && row[:installer] == installer
-                        directory
-                    end
-                end
+                File.write(path, signature + "\n" + message, perm: 0o600)
             end
         end
-
-        if matches.empty?
-            raise ArgumentError.new(D::Missing)
-        elsif matches.size > 1
-            raise ArgumentError.new(([D::Ambiguous] + matches).join('\n'))
-        end
-
-        matches.first
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
-    def self.read(directory : String)
-        unless File.dirname(directory) == D::Directory && D::Name.matches?(File.basename(directory))
-            raise IO::Error.new(D::Invalid)
-        end
-
-        Security.runAsSuperUser(propagate: true) do
-            check(path: D::Directory, directory: true)
-            check(path: directory, directory: true)
-
-            Dir.children(directory).sort.map do |name|
-                unless D::Summary.matches?(name)
-                    raise IO::Error.new(D::Invalid)
-                end
-
-                authenticate(content: PatchInformation.readRegular(path: File.join(directory, name)))
-            end
-        end
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
-    def self.authenticate(content : String)
-        signature, _, message = content.partition('\n')
-        publicKey = Security.runAsSuperUser(propagate: true) do
-            check(path: D::Directory, directory: true)
-            Integrity::Signing.publicKey(seed: identity(create: false))
-        end
-
-        unless Integrity::Signing.valid?(publicKey: publicKey, message: D::Domain + message, signature: signature)
-            raise IO::Error.new(D::Invalid)
-        end
-
-        Evidence.from_json(message)
     rescue failure
         ISM::Error.propagate(failure)
     end

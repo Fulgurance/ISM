@@ -1,7 +1,7 @@
 module ISM
     module Option
         class Tools
-            class CompileDependencies
+            class CompileDependencyGraphs
                 module Default
                     Heading = "Dependency graph"
                     Output = "Output"
@@ -12,13 +12,13 @@ module ISM
                     Saved = "Dependency graph saved"
 
                     ShortText = "-cd"
-                    LongText = "compiledependencies"
+                    LongText = "compiledependencygraphs"
                     Description = "Generate an optional dependency graph for a software version or local recipe directory. The optional output is an existing directory or a file path. By default, use the current directory for a name or the recipe directory for a local path."
-                    Usage = "#{CommandLine::Default::Name} tools compiledependencies [software or directory] [optional output]"
+                    Usage = "#{CommandLine::Default::Name} tools compiledependencygraphs [software or directory] [optional output]"
                     Examples = Array(String){
-                        "#{CommandLine::Default::Name} tools compiledependencies Gcc",
-                        "#{CommandLine::Default::Name} tools compiledependencies @ProgrammingTools-Main:Gcc-15.2.0 /tmp",
-                        "#{CommandLine::Default::Name} tools compiledependencies ./Gcc/15.2.0 ./DependencyGraph.inf"
+                        "#{CommandLine::Default::Name} tools compiledependencygraphs Gcc",
+                        "#{CommandLine::Default::Name} tools compiledependencygraphs @ProgrammingTools-Main:Gcc-15.2.0 /tmp",
+                        "#{CommandLine::Default::Name} tools compiledependencygraphs ./Gcc/15.2.0 ./DependencyGraph.inf"
                     }
                     Generating = "Generating precompiled dependencies for %s"
                     Complete = "Precompiled dependencies generated successfully"
