@@ -58,7 +58,7 @@ module ISM::Integrity
         seen = Set(String).new
         paths = Hash(String, String).new
         providers = direct + indirect
-        architecture = imageCommand(tool: Default::Architecture, arguments: ["-m"])
+        architecture = Core::Linux::System.architecture
 
         loop do
             count = needed.size

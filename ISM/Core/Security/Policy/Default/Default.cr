@@ -56,7 +56,7 @@ module ISM::Core::Security::Policy::Default
     Trace = "Strace"
     Methods = {Integrity => [Verity, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
-        Verity => %w(ErofsImageCreation VerityDeviceManagement LoopDeviceManagement DeviceMapperManagement ElfInspection FilesystemCapacity),
+        Verity => %w(ErofsImageCreation VerityDeviceManagement LoopDeviceManagement DeviceMapperManagement ElfInspection),
         Bpf => %w(BpfMeasurement),
         Trace => %w(SystemCallTracing),
     }

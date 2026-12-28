@@ -95,10 +95,8 @@ module ISM::Integrity::Default
     Mapper = "dmsetup"
     MountTool = "mount"
     UnmountTool = "umount"
-    Capacity = "df"
-    Architecture = "uname"
     ElfReader = "readelf"
-    ImageTools = [ImageBuilder, Verity, Loop, Mapper, MountTool, UnmountTool, Capacity, Architecture, ElfReader]
+    ImageTools = [ImageBuilder, Verity, Loop, Mapper, MountTool, UnmountTool, ElfReader]
     ImageBins = %w(/usr/bin /usr/sbin /bin /sbin)
     ImageEnvironment = {"PATH" => ImageBins.join(":"), "LC_ALL" => "C"}
     ImageFailureContext = "Image cleanup"

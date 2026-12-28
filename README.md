@@ -829,7 +829,7 @@ To require image preparation on the machine running ISM, use the command below.
 ism security host dependencyintegrity setState required
 ```
 
-The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `losetup`, `readelf`, `mount`, `umount`, `df` and `uname`. Its kernel must support loop devices, dm-verity, EROFS with Zstandard, OverlayFS and private mount namespaces. Install these on the host before resolving the plan. Adding a port to the target alone cannot supply a missing host tool.
+The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `losetup`, `readelf`, `mount` and `umount`. ISM reads the host architecture and filesystem capacity directly on 64-bit Linux. Its kernel must support loop devices, dm-verity, EROFS with Zstandard, OverlayFS and private mount namespaces. Install these on the host before resolving the plan. Adding a port to the target alone cannot supply a missing host tool.
 
 With image preparation enabled, ISM checks host tools during installer analysis. At preparation time it checks live dependency resources against the signed inventory, selects runtime libraries from indirect dependencies and prepares read-only EROFS images with Zstandard level 3. Each target has a separate cache identity. ISM verifies the signed manifest and hash tree before reuse. A damaged image or changed input stops preparation. A lost cache key invalidates disposable images. Keep the installation signing identity intact.
 

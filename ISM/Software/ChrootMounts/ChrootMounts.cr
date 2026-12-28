@@ -1,5 +1,7 @@
 module ISM
+
     class Software
+
         # Prepare the LFS virtual filesystems for one offline installation.
         class ChrootMounts
 
@@ -196,7 +198,7 @@ module ISM
             # Never create a missing child inside the host's bound /dev.
             private def checkDirectory(target : String, path : String)
                 if Default::TopLevel.includes?(target) && !File.exists?(path) && !File.symlink?(path)
-                    execute(program: Default::Install, arguments: ["-d", "-m", "0755", path])
+                    Ism.prepareMountDirectory(root: @root, target: target)
                 end
 
                 if !Dir.exists?(path) || File.realpath(path) != path
@@ -276,7 +278,15 @@ module ISM
                     raise IO::Error.new(Default::UnsafeTarget % directory)
                 end
 
-                execute(program: Default::Install, arguments: ["-d", "-m", "1777", directory])
+                if File.exists?(directory)
+                    info = File.info(path: directory, follow_symlinks: false)
+
+                    if !info.directory? || info.owner_id != "0" || info.permissions.value != Default::SharedPermissions || !info.flags.sticky?
+                        raise IO::Error.new(Default::UnsafeTarget % directory)
+                    end
+                else
+                    Ism.prepareMountDirectory(root: @root, target: Default::SharedMemory)
+                end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

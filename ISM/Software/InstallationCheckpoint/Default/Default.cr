@@ -25,7 +25,6 @@ module ISM
                 LowSpace = "Insufficient free space for a build checkpoint. Continuing installation."
                 Method = "The %s function has changed"
                 Du = "/usr/bin/du"
-                Df = "/usr/bin/df"
                 ReserveKiB = 262144_i64
                 Tar = "/usr/bin/tar"
                 Safe = /\A[A-Za-z0-9_+.-]+\z/

@@ -1,10 +1,16 @@
 module ISM
+
     class Software
+
         class ChrootMounts
+
             module Default
                 Mount = "/usr/bin/mount"
                 Unmount = "/usr/bin/umount"
-                Install = "/usr/bin/install"
+                SharedMemory = "run/shm"
+                SharedMode = 0o1777_u32
+                SharedPermissions = SharedMode & 0o777
+                MountMode = 0o755_u32
                 Targets = {"dev", "dev/pts", "proc", "sys", "run", "dev/shm"}
                 TopLevel = {"dev", "proc", "sys", "run"}
                 UnsafeTarget = "Unexpected chroot mount or unsafe directory at %s."

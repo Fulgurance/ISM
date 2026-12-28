@@ -35,9 +35,9 @@ module ISM::Integrity
     end
 
     private def self.pruneImages(session, cache, reserve = 0_i64)
-        stats = imageCommand(tool: Default::Capacity, arguments: ["-Pk", cache]).lines.last.split
-        total = stats[1].to_i64 * 1024
-        free = stats[3].to_i64 * 1024
+        capacity = Core::Linux::Filesystem.capacity(path: cache)
+        total = capacity.total
+        free = capacity.available
         minimum = total // 100 * Default::ImageFreePercent
         limit = total // 100 * Default::ImageMaxPercent
         images = Dir.children(cache).select { |name| Default::ImageName.matches?(name) }.map do |name|

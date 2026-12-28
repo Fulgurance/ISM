@@ -129,18 +129,20 @@ module ISM
                 # Leave room for staging on the same volume. Skip caching when the estimate is unavailable.
                 private def spaceAvailable(work : String)
                     used = IO::Memory.new
-                    free = IO::Memory.new
 
                     unless Ism.hostTool(executable: Default::Du, arguments: ["-sk", "--apparent-size", "."],
                         path: work, input: IO::Memory.new, capture: used, quiet: true).success?
                         return false
                     end
-                    unless Ism.hostTool(executable: Default::Df, arguments: ["-Pk", "."],
-                        path: @directory, input: IO::Memory.new, capture: free, quiet: true).success?
+
+                    capacity = begin
+                        Core::Linux::Filesystem.capacity(path: @directory)
+                    rescue IO::Error | OverflowError
                         return false
                     end
 
-                    available = free.to_s.lines.last.split[-3].to_i64
+                    available = capacity.available // Core::Linux::Default::BytesPerKiB
+
                     available > used.to_s.split.first.to_i64 * 2 + Default::ReserveKiB
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)

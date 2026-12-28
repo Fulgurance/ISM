@@ -6,6 +6,23 @@ class ISM::CommandLine
     @buildOwner : Software?
     @resolvedBuild : Settings?
 
+    def prepareMountDirectory(root : String, target : String)
+        shared = target == Software::ChrootMounts::Default::SharedMemory
+
+        if @buildOwner || root == "/" || File.realpath(path: @hostSettings.targetPath) != root ||
+           (!shared && !Software::ChrootMounts::Default::TopLevel.includes?(target))
+            raise IO::Error.new(Tools::Invalid)
+        end
+
+        mode = shared ? Software::ChrootMounts::Default::SharedMode : Software::ChrootMounts::Default::MountMode
+
+        Core::Security.runAsSuperUser(propagate: true) do
+            Core::Linux::Filesystem.createMountDirectory(path: File.join(root, target), mode: mode)
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def buildSettings : Settings
         @resolvedBuild || @hostSettings
     rescue failure
