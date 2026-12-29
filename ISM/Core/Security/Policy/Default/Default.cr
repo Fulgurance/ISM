@@ -67,9 +67,30 @@ module ISM::Core::Security::Policy::Default
     InvalidAttachment = "Choose FileBacked or LoopDevice for DependencyIntegrity. Keep at least one attachment."
     NoAttachment = "No permitted image attachment is available"
     ImageMount = "ErofsMount"
+    SquashMount = "SquashfsMount"
+    Erofs = "EROFS"
+    Squash = "SquashFS"
+    Builders = {Erofs => "ErofsImageCreation", Squash => "SquashfsImageCreation(Zstd)"}
+    Formats = [Erofs, Squash]
+    Format = "Image formats"
+    PreferredFormat = "Preferred format"
+    SetFormat = "setformat"
+    AddFormat = "addformat"
+    RemoveFormat = "removeformat"
+    FormatActions = [SetFormat, AddFormat, RemoveFormat]
+    InvalidFormat = "Choose EROFS or SquashFS for DependencyIntegrity. Keep at least one format."
+    FormatConflict = "SquashFS needs LoopDevice. Allow EROFS or permit loop devices."
+    FormatInfo = "Both formats verify blocks on read with verity. Compression takes time and saves disk space. Separate formats use separate cache entries. Peak RAM depends on the build. SquashFS needs a loop device and cannot preserve POSIX ACLs."
+    FormatExcluded = "Excluded by attachment or fallback rules"
+    FormatCheck = "Metadata checked during build preparation"
+    MissingFormat = "No compatible image format"
+    AclReason = "SquashFS cannot preserve required POSIX access rules"
+    FormatChoice = "Image format"
+    FormatTools = "Image formats in preference order"
+    NoKernel = "Kernel support unavailable for %s"
     KernelField = "KERNELDEPENDENCIES"
     FsFiles = "FsVerityFiles"
-    ReducedFiles = "Reduced — continuous file contents verification only. Metadata and paths are checked at preparation."
+    ReducedFiles = "Reduced — continuous file contents verification only. Metadata and paths are checked at preparation. Each selection needs a separate tree and time to seal each file. File cache memory varies with the workload."
     FileRestriction = "FsVerityFiles requires Automatic dependency integrity, filesystem isolation and Reduced fallback"
     FsImage = "FsVerityImage"
     DmUnavailable = "Linux cannot provide the dm-verity target"
@@ -80,8 +101,8 @@ module ISM::Core::Security::Policy::Default
     Methods = {Integrity => [Verity, FsImage, FsFiles, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
         FsFiles => %w(ElfInspection),
-        FsImage => %w(ErofsImageCreation ElfInspection),
-        Verity => %w(ErofsImageCreation VerityDeviceManagement DeviceMapperManagement ElfInspection),
+        FsImage => %w(ElfInspection),
+        Verity => %w(VerityDeviceManagement DeviceMapperManagement ElfInspection),
         Bpf => %w(BpfMeasurement),
         Trace => %w(SystemCallTracing),
     }
@@ -96,7 +117,7 @@ module ISM::Core::Security::Policy::Default
     MapperControl = "/dev/mapper/control"
     Reason = "Selection reason"
     MissingTool = "Missing %s"
-    ReducedCopy = "Reduced — no continuous verification"
+    ReducedCopy = "Reduced — no continuous verification. Copying and rechecking take time and require an uncompressed private tree. File cache memory varies with the workload."
     InvalidFallback = "Choose Equivalent, Reduced or Disabled. Use Inherit on a protection."
     InvalidMethod = "Unknown or unsupported implementation for this protection"
     InvalidAlternative = "Select a different standby implementation"

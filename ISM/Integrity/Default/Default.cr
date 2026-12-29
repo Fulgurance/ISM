@@ -65,7 +65,8 @@ module ISM::Integrity::Default
     ImageUnavailable = "The dependency protection method is no longer available. ISM cannot reduce protection during a build."
     ImageCache = "DependencyImages"
     ImageIdentity = "Identity"
-    ImageFile = "Data.erofs"
+    ImageFile = "Data.img"
+    PreviousImageFile = "Data.erofs"
     ImageManifest = "Image.inf"
     ImageSignature = "Image.sig"
     ImageLock = "Cache.lock"
@@ -82,7 +83,7 @@ module ISM::Integrity::Default
     ImageSaltBytes = Core::Linux::Default::VeritySaltBytes
     ImageFanout = ImageBlock // Core::Linux::Default::VerityDigestBytes
     ImageSectors = ImageBlock // 512
-    ImagePolicyVersion = "ISM-EROFS-3 zstd:3 #{ImageAlgorithm}:#{ImageBlock}"
+    ImagePolicyVersion = "ISM-IMAGE-4 zstd:3 #{ImageAlgorithm}:#{ImageBlock}"
     ImageParameters = ["--format=1", "--hash=#{ImageAlgorithm}", "--data-block-size=#{ImageBlock}", "--hash-block-size=#{ImageBlock}"]
     ImageMaxPercent = 15
     ImageFreePercent = 10
@@ -95,14 +96,18 @@ module ISM::Integrity::Default
     ImageFailure = "Dependency image failure: %s"
     ImageSpace = "Insufficient space at %s. Need %d bytes including reserve, available %d bytes, short by %d bytes"
     ImageCollision = "Conflicting dependency paths at %s"
-    ImageFormat = ["-d0", "-T0", "--workers=4", "-b#{ImageBlock}", "-zzstd,level=3", "-C#{ImageBlock}"]
+    OverlayAttributes = ["trusted.overlay.", "user.overlay."].map { |prefix| prefix.to_slice.hexstring }
+    ErofsArguments = ["-d0", "-T0", "--workers=4", "-b#{ImageBlock}", "-zzstd,level=3", "-C#{ImageBlock}"]
+    SquashBuilder = "mksquashfs"
+    SquashArguments = %w(-noappend -no-progress -exit-on-error -processors 4 -comp zstd -Xcompression-level 3 -b 131072)
+    AccessRules = ["system.posix_acl_access", "system.posix_acl_default"].map { |name| name.to_slice.hexstring + "=" }
     ImageBuilder = "mkfs.erofs"
     Verity = "veritysetup"
     Mapper = "dmsetup"
     UnmountTool = "umount"
     ElfReader = "readelf"
-    SharedImageTools = [ImageBuilder, ElfReader]
-    ImageTools = SharedImageTools + [Verity, Mapper]
+    SharedImageTools = [ElfReader]
+    ImageTools = SharedImageTools + [Verity, Mapper, ImageBuilder, SquashBuilder]
     MountId = 0x1000_u32
     FilesPrefix = "files-"
     FilesManifest = "Selection.inf"
@@ -116,6 +121,6 @@ module ISM::Integrity::Default
     ImageNeeded = /\(NEEDED\).*?\[([^\]\/]+)\]/
     ImageDevice = "/dev/dm-"
     ImagePrefix = "ism-"
-    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\nALGORITHM\n    #{ImageAlgorithm}\nBLOCKSIZE\n    #{ImageBlock}\nIMPLEMENTATION\n    %s\n"
+    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\nALGORITHM\n    #{ImageAlgorithm}\nBLOCKSIZE\n    #{ImageBlock}\nIMPLEMENTATION\n    %s\nFORMAT\n    %s\n"
     ImageMinor = /\A\d+\z/
 end

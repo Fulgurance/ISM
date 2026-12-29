@@ -40,6 +40,19 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
+    def self.builderMissing(format) : String?
+        tool = DependencyIntegrity.builder(format: format)
+
+        if Default::ImageBins.any? { |directory| File.info?(path: File.join(directory, tool), follow_symlinks: false) }
+            imageTool(tool: tool)
+            return nil
+        end
+
+        Core::Security::Policy::Default::MissingTool % tool
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def self.imageMissing(method) : String?
         missing = nil
 
@@ -226,7 +239,7 @@ module ISM::Integrity
         mount = File.join(session.workspace, layer)
 
         Dir.mkdir(path: mount)
-        Core::Linux::Mount.erofs(source: source, path: mount)
+        Core::Linux::Mount.image(source: source, path: mount, squash: session.format == Core::Security::Policy::Default::Squash)
 
         session.cleanup << {Default::UnmountTool, [mount]}
 
@@ -242,13 +255,58 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
+    private def self.protectCopy(session, tree, enabled)
+        paths = inventoryPaths(tree: tree, mount: cacheMount(path: tree))
+
+        unless enabled
+            paths.reverse!
+        end
+
+        paths.each do |path|
+            info = File.info(path: path, follow_symlinks: false)
+
+            unless info.symlink?
+                File.open(filename: path) do |file|
+                    unless file.info.same_file?(info)
+                        raise IO::Error.new(Default::Unsafe % path)
+                    end
+
+                    identity = stamp(path: path)
+                    node = {identity[0].to_u64, identity[1].to_u64}
+
+                    if enabled
+                        session.sealedNodes << node
+                    elsif !session.sealedNodes.includes?(node)
+                        raise IO::Error.new(Default::Unsafe % path)
+                    end
+
+                    Core::Linux::Immutable.change(file: file, enabled: enabled)
+                end
+            end
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def self.releaseView(session : DependencySession)
         if path = session.view
             Core::Security.runAsSuperUser(propagate: true) do
                 if session.implementation != Core::Security::Policy::Default::Copy
                     Core::Linux::Mount.release(path: path)
                 else
-                    FileUtils.rm_r(path: path)
+                    begin
+                        verifyProjection(tree: path, entries: session.copyEntries, immutable: session.immutableCopy)
+                    ensure
+                        if session.immutableCopy
+                            protectCopy(session: session, tree: path, enabled: false)
+                        end
+
+                        FileUtils.rm_r(path: path)
+                        session.copyEntries.clear
+                        session.sealedNodes.clear
+                        session.view = nil
+                        session.immutableCopy = false
+                    end
                 end
 
                 session.view = nil
@@ -284,17 +342,42 @@ module ISM::Integrity
             if session.namespace && session.implementation != Core::Security::Policy::Default::Copy
                 cache = cacheDirectory(session: session)
                 settings = Ism.buildSettings
-                decision = Ism.dependencyDecision(settings: settings, cache: cache)
+                acl = sets.any? do |_, entries|
+                    entries.any? { |entry| entry.attributes.split(',').any? { |field| Default::AccessRules.any? { |prefix| field.starts_with?(prefix) } } }
+                end
+                decision = Ism.dependencyDecision(settings: settings, cache: cache, acl: acl)
+                session.format = decision.format
                 session.implementation = decision.selected.name
                 session.attachment = decision.attachment
                 session.preverify = settings.dependencyPreverification != Core::Security::Policy::Default::Off
             end
 
             if session.implementation == Core::Security::Policy::Default::Copy
-                DependencyIntegrity::VerifiedCopy.prepare(session: session, entries: sets.flat_map(&.[1])) do |directory, entries|
-                    materialise(tree: directory, entries: entries)
+                entries = sets.flat_map(&.[1])
+                reserve = entries.sum(0_i64) do |entry|
+                    size = if entry.kind == File::Type::File.to_s && (entry.hardLink.empty? || entry.hardLink == entry.path)
+                               File.size(File.join(root, entry.path.lchop('/')))
+                           else
+                               0_i64
+                           end
+
+                    size + Default::ImageBlock
+                end
+                available = Core::Linux::Filesystem.capacity(path: session.workspace).available
+
+                if reserve > available
+                    raise IO::Error.new(Default::ImageSpace % {session.workspace, reserve, available, reserve - available})
                 end
 
+                DependencyIntegrity::VerifiedCopy.prepare(session: session, entries: entries) do |directory, resources|
+                    materialise(tree: directory, entries: resources)
+                end
+
+                if session.immutableCopy
+                    protectCopy(session: session, tree: session.view.not_nil!, enabled: true)
+                end
+
+                verifyProjection(tree: session.view.not_nil!, entries: session.copyEntries, immutable: session.immutableCopy)
                 return
             end
 
@@ -310,12 +393,15 @@ module ISM::Integrity
             layers = Array(String).new
 
             imageGroups(sets: sets).each do |group|
-                digest = Digest::SHA256.hexdigest(session.implementation + Default::MountPoints.join + group.map(&.[0]).join)
+                digest = Digest::SHA256.hexdigest(session.implementation + session.format + Default::MountPoints.join + group.map(&.[0]).join)
                 key = session.implementation == Core::Security::Policy::Default::FsImage ? Default::FsImagePrefix + digest : digest
                 directory = File.join(cache, key)
 
                 if session.layers.has_key?(directory) || File.info?(path: directory, follow_symlinks: false)
-                    layers << mapImage(session: session, cache: cache, key: key)
+                    layer = mapImage(session: session, cache: cache, key: key)
+
+                    verifyProjection(tree: File.join(session.workspace, layer), entries: group.flat_map(&.[1]), scan: false)
+                    layers << layer
                 else
                     entries = group.flat_map(&.[1])
 
@@ -331,12 +417,16 @@ module ISM::Integrity
             Dir.mkdir_p(path: view)
 
             if layers.size == 1
-                Core::Linux::Mount.bind(source: File.join(session.workspace, layers.first), path: view)
+                Core::Linux::Mount.bind(source: File.join(session.workspace, layers.first), path: view, squash: session.format == Core::Security::Policy::Default::Squash)
             else
                 Core::Linux::Filesystem.mountOverlay(workspace: session.workspace, view: view, layers: layers)
             end
 
             session.view = view
+
+            if layers.size > 1
+                verifyProjection(tree: view, entries: sets.flat_map(&.[1]), scan: false)
+            end
         end
     rescue failure
         ISM::Error.propagate(failure)

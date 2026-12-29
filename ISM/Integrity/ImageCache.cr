@@ -1,11 +1,11 @@
 module ISM::Integrity
 
-    private def self.formatImage(data, key, size, method)
+    private def self.formatImage(data, key, size, method, format)
         length, hash, salt = DependencyIntegrity.prepare(method: method, data: data, size: size) do |arguments|
             imageCommand(tool: Default::Verity, arguments: arguments)
         end
 
-        Default::ImageFields % {key, length, size, hash, salt, method}
+        Default::ImageFields % {key, length, size, hash, salt, method, format}
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -36,7 +36,10 @@ module ISM::Integrity
         end
 
         pruneDependencyCache(session: session, cache: cache, reserve: bytes + DependencyIntegrity.treeSize(bytes: bytes))
-        imageCommand(tool: Default::ImageBuilder, arguments: Default::ImageFormat + [data, tree])
+
+        arguments = session.format == Core::Security::Policy::Default::Squash ? [tree, data] + Default::SquashArguments : Default::ErofsArguments + [data, tree]
+
+        imageCommand(tool: DependencyIntegrity.builder(format: session.format), arguments: arguments)
         FileUtils.rm_r(path: tree)
 
         size = File.size(data)
@@ -47,7 +50,7 @@ module ISM::Integrity
 
         pruneDependencyCache(session: session, cache: cache, reserve: DependencyIntegrity.treeSize(bytes: size))
 
-        body = formatImage(data: data, key: key, size: size, method: session.implementation)
+        body = formatImage(data: data, key: key, size: size, method: session.implementation, format: session.format)
 
         File.open(filename: data) { |file| file.fsync }
         atomic(path: File.join(temp, Default::ImageManifest), data: body)
@@ -57,6 +60,7 @@ module ISM::Integrity
         # Publish only after authenticating and mounting the exact prepared file.
         layer = mapImage(session: session, cache: cache, key: key, preparing: true)
 
+        verifyProjection(tree: File.join(session.workspace, layer), entries: entries)
         File.rename(old_filename: temp, new_filename: File.join(cache, key))
         syncDirectory(directory: cache)
 
@@ -85,10 +89,11 @@ module ISM::Integrity
         end
 
         fields = body.lines.map(&.strip)
+        format = session.format
         method = session.implementation
         fs = method == Core::Security::Policy::Default::FsImage
 
-        unless fields.size == 16 && imageEntry(name: key) && key.starts_with?(Default::FsImagePrefix) == fs
+        unless fields.size == 18 && imageEntry(name: key) && key.starts_with?(Default::FsImagePrefix) == fs
             raise IO::Error.new(Default::Invalid % directory)
         end
 
@@ -99,7 +104,7 @@ module ISM::Integrity
 
         unless offset > 0 && offset.divisible_by?(Default::ImageBlock) && size == (fs ? offset : offset + DependencyIntegrity.treeSize(bytes: offset)) &&
                Default::ImageRoot.matches?(hash) && Default::ImageSalt.matches?(salt) &&
-               body == Default::ImageFields % {key, size, offset, hash, salt, method}
+               body == Default::ImageFields % {key, size, offset, hash, salt, method, format}
             raise IO::Error.new(Default::Invalid % directory)
         end
 

@@ -17,6 +17,8 @@ module ISM::Core::Linux::Mount::Default
     Remount = 32_u64
     Restricted = 7_u64
     Magic = 0xe0f5e1e2_u64
+    SquashMagic = 0x73717368_u64
+    SquashFormat = "squashfs"
     Format = "erofs"
     Source = "source"
     ReadOnly = "ro"

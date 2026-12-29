@@ -69,6 +69,12 @@ class ISM::CommandLine
 
         Core::Interface.paragraph(text: Labels::Descriptions[index])
 
+        if Labels::Names[index] == Labels::Integrity
+            Core::Interface.paragraph(text: Labels::FormatInfo)
+            Core::Interface.paragraph(text: Labels::ReducedFiles)
+            Core::Interface.paragraph(text: Labels::ReducedCopy)
+        end
+
         if index < 3
             Core::Interface.paragraph(text: Labels::Foundation)
         else

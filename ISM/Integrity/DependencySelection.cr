@@ -173,6 +173,11 @@ module ISM::Integrity
                 raise IO::Error.new(Default::Unsafe % path)
             end
         end
+
+        unless seal
+            projectMetadata(tree: tree, entries: entries)
+            verifyProjection(tree: tree, entries: entries)
+        end
     rescue failure
         ISM::Error.propagate(failure)
     end

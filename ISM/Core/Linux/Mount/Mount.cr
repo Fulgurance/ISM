@@ -18,7 +18,7 @@ module ISM::Core::Linux::Mount
         ISM::Error.propagate(failure)
     end
 
-    private def self.validate(path, image = true)
+    private def self.validate(path, image = true, squash = false)
         File.open(filename: path) do |file|
             buffer = StaticArray(UInt64, 32).new(0_u64)
 
@@ -27,7 +27,7 @@ module ISM::Core::Linux::Mount
                 raise IO::Error.from_errno(D::Failure % path)
             end
 
-            unless (!image || buffer.first == D::Magic) && info.flags & D::Restricted == D::Restricted
+            unless (!image || buffer.first == (squash ? D::SquashMagic : D::Magic)) && info.flags & D::Restricted == D::Restricted
                 raise IO::Error.new(D::Failure % path)
             end
         end
@@ -41,7 +41,7 @@ module ISM::Core::Linux::Mount
         ISM::Error.propagate(failure)
     end
 
-    def self.bind(source, path, image = true)
+    def self.bind(source, path, image = true, squash = false)
         if LibC.ismMount(source: source, target: path, filesystem: nil, flags: D::Bind, options: nil).negative?
             raise IO::Error.from_errno(D::Failure % path)
         end
@@ -55,7 +55,7 @@ module ISM::Core::Linux::Mount
             end
         end
 
-        validate(path: path, image: image)
+        validate(path: path, image: image, squash: squash)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -98,17 +98,39 @@ module ISM::Core::Linux::Mount
         ISM::Error.propagate(failure)
     end
 
-    def self.erofs(source : String, path)
-        if LibC.ismMount(source: source, target: path, filesystem: D::Format, flags: D::Restricted, options: nil).negative?
-            raise IO::Error.from_errno(D::Failure % path)
+    def self.supported?(squash : Bool)
+        format = squash ? D::SquashFormat : D::Format
+        descriptor = LibC.syscall(D::Open, format.to_unsafe, D::CloseOnExec).to_i
+
+        if descriptor.negative?
+            if {Errno::ENODEV, Errno::ENOSYS}.includes?(Errno.value)
+                return false
+            end
+
+            raise IO::Error.from_errno(D::Failure % format)
         end
 
-        validate(path: path)
+        LibC.close(descriptor)
+        true
     rescue failure
         ISM::Error.propagate(failure)
     end
 
-    def self.erofs(source : IO::FileDescriptor, path)
+    def self.image(source : String, path, squash)
+        if LibC.ismMount(source: source, target: path, filesystem: squash ? D::SquashFormat : D::Format, flags: D::Restricted, options: nil).negative?
+            raise IO::Error.from_errno(D::Failure % path)
+        end
+
+        validate(path: path, squash: squash)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.image(source : IO::FileDescriptor, path, squash)
+        if squash
+            raise IO::Error.new(D::Failure % path)
+        end
+
         context(fd: source.fd, probe: false) do |context|
             empty = Pointer(Void).null
 

@@ -829,12 +829,44 @@ To require image preparation on the machine running ISM, use the command below.
 ism security host dependencyintegrity setState required
 ```
 
-Both methods use `mkfs.erofs` with Zstandard level 3 and `readelf`. ISM mounts and releases the images directly through Linux. The host needs EROFS with Zstandard, OverlayFS and private mount namespaces. A target package cannot supply missing host support.
+ISM prefers [EROFS](https://docs.kernel.org/filesystems/erofs.html) and allows [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) second. Both use Zstandard level 3 and `readelf`. The host needs the matching builder, filesystem driver with Zstandard and extended attributes, OverlayFS and private mount namespaces. Installing software on the target cannot supply missing host support.
+
+#### Choose a dependency image format
+
+Inspect the current order, then prefer SquashFS and allow EROFS second.
+
+```sh
+ism security host dependencyintegrity
+ism security host dependencyintegrity setFormat squashfs
+ism security host dependencyintegrity addFormat erofs
+```
+
+`setFormat` replaces the list. To allow EROFS alone, use `setFormat erofs`. To remove a format from a list of two, use `removeFormat squashfs`. Restore the default order with `setFormat automatic`. Use `target` for a pending change and review `ism plan show`. Profiles save the order. These controls leave the integrity setting unchanged.
+
+ISM chooses the integrity method first. Within it, ISM tries permitted formats in order and checks their attachments. Disabled fallback limits selection to the preferred format. Direct file-backed mounting needs EROFS and fs-verity. SquashFS needs a loop device and cannot preserve POSIX access control lists. For a selection with these rules, ISM skips SquashFS before building the image. If no permitted method meets the policy, preparation stops.
+
+| Format | Builder | Requirements |
+| --- | --- | --- |
+| EROFS | `mkfs.erofs` from Erofs-Utils | EROFS with Zstandard, extended attributes, access rules and security labels |
+| SquashFS | `mksquashfs` from Squashfs-Tools with Zstd | SquashFS with Zstandard and extended attributes, LoopDevice |
+
+Both formats rely on the selected verity method. Before publishing a cache entry, ISM checks the mounted tree against the authorised selection, including bytes, ownership, restricted modes, extended attributes and link relationships. Reuse checks the signed format and mounted metadata. Unexpected changes, invalid signatures and failed reads stop preparation. Each format consumes separate cache space.
+
+**Example costs.** Three local runs with 837 files (53.83 MiB), four workers and Zstandard level 3 gave these medians. Measurements cover image creation alone. Peak RSS is the builder's resident memory, excluding the rest of ISM and the kernel cache.
+
+| Format | Creation | Image | Peak RSS |
+| --- | ---: | ---: | ---: |
+| EROFS, 4 KiB | 0.94 s | 25.96 MiB | 64.85 MiB |
+| SquashFS, 128 KiB | 0.09 s | 22.98 MiB | 71.82 MiB |
+
+**Reduced protection.** VerifiedCopy checks the private tree before use and again before installation. It sets immutable flags where supported. The worker receives a read-only view. A temporary change between checks can escape detection. Copying and scanning take time and require space for uncompressed files. A memory-backed workspace can consume RAM or swap. Peak usage depends on the selection. Required integrity excludes this fallback.
+
+#### Choose the verification method
 
 | Method | Additional requirements | What Linux checks |
 | --- | --- | --- |
-| `dmverity` (preferred) | [Loop devices](https://man7.org/linux/man-pages/man4/loop.4.html) with `LOOP_CONFIGURE`, Device Mapper with the verity target, `dmsetup` and `veritysetup` | Blocks of the mapped EROFS image |
-| `fsverityimage` | [fs-verity](https://docs.kernel.org/filesystems/fsverity.html) on the actual cache filesystem with 4096-byte verity blocks | Contents of the sealed EROFS file |
+| `dmverity` (preferred) | [Loop devices](https://man7.org/linux/man-pages/man4/loop.4.html) with `LOOP_CONFIGURE`, Device Mapper with the verity target, `dmsetup` and `veritysetup` | Blocks of the mapped image |
+| `fsverityimage` | [fs-verity](https://docs.kernel.org/filesystems/fsverity.html) on the actual cache filesystem with 4096-byte verity blocks | Contents of the sealed image file |
 
 For a kernel built from source, enable `CONFIG_FS_VERITY` if you plan to use fs-verity. The cache filesystem must also support it. ISM probes fs-verity using a disposable file in the cache directory. It needs no external fs-verity tools. With Equivalent fallback, ISM can switch between these methods if a recognised capability is missing. It makes that decision before a build, keeps the replacement while it remains available and retries your preference next transaction. An invalid signature, missing expected protection, failed read or insufficient space stops preparation. ISM never switches a running build to other mounts.
 
@@ -883,7 +915,7 @@ Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one att
 
 **DependencyPreverification** starts at Required. Automatic also reads every protected file or image. Disabled skips the preliminary scan. ISM still authenticates the manifest, checks the selected live resources and establishes kernel verification for reads. Unused damaged blocks can then go unnoticed. Run `ism security show dependencypreverification` for details.
 
-Each target signs its own cache records. ISM binds the method, resource selection, installation evidence, image length and verification parameters to a signed manifest. Both methods use SHA-512, a fresh 32-byte salt and 4096-byte blocks. ISM attaches the same open file it verified. Both FsVerityImage attachments share authenticated cache entries. The actual attachment is recorded in build history and checkpoint evidence. Older cache entries are rebuilt as needed. Installed files stay in place.
+Each target signs its own cache records. ISM binds the method, format, resource selection, installation evidence, image length and verification parameters to a signed manifest. Both methods use SHA-512, a fresh 32-byte salt and 4096-byte blocks. ISM attaches the same open file it verified. Both FsVerityImage attachments share authenticated cache entries. The actual attachment is recorded in build history and checkpoint evidence. Older cache entries are rebuilt as needed. Installed files stay in place.
 
 Each method has separate cache entries. ISM groups large selections into at most 400 layers and mounts them through read-only OverlayFS. It keeps active layers pinned, evicts unused images of the inactive method first, then the oldest remaining unused images. ISM targets a 15% cache limit and 10% free space. Free space on that filesystem if preparation stops.
 

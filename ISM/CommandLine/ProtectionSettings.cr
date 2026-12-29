@@ -37,6 +37,7 @@ class ISM::CommandLine
             case action
             when Labels::Reset
                 if name == Labels::Integrity
+                    rules.changeFormat(action: Labels::SetFormat, value: Labels::Auto)
                     rules.changeAttachment(action: Labels::SetAttachment, value: Labels::Auto)
                 end
 
@@ -59,6 +60,10 @@ class ISM::CommandLine
     private def ruleRows(settings)
         rules = Resolver.parse(data: settings.fallbackRules)
         rows = {Labels::Fallback => rules.global}
+
+        unless rules.automaticFormat
+            rows[Labels::Format] = rules.formats.join(" → ")
+        end
 
         unless rules.automaticAttachment
             rows[Labels::Attachment] = rules.attachments.join(" → ")
@@ -103,7 +108,7 @@ class ISM::CommandLine
             from = previous[key]? || Labels::NoProfile
             to = requested[key]? || Labels::NoProfile
 
-            if key == Labels::Attachment
+            if key == Labels::Attachment || key == Labels::Format
                 from = previous[key]? || Labels::Auto
                 to = requested[key]? || Labels::Auto
             end
@@ -113,7 +118,20 @@ class ISM::CommandLine
                 to = requested[key]? || requested[Labels::Fallback] + Labels::Inherited
             end
 
-            Core::Interface.paragraph(text: "#{key}  #{from} → #{to}")
+            if key == Labels::Format || key == Labels::Attachment
+                policyRow(label: key, value: from)
+                policyRow(label: Labels::Requested, value: to, colour: PaintPolicy::Amber)
+            else
+                Core::Interface.paragraph(text: "#{key}  #{from} → #{to}")
+            end
+
+            if key == Labels::Format
+                Core::Interface.paragraph(text: Labels::FormatInfo)
+            elsif (key == Labels::Fallback || key.starts_with?(Labels::Integrity)) &&
+                  (to.starts_with?(Labels::ReducedMode) || to.includes?(Labels::Copy) || to.includes?(Labels::FsFiles))
+                Core::Interface.paragraph(text: Labels::ReducedFiles)
+                Core::Interface.paragraph(text: Labels::ReducedCopy)
+            end
         end
     rescue failure
         ISM::Error.propagate(failure)
@@ -160,6 +178,20 @@ class ISM::CommandLine
             policyRow(label: Labels::Preferred, value: rules.preference(name: name))
             policyRow(label: Labels::Alternatives, value: rules.alternatives[name]?.try(&.join(", ")) || Labels::NoProfile)
             if name == Labels::Integrity
+                policyRow(label: Labels::Format, value: rules.formats.join(" → "))
+                policyRow(label: Labels::PreferredFormat, value: rules.automaticFormat ? Labels::Auto : rules.formats.first)
+                rules.formats.each do |format|
+                    note = if !rules.imageFormats.includes?(format)
+                               Labels::FormatExcluded
+                           elsif host
+                               Integrity.builderMissing(format: format) || Labels::FormatCheck
+                           else
+                               Labels::Unverified
+                           end
+
+                    policyRow(label: format, value: note, colour: note == Labels::FormatCheck ? PaintPolicy::White : PaintPolicy::Amber)
+                end
+
                 policyRow(label: Labels::Attachment, value: rules.attachments.join(" → "))
 
                 if rules.automaticAttachment
@@ -187,6 +219,10 @@ class ISM::CommandLine
             policyRow(label: Labels::Activation, value: Labels::Skipped)
         else
             policyRow(label: Labels::Activation, value: host ? Labels::Probe : Labels::Unverified)
+        end
+
+        if name == Labels::Integrity
+            Core::Interface.paragraph(text: Labels::FormatInfo)
         end
 
         Core::Interface.paragraph(text: Labels::Descriptions[index])

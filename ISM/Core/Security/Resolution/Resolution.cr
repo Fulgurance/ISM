@@ -14,7 +14,7 @@ module ISM::Core::Security::Resolution
     end
 
     record Implementation, name : String, guarantees : Array(Guarantee), requirements : Array(String)
-    record Decision, selected : Implementation, missing : Array(Guarantee), reason : String, attachment : String = ""
+    record Decision, selected : Implementation, missing : Array(Guarantee), reason : String, attachment : String = "", format : String = ""
 
     class Preferences
         property global = D::Equivalent
@@ -24,13 +24,29 @@ module ISM::Core::Security::Resolution
 
         getter attachments : Array(String) = D::Attachments.dup
         property automaticAttachment = true
+        getter formats : Array(String) = D::Formats.dup
+        property automaticFormat = true
+
+        def imageFormats
+            available = formats.reject { |format| format == D::Squash && !attachments.includes?(D::Loop) }
+
+            if fallback(name: D::Integrity) == D::Off
+                return formats.first(1) & available
+            end
+
+            available
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
 
         def allowed(method)
             case method
             when D::Verity
                 attachments & [D::Loop]
             when D::FsImage
-                fallback(name: D::Integrity) == D::Off ? attachments.first(1) : attachments.dup
+                compatible = imageFormats.includes?(D::Erofs) ? attachments.dup : attachments & [D::Loop]
+
+                fallback(name: D::Integrity) == D::Off ? compatible.first(1) : compatible
             else
                 [] of String
             end
@@ -71,6 +87,39 @@ module ISM::Core::Security::Resolution
             ISM::Error.propagate(failure)
         end
 
+        def changeFormat(action, value)
+            if action == D::SetFormat && value.downcase == D::Auto.downcase
+                @automaticFormat = true
+                @formats = D::Formats.dup
+                return
+            end
+
+            item = D::Formats.find { |entry| entry.downcase == value.downcase } || raise ArgumentError.new(D::InvalidFormat)
+
+            case action
+            when D::SetFormat
+                @formats = [item]
+            when D::AddFormat
+                if formats.includes?(item)
+                    return
+                end
+
+                formats << item
+            when D::RemoveFormat
+                if formats == [item]
+                    raise ArgumentError.new(D::InvalidFormat)
+                end
+
+                formats.delete(item)
+            else
+                raise ArgumentError.new(D::InvalidFormat)
+            end
+
+            @automaticFormat = false
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         def fallback(name)
             overrides.fetch(name, global)
         rescue failure
@@ -96,12 +145,24 @@ module ISM::Core::Security::Resolution
                 parts << ([D::Attachment] + attachments).join(",")
             end
 
+            unless automaticFormat
+                parts << ([D::Format] + formats).join(",")
+            end
+
             parts.join(";")
         rescue failure
             ISM::Error.propagate(failure)
         end
 
         def change(name, action, value)
+            if D::FormatActions.includes?(action)
+                unless name == D::Integrity
+                    raise ArgumentError.new(D::InvalidFormat)
+                end
+
+                return changeFormat(action: action, value: value)
+            end
+
             if D::AttachmentActions.includes?(action)
                 unless name == D::Integrity
                     raise ArgumentError.new(D::InvalidAttachment)
@@ -179,6 +240,16 @@ module ISM::Core::Security::Resolution
 
                 if extra = fields[2]?
                     rules.changeAttachment(action: D::AddAttachment, value: extra)
+                end
+
+                next
+            end
+
+            if name == D::Format && fields.size.in?(2..3)
+                rules.changeFormat(action: D::SetFormat, value: fields[1])
+
+                if extra = fields[2]?
+                    rules.changeFormat(action: D::AddFormat, value: extra)
                 end
 
                 next
@@ -328,6 +399,10 @@ module ISM::Core::Security::Resolution
         unless settings.dependencyIntegrity == D::Off
             rules = parse(data: settings.fallbackRules)
 
+            if rules.imageFormats.empty?
+                raise ArgumentError.new(D::FormatConflict)
+            end
+
             dependencyMethods(rules: rules).each do |method|
                 unless method == D::Copy
                     result[method] = rules.allowed(method: method)
@@ -353,6 +428,10 @@ module ISM::Core::Security::Resolution
             methods = name == D::Integrity ? dependencyMethods(rules: rules) : [selected] | rules.alternatives.fetch(name, [] of String)
 
             methods.each do |method|
+                if method == D::FsImage || method == D::Verity
+                    rules.imageFormats.each { |format| result << D::Builders[format] }
+                end
+
                 result.concat(implementation(name: method).requirements)
             end
         end
@@ -373,6 +452,12 @@ module ISM::Core::Security::Resolution
 
             if missing = ISM::Integrity.imageMissing(method: method)
                 return missing
+            end
+
+            formats = parse(data: settings.fallbackRules).imageFormats
+
+            if formats.all? { |format| ISM::Integrity.builderMissing(format: format) }
+                return D::MissingFormat
             end
 
             controls = [] of String

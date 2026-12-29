@@ -38,9 +38,10 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    def dependencyDecision(settings, cache : String? = nil)
+    def dependencyDecision(settings, cache : String? = nil, acl = false)
         rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
         previous = @dependencyDecision
+        format = String.new
         attachment = String.new
         explanation = String.new
 
@@ -57,7 +58,7 @@ class ISM::CommandLine
                     problem = Integrity::DependencyIntegrity.unavailable(method: method, cache: cache)
 
                     if !problem && method != Core::Security::Policy::Default::Copy && method != Core::Security::Policy::Default::FsFiles
-                        attachment, explanation = Integrity::DependencyIntegrity.attachment(method: method, rules: rules, previous: previous)
+                        attachment, format, explanation = Integrity::DependencyIntegrity.attachment(method: method, rules: rules, previous: previous, acl: acl)
 
                         if attachment.empty?
                             problem = explanation
@@ -72,10 +73,10 @@ class ISM::CommandLine
         end
 
         if decision.selected.name != Core::Security::Policy::Default::Copy && decision.selected.name != Core::Security::Policy::Default::FsFiles
-            decision = decision.copy_with(attachment: attachment, reason: [decision.reason, explanation].reject(&.empty?).join(", "))
+            decision = decision.copy_with(attachment: attachment, format: format, reason: [decision.reason, explanation].reject(&.empty?).join(", "))
         end
 
-        if previous && previous.selected.name == decision.selected.name && previous.attachment == decision.attachment
+        if previous && previous.selected.name == decision.selected.name && previous.attachment == decision.attachment && previous.format == decision.format
             return previous
         end
 
@@ -85,7 +86,7 @@ class ISM::CommandLine
             end
 
             Core::Display.heading(text: Core::Security::Policy::Default::SelectedMethod)
-            puts "    #{[decision.selected.name, decision.attachment].reject(&.empty?).join(" / ")}"
+            puts "    #{[decision.selected.name, decision.format, decision.attachment].reject(&.empty?).join(" / ")}"
 
             unless decision.reason.empty?
                 puts "    #{decision.reason}".colorize(Core::Colour::Default::Amber)
@@ -112,6 +113,7 @@ class ISM::CommandLine
             details << dependencySession.implementation
 
             unless dependencySession.attachment.empty?
+                details << dependencySession.format
                 details << dependencySession.attachment
             end
 

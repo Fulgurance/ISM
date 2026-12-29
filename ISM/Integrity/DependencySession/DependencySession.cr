@@ -3,6 +3,10 @@ class ISM::Integrity::DependencySession
     record Layer, name : String, number : Int32?, manifest : String, attachment : String
 
     property implementation = Core::Security::Policy::Default::Verity
+    property format = Core::Security::Policy::Default::Erofs
+    property copyEntries = Array(Entry).new
+    property immutableCopy = false
+    getter sealedNodes = Set(Tuple(UInt64, UInt64)).new
     property serial = 0
     property attachment = Core::Security::Policy::Default::Loop
     property preverify = true

@@ -7,6 +7,8 @@ module ISM::Integrity::DependencyIntegrity::VerifiedCopy
         yield directory, entries
         File.chmod(path: directory, permissions: 0o555)
         session.view = directory
+        session.copyEntries = entries
+        session.immutableCopy = Core::Linux::Immutable.supported?(directory: session.workspace)
     rescue failure
         ISM::Error.propagate(failure)
     end

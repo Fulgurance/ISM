@@ -21,7 +21,7 @@ module ISM::Integrity::DependencyIntegrity
     def self.tools(method)
         case method
         when Policy::Verity
-            D::ImageTools
+            D::SharedImageTools + [D::Verity, D::Mapper]
         when Policy::FsImage
             D::SharedImageTools
         when Policy::Copy, Policy::FsFiles
@@ -55,7 +55,20 @@ module ISM::Integrity::DependencyIntegrity
         ISM::Error.propagate(failure)
     end
 
-    def self.attachment(method, rules, previous)
+    def self.builder(format)
+        case format
+        when Policy::Squash
+            D::SquashBuilder
+        when Policy::Erofs
+            D::ImageBuilder
+        else
+            raise ArgumentError.new(Policy::InvalidFormat)
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.attachment(method, rules, previous, acl = false)
         choices = rules.allowed(method: method)
 
         if previous && previous.selected.name == method && choices.includes?(previous.attachment)
@@ -64,21 +77,44 @@ module ISM::Integrity::DependencyIntegrity
 
         reasons = [] of String
 
-        choices.each do |item|
-            reason = if item == Policy::Direct
-                         Core::Linux::Mount.fileSupported? ? nil : Core::Linux::Mount::Default::Unsupported
-                     else
-                         Core::Linux::LoopDevice.unavailable
-                     end
+        rules.imageFormats.each do |format|
+            squash = format == Policy::Squash
 
-            if reason
-                reasons << reason
-            else
-                return {item, reasons.join(", ")}
+            if squash && acl
+                reasons << Policy::AclReason
+                next
+            end
+
+            if missing = ISM::Integrity.builderMissing(format: format)
+                reasons << missing
+                next
+            end
+
+            unless Core::Linux::Mount.supported?(squash: squash)
+                reasons << Policy::NoKernel % format
+                next
+            end
+
+            choices.each do |item|
+                if squash && item == Policy::Direct
+                    next
+                end
+
+                reason = if item == Policy::Direct
+                             Core::Linux::Mount.fileSupported? ? nil : Core::Linux::Mount::Default::Unsupported
+                         else
+                             Core::Linux::LoopDevice.unavailable
+                         end
+
+                if reason
+                    reasons << reason
+                else
+                    return {item, format, reasons.uniq.join(", ")}
+                end
             end
         end
 
-        {"", reasons.empty? ? Policy::NoAttachment : reasons.join(", ")}
+        {"", "", reasons.empty? ? Policy::NoAttachment : reasons.uniq.join(", ")}
     rescue failure
         ISM::Error.propagate(failure)
     end

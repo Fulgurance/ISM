@@ -63,6 +63,7 @@ module ISM::Integrity
             end
 
             data = File.info?(File.join(directory, Default::ImageFile), follow_symlinks: false)
+            data ||= File.info?(path: File.join(directory, Default::PreviousImageFile), follow_symlinks: false)
             bytes = data.try(&.size) || 0_i64
             fs = name.starts_with?(Default::FsImagePrefix)
             usage = fs ? bytes + DependencyIntegrity.treeSize(bytes: bytes) : bytes

@@ -30,7 +30,11 @@ module ISM
       names = plan.keys | plan.values.flatten
 
       if plan.values.any? { |attachments| !attachments.empty? }
-        names << Core::Security::Policy::Default::ImageMount
+        formats = Core::Security::Resolution.parse(data: settings.fallbackRules).imageFormats
+
+        formats.each do |format|
+          names << (format == Core::Security::Policy::Default::Squash ? Core::Security::Policy::Default::SquashMount : Core::Security::Policy::Default::ImageMount)
+        end
       end
 
       names.flat_map do |name|
@@ -56,6 +60,13 @@ module ISM
           if method == Core::Security::Policy::Default::FsFiles
             Core::Interface.paragraph(text: Core::Security::Policy::Default::ReducedFiles)
           end
+        end
+
+        if Core::Security::Resolution.dependencyPlan(settings: settings).values.any? { |choices| !choices.empty? }
+          formats = Core::Security::Resolution.parse(data: settings.fallbackRules).imageFormats
+
+          Core::Interface.paragraph(text: ([Core::Security::Policy::Default::FormatTools] + formats).join(" → "))
+          Core::Interface.paragraph(text: Core::Security::Policy::Default::FormatInfo)
         end
 
         Core::Interface.paragraph(text: symbols.join(" "))
