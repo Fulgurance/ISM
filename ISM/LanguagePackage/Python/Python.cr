@@ -13,7 +13,7 @@ module ISM
                     raise ArgumentError.new(Default::MissingPythonGroup)
                 end
 
-                project = sourcePath
+                project = inSourceBuildPath
                 directory = workspaceFile(path: project)
                 valid = Default::ProjectFiles.any? do |name|
                     File.info?(File.join(directory, name), follow_symlinks: false).try(&.file?)

@@ -16,9 +16,10 @@ module ISM
             property integrity = ""
             property archiveDigest = ""
             property seconds = 0
-            property separateBuild = false
+            property trees = Array(String).new
+            property inventory = ""
             property generatedTools = Hash(String, String).new
-            property directories = Hash(String, String).new
+            property directories = Array(String).new
             property source = ""
             property patches = Array(PatchInformation::Applied).new
 
@@ -96,7 +97,7 @@ module ISM
                 unless previous.identity == identity && previous.pass == pass && previous.seconds >= 0
                     return Default::Invalid
                 end
-                unless InstallationCheckpoint.safe?(previous.source) && previous.directories.values.all? { |v| InstallationCheckpoint.safe?(v) }
+                unless InstallationCheckpoint.safe?(previous.source) && (previous.directories + previous.trees).all? { |v| Software::Default::EntryPattern.matches?(v) }
                     return Default::Invalid
                 end
                 if steps.empty?
@@ -128,15 +129,21 @@ module ISM
 
             def seal
                 @integrity = ""
-                @integrity = Digest::SHA512.hexdigest(toData)
+                @integrity = Integrity.workspaceSignature(message: Default::Domain + toData)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
 
             def valid?
                 recorded = @integrity
-                seal
-                recorded == @integrity
+                @integrity = ""
+
+                begin
+                    Integrity.workspaceSignature(message: Default::Domain + toData, signature: recorded)
+                    true
+                ensure
+                    @integrity = recorded
+                end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -189,9 +196,9 @@ module ISM
                 recipe = File.join(Ism.hostSettings.targetPath, Path::SoftwaresDirectory, parts[0], parts[1], parts[2], Filename::Information)
 
                 if File.file?(recipe) && File.file?(archive) && File.file?(record) && !File.symlink?(record)
-                    saved = InstallationCheckpoint.readData(record) rescue nil
+                    saved = InstallationCheckpoint.readData(record)
 
-                    if saved && saved.completed == Default::Build && saved.valid?
+                    if saved.valid? && saved.completed == Default::Build
                         return
                     end
                 end
@@ -199,6 +206,8 @@ module ISM
                 File.delete?(archive)
             rescue File::Error
                 # An unavailable cache must not block ordinary software cleanup.
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
         end

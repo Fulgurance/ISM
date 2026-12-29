@@ -3,9 +3,9 @@ module ISM
         property installerChecksums = Hash(String, String).new
 
         def restoreBuildState(state : InstallationCheckpoint)
-            @buildDirectory = state.separateBuild
+            @workingTrees = state.trees.to_set
             @generatedTools = state.generatedTools.dup
-            @buildDirectoryNames = state.directories
+            @buildEntries = state.directories.to_set
             @mainSourceDirectoryName = state.source
             @information.appliedPatches = state.patches
         rescue ismFailure

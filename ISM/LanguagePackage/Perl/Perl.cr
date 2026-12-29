@@ -4,8 +4,8 @@ module ISM
             def build
                 super
 
-                runPerlMakefileCommand(path: buildPath)
-                runMakeCommand(path: buildPath)
+                runPerlMakefileCommand(path: inSourceBuildPath)
+                runMakeCommand(path: inSourceBuildPath)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end
@@ -13,7 +13,7 @@ module ISM
             def prepareInstallation
                 super
 
-                runMakeCommand(arguments: Default::Install % Process.quote(stagedPath), path: buildPath)
+                runMakeCommand(arguments: Default::Install % Process.quote(stagedPath), path: inSourceBuildPath)
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

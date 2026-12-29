@@ -79,13 +79,22 @@ class ISM::Core::Worker
         workspace = TaskWorkspace.create
         @workspace = workspace
 
-        workspace.writeSource(text: Default::Runtime + "\n" + @recipe + "\n" + Default::Entry)
+        source = @inventory ? Default::Inventory : Default::Runtime + "\n" + @recipe + "\n" + Default::Entry
+
+        workspace.writeSource(text: source)
 
         environment = workspace.environment
         environment["HOME"] = workspace.build
         environment["CRYSTAL_CACHE_DIR"] = workspace.compilerCache
         environment["CRYSTAL_WORKERS"] = "1"
-        @compiler = Process.new(command: Default::Compiler, args: ["build", workspace.source, "--no-color", "-o", workspace.output],
+        flags = ["build", workspace.source, "--no-color", "-o", workspace.output]
+
+        if @inventory
+            flags.concat(["-Dpreview_mt", "-Dexecution_context"])
+        end
+
+
+        @compiler = Process.new(command: Default::Compiler, args: flags,
                                 env: environment, clear_env: true, error: @diagnostics, chdir: workspace.directory)
     rescue failure
         ISM::Error.propagate(failure)

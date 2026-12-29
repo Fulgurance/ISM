@@ -514,6 +514,22 @@ ism software Libreoffice-25.8.3-r2 showexcludeddependencies
 ism software Libreoffice-25.8.3-r2 restoredependency Postgresql
 ```
 
+## Private compilation workspaces
+
+Each compilation attempt starts in a fresh private directory. Use `sourcePath` for prepared inputs, `buildPath` for separate output and `stagedPath` for files awaiting installation. After preparation, build commands see the source directory read-only. Use `inSourceBuildPath` when the software writes into its sources. ISM creates the working copy on first use and preserves it through the remaining phases. For two independent builds use `inSourceBuildPath(entry: "Static")` and `inSourceBuildPath(entry: "Shared")`. No installer directory declaration is needed.
+
+```sh
+ism security show workspaceintegrity
+ism security host workspaceintegrity
+ism security host workspaceintegrity setImplementation automatic
+```
+
+ISM tries BtrfsSnapshot, Reflink and PrivateCopy in that order under the configured fallback rule. All three require a matching inventory. Snapshots share storage initially and cover a single subvolume. Reflinks share data and recreate each file. Full copies require the most initial space. Reserve space for later writes with every method. The restricted Crystal worker reads every file and the scan uses up to four hashing threads. On a GCC source tree, preparation plus verification took 2.78, 6.72 and 7.40 seconds respectively in prototype tests. Peak scanner memory was about 9 MiB excluding filesystem cache. These figures cover workspace preparation only.
+
+The host needs Bubblewrap, Crystal with execution context support and Libarchive with Zstandard (libarchive.so.13). The WorkspaceInventory implementation supplies the library on the target. The installation task keeps an independent Ed25519 identity under `/var/lib/ism-integrity/checkpoints`. Protect it against loss. Signing checks the recorded state between phases. Use process and filesystem isolation to restrict running tools.
+
+In the GENERAL section of the relevant settings file, `compilationCheckpoints` defaults to true and `retainFailedWorkspaces` defaults to false. Enable retention only for debugging. Treat retained .failed directories as untrusted, inspect them as data and remove them when done. They can occupy the entire build size. ISM never resumes a failed directory. Unexpected or altered attempts require inspection.
+
 ## Build checkpoints
 
 Imagine GCC finishes compiling, then a command fails while preparing the files for installation. Fix the problem and repeat the original command.
@@ -530,7 +546,7 @@ To force a fresh build for GCC, use the following command. Dependencies can stil
 ism software installwithoutcheckpoint Gcc
 ```
 
-Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on the target. ISM discards the snapshot before installing files into the system. It cannot resume a half-finished compilation or roll back a partial installation.
+A signed record covers the Zstandard archive digest and the inventory of the tree. ISM verifies both before resuming. Damaged records stop the installation. Review old unsigned checkpoints before starting a fresh build. Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on the target. ISM discards the snapshot before installing files into the system. It cannot resume a half-finished compilation or roll back a partial installation.
 
 ## Installation checks and security boundaries
 
@@ -630,6 +646,7 @@ ism security target
 | CompilationAnalysis | Disabled | Allow dedicated temporary policy builds with mandatory isolation and measurement. |
 | CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Enabled measurement needs a working collector. |
 | KernelDependencyVerification | Automatic | Require kernel checks or permit authorised userspace methods. Inactive when dependency integrity is disabled. |
+| WorkspaceIntegrity | Automatic | Verify signed workspace inventories between compilation phases. |
 | ElfInspection | Required | Inspect each binary in isolation. Libelf is preferred. Readelf requires a separate tools directory. |
 
 ```sh

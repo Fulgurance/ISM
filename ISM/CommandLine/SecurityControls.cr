@@ -290,6 +290,8 @@ class ISM::CommandLine
         when 16
             settings.kernelDependencyVerification = state
         when 17
+            settings.workspaceIntegrity = state
+        when 18
             unless state == Labels::Required
                 raise ArgumentError.new(Labels::Foundation)
             end
@@ -341,7 +343,8 @@ class ISM::CommandLine
             when 14 then settings.compilationAnalysis = value
             when 15 then settings.dependencyPreverification = value
             when 16 then settings.kernelDependencyVerification = value
-            when 17
+            when 17 then settings.workspaceIntegrity = value
+            when 18
                 unless value == Labels::Required
                     raise ArgumentError.new(Labels::Foundation)
                 end
@@ -449,6 +452,7 @@ class ISM::CommandLine
             after.compilationMeasurement = selection.compilationMeasurement
             after.compilationAnalysis = selection.compilationAnalysis
             after.dependencyPreverification = selection.dependencyPreverification
+            after.workspaceIntegrity = selection.workspaceIntegrity
             after.kernelDependencyVerification = selection.kernelDependencyVerification
         else
             changeProtection(settings: after, action: option.longText)

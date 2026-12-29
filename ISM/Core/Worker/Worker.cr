@@ -1,6 +1,6 @@
 class ISM::Core::Worker
 
-    alias Message = Tuple(String, Bool, Hash(String, String), Array(String))
+    alias Message = Tuple(String, Array(String))
     getter key : String
     @workspace : TaskWorkspace?
     @compiler : Process?
@@ -22,9 +22,10 @@ class ISM::Core::Worker
         ISM::Error.propagate(failure)
     end
 
-    def initialize(@recipe : String, compiler : String, permissions : String)
+    def initialize(@recipe : String, compiler : String, permissions : String, @inventory = false)
         @permissions = Hash(String, Array(String)).from_json(permissions)
-        @key = Digest::SHA512.hexdigest({compiler, Crystal::VERSION, Default::Runtime, @recipe, Default::Entry}.to_json)
+
+        @key = Digest::SHA512.hexdigest({compiler, Crystal::VERSION, Default::Runtime, @recipe, Default::Entry, @inventory, @inventory ? Default::Inventory : ""}.to_json)
     end
 
     private def kind(value : String)
@@ -35,27 +36,7 @@ class ISM::Core::Worker
         ISM::Error.propagate(failure)
     end
 
-    private def accept(target : Software, separate : Bool, directories : Hash(String, String))
-        unless directories.size.in?(1..Default::MaxDirectories) && directories.has_key?(Software::Default::MainBuildDirectoryEntry)
-            raise ArgumentError.new(Default::Invalid)
-        end
-
-        directories.each do |label, path|
-            unless label.bytesize <= Default::MaxPath && path.bytesize <= Default::MaxPath &&
-                   Software::LocalTools.safeRelative(path: label) && Software::LocalTools.safeRelative(path: path.rchop('/'))
-                raise ArgumentError.new(Default::Invalid)
-            end
-        end
-
-        target.buildDirectory = separate
-        target.buildDirectoryNames = directories
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     private def serve(target : Software, phase : String, input : IO, output : IO)
-        output.puts({target.buildDirectory, target.buildDirectoryNames}.to_json)
-        output.flush
         called = false
 
         loop do
@@ -65,9 +46,7 @@ class ISM::Core::Worker
                 raise IO::Error.new(Default::Failed % phase)
             end
 
-            operation, separate, directories, values = Message.from_json(request)
-
-            accept(target: target, separate: separate, directories: directories)
+            operation, values = Message.from_json(request)
 
             if operation == Default::Finish
                 output.puts(nil.to_json)

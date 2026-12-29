@@ -1,11 +1,11 @@
 module ISM::Core::Worker::Default
 
+    Inventory = {{ read_file("#{__DIR__}/../Inventory/Inventory.cr") }}
     Runtime = {{ read_file("#{__DIR__}/../Runtime/Runtime.cr") }}
     Entry = <<-'CODE'
 
         phase = ARGV.first
-        state = ISM::Software::State.from_json(STDIN.read_line)
-        installer = Target.new(state: state)
+        installer = Target.new
 
         case phase
         when "prepare"
@@ -43,6 +43,7 @@ module ISM::Core::Worker::Default
     Launch = %w(--unshare-all --new-session --die-with-parent --cap-drop ALL --clearenv --dev /dev --proc /proc --tmpfs /tmp --dir /workspace --chdir /workspace --perms 0555 --ro-bind-data)
     Aliases = {"currentArchitecture" => "architecture", "dirEntries" => "dirEach"}
     Probe = %w(--unshare-all --new-session --die-with-parent --cap-drop ALL --ro-bind / / -- /usr/bin/true)
+    InventoryLaunch = Launch.reject { |argument| argument == "--chdir" || argument == "/workspace" || argument == "--dir" }
     Program = "/worker"
     MaxMessage = 1048576
     MaxDirectories = 64

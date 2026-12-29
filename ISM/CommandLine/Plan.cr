@@ -23,7 +23,7 @@ module ISM
     private def securityKernelRequirements(settings)
       plan = Core::Security::Resolution.dependencyPlan(settings: settings)
 
-      names = plan.keys | plan.values.flatten
+      names = plan.keys | plan.values.flatten | [Core::Security::Policy::Default::WorkspaceProvider]
       policy = Core::Security::Policy::Default::Methods[Core::Security::Policy::Default::ElfInspection]
       providers = policy.flat_map { |method| Core::Security::Resolution.implementation(name: method).requirements }
       names |= providers & Core::Security::Resolution.requirements(settings: settings)

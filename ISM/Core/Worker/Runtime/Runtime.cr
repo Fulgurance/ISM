@@ -15,16 +15,8 @@ module ISM
 
     class Software
 
-        alias State = Tuple(Bool, Hash(String, String))
-        @buildDirectory : Bool
-        @buildDirectoryNames : Hash(String, String)
-
-        def initialize(state : State)
-            @buildDirectory, @buildDirectoryNames = state
-        end
-
         private def exchange(operation : String, values : Array(String))
-            STDOUT.puts({operation, @buildDirectory, @buildDirectoryNames, values}.to_json)
+            STDOUT.puts({operation, values}.to_json)
             STDOUT.flush
             STDIN.read_line
         rescue failure
@@ -916,6 +908,12 @@ module ISM
 
         def buildPath(entry = "MainBuild")
             String.from_json(exchange(operation: "buildPath", values: [entry.to_json]))
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def inSourceBuildPath(entry = "MainBuild")
+            String.from_json(exchange(operation: "inSourceBuildPath", values: [entry.to_json]))
         rescue failure
             ISM::Error.propagate(failure)
         end

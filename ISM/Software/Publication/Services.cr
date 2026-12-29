@@ -138,7 +138,7 @@ module ISM
 
                 unless definition == "Staged"
                     location, _, file = definition.partition('/')
-                    source = File.join(location == "Work" ? workspacePath : buildPath, file)
+                    source = File.join(location == "Work" ? workspacePath : activeBuildPath, file)
                     physical = workspaceFile(path: source)
 
                     unless File.info(physical, follow_symlinks: false).file?

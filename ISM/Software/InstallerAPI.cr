@@ -171,7 +171,7 @@ module ISM
             base = case type
                    when Default::Work then workspacePath
                    when Default::Source then sourcePath
-                   when Default::Build then buildPath
+                   when Default::Build then activeBuildPath
                    when Default::Staged then stagedPath
                    else raise ArgumentError.new(Default::Refused)
                    end
@@ -562,7 +562,7 @@ module ISM
                     raise ArgumentError.new(Default::Refused)
                 end
             when Default::QmakeAPI
-                unless Default::Projects.includes?(values)
+                unless values.last? == sourcePath && Default::Projects.includes?(values[0...-1])
                     raise ArgumentError.new(Default::Refused)
                 end
             when Default::MesonAPI
@@ -671,8 +671,8 @@ module ISM
 
             identifier = tool || api.lchop("run").rchop("Command")
 
-            if !tool && @buildDirectory
-                entry = @buildDirectoryNames.keys.find { |key| key != Default::MainBuildDirectoryEntry && buildPath(entry: key) == path }
+            if !tool
+                entry = @buildEntries.find { |key| key != Default::MainBuildDirectoryEntry && buildPath(entry: key) == path }
 
                 if entry
                     identifier += "-#{entry}"

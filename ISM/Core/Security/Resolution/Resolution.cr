@@ -13,6 +13,7 @@ module ISM::Core::Security::Resolution
         CommandCounts
         ArgumentCounts
         IsolatedInspection
+        IndependentTree
     end
 
     record Implementation, name : String, guarantees : Array(Guarantee), requirements : Array(String)
@@ -316,6 +317,8 @@ module ISM::Core::Security::Resolution
 
     def self.implementation(name)
         guarantees = case name
+                     when D::Snapshot, D::Clone, D::PrivateTree
+                         [Guarantee::IndependentTree]
                      when D::NativeElf, D::ExternalElf
                          [Guarantee::IsolatedInspection]
                      when D::Bpf, D::Trace
@@ -441,7 +444,7 @@ module ISM::Core::Security::Resolution
 
     def self.requirements(settings)
         rules = parse(data: settings.fallbackRules)
-        result = [] of String
+        result = [D::WorkspaceProvider]
 
         {D::ElfInspection => D::Required, D::Integrity => settings.dependencyIntegrity, D::Measurement => settings.compilationMeasurement}.each do |name, state|
             if state == D::Off
@@ -467,6 +470,8 @@ module ISM::Core::Security::Resolution
 
     def self.unavailable(method, settings) : String?
         case method
+        when D::Snapshot, D::Clone, D::PrivateTree
+            return nil
         when D::NativeElf, D::ExternalElf
             return ISM::Core::Elf::Inspection.missing(method: method)
         when D::Verity, D::FsImage

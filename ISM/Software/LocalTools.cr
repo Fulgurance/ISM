@@ -20,6 +20,8 @@ module ISM
                              entry[LocalTools::Default::PassField].split.includes?(@information.getEnabledPass))
                     end
 
+                    verifyHandoff
+
                     generated.each do |entry|
                         physical = workspaceFile(path: toolLocation(entry))
 
@@ -29,6 +31,8 @@ module ISM
                     end
 
                     Ism.withBuildCommands(owner: self) { yield }
+
+                    recordHandoff
 
                     generated.each do |entry|
                         physical = workspaceFile(path: toolLocation(entry))
@@ -42,6 +46,17 @@ module ISM
                 else
                     yield
                 end
+            rescue failure
+                if Ism.buildSettings.retainFailedWorkspaces && @ownedAttempt && !@preserveEvidence
+                    retained = hostWorkspacePath + Default::Retained
+                    File.rename(old_filename: hostWorkspacePath, new_filename: retained)
+                    File.delete?(hostWorkspacePath + Default::Sidecar)
+                    STDERR.puts(Default::RetainedMessage % retained)
+                else
+                    removeAttempt
+                end
+
+                ISM::Error.propagate(failure)
             ensure
                 @toolPhase = previous
             end
@@ -98,6 +113,7 @@ module ISM
                         when "targetPath"           then targetPath
                         when "toolsPath"          then toolsPath
                         when "buildPath"          then buildPath
+                        when "workspacePath"      then workspacePath
                         when "stagedPath"         then stagedPath
                         when "buildJobs"          then buildJobs
                         when "targetTriplet" then targetTriplet
@@ -127,10 +143,10 @@ module ISM
             relative = tool[LocalTools::Default::PathField]
 
             if tool[LocalTools::Default::Location] == LocalTools::Default::Build
-                relative = File.join(@buildDirectoryNames[Default::MainBuildDirectoryEntry], relative)
+                return File.join(buildPath, relative)
             end
 
-            return File.join(sourcePath, relative)
+            return File.join(activeSourcePath, relative)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -143,7 +159,7 @@ module ISM
                          tool[LocalTools::Default::Kind] == LocalTools::Default::ShellScript || File::Info.executable?(physical)
 
             if name == LocalTools::Default::Guess || !File.file?(physical) || !executable ||
-               !File.realpath(physical).starts_with?(File.realpath(hostSourcePath) + Default::Separator)
+               !File.realpath(physical).starts_with?(File.realpath(workspaceFile(path: tool[LocalTools::Default::Location] == LocalTools::Default::Build ? buildPath : activeSourcePath)) + Default::Separator)
                 raise ArgumentError.new(LocalTools::Default::Rejected % name)
             end
 

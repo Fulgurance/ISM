@@ -29,14 +29,13 @@ module ISM
         property measurementRecipe = String.new
         property information : Software::Information
         property mainSourceDirectoryName : String
-        property buildDirectory : Bool
-        property buildDirectoryNames : Hash(String,String)
+        getter workingTrees = Set(String).new
+        getter buildEntries = Set(String).new
+        @attempt = Random::Secure.hex(16)
 
         def initialize(informationPath : String)
             @information = Software::Information.loadConfiguration(informationPath)
             @mainSourceDirectoryName = Default::SourcesDirectoryName
-            @buildDirectory = false
-            @buildDirectoryNames = { Default::MainBuildDirectoryEntry => "mainBuild" }
         end
 
         #Special function to improve performance (Internal use only)
@@ -78,7 +77,7 @@ module ISM
                 return File.join(root, "work")
             end
 
-            return "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
+            return "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}/#{@attempt}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -92,7 +91,7 @@ module ISM
 
         #Special function to improve performance (Internal use only)
         def hostBuildPath(entry = Default::MainBuildDirectoryEntry) : String
-            return "#{hostSourcePath}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+            File.join(hostWorkspacePath, Default::BuildRoot, entry)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -113,7 +112,7 @@ module ISM
                 return File.join(root, "work")
             end
 
-            return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}" : "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}"
+            return Ism.targetSystemInformation.handleChroot ? "/#{ISM::Path::SourcesDirectory}#{@information.port}/#{@information.name}/#{@information.version}/#{@attempt}" : "#{Ism.hostSettings.sourcesPath}#{@information.port}/#{@information.name}/#{@information.version}/#{@attempt}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -125,7 +124,7 @@ module ISM
         end
 
         def buildPath(entry = Default::MainBuildDirectoryEntry) : String
-            return "#{sourcePath}/#{@buildDirectory ? @buildDirectoryNames[entry] : ""}"
+            workspaceEntry(entry: entry, copy: false)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -393,7 +392,12 @@ module ISM
         end
 
         private def unpackDirectory(file, destination, expected = nil)
-            temporary = File.join(hostWorkspacePath, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
+            if expected && !@analysisRoot
+                @snapshotSource = Trees.subvolume(path: destination, request: Trees::Default::Create)
+            end
+
+            parent = expected && @snapshotSource ? destination : hostWorkspacePath
+            temporary = File.join(parent, "#{Default::InstallationFilePrefix}#{Random::Secure.hex(16)}")
 
             Dir.mkdir(temporary, 0o700)
 
@@ -408,11 +412,11 @@ module ISM
 
                 extracted = File.join(temporary, children.first)
 
-                unless File.info(extracted, follow_symlinks: false).directory? && !File.info?(destination, follow_symlinks: false)
+                unless File.info(extracted, follow_symlinks: false).directory? && ((expected && @snapshotSource) || !File.info?(destination, follow_symlinks: false))
                     raise IO::Error.new(Default::MissingAdditionDirectory % file)
                 end
 
-                File.rename(extracted, destination)
+                placeSources(extracted: extracted, destination: destination, main: !expected.nil?)
             ensure
                 FileUtils.rm_rf(temporary)
             end
@@ -475,13 +479,6 @@ module ISM
 
         def prepare
             ISM::Core::Notification.prepare(@information)
-
-            #Generate all build directories
-            @buildDirectoryNames.keys.each do |key|
-                if !Dir.exists?(hostBuildPath(key))
-                    makeDirectoryNoChroot(hostBuildPath(key))
-                end
-            end
 
             rescue exception
                 ISM::Error.report(exception, information.colouredFullVersionName)
@@ -1038,7 +1035,7 @@ module ISM
                 raise ArgumentError.new(LocalTools::Default::Invalid)
             end
 
-            path = buildPath
+            path = inSourceBuildPath
             inputFile = workspaceFile(path: File.join(path, source))
             outputFile = workspaceFile(path: File.join(path, output))
 
@@ -2137,23 +2134,20 @@ module ISM
             cleanCrossToolchain
 
             unless @analysisRoot
-                cleanWorkDirectoryPath
+                removeAttempt
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
         def cleanWorkDirectoryPath
-            Core::Security.runAsSuperUser {
-                if Dir.exists?(hostWorkspacePath)
-                    deleteDirectoryNoChroot(hostWorkspacePath)
-                end
-            }
+            if File.info?(hostWorkspacePath, follow_symlinks: false)
+                raise IO::Error.new(Default::Refused)
+            end
 
-            makeDirectoryNoChroot(hostWorkspacePath)
-
-            rescue exception
-                ISM::Error.report(exception, information.colouredFullVersionName)
+            createAttempt
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         def option(name : String) : Bool

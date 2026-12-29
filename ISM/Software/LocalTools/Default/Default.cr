@@ -31,7 +31,7 @@ module ISM
                 UnexpectedTool = "Generated tool missing, already present or changed after its build phase"
                 ArgumentDenied = "Unauthorised arguments for %s during %s"
                 Placeholder = /\$\{(\w+)\}/
-                Variables = %w(version versionName versionFamily majorVersion systemName targetPath toolsPath buildPath stagedPath buildJobs targetTriplet python triplet multilibList glibcVersion)
+                Variables = %w(version versionName versionFamily majorVersion systemName targetPath toolsPath buildPath workspacePath stagedPath buildJobs targetTriplet python triplet multilibList glibcVersion)
                 TripletToken = "${triplet}"
                 Marker = "__ISM_CHOICE_%d__"
                 ChoiceIndex = /__ISM_CHOICE_([0-9]+)__/

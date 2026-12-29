@@ -283,6 +283,12 @@ class ISM::CommandLine
             arguments.concat(["--bind", root, "/"])
         end
 
+        if owner.protectSources? && Dir.exists?(owner.hostSourcePath)
+            destination = separate ? remapWorkspace(value: owner.sourcePath, owner: owner) : owner.sourcePath
+
+            arguments.concat(["--ro-bind", owner.hostSourcePath, destination])
+        end
+
         if processes
             arguments.concat(Tools::Processes)
         elsif separate

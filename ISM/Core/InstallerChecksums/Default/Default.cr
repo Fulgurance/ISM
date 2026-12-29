@@ -3,7 +3,7 @@ module ISM
         module InstallerChecksums
             module Default
                 Late = Software::InstallationCheckpoint::Default::LateSteps
-                State = %w(@information @buildDirectory @buildDirectoryNames @mainSourceDirectoryName)
+                State = %w(@information @mainSourceDirectoryName)
                 Unsafe = Late + %w(allowFileReplacement declareDefaultSymlink allowInstalledSymlinkReplacement)
             end
         end

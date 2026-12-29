@@ -30,7 +30,7 @@ module ISM
             CmakeAPI = "runCmakeCommand"
             FrozenBuild = %w(build --release --frozen)
             Regenerate = [%w(-fiv), %w(-fi), %w(-f -i)]
-            Projects = [%w(..), %w(PREFIX=/usr LIBDIR=/usr/lib ..)]
+            Projects = [Array(String).new, %w(PREFIX=/usr LIBDIR=/usr/lib)]
             SetupAction = "setup"
             InstallAction = "install"
             MesonActions = [%w(compile), %w(install)]

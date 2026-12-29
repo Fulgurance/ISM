@@ -3,7 +3,8 @@ module ISM
         class InstallationCheckpoint
             module Default
                 Record = "Checkpoint.inf"
-                Archive = "Build.tar"
+                Archive = "Build.tar.zst"
+                Domain = "ISM/checkpoint/v1:"
                 LateSteps = %w(prepareInstallation recordInstallationInformation publish recordNeededKernelOptions)
                 Final = "Final"
                 Build = "build"
@@ -24,9 +25,7 @@ module ISM
                 Reason = "Reason: "
                 LowSpace = "Insufficient free space for a build checkpoint. Continuing installation."
                 Method = "The %s function has changed"
-                Du = "/usr/bin/du"
                 ReserveKiB = 262144_i64
-                Tar = "/usr/bin/tar"
                 Safe = /\A[A-Za-z0-9_+.-]+\z/
                 Variables = %w(PATH CC CXX AR AS LD NM RANLIB STRIP CFLAGS CXXFLAGS CPPFLAGS LDFLAGS MAKEFLAGS PKG_CONFIG_PATH CMAKE_PREFIX_PATH LANG LC_ALL SOURCE_DATE_EPOCH)
             end

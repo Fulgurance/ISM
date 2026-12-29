@@ -4,19 +4,19 @@ module ISM
             def prepareInstallation
                 super
 
-                source = File.join(sourcePath, Default::Source)
-                backend = File.join(sourcePath, Default::Backend)
+                source = File.join(inSourceBuildPath, Default::Source)
+                backend = File.join(inSourceBuildPath, Default::Backend)
                 prefix = Python::Default::PythonOptionPrefix
                 series = activeOptionNames.select(&.starts_with?(prefix))
 
                 if series.empty? || !File.file?(workspaceFile(path: File.join(source, Default::Module))) ||
                    !File.file?(workspaceFile(path: File.join(backend, Default::BuildBackend)))
-                    raise ArgumentError.new(Python::Default::MissingSource % sourcePath)
+                    raise ArgumentError.new(Python::Default::MissingSource % inSourceBuildPath)
                 end
 
                 environment = Python::Default::PipEnvironment.dup
                 environment[Default::SearchPath] = [source, backend].join(Default::PathSeparator)
-                arguments = Default::Arguments + [stagedPath, sourcePath]
+                arguments = Default::Arguments + [stagedPath, inSourceBuildPath]
 
                 series.each do |option|
                     version = option.lchop(prefix)

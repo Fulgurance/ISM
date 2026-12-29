@@ -27,12 +27,15 @@ module ISM
             property compilationAnalysis : String
             property dependencyPreverification : String
             property kernelDependencyVerification : String
+            property workspaceIntegrity : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
             getter    autoDeployServices : Bool
             getter    buildJobs : String
             getter    buildOptions : String
+            getter    compilationCheckpoints : Bool
+            getter    retainFailedWorkspaces : Bool
 
             #Host related parameters
             getter    architecture : String
@@ -91,12 +94,15 @@ module ISM
                             @compilationAnalysis = Controls::Off,
                             @dependencyPreverification = Controls::Required,
                             @kernelDependencyVerification = Controls::Auto,
+                            @workspaceIntegrity = Controls::Auto,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
                             @autoDeployServices = Default::AutoDeployServices,
                             @buildJobs = Default::BuildJobs,
                             @buildOptions = Default::BuildOptions,
+                            @compilationCheckpoints = true,
+                            @retainFailedWorkspaces = false,
 
                             #Host related parameters
                             @architecture = Default::Architecture,
@@ -243,12 +249,15 @@ module ISM
                                         compilationAnalysis : String,
                                         dependencyPreverification : String,
                                         kernelDependencyVerification : String,
+                                        workspaceIntegrity : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
                                         autoDeployServices : Bool,
                                         buildJobs : String,
                                         buildOptions : String,
+                                        compilationCheckpoints : Bool,
+                                        retainFailedWorkspaces : Bool,
 
                                         #Host related parameters
                                         architecture : String,
@@ -294,12 +303,15 @@ module ISM
                             compilationAnalysis: compilationAnalysis,
                             dependencyPreverification: dependencyPreverification,
                             kernelDependencyVerification: kernelDependencyVerification,
+                            workspaceIntegrity: workspaceIntegrity,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
                             autoDeployServices: autoDeployServices,
                             buildJobs: buildJobs,
                             buildOptions: buildOptions,
+                            compilationCheckpoints: compilationCheckpoints,
+                            retainFailedWorkspaces: retainFailedWorkspaces,
 
                             #Host related parameters
                             architecture: architecture,
@@ -370,12 +382,15 @@ module ISM
                                                 @compilationAnalysis,
                                                 @dependencyPreverification,
                                                 @kernelDependencyVerification,
+                                                @workspaceIntegrity,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
                                                 @autoDeployServices,
                                                 @buildJobs,
                                                 @buildOptions,
+                                                @compilationCheckpoints,
+                                                @retainFailedWorkspaces,
 
                                                 #Host related parameters
                                                 @architecture,
@@ -424,12 +439,15 @@ module ISM
                                             compilationAnalysis = targetConfiguration.compilationAnalysis,
                                             dependencyPreverification = targetConfiguration.dependencyPreverification,
                                             kernelDependencyVerification = targetConfiguration.kernelDependencyVerification,
+                                            workspaceIntegrity = targetConfiguration.workspaceIntegrity,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
                                             autoDeployServices = targetConfiguration.autoDeployServices,
                                             buildJobs = targetConfiguration.buildJobs,
                                             buildOptions = targetConfiguration.buildOptions,
+                                            compilationCheckpoints = targetConfiguration.compilationCheckpoints,
+                                            retainFailedWorkspaces = targetConfiguration.retainFailedWorkspaces,
                                             architecture = targetConfiguration.architecture,
                                             vendor = targetConfiguration.vendor,
                                             operatingSystem = targetConfiguration.operatingSystem,
@@ -474,12 +492,15 @@ module ISM
                                                 compilationAnalysis,
                                                 dependencyPreverification,
                                                 kernelDependencyVerification,
+                                                workspaceIntegrity,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,
                                                 autoDeployServices,
                                                 buildJobs,
                                                 buildOptions,
+                                                compilationCheckpoints,
+                                                retainFailedWorkspaces,
                                                 architecture,
                                                 vendor,
                                                 operatingSystem,

@@ -43,14 +43,14 @@ module ISM
                 end
 
                 def resume(force : Bool) : Bool
-                    if force
+                    if force || !Ism.buildSettings.compilationCheckpoints
                         if File.exists?(record)
                             Core::Notification.runningProcess(Default::Discard)
                         end
                         discard
                         return false
                     end
-                    unless File.exists?(record)
+                    unless File.info?(record, follow_symlinks: false)
                         if File.exists?(archive)
                             discard
                         end
@@ -65,8 +65,9 @@ module ISM
                     unless previous.valid?
                         return reject(Default::Invalid)
                     end
-                    if reason = InstallationCheckpoint.snapshot(@target, @api).incompatible(previous)
-                        return reject(reason)
+
+                    if previous.completed != Default::Build && previous.archiveDigest.empty?
+                        return reject(Default::Changed)
                     end
 
                     unless File.file?(archive) && !File.symlink?(archive)
@@ -76,23 +77,33 @@ module ISM
                         unless Digest::SHA512.new.update(input).hexfinal == previous.archiveDigest
                             return reject(Default::Invalid)
                         end
+                        if reason = InstallationCheckpoint.snapshot(@target, @api).incompatible(previous)
+                            return reject(reason)
+                        end
+
                         input.rewind
                         @target.cleanWorkDirectoryPath
-                        unless Ism.hostTool(executable: Default::Tar,
-                            arguments: ["-xf", "-", "--no-same-owner"], path: @target.hostWorkspacePath,
-                            input: input, quiet: true).success?
-                            return reject(Default::Invalid)
-                        end
+                        Core::Worker.inventory(path: @target.hostWorkspacePath, operation: "restore", input: input)
                     end
+
+                    unless previous.inventory == @target.workspaceInventory
+                        raise IO::Error.new(Default::Invalid)
+                    end
+
                     @target.restoreBuildState(state: previous)
+                    @target.recordHandoff
                     @duration = previous.seconds.seconds
                     Core::Notification.resumingBuild(@duration)
                     true
-                rescue
-                    reject(Default::Invalid)
+                rescue failure
+                    ISM::Error.propagate(failure)
                 end
 
                 private def reject(reason : String)
+                    if reason == Default::Invalid
+                        raise IO::Error.new(reason)
+                    end
+
                     discard
                     Core::Notification.checkpointWarning(Default::Unavailable, reason)
                     false
@@ -101,7 +112,7 @@ module ISM
                 end
 
                 def start
-                    if @target.installerChecksums.empty?
+                    if !Ism.buildSettings.compilationCheckpoints || @target.installerChecksums.empty?
                         return
                     end
                     Dir.mkdir_p(@directory, 0o700)
@@ -127,13 +138,8 @@ module ISM
                 end
 
                 # Leave room for staging on the same volume. Skip caching when the estimate is unavailable.
-                private def spaceAvailable(work : String)
-                    used = IO::Memory.new
-
-                    unless Ism.hostTool(executable: Default::Du, arguments: ["-sk", "--apparent-size", "."],
-                        path: work, input: IO::Memory.new, capture: used, quiet: true).success?
-                        return false
-                    end
+                private def spaceAvailable(inventory : String)
+                    used = inventory.split.last.to_i64
 
                     capacity = begin
                         Core::Linux::Filesystem.capacity(path: @directory)
@@ -143,7 +149,7 @@ module ISM
 
                     available = capacity.available // Core::Linux::Default::BytesPerKiB
 
-                    available > used.to_s.split.first.to_i64 * 2 + Default::ReserveKiB
+                    available > (used // Core::Linux::Default::BytesPerKiB) * 2 + Default::ReserveKiB
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
@@ -161,28 +167,36 @@ module ISM
 
                     state.patches = @target.information.appliedPatches
                     state.generatedTools = @target.generatedTools.dup
-                    state.directories = @target.buildDirectoryNames
-                    state.separateBuild = @target.buildDirectory
+                    state.directories = @target.buildEntries.to_a
+                    state.trees = @target.workingTrees.to_a
                     state.source = @target.mainSourceDirectoryName
                     state.seconds = duration.total_seconds.to_i
                     work = @target.hostWorkspacePath
 
                     unless Dir.exists?(work) && !File.symlink?(work)
-                        return failed
+                        raise IO::Error.new(Default::Invalid)
                     end
-                    unless spaceAvailable(work)
+
+                    @target.verifyHandoff
+                    state.inventory = @target.workspaceInventory
+
+                    unless spaceAvailable(inventory: state.inventory)
                         discard
                         return Core::Notification.checkpointWarning(Default::LowSpace)
                     end
-                    unless Ism.hostTool(executable: Default::Tar, arguments: ["-cf", archive, "--sparse", "."],
-                        path: work, input: IO::Memory.new, quiet: true).success?
-                        return failed
+
+                    File.tempfile(prefix: ".build-", suffix: nil, dir: @directory) do |destination|
+                        Core::Worker.inventory(path: work, operation: "save", output: destination)
+                        destination.flush
+                        destination.fsync
+                        destination.close
+                        File.rename(old_filename: destination.path, new_filename: archive)
                     end
 
                     state.archiveDigest = InstallationCheckpoint.digest(archive)
                     advance(Default::Build, Default::Prepare)
-                rescue
-                    failed
+                rescue failure
+                    ISM::Error.propagate(failure)
                 end
 
                 private def failed

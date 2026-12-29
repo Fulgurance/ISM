@@ -30,7 +30,16 @@ module ISM
             MainBuildDirectoryEntry = "MainBuild"
             ArchiveExtensionName = ".tar.xz"
             SourcesArchiveName = "#{SourcesArchiveBaseName}#{ArchiveExtensionName}"
-            SourcesDirectoryName = "Sources/"
+            SourcesDirectoryName = "Sources"
+            Retained = ".failed"
+            RetainedMessage = "Private debugging files retained at %s"
+            Sidecar = ".inventory"
+            Handoff = "ISM/workspace/v1"
+            Attempt = /\A[0-9a-f]{32}\z/
+            UnknownWork = "Unrecognised or altered compilation workspace. Inspect %s before retrying."
+            BuildRoot = "Build"
+            WorkingRoot = "InSource"
+            EntryPattern = /\A[A-Za-z][A-Za-z0-9_+-]{0,63}\z/
 
         end
     end

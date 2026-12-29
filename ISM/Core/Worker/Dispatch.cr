@@ -321,6 +321,8 @@ class ISM::Core::Worker
             target.sourcePath.to_json
         when "buildPath"
             target.buildPath(entry: String.from_json(values[0])).to_json
+        when "inSourceBuildPath"
+            target.inSourceBuildPath(entry: String.from_json(values[0])).to_json
         when "stagingPath"
             target.stagingPath.to_json
         when "architecture"
