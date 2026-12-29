@@ -83,7 +83,7 @@ module ISM::Integrity
     end
 
     # Never open a substituted device. Reopen the pinned regular inode through procfs.
-    def self.capture(logical : String, path : String, output : IO? = nil, links : Hash(String, String)? = nil)
+    def self.capture(logical : String, path : String, output : IO? = nil, links : Hash(String, String)? = nil, binaries : Array(String)? = nil)
         absolute = File.expand_path(path)
 
         started = false
@@ -115,7 +115,11 @@ module ISM::Integrity
                     digest = Digest::SHA512.new
 
                     File.open(filename: pinned) do |input|
-                        if output
+                        if binaries && Core::LibraryDependencies.headerIdentity(input: input)
+                            inspection = Core::Elf::Inspection.verified(input: input, digest: digest)
+
+                            binaries << {path: logical, architecture: inspection[:architecture], method: inspection[:method], security: inspection[:security]}.to_json
+                        elsif output
                             buffer = Bytes.new(Default::AttributesLimit)
 
                             while (count = input.read(buffer)) > 0

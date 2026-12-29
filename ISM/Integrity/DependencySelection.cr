@@ -14,36 +14,22 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    # Inspect only authenticated copies. Supply short relative names to the ELF reader.
-    private def self.runtimeNames(entries, workspace)
+    # Send only authenticated inputs to isolated inspectors.
+    private def self.runtimeNames(entries)
         targets = Set(String).new
-        objects = Array(String).new
 
-        entries.each_with_index do |entry, index|
+        entries.each do |entry|
             if entry.kind == File::Type::Symlink.to_s
                 if Default::SharedObject.matches?(entry.path)
                     targets << File.basename(dependencyLink(entry: entry))
                 end
             elsif entry.kind == File::Type::File.to_s && (entry.mode.to_i(8) & 0o111 != 0 || Default::SharedObject.matches?(entry.path))
                 withVerifiedFile(entry: entry) do |io|
-                    header = Bytes.new(Core::LibraryDependencies::Default::ElfMagic.size)
-
-                    if io.read_fully?(header) && header == Core::LibraryDependencies::Default::ElfMagic
-                        name = index.to_s
-
-                        io.rewind
-                        File.open(filename: File.join(workspace, name), mode: "w") { |output| IO.copy(src: io, dst: output) }
-                        objects << name
+                    if Core::LibraryDependencies.headerIdentity(input: io)
+                        targets.concat(Core::Elf::Inspection.verified(input: io)[:needed])
                     end
                 end
             end
-        end
-
-        objects.each_slice(64) do |batch|
-            details = imageCommand(tool: Default::ElfReader, arguments: ["-dW"] + batch, directory: workspace)
-
-            details.scan(Default::ImageNeeded) { |match| targets << match[1] }
-            batch.each { |name| File.delete(path: File.join(workspace, name)) }
         end
 
         targets
@@ -52,7 +38,7 @@ module ISM::Integrity
     end
 
     # Recompute the runtime closure on each invocation, even with warm mappings.
-    private def self.selections(consumer, direct, indirect, workspace)
+    private def self.selections(consumer, direct, indirect)
         selected = Array(DependencySelection).new
         needed = Set(String).new
         seen = Set(String).new
@@ -78,7 +64,7 @@ module ISM::Integrity
                 unless indirect.empty?
                     fresh = entries.select { |entry| seen.add?({provider.fullVersionName, entry.path}.to_json) }
 
-                    needed.concat(runtimeNames(entries: fresh, workspace: workspace))
+                    needed.concat(runtimeNames(entries: fresh))
                 end
 
                 binding = {Default::ImagePolicyVersion, architecture, evidence.package, evidence.generation,

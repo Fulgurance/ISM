@@ -222,7 +222,7 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.observed(targetPath, entry, links = nil, output = nil)
+    private def self.observed(targetPath, entry, links = nil, output = nil, binaries = nil)
         logical = entry.path
         path = File.join(targetPath, logical.lchop('/'))
 
@@ -241,7 +241,7 @@ module ISM::Integrity
             raise IO::Error.new(Default::Unsafe % logical)
         end
 
-        result = capture(logical: logical, path: actual, links: links, output: output)
+        result = capture(logical: logical, path: actual, links: links, output: output, binaries: binaries)
 
         unless File.realpath(File.dirname(path)) == resolved
             raise IO::Error.new(Default::Changed % logical)

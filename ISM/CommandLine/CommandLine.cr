@@ -1036,11 +1036,8 @@ module ISM
                 return
             end
 
-            loader = @libraryProviders.loader(root: root, required: false)
-
-            if loader && Core::LibraryDependencies.resolveTargetFile(root: root, path: Core::LibraryProviders::Default::CacheLocation)
-                output = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
-                @libraryProviders.readDirectories(cache: output)
+            if path = Core::LibraryDependencies.resolveTargetFile(root: root, path: Core::LibraryProviders::Default::CacheLocation)
+                @libraryProviders.readDirectories(cache: Core::Elf::Inspection.loader(path: path))
             end
 
             @libraryDirectoriesLoaded = true
@@ -1081,7 +1078,9 @@ module ISM
                 return
             end
 
-            cache = runLoaderCommand(command: loader + Core::LibraryProviders::Default::InspectArguments)
+            path = Core::LibraryDependencies.resolveTargetFile(root: root, path: Core::LibraryProviders::Default::CacheLocation)
+            cache = Core::Elf::Inspection.loader(path: path || raise IO::Error.new(Core::LibraryProviders::Default::InvalidCache))
+
             @libraryProviders.verify(root: root, cache: cache)
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
@@ -1096,7 +1095,7 @@ module ISM
             args = Process.parse_arguments(command)
             loader = args.shift
 
-            unless Core::LibraryProviders::Default::LoaderPaths.includes?(loader) && (args == ["-p"] || args == ["-X"])
+            unless Core::LibraryProviders::Default::LoaderPaths.includes?(loader) && args == ["-X"]
                 raise ArgumentError.new(Tools::Invalid)
             end
 

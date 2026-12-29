@@ -178,6 +178,12 @@ class ISM::CommandLine
         if methods = Labels::Methods[name]?
             policyRow(label: Labels::Preferred, value: rules.preference(name: name))
             policyRow(label: Labels::Alternatives, value: rules.alternatives[name]?.try(&.join(", ")) || Labels::NoProfile)
+
+            if name == Labels::ElfInspection
+                policyRow(label: Labels::CacheReader, value: Labels::NativeCache)
+                policyRow(label: Labels::InspectorSlots, value: Labels::InspectorLimit)
+            end
+
             if name == Labels::Integrity
                 policyRow(label: Labels::Format, value: rules.formats.join(" → "))
                 policyRow(label: Labels::PreferredFormat, value: rules.automaticFormat ? Labels::Auto : rules.formats.first)

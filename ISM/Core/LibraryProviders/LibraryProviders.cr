@@ -26,13 +26,9 @@ module ISM
 
             # Include directories already known to the loader without publishing private application links.
             # Example: a configured /opt/lib directory can contain a system-wide provider.
-            def readDirectories(cache : String)
-                cache.each_line do |line|
-                    entry = LibraryDependencies::Default::LoaderCacheEntry.match(line)
-
-                    if entry
-                        @directories << File.dirname(entry[2])
-                    end
+            def readDirectories(cache : Array(Elf::Mapping))
+                cache.each do |entry|
+                    @directories << File.dirname(entry[:path])
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -209,7 +205,7 @@ module ISM
 
             # Reopen the target files on each side of ldconfig. Cached paths may have changed.
             # Example: detect a provider replaced by a different architecture before recording success.
-            def verify(root : String, cache : String? = nil)
+            def verify(root : String, cache : Array(Elf::Mapping)? = nil)
                 paths = Hash(String, Default::Identity).new
 
                 @selected.each do |identity, recorded|
@@ -241,27 +237,18 @@ module ISM
 
             # Verify the first compatible cache entry for each selected SONAME.
             # Example: a stale earlier entry in /lib must not hide the selected /usr/lib provider.
-            private def verifyCache(root : String, cache : String, paths)
+            private def verifyCache(root : String, cache : Array(Elf::Mapping), paths)
                 pending = paths.invert
                 names = pending.keys.map { |identity| identity.first }.to_set
-                header = false
 
-                cache.each_line do |line|
-                    if Default::CacheHeader.matches?(line)
-                        header = true
-                    end
+                cache.each do |entry|
+                    @directories << File.dirname(entry[:path])
 
-                    entry = LibraryDependencies::Default::LoaderCacheEntry.match(line)
-
-                    if entry
-                        @directories << File.dirname(entry[2])
-                    end
-
-                    if !entry || !names.includes?(entry[1])
+                    unless names.includes?(entry[:name])
                         next
                     end
 
-                    actual = LibraryDependencies.resolveTargetFile(root: root, path: entry[2])
+                    actual = LibraryDependencies.resolveTargetFile(root: root, path: entry[:path])
 
                     if !actual
                         next
@@ -273,16 +260,12 @@ module ISM
                         next
                     end
 
-                    identity = {entry[1], architecture[0], architecture[1], architecture[2]}
+                    identity = {entry[:name], architecture[0], architecture[1], architecture[2]}
                     expected = pending.delete(identity)
 
                     if expected && expected != actual
-                        raise IO::Error.new(Default::IncorrectProvider % {entry[1].inspect, expected.inspect, actual.inspect})
+                        raise IO::Error.new(Default::IncorrectProvider % {entry[:name].inspect, expected.inspect, actual.inspect})
                     end
-                end
-
-                if !header
-                    raise IO::Error.new(Default::InvalidCache)
                 end
 
                 pending.each do |identity, path|

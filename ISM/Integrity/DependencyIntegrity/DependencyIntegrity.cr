@@ -25,7 +25,7 @@ module ISM::Integrity::DependencyIntegrity
         when Policy::FsImage
             D::SharedImageTools
         when Policy::Copy, Policy::FsFiles, Policy::Fuse
-            [D::ElfReader]
+            [] of String
         else
             raise ArgumentError.new(Policy::InvalidMethod)
         end

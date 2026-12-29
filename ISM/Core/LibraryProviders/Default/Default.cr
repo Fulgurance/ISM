@@ -14,10 +14,8 @@ module ISM
                 LoaderPaths = ["/usr/sbin/ldconfig", "/sbin/ldconfig", "/usr/bin/ldconfig", "/bin/ldconfig"]
                 CacheFailure = "%s exited with status %s. %s"
                 RefreshArguments = " -X"
-                InspectArguments = " -p"
                 MissingLoader = "Cannot refresh the target shared library cache because ldconfig is missing."
                 InvalidCache = "Could not verify the contents of the target shared library cache."
-                CacheHeader = /^\s*\d+ libs? found in cache/
                 GlibcRuntime = "libc.so.6"
                 CacheLocation = "/etc/ld.so.cache"
 

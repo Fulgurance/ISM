@@ -630,6 +630,7 @@ ism security target
 | CompilationAnalysis | Disabled | Allow dedicated temporary policy builds with mandatory isolation and measurement. |
 | CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Enabled measurement needs a working collector. |
 | KernelDependencyVerification | Automatic | Require kernel checks or permit authorised userspace methods. Inactive when dependency integrity is disabled. |
+| ElfInspection | Required | Inspect each binary in isolation. Libelf is preferred. Readelf requires a separate tools directory. |
 
 ```sh
 ism security show sourceauthentication
@@ -640,7 +641,7 @@ ism security host cataloguefreshness setState required
 ![Mirror policy details preview](.readme/MirrorSecurity.gif)
 
 
-The first three protections are mandatory. For configurable protections, `required` stops the operation if a prerequisite is missing. `automatic` allows missing prerequisites during discovery. A failed integrity check still stops the operation. `disabled` skips the optional protection. Requiring vulnerability checks needs a valid, unexpired SHA-512 pin in the host's `AdvisoryTrust.inf` and matching advisory data for every assessed package. The severity and response settings below control how ISM handles findings.
+The first three protections and ElfInspection are mandatory. For configurable protections, `required` stops the operation if a prerequisite is missing. `automatic` allows missing prerequisites during discovery. A failed integrity check still stops the operation. `disabled` skips the optional protection. Requiring vulnerability checks needs a valid, unexpired SHA-512 pin in the host's `AdvisoryTrust.inf` and matching advisory data for every assessed package. The severity and response settings below control how ISM handles findings.
 
 ### Test compilation policies
 
@@ -779,7 +780,7 @@ Run `ism security verify` to check every installed package or `ism security -v N
 
 ISM signs each `Integrity.inf` inventory with Ed25519 using OpenSSL 3. The signature covers the digest of `Information.inf`, file contents, symbolic link targets, hard-link groups, owners, groups, modes and readable persistent extended attributes, including ACLs, capabilities and SELinux labels where present. ISM keeps original configuration defaults and security maps in protected storage and verifies their digests against the signed inventory. The host keeps the temporary bootstrap key outside the target. After verification, ISM signs the records with a separate installation key. Keep the root-only state under `/var/lib/ism-integrity` with its installation when backing up the system.
 
-The `ISM-Installation-4` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
+The `ISM-Installation-5` format requires a fresh installation. Older installation records cannot be imported. Keep the installation identity, its generations and its protected objects together.
 
 Build resources normally come from standard tool, library and header directories. An exceptional file or directory belongs in the consuming package’s `Information.inf`. For example, a package with a declared `Examples` option and an active dependency on the provider could request the following.
 
@@ -830,7 +831,7 @@ To require image preparation on the machine running ISM, use the command below.
 ism security host dependencyintegrity setState required
 ```
 
-ISM prefers [EROFS](https://docs.kernel.org/filesystems/erofs.html) and allows [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) second. Both use Zstandard level 3 and `readelf`. The host needs the matching builder, filesystem driver with Zstandard and extended attributes, OverlayFS and private mount namespaces. Installing software on the target cannot supply missing host support.
+ISM prefers [EROFS](https://docs.kernel.org/filesystems/erofs.html) and allows [SquashFS](https://docs.kernel.org/filesystems/squashfs.html) second. Both use Zstandard level 3 and restricted ELF inspection. The host needs the matching builder, filesystem driver with Zstandard and extended attributes, OverlayFS and private mount namespaces. Installing software on the target cannot supply missing host support.
 
 #### Choose a dependency image format
 
@@ -913,6 +914,32 @@ ism security host dependencyintegrity addAttachment filebacked
 ```
 
 Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one attachment. Use `setAttachment automatic` to restore both in the default order. Selecting a single attachment replaces the list. These choices do not enable dependency integrity. Security profiles save the list. Replace `host` with `target` to stage a change and review it with `ism plan show`. The plan lists the implementation requirements from Implementations-Main. The target kernel and cache still need a runtime check.
+
+#### Restricted ELF inspection
+
+ISM checks executable files and shared libraries for dependencies and symbol versions. It records the interpreter, build ID and hardening flags in the authenticated installation record. These observations do not impose a new hardening policy. Version 5 records replace version 4. Use a fresh VM for testing. Existing version 4 records are rejected.
+
+Build the worker from the same checkout as ISM. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Six IDs allow one inspection and nine allow four. Keep the first five for the other workers.
+
+```bash
+crystal build --release ISM/Core/Elf/Runtime/Runtime.cr -o ism-elf-worker
+sudo install -D -o root -g root -m 0755 ism-elf-worker /usr/lib/ism/ism-elf-worker
+ism security show elfinspection
+ism security host elfinspection setImplementation libelf
+```
+
+Each file gets a new process with a separate identity, restricted system calls and a private network namespace. ISM passes a sealed snapshot or a read-only descriptor to an unlinked temporary copy. Allow room for both the snapshot and the worker's in-memory copy. ISM reduces concurrency under memory pressure. The limits are 1 GiB per input, 16 MiB for a loader cache or reply and 30 seconds per worker.
+
+The optional Readelf method runs a separate cross-check and costs extra startup time and temporary memory. To prepare it, create a private root-owned tree at /usr/lib/ism/elf-tools with an empty snapshot directory. Install trusted copies of readelf and ldconfig at its top level. Copy their dynamic loader and required libraries at their original absolute paths under that tree. Use regular files and directories owned by root without set-ID bits or group or world write access. Keep this tree updated with the host tools. This method also needs mount namespaces and tmpfs.
+
+```bash
+ism security host elfinspection addAlternative readelf
+ism security target elfinspection setImplementation libelf
+ism plan show
+```
+
+The alternative requires explicit authorisation. An inspection error stops the operation. Both paths use a bounded native reader for glibc loader caches. Readelf mode also compares the entries against isolated ldconfig output. Cache regeneration still uses ldconfig -X. Host tools must be available before building target providers.
+
 
 #### Authenticated FUSE
 

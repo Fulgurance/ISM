@@ -19,7 +19,7 @@ module ISM::Integrity::Default
     Retired = "retired"
     Evidence = "Integrity.inf"
     Signature = "Integrity.sig"
-    Format = "ISM-Installation-4"
+    Format = "ISM-Installation-5"
     Missing = "Absent"
     Invalid = "Invalid or missing installation evidence for %s"
     Unsafe = "Unsafe integrity path %s"
@@ -105,8 +105,7 @@ module ISM::Integrity::Default
     Verity = "veritysetup"
     Mapper = "dmsetup"
     UnmountTool = "umount"
-    ElfReader = "readelf"
-    SharedImageTools = [ElfReader]
+    SharedImageTools = [] of String
     ImageTools = SharedImageTools + [Verity, Mapper, ImageBuilder, SquashBuilder]
     MountId = 0x1000_u32
     FilesPrefix = "files-"

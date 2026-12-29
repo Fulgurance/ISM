@@ -3,6 +3,7 @@ module ISM
         class LibraryDependencies
             class Entry
 
+                property architecture : Tuple(UInt8, UInt8, UInt16)?
                 property loadable = true
                 getter definitions = Set(String).new
                 getter requirements = Hash(String, Array(String)).new

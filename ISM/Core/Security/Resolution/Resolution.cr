@@ -12,6 +12,7 @@ module ISM::Core::Security::Resolution
         KernelEnforcedVerification
         CommandCounts
         ArgumentCounts
+        IsolatedInspection
     end
 
     record Implementation, name : String, guarantees : Array(Guarantee), requirements : Array(String)
@@ -315,6 +316,8 @@ module ISM::Core::Security::Resolution
 
     def self.implementation(name)
         guarantees = case name
+                     when D::NativeElf, D::ExternalElf
+                         [Guarantee::IsolatedInspection]
                      when D::Bpf, D::Trace
                          [Guarantee::CommandCounts, Guarantee::ArgumentCounts]
                      when D::Verity, D::FsImage, D::FsFiles, D::Fuse, D::Copy
@@ -355,6 +358,10 @@ module ISM::Core::Security::Resolution
         order.each_with_index do |method, index|
             if index > 0 && fallback == D::Off
                 break
+            end
+
+            if name == D::ElfInspection && index > 0 && !rules.alternatives.fetch(name, [] of String).includes?(method)
+                next
             end
 
             if [D::Fuse, D::FsFiles].includes?(method) && preference != method && !rules.alternatives.fetch(name, [] of String).includes?(method)
@@ -436,7 +443,7 @@ module ISM::Core::Security::Resolution
         rules = parse(data: settings.fallbackRules)
         result = [] of String
 
-        {D::Integrity => settings.dependencyIntegrity, D::Measurement => settings.compilationMeasurement}.each do |name, state|
+        {D::ElfInspection => D::Required, D::Integrity => settings.dependencyIntegrity, D::Measurement => settings.compilationMeasurement}.each do |name, state|
             if state == D::Off
                 next
             end
@@ -460,6 +467,8 @@ module ISM::Core::Security::Resolution
 
     def self.unavailable(method, settings) : String?
         case method
+        when D::NativeElf, D::ExternalElf
+            return ISM::Core::Elf::Inspection.missing(method: method)
         when D::Verity, D::FsImage
             allowed = parse(data: settings.fallbackRules).allowed(method: method)
 

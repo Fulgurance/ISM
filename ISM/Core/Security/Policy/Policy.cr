@@ -3,7 +3,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification, settings.kernelDependencyVerification]
+        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification, settings.kernelDependencyVerification, D::Required]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -56,7 +56,7 @@ module ISM::Core::Security::Policy
                  end
 
         [source, D::Required, D::Required, verified, checks,
-         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(kernel).push(evidence).join(D::Separator)
+         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(kernel).push(metadata ? D::Skipped : D::Required).push(evidence).join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

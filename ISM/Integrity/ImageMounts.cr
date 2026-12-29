@@ -338,11 +338,7 @@ module ISM::Integrity
         Core::Security.runAsSuperUser(propagate: true) do
             releaseView(session: session)
 
-            scratch = File.join(session.workspace, Default::ImageSource)
-
-            Dir.mkdir_p(path: scratch)
-
-            sets = selections(consumer: consumer, direct: direct, indirect: indirect, workspace: scratch)
+            sets = selections(consumer: consumer, direct: direct, indirect: indirect)
 
             if sets.empty?
                 return nil

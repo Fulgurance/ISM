@@ -164,7 +164,7 @@ module ISM::Integrity
                     raise IO::Error.new(Default::Invalid % entry.path)
                 end
 
-                actual = observed(targetPath: targetPath, entry: entry, links: links)
+                actual = observed(targetPath: targetPath, entry: entry, links: links, binaries: record.binarySecurity)
 
                 if actual && entry.kind.empty? && entry.checksum == actual.checksum
                     entry.kind = actual.kind

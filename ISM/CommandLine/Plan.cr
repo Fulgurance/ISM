@@ -23,11 +23,10 @@ module ISM
     private def securityKernelRequirements(settings)
       plan = Core::Security::Resolution.dependencyPlan(settings: settings)
 
-      if plan.empty?
-        return [] of String
-      end
-
       names = plan.keys | plan.values.flatten
+      policy = Core::Security::Policy::Default::Methods[Core::Security::Policy::Default::ElfInspection]
+      providers = policy.flat_map { |method| Core::Security::Resolution.implementation(name: method).requirements }
+      names |= providers & Core::Security::Resolution.requirements(settings: settings)
 
       if plan.values.any? { |attachments| !attachments.empty? }
         formats = Core::Security::Resolution.parse(data: settings.fallbackRules).imageFormats

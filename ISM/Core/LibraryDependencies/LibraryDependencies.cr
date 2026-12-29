@@ -17,8 +17,6 @@ module ISM
 
             @root : String
 
-            @root : String
-
             def initialize(root : String, @installed : Array(ISM::Software::Information))
                 @root = ISM::Error.guard { File.realpath(root) }
 
@@ -49,7 +47,7 @@ module ISM
                 end
 
                 objects.keys.each_slice(ISM::Core::LibraryDependencies::Default::BatchSize) do |paths|
-                    ISM::Core::LibraryDependencies.read(paths).each do |path, object|
+                    ISM::Core::LibraryDependencies.read(paths: paths).each do |path, object|
                         objects[path].each do |recordedPath, consumer|
                             object.needed.each do |name|
                                 if library = resolveLibrary(name: name, object: object, recordedPath: recordedPath, path: path)
@@ -72,103 +70,26 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.read(paths : Array(String), strict : Bool = false, versions : Bool = false) : Hash(String, ISM::Core::LibraryDependencies::Entry)
-                result = Hash(String, ISM::Core::LibraryDependencies::Entry).new
+            def self.read(paths : Array(String)) : Hash(String, Entry)
+                result = Hash(String, Entry).new
 
-                if paths.empty?
-                    return result
+                Elf::Inspection.inspectFiles(paths: paths) do |path, object|
+                    entry = Entry.new
+                    entry.architecture = object[:architecture]
+
+                    entry.needed.concat(object[:needed])
+                    entry.soname = object[:soname]
+                    entry.rpath = object[:rpath]
+                    entry.runpath = object[:runpath]
+                    entry.loadable = object[:loadable]
+                    entry.definitions.concat(object[:definitions])
+                    entry.requirements.merge!(object[:requirements])
+                    result[path] = entry
                 end
 
-                output = IO::Memory.new
-                errors = IO::Memory.new
-                arguments = versions ? Default::RuntimeArguments : Default::ReadelfArguments
-
-                status = ISM::Log.run(command: ISM::Core::LibraryDependencies::Default::ReadelfCommand,
-                    args: arguments + paths,
-                    env: {ISM::Core::LibraryDependencies::Default::EnvironmentVariable => ISM::Core::LibraryDependencies::Default::InspectionLocale},
-                    output: output, error: errors)
-
-                if (strict && !errors.empty?) || (!status.success? && (strict || output.empty?))
-                    raise IO::Error.new(ISM::Core::LibraryDependencies::Default::ReadelfFailedText % {paths.first, errors.to_s.strip})
-                end
-
-                pending = strict ? paths.to_set : Set(String).new
-
-                provider = String.new
-                current = paths.size == 1 ? paths.first : nil
-
-                output.to_s.each_line do |line|
-                    if line.starts_with?(ISM::Core::LibraryDependencies::Default::FileHeader)
-                        provider = String.new
-                        current = line.lchop(ISM::Core::LibraryDependencies::Default::FileHeader)
-
-                        if strict && !pending.includes?(current)
-                            raise IO::Error.new(Default::IncompleteInspection % paths.first)
-                        end
-                    elsif current && strict && (line.starts_with?(Default::DynamicSectionHeader) || line == Default::NoDynamicSection)
-                        pending.delete(current)
-                        if versions && line == Default::NoDynamicSection
-                            data = result[current] ||= Entry.new
-                            data.loadable = false
-                        end
-                    elsif current && (entry = ISM::Core::LibraryDependencies::Default::DynamicEntry.match(line))
-                        data = result[current] ||= ISM::Core::LibraryDependencies::Entry.new
-
-                        case entry[1]
-                        when ISM::Core::LibraryDependencies::Default::SonameTag
-                            data.soname = entry[2]
-                        when ISM::Core::LibraryDependencies::Default::NeededTag
-                            data.needed << entry[2]
-                        when ISM::Core::LibraryDependencies::Default::RuntimeSearchPathTag
-                            data.runpath = entry[2]
-                        else
-                            data.rpath = entry[2]
-                        end
-                    elsif versions && current
-                        data = result[current] ||= Entry.new
-
-                        if Default::ExecutableHeader.matches?(line)
-                            data.loadable = false
-                        else
-                            provider = readVersionLine(line: line, provider: provider, data: data)
-                        end
-                    end
-                end
-
-                if !pending.empty?
-                    raise IO::Error.new(Default::IncompleteInspection % pending.first)
-                end
-
-                return result
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
-            # Associate each strong version requirement with its own library.
-            # Example: GLIBC_2.34 belongs to libc.so.6 in the version needs section.
-            private def self.readVersionLine(line : String, provider : String, data : Entry) : String
-                source = Default::VersionSource.match(line)
-
-                if source
-                    return source[1]
-                end
-
-                definition = Default::VersionDefinition.match(line)
-
-                if definition
-                    data.definitions << definition[1]
-                elsif !provider.empty?
-                    requirement = Default::StrongVersion.match(line)
-
-                    if requirement
-                        names = data.requirements[provider] ||= Array(String).new
-                        names << requirement[1]
-                    end
-                end
-
-                return provider
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+                result
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             # Compare the names exported by each release before publishing any staged files.
@@ -214,7 +135,7 @@ module ISM
             end
 
             # Read dynamic tags in bounded groups without executing installed programs.
-            # Example: reject a partial readelf result instead of treating it as an empty dependency list.
+            # Example: reject a partial ELF result instead of treating it as an empty dependency list.
             def self.inspectObjects(paths : Array(String), &)
                 paths.each_slice(Default::BatchSize) do |batch|
                     objects = Hash(String, Tuple(UInt8, UInt8, UInt16)).new
@@ -227,7 +148,11 @@ module ISM
                         end
                     end
 
-                    read(paths: objects.keys, strict: true).each do |path, entry|
+                    read(paths: objects.keys).each do |path, entry|
+                        unless entry.architecture == objects[path]
+                            raise IO::Error.new(Default::IncompleteInspection % path)
+                        end
+
                         yield path, objects[path], entry
                     end
                 end
@@ -240,7 +165,6 @@ module ISM
                     return nil
                 end
 
-                header = Bytes.new(20)
                 flags = LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC
                 descriptor = LibC.open(path, flags)
 
@@ -255,30 +179,37 @@ module ISM
                 input = IO::FileDescriptor.new(descriptor)
 
                 begin
-                    unless input.info.file? && input.read_fully?(header)
-                        return nil
-                    end
+                    return headerIdentity(input: input)
                 ensure
                     input.close
                 end
-                unless header[0, 4] == ISM::Core::LibraryDependencies::Default::ElfMagic
-                    return nil
-                end
-                unless header[4].in?(1, 2) && header[5].in?(1, 2)
-                    return nil
-                end
-
-                type = header[header[5] == 1 ? 16 : 17]
-
-                unless type.in?(ISM::Core::LibraryDependencies::Default::ExecutableObjectType,
-                                           ISM::Core::LibraryDependencies::Default::DynamicObjectType)
-                    return nil
-                end
-
-                machine = header[18].to_u16 << 8 | header[19].to_u16
-                return {header[4], header[5], machine}
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
+            end
+
+            def self.headerIdentity(input)
+                header = Bytes.new(20)
+
+                unless input.read_fully?(header[0, 4]) && header[0, 4] == Default::ElfMagic
+                    return nil
+                end
+
+                unless input.read_fully?(header[4..]) && header[4].in?(1, 2) && header[5].in?(1, 2)
+                    raise IO::Error.new(Elf::Default::Invalid)
+                end
+
+                order = header[5] == 1 ? IO::ByteFormat::LittleEndian : IO::ByteFormat::BigEndian
+                type = order.decode(UInt16, header[16, 2])
+
+                unless type.in?(Default::ExecutableObjectType, Default::DynamicObjectType)
+                    return nil
+                end
+
+                {header[4], header[5], order.decode(UInt16, header[18, 2])}
+            rescue failure
+                ISM::Error.propagate(failure)
+            ensure
+                input.rewind
             end
 
             # Walk installed executables first, then inspect any remaining standalone libraries.
@@ -349,14 +280,14 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            # Bound each readelf invocation and reject incomplete batches.
+            # Bound each inspection and reject incomplete batches.
             # Example: a missing reader prevents automatic retirement.
             private def runtimeEntries(paths : Array(String), report : RuntimeReport)
                 entries = Hash(String, Entry).new
 
                 paths.each_slice(Default::BatchSize) do |batch|
                     begin
-                        entries.merge!(LibraryDependencies.read(paths: batch, strict: true, versions: true))
+                        entries.merge!(LibraryDependencies.read(paths: batch))
                     rescue exception : IO::Error
                         report.problems << (Default::IncompleteRuntime % exception.message.to_s.inspect)
                         if exception.is_a?(File::NotFoundError)
@@ -637,21 +568,12 @@ module ISM
                 cache = File.join(File::SEPARATOR_STRING, ISM::Core::LibraryDependencies::Default::LoaderCachePath)
 
                 if resolved = resolveFile(cache)
-                    output = IO::Memory.new
-                    status = ISM::Log.run(command: ISM::Core::LibraryDependencies::Default::LoaderCacheCommand,
-                        args: ISM::Core::LibraryDependencies::Default::LoaderCacheArguments + [resolved],
-                        output: output, error: Process::Redirect::Close)
-
-                    if status.success?
-                        output.to_s.each_line do |line|
-                            if entry = ISM::Core::LibraryDependencies::Default::LoaderCacheEntry.match(line)
-                                @loaderCache[entry[1]] << entry[2]
-                            end
-                        end
+                    Elf::Inspection.loader(path: resolved).each do |mapping|
+                        @loaderCache[mapping[:name]] << mapping[:path]
                     end
                 end
-            rescue File::NotFoundError
-                # musl and a minimal bootstrap image may not provide an ldconfig cache reader.
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
         end
