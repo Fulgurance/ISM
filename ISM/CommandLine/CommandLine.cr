@@ -3832,7 +3832,7 @@ module ISM
             end
 
             makeArchitecture = KernelOptionCatalog.makeArchitecture(architecture: architecture)
-            return "make -j#{@hostSettings.buildJobs} ARCH=#{makeArchitecture}"
+            return "make -j#{effectiveBuildJobs} ARCH=#{makeArchitecture}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

@@ -43,6 +43,7 @@ module ISM
                 raise ArgumentError.new(TargetDefaults::Edited)
             end
 
+            Core::Parallelism.validate(settings: settings)
             Core::Security::Policy.validate(settings: settings)
             settings
         rescue failure

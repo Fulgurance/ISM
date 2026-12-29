@@ -244,7 +244,7 @@ module ISM::Core::SystemCalls
             raise ArgumentError.new(D::NoData)
         end
 
-        output.puts "FORMATVERSION\n    #{CallFilter::Default::Version}\nARCHITECTURE\n    #{CallFilter::Default::Architecture}\nINSTALLER\n    #{digest}\nPASSES\n    #{passes.to_a.sort.join(' ')}"
+        output.puts "FORMATVERSION\n    #{CallFilter::Default::Version}\nARCHITECTURE\n    #{CallFilter::Default::Architecture}\nINSTALLER\n    #{digest}\nPASSES\n    #{passes.to_a.sort.join(", ")}"
 
         CallFilter::Default::Phases.each do |phase|
             output.puts phase
@@ -272,7 +272,7 @@ module ISM::Core::SystemCalls
                     calls.uniq.sort.each { |call| output.puts "        #{call}" }
 
                     limits[key].each do |name, values|
-                        output.puts "    #{name}:\n        #{CallFilter::Default::Arguments[name]}: #{values.to_a.sort.join(' ')}"
+                        output.puts "    #{name}:\n        #{CallFilter::Default::Arguments[name]}: #{values.to_a.sort.join(", ")}"
                     end
                 end
             end

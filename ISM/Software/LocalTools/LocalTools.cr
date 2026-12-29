@@ -61,7 +61,7 @@ module ISM
                        tool[Default::PathField].split('/').any? { |part| part == "." || part == ".." } ||
                        ![Default::Source, Default::Build].includes?(tool[Default::Location]) ||
                        ![Default::Binary, Default::Script, Default::ShellScript].includes?(tool[Default::Kind]) ||
-                       !(tool[Default::PhaseField].split - Default::Phases).empty?
+                       !(BuildRequirements.list(value: tool[Default::PhaseField]) - Default::Phases).empty?
                         raise ArgumentError.new(Default::Invalid)
                     end
 
@@ -103,10 +103,10 @@ module ISM
                         end
 
                         tool = tools[entry[0].lchop(Default::ToolField)]?
-                        phases = entry[2].lchop(Default::PhasesField).split
+                        phases = BuildRequirements.list(value: entry[2].lchop(Default::PhasesField))
                         sequence = entry[1].lchop(Default::SequenceField)
 
-                        if !tool || sequence.empty? || Default::ChoiceIndex.matches?(sequence) || phases.empty? || !(phases - tool[Default::PhaseField].split).empty? ||
+                        if !tool || sequence.empty? || Default::ChoiceIndex.matches?(sequence) || phases.empty? || !(phases - BuildRequirements.list(value: tool[Default::PhaseField])).empty? ||
                            !sequence.scan(Default::Placeholder).all? { |match| Default::Variables.includes?(match[1]) }
                             raise ArgumentError.new(Default::InvalidRule)
                         end
@@ -127,7 +127,7 @@ module ISM
 
                 if lines = sections[Default::Arguments]?
                     lines.each_slice(3) do |entry|
-                        if entry[0] == Default::ToolField + name && entry[2].lchop(Default::PhasesField).split.includes?(phase)
+                        if entry[0] == Default::ToolField + name && BuildRequirements.list(value: entry[2].lchop(Default::PhasesField)).includes?(phase)
                             result << entry[1].lchop(Default::SequenceField)
                         end
                     end

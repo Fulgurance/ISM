@@ -63,7 +63,7 @@ module ISM
                             raise IO::Error.new(Default::Switch)
                         end
 
-                        process = ISM::Log.run(command: "/usr/bin/crystal", args: ["build", "--release", "Main.cr", "-o", File.join(Ism.hostSettings.targetPath, Path::BinaryDirectory, Filename::IsmBinary)], env: {"CRYSTAL_WORKERS" => Ism.hostSettings.buildJobs.to_s},
+                        process = ISM::Log.run(command: "/usr/bin/crystal", args: ["build", "--release", "Main.cr", "-o", File.join(Ism.hostSettings.targetPath, Path::BinaryDirectory, Filename::IsmBinary)], env: {"CRYSTAL_WORKERS" => Core::Parallelism.resolve(settings: Ism.hostSettings)},
                                                 shell: false,
                                                 chdir: "/#{Path::LibraryDirectory}")
 

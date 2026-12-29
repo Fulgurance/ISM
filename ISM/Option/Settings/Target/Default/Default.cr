@@ -27,6 +27,8 @@ module ISM
                         Target::EnableAutoDeployServices.new,
                         Target::DisableAutoDeployServices.new,
                         Target::SetBuildJobs.new,
+                        Target::SetParallelism.new,
+                        Target::SetMemoryPerJob.new,
                         Target::SetBuildOptions.new,
                         Target::SetArchitecture.new,
                         Target::SetVendor.new,

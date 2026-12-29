@@ -469,7 +469,7 @@ module ISM
             end
 
             Default::JobsEnvironment.each do |key|
-                settings[key] = Ism.effectiveBuildJobs
+                settings[key] = buildJobs
             end
 
             @information.providedEnvironment.each do |variable|
@@ -535,7 +535,7 @@ module ISM
 
                 allowed = tools.values.any? do |tool|
                     tool[LocalTools::Default::BuildPhase]? == @toolPhase &&
-                    tool[LocalTools::Default::PassField]?.try { |passes| passes.split.includes?(@information.getEnabledPass) } &&
+                    tool[LocalTools::Default::PassField]?.try { |passes| BuildRequirements.list(value: passes).includes?(@information.getEnabledPass) } &&
                     tool[LocalTools::Default::CommandField].split.includes?(operation)
                 end
 
@@ -588,7 +588,7 @@ module ISM
         end
 
         private def parallelArguments(arguments : String, path : String, ninja : Bool)
-            limit = Ism.effectiveBuildJobs.to_i
+            limit = buildJobs.to_i
             jobs = limit
             reduced = false
             selected = false
@@ -602,7 +602,7 @@ module ISM
                 if match = Default::JobsOption.match(item)
                     number = match[1]? || values.shift?
 
-                    if reduced || !number || !CommandLine::Settings::Default::BuildJobsFilter.matches?(number) || number.to_i > limit
+                    if reduced || !number || !CommandLine::Settings::Default::JobNumber.matches?(number) || number.to_i > limit
                         raise ArgumentError.new(Default::Refused)
                     end
 

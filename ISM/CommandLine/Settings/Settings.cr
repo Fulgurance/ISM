@@ -33,6 +33,8 @@ module ISM
             getter    autoBuildKernel : Bool
             getter    autoDeployServices : Bool
             getter    buildJobs : String
+            getter    memoryPerJob : String
+            getter    parallelism : String
             getter    buildOptions : String
             getter    compilationCheckpoints : Bool
             getter    retainFailedWorkspaces : Bool
@@ -100,6 +102,8 @@ module ISM
                             @autoBuildKernel = Default::AutoBuildKernel,
                             @autoDeployServices = Default::AutoDeployServices,
                             @buildJobs = Default::BuildJobs,
+                            @memoryPerJob = Default::MemoryPerJob,
+                            @parallelism = Default::Parallelism,
                             @buildOptions = Default::BuildOptions,
                             @compilationCheckpoints = true,
                             @retainFailedWorkspaces = false,
@@ -213,6 +217,8 @@ module ISM
 
                 settings = readData(path)
 
+                Core::Parallelism.validate(settings: settings)
+
                 if !Default::BuildJobsFilter.matches?(settings.buildJobs(forTarget: false))
                     raise ArgumentError.new(Default::ErrorBuildJobsInvalidValueAdviceText)
                 end
@@ -255,6 +261,8 @@ module ISM
                                         autoBuildKernel : Bool,
                                         autoDeployServices : Bool,
                                         buildJobs : String,
+                                        memoryPerJob : String,
+                                        parallelism : String,
                                         buildOptions : String,
                                         compilationCheckpoints : Bool,
                                         retainFailedWorkspaces : Bool,
@@ -309,6 +317,8 @@ module ISM
                             autoBuildKernel: autoBuildKernel,
                             autoDeployServices: autoDeployServices,
                             buildJobs: buildJobs,
+                            memoryPerJob: memoryPerJob,
+                            parallelism: parallelism,
                             buildOptions: buildOptions,
                             compilationCheckpoints: compilationCheckpoints,
                             retainFailedWorkspaces: retainFailedWorkspaces,
@@ -388,6 +398,8 @@ module ISM
                                                 @autoBuildKernel,
                                                 @autoDeployServices,
                                                 @buildJobs,
+                                                @memoryPerJob,
+                                                @parallelism,
                                                 @buildOptions,
                                                 @compilationCheckpoints,
                                                 @retainFailedWorkspaces,
@@ -445,6 +457,8 @@ module ISM
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
                                             autoDeployServices = targetConfiguration.autoDeployServices,
                                             buildJobs = targetConfiguration.buildJobs,
+                                            memoryPerJob = targetConfiguration.memoryPerJob,
+                                            parallelism = targetConfiguration.parallelism,
                                             buildOptions = targetConfiguration.buildOptions,
                                             compilationCheckpoints = targetConfiguration.compilationCheckpoints,
                                             retainFailedWorkspaces = targetConfiguration.retainFailedWorkspaces,
@@ -498,6 +512,8 @@ module ISM
                                                 autoBuildKernel,
                                                 autoDeployServices,
                                                 buildJobs,
+                                                memoryPerJob,
+                                                parallelism,
                                                 buildOptions,
                                                 compilationCheckpoints,
                                                 retainFailedWorkspaces,
@@ -1142,6 +1158,46 @@ module ISM
 
                 rescue exception
                 ISM::Error.report(exception)
+            end
+
+            def setMemoryPerJob(value : String, target : Bool)
+                selected = Core::Parallelism.memoryPerJobValue(value: value)
+
+                if target
+                    if @targetPath == "/"
+                        raise ArgumentError.new(Default::ErrorTargetPathNotSetText)
+                    end
+
+                    if targetConfiguration.memoryPerJob != selected
+                        writeTargetConfiguration(memoryPerJob: selected)
+                    end
+                elsif @memoryPerJob != selected
+                    @memoryPerJob = selected
+
+                    writeHostConfiguration
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def setParallelism(value : String, target : Bool)
+                selected = Core::Parallelism.parallelismValue(value: value)
+
+                if target
+                    if @targetPath == "/"
+                        raise ArgumentError.new(Default::ErrorTargetPathNotSetText)
+                    end
+
+                    if targetConfiguration.parallelism != selected
+                        writeTargetConfiguration(parallelism: selected)
+                    end
+                elsif @parallelism != selected
+                    @parallelism = selected
+
+                    writeHostConfiguration
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def setBuildJobs(value : String)

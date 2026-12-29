@@ -94,8 +94,43 @@ module ISM::Core::Notification
     Panel.title(Default::PlanHeading)
     puts
 
+    capacity = Parallelism.sample
+    settings = Ism.jobSettings
+
     software.each_with_index do |item, index|
       planRow(item, statuses[index], temporary, width, marker)
+
+      if item.declarative?
+        next
+      end
+
+      counts = Software::LocalTools::Default::Phases.map do |phase|
+        rules = Software::BuildRequirements.active(software: item, phase: phase)
+        count, reason, warning = Parallelism.calculate(settings: settings, rules: rules, capacity: capacity)
+
+        {phase, count.to_s, warning, reason}
+      end
+
+      requested = settings.buildJobs(forTarget: false)
+
+      if counts.any? { |entry| entry[1] != requested || entry[2] || !entry[3].empty? }
+        groups = counts.group_by { |entry| {entry[1], entry[2], entry[3]} }
+
+        groups.each do |key, entries|
+          label = groups.size == 1 ? Parallelism::Default::Plan : entries.map(&.[0]).join(", ")
+          detail = "#{label}  #{requested} → #{key[0]}"
+
+          puts Default::OptionIndent + detail.colorize(Ink::Amber).to_s
+
+          unless key[2].empty?
+            puts Default::OptionIndent + key[2]
+          end
+
+          if key[1]
+            puts Default::OptionIndent + Parallelism::Default::Warning
+          end
+        end
+      end
     end
   rescue ismFailure
     ISM::Error.propagate(ismFailure)

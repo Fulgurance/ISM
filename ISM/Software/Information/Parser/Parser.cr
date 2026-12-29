@@ -7,7 +7,7 @@ module ISM
             module Parser
 
                 SectionKeywords = { :notices => "NOTICES", :services => "SERVICES", :bootstrap => "BOOTSTRAP", :serviceManager => "SERVICEMANAGER", :catalogues => "CATALOGUES", :components => "COMPONENTS", :provides => "PROVIDES", :capabilities => Storage::Default::Section,
-                                    :additionalSources => Mirror::Default::Section, :buildResources => Integrity::Default::ResourceSection, :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :collect => "COLLECTCOMPONENTS",
+                                    :buildRequirements => BuildRequirements::Default::Section, :additionalSources => Mirror::Default::Section, :buildResources => Integrity::Default::ResourceSection, :configurationFiles => Configuration::Lifecycle::Default::Files, :language => Information::Default::LanguageSection, :arguments => LocalTools::Default::Arguments, :allowedLocalTools => LocalTools::Default::Section, :localeGenerator => "LOCALEGENERATOR", :stripping => "STRIPPING", :collect => "COLLECTCOMPONENTS",
                                     :commit => "PORTCOMMIT",
                                     :name => "NAME",
                                     :version => "VERSION",
@@ -148,6 +148,14 @@ module ISM
                         end
 
                         strippedLine = line.strip
+
+                        if strippedLine.empty? && currentSection == BuildRequirements::Default::Section
+                            rows = resources[currentSection]
+
+                            if !rows.empty? && !rows.last.empty?
+                                rows << String.new
+                            end
+                        end
 
                         if Parser::SectionKeywords.values.includes?(line) || index == file.size - 1
                             baseBlock.finish
@@ -482,6 +490,12 @@ module ISM
                         if !installed && resources.has_key?(Information::Default::LanguageSection) &&
                            File.info?(File.join(File.dirname(path), Filename::Installer), follow_symlinks: false)
                             raise ArgumentError.new(Information::Default::InvalidLanguage)
+                        end
+
+                        if rows = resources[BuildRequirements::Default::Section]?
+                            if rows.last?.try(&.empty?)
+                                rows.pop
+                            end
                         end
 
                         information.resources = resources

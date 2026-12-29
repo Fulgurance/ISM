@@ -27,7 +27,7 @@ class ISM::Mirror
             file = fields["file"]
             extract = fields.fetch("extract", "false")
             option = fields["option"]?
-            passes = fields["passes"]?.try(&.split) || [] of String
+            passes = fields["passes"]?.try { |value| Software::BuildRequirements.list(value: value) } || [] of String
 
             unless Default::FilePattern.matches?(file) && file != Software::Default::SourcesArchiveName && file != software.archiveName &&
                    seen.add?(file) && extract.in?("true", "false") && (!option || software.optionExist(optionName: option)) &&

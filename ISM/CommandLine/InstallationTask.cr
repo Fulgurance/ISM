@@ -740,7 +740,7 @@ module ISM
                 environment = workspace.environment
                 environment["HOME"] = workspace.build
                 environment["CRYSTAL_CACHE_DIR"] = workspace.compilerCache
-                environment["CRYSTAL_WORKERS"] = @hostSettings.buildJobs
+                environment["CRYSTAL_WORKERS"] = Core::Parallelism.resolve(settings: @hostSettings)
                 mask = LibC.umask(0o077)
 
                 begin

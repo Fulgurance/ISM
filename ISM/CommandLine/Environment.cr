@@ -10,15 +10,19 @@ module ISM
     end
 
     def effectiveBuildJobs
-      jobs = crossContext? ? @hostSettings.targetBuildJobs : @hostSettings.buildJobs(forTarget: false)
-
-      if !Settings::Default::BuildJobsFilter.matches?(jobs)
-        raise ArgumentError.new(Settings::Default::ErrorBuildJobsInvalidValueAdviceText)
+      if owner = @buildOwner
+        return owner.buildJobs
       end
 
-      return jobs
-    rescue ismFailure
-      ISM::Error.propagate(ismFailure)
+      Core::Parallelism.resolve(settings: jobSettings)
+    rescue failure
+      ISM::Error.propagate(failure)
+    end
+
+    def jobSettings
+      crossContext? ? @hostSettings.targetSettings : @hostSettings
+    rescue failure
+      ISM::Error.propagate(failure)
     end
 
     def effectiveBuildOptions

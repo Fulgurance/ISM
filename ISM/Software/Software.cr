@@ -4,7 +4,7 @@ module ISM
 
         delegate autoBuildKernel, autoDeployServices, to: Ism.hostSettings
 
-        delegate targetPath, toolsPath, sourcesPath, buildJobs, targetTriplet,
+        delegate targetPath, toolsPath, sourcesPath, targetTriplet,
                  triplet, architecture, operatingSystem, abi,
                  systemId, systemName, systemFullName, systemRelease, systemVersion, systemVersionId,
                  systemVariant, systemVariantId, systemBuildId, systemCodeName, systemCpeName,

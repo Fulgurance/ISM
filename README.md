@@ -2,7 +2,7 @@
 
 # ISM · Ingenius System Manager
 
-[ISM documentation](https://github.com/Fulgurance/ISM-Documentation) · [Commit reports](https://github.com/Fulgurance/ISM-Documentation/tree/master/Commits)
+[Installer API (PDF)](https://github.com/Fulgurance/ISM-Documentation/blob/master/ISM-Installer-API.pdf) · [ISM documentation](https://github.com/Fulgurance/ISM-Documentation) · [Commit reports](https://github.com/Fulgurance/ISM-Documentation/tree/master/Commits)
 
 [Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
@@ -35,8 +35,9 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 **Configure before mounting.** Host settings apply to the host immediately. Target settings are saved for the selected target and stay pending even when it is mounted. Check the proposed values before resolving.
 
 ```sh
-ism settings host setbuildjobs 12
-ism settings target setbuildjobs 16
+ism settings host setbuildjobs automatic
+ism settings host setmemoryperjob 1536MiB
+ism settings target setparallelism physical
 ism settings target setArchitecture x86_64
 ism settings target setVendor ism
 ism settings target setOperatingSystem linux
@@ -396,18 +397,36 @@ If a build fails, look for a reminder about local changes alongside the error. A
 
 ## How ISM calculates dependencies
 
-The Python 3.13.0 recipe requires Zlib. Enabling its Sqlite option adds a requirement for SQLite 3.42.0 or later.
+Choosing Btrfs for a target filesystem gives ISM a reason to include Btrfs-Progs. Its recipe adds libraries and build tools. Enabling PosixAcl also requests kernel support for Btrfs access control lists. The workspace inventory has its own requirements, including Libarchive and Zstd.
 
-```sh
-ism software Python-3.13.0 enableoption Sqlite
-ism software install Python-3.13.0
-```
+![How Btrfs, software dependencies, build tools, options, kernel features and security requirements contribute to the installation plan](.readme/PythonDependencies.png)
 
-![Selected Python dependencies. Zlib 1.2.13 or later is required. SQLite 3.42.0 or later is added when Sqlite is enabled.](.readme/PythonDependencies.png)
+This example shows selected requirements. ISM also considers the chosen components and providers, installation passes, version constraints, installed software and pending requests. Use `ism plan show` to review the order and the reason for each entry.
 
 During calculation, ISM shows elapsed time, the current software and the work remaining. The pending count can increase as ISM discovers more requirements. It also checks installed options, conflicting requirements and security advisories before ordering the build.
 
 If two packages need each other, ISM first looks for a compatible installed provider. Where an optional feature can safely break the cycle, ISM can build a reduced version, build its dependency and then complete the original package. Consumers that require the feature must wait for the completed version.
+
+### Build parallelism
+
+New configurations use automatic job counts and a 1 GiB estimate per job. ISM estimates jobs in the plan and recalculates them at each phase. It checks CPU affinity, visible cgroup v2 limits and available memory. It reserves 15% of effective total memory for the system, bounded between 1 and 4 GiB. Automatic mode budgets 25% extra per job when deciding whether to use sibling threads.
+
+Use `ism settings host setparallelism physical` for physical cores or `logical` to allow all available threads. Use `automatic` to restore the default. Use `ism settings host setmemoryperjob default` to restore the estimate. Replace `host` with `target` for the target configuration.
+
+A manual count such as `ism settings host setbuildjobs 4` remains subject to CPU and port limits. Exceeding the memory estimate requires confirmation. If capacity is unknown, ISM warns and uses one job. An unmet or unverifiable minimum stops the build.
+
+Ports can add optional rules in `Information.inf`. This example leaves compilation parallel and limits staged installation to one job.
+
+```text
+BUILDREQUIREMENTS
+    memoryPerJob: 1536MiB
+    phases: Configure, Build
+
+    maximumJobs: 1
+    phases: PrepareInstallation
+```
+
+The larger memory estimate applies. Rules can also specify `minimumMemory`, `parallelism`, `option` and `passes`. Separate phase and pass names with a comma and a space. Keep command-specific limits in the installer.
 
 ### Build tools and runtime dependencies
 

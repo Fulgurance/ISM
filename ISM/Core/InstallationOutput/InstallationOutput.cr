@@ -331,6 +331,14 @@ module ISM
                 event = message[prefix.size..]
 
                 case event
+                when .starts_with?(Parallelism::Default::Event)
+                    count = event.lchop(Parallelism::Default::Event)
+
+                    unless CommandLine::Settings::Default::JobNumber.matches?(count)
+                        raise ArgumentError.new(Parallelism::Default::Invalid)
+                    end
+
+                    replyToKernelQuestion(question: Parallelism::Default::Question % count, replies: replies)
                 when .starts_with?(ISM::Log::Default::Forward)
                     status, _, detail = event.lchop(ISM::Log::Default::Forward).partition(' ')
 

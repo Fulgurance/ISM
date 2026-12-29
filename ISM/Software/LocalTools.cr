@@ -6,7 +6,16 @@ module ISM
         getter generatedTools = Hash(String, String).new
         @triplets = Hash(String, String).new
 
+        @phaseJobs : String?
+
+        def buildJobs
+            @phaseJobs || Core::Parallelism.resolve(settings: Ism.jobSettings)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         def withToolPhase(*, phase : String, &)
+            previousJobs = @phaseJobs
             previous = @toolPhase
             @toolPhase = phase
             @commandOccurrences.clear
@@ -17,10 +26,13 @@ module ISM
                     generated = LocalTools.parse(@information.resources[LocalTools::Default::Section]?).values.select do |entry|
                         entry[LocalTools::Default::BuildPhase]? == phase &&
                             (!entry.has_key?(LocalTools::Default::PassField) ||
-                             entry[LocalTools::Default::PassField].split.includes?(@information.getEnabledPass))
+                             BuildRequirements.list(value: entry[LocalTools::Default::PassField]).includes?(@information.getEnabledPass))
                     end
 
                     verifyHandoff
+
+                    rules = BuildRequirements.active(software: @information, phase: phase)
+                    @phaseJobs = Core::Parallelism.resolve(settings: Ism.jobSettings, rules: rules)
 
                     generated.each do |entry|
                         physical = workspaceFile(path: toolLocation(entry))
@@ -58,6 +70,7 @@ module ISM
 
                 ISM::Error.propagate(failure)
             ensure
+                @phaseJobs = previousJobs
                 @toolPhase = previous
             end
         rescue ismFailure
@@ -68,8 +81,8 @@ module ISM
             tools = LocalTools.parse(lines: @information.resources[LocalTools::Default::Section]?)
             tool = tools[name]?
 
-            if !tool || !tool[LocalTools::Default::PhaseField].split.includes?(@toolPhase) ||
-               tool[LocalTools::Default::PassField]?.try { |passes| !passes.split.includes?(@information.getEnabledPass) }
+            if !tool || !BuildRequirements.list(value: tool[LocalTools::Default::PhaseField]).includes?(@toolPhase) ||
+               tool[LocalTools::Default::PassField]?.try { |passes| !BuildRequirements.list(value: passes).includes?(@information.getEnabledPass) }
                 raise ArgumentError.new(LocalTools::Default::Rejected % name)
             end
 

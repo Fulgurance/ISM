@@ -44,6 +44,8 @@ module ISM
                     View.field(label: Default::AutoBuildKernel, value: Core::Interface.settingText(value: settings.autoBuildKernel(forTarget: false)), colour: Paint::Green)
                     View.field(label: Default::AutoDeployServices, value: Core::Interface.settingText(value: settings.autoDeployServices(forTarget: false)), colour: Paint::Green)
                     View.field(label: Default::BuildJobs, value: settings.buildJobs(forTarget: false), colour: Paint::Green)
+                    View.field(label: Default::MemoryPerJob, value: settings.memoryPerJob, colour: Paint::Green)
+                    View.field(label: Default::Parallelism, value: settings.parallelism, colour: Paint::Green)
                     View.field(label: Default::BuildOptions, value: settings.buildOptions(forTarget: false), colour: Paint::Green)
                     View.field(label: Default::Architecture, value: settings.architecture(forTarget: false), colour: Paint::Green)
                     View.field(label: Default::Vendor, value: settings.vendor(forTarget: false), colour: Paint::Green)

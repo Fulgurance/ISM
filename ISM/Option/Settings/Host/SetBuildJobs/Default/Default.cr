@@ -14,8 +14,8 @@ module ISM
 
                         ShortText = "-sbj"
                         LongText = "setbuildjobs"
-                        Description = "Set parallel build jobs for the host. Use a positive integer."
-                        Usage = "#{CommandLine::Default::Name} settings host setbuildjobs N"
+                        Description = "Set host build jobs to automatic or a positive integer."
+                        Usage = "#{CommandLine::Default::Name} settings host setbuildjobs automatic|N"
                         Examples = Array(String){"#{CommandLine::Default::Name} settings host setbuildjobs 8"}
 
                     end

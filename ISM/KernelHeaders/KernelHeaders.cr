@@ -34,7 +34,7 @@ module ISM
             Dir.mkdir(scratch, 0o700)
             begin
                 chroot = command.targetSystemInformation.handleChroot
-                options = chroot ? command.hostSettings.targetBuildJobs : command.hostSettings.buildJobs
+                options = Core::Parallelism.resolve(settings: chroot ? command.hostSettings.targetSettings : command.hostSettings)
                 arch = KernelOptionCatalog.makeArchitecture(command.kernelConfigurationArchitecture)
                 result = command.exportKernelHeaders(sources: sources, scratch: scratch, architecture: arch, jobs: options.to_i)
 

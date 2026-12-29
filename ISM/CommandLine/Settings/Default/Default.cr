@@ -9,12 +9,13 @@ module ISM
                 FailedToGenerateTheConfigurationFileAtText = "Failed to generate the configuration file at %s"
 
                 ErrorInvalidValueText = "Invalid value detected: "
-                ErrorBuildJobsInvalidValueAdviceText = "Enter a positive job count."
-                ErrorTargetBuildJobsInvalidValueAdviceText = "Enter a positive job count."
+                ErrorBuildJobsInvalidValueAdviceText = "Enter automatic or a positive job count."
+                ErrorTargetBuildJobsInvalidValueAdviceText = "Enter automatic or a positive job count."
                 ErrorTargetPathNotSetText = "No target path is configured."
 
                 #Class related
-                BuildJobsFilter = /\A[1-9][0-9]{0,4}\z/
+                BuildJobsFilter = /\A(?:automatic|[1-9][0-9]{0,4})\z/
+                JobNumber = /\A[1-9][0-9]{0,4}\z/
                 UnsafeDirectory = "Unsafe ISM settings directory or parent at %s"
                 RootOwner = "0"
                 SharedWriteMask = 0o022
@@ -32,7 +33,9 @@ module ISM
                 KernelConfigTargets = { :initial => "defconfig",
                                         :normalize => "olddefconfig"}
                 AutoDeployServices = true
-                BuildJobs = "1"
+                BuildJobs = "automatic"
+                MemoryPerJob = "1GiB"
+                Parallelism = "automatic"
                 BuildOptions = "-march=native -O2 -pipe"
 
                 #Host related parameters

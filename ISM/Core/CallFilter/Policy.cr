@@ -25,7 +25,7 @@ module ISM::Core::CallFilter
             release = "Normal"
         end
 
-        passes = headers[3].split
+        passes = Software::BuildRequirements.list(value: headers[3].strip)
         recipe = installer || software.languageInstaller.try(&.join('\n')) || PatchInformation.readRegular(path: software.requireFilePath)
 
         unless headers[0] == D::Version && headers[1] == D::Architecture &&
@@ -61,7 +61,7 @@ module ISM::Core::CallFilter
                 end
 
                 if lines.last?.try(&.starts_with?("    passes: "))
-                    subset = lines.pop.lchop("    passes: ").split
+                    subset = Software::BuildRequirements.list(value: lines.pop.lchop("    passes: ").strip)
 
                     if subset.empty? || subset.uniq != subset || !(subset - passes).empty?
                         raise error
@@ -98,7 +98,7 @@ module ISM::Core::CallFilter
                         raise error
                     end
 
-                    values = row.partition(':')[2].split
+                    values = Software::BuildRequirements.list(value: row.partition(':')[2].strip)
 
                     if values.empty? || values.uniq != values || !values.all? { |v| label == "domains" ? v == "AF_UNIX" : D::ProtectionBits.has_key?(v) }
                         raise error

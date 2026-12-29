@@ -19,6 +19,8 @@ module ISM
                     AutoBuildKernel = "Build kernel"
                     AutoDeployServices = "Deploy services"
                     BuildJobs = "Build jobs"
+                    MemoryPerJob = "Memory per job"
+                    Parallelism = "Parallelism"
                     BuildOptions = "Compiler flags"
                     Architecture = "Architecture"
                     Vendor = "Vendor"

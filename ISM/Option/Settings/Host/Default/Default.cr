@@ -27,6 +27,8 @@ module ISM
                         Host::EnableAutoDeployServices.new,
                         Host::DisableAutoDeployServices.new,
                         Host::SetBuildJobs.new,
+                        Host::SetParallelism.new,
+                        Host::SetMemoryPerJob.new,
                         Host::SetBuildOptions.new,
                         Host::SetArchitecture.new,
                         Host::SetVendor.new,
