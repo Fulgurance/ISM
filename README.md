@@ -616,8 +616,8 @@ ism security target
 | SourceAuthentication | Required | Authenticate the catalogue and verify SHA-512 before extraction. |
 | InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
 | IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
-| DependencyIntegrity | Disabled | Verify dependency images with dm-verity or fs-verity. Private verified copies provide reduced protection. |
-| DependencyPreverification | Required | Read the entire protected image before each use. Inactive for private copies and when dependency integrity is disabled. |
+| DependencyIntegrity | Disabled | Verify a dependency image or an authorised selection of files. FsVerityFiles and VerifiedCopy offer reduced protection. |
+| DependencyPreverification | Required | Read each protected image or file selection before use. Inactive for private copies and when dependency integrity is disabled. |
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
 | CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
 | FilesystemIsolation | Disabled | Use the verified dependency view for build commands. Without images ISM prepares private verified copies. |
@@ -816,7 +816,7 @@ ism security target dependencyintegrity setFallback inherit
 ism security target resetFallback
 ```
 
-These examples first grant an exception, then remove it. **Inherit** follows future changes to the scope default. **resetFallback** restores Equivalent, clears every fallback exception in that scope and clears an incompatible VerifiedCopy preference. Review pending target changes with `ism plan show`.
+These examples first grant an exception, then remove it. **Inherit** follows future changes to the scope default. **resetFallback** restores Equivalent, clears every fallback exception in that scope and clears an incompatible VerifiedCopy or FsVerityFiles preference. Review pending target changes with `ism plan show`.
 
 VerifiedCopy requires automatic dependency integrity, filesystem isolation and Reduced fallback. ISM checks the private copy during preparation. It lacks continuous block verification. If the cache runs out of space, free space on that filesystem and retry. ISM does not select another disk.
 
@@ -849,6 +849,24 @@ ism security host dependencyintegrity
 
 Use `ism security host dependencyintegrity setImplementation automatic` to restore the default order. To prepare both methods on a target that prefers fs-verity, add `dmverity` with `ism security target dependencyintegrity addAlternative dmverity`. Review the target tools with `ism plan show`. A standby request prepares software. The fallback rule governs switching. Disabled fallback limits each method to its first compatible attachment.
 
+#### Individual protected dependency files
+
+Use this option in a test VM when you cannot mount images. Check that the cache supports [fs-verity](https://docs.kernel.org/filesystems/fsverity.html), 4096-byte blocks and [immutable attributes](https://man7.org/linux/man-pages/man2/FS_IOC_SETFLAGS.2const.html). ISM needs ELF inspection, private mounts and permission to set and clear immutable flags. This method requires no EROFS, OverlayFS, loop devices or device mapper.
+
+```sh
+ism security host filesystemisolation setState required
+ism security host dependencyintegrity setState automatic
+ism security host dependencyintegrity setFallback reduced
+ism security host dependencyintegrity setImplementation fsverityfiles
+ism security host dependencyintegrity
+```
+
+**Reduced protection.** Linux verifies regular file contents on reads. ISM authenticates the exact directory inventory before use and locks regular files and directories. A symbolic link's owner can still change through a privileged path. Continuous cryptographic protection of metadata and directory structure requires a verified image. Required integrity and Equivalent fallback exclude FsVerityFiles. Reduced can also permit VerifiedCopy, which lacks continuous content verification.
+
+To keep the preferred image method, use `addAlternative fsverityfiles` in place of `setImplementation fsverityfiles`. A standby request alone cannot authorise a reduction. Use `target` for pending target changes and review them with `ism plan show`. Attachment choices apply only to images.
+
+Each distinct selection gets its own signed cache directory. Identical selections can reuse it after verification. Overlapping selections can consume more disk space. A changed signature, inventory or immutable flag stops reuse. To return to the default order, set the implementation to `automatic` before restoring `equivalent` fallback.
+
 ### Choosing how to attach an image
 
 ISM chooses the protection method first, then the first permitted attachment that works with it. DmVerity requires LoopDevice. FsVerityImage tries [FileBacked](https://docs.kernel.org/filesystems/erofs.html#file-backed-mounts) first, then LoopDevice. FileBacked needs `CONFIG_EROFS_FS_BACKED_BY_FILE` and a kernel that accepts an open image descriptor. ISM probes this interface at runtime.
@@ -864,7 +882,7 @@ ism security host dependencyintegrity addAttachment filebacked
 
 Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one attachment. Use `setAttachment automatic` to restore both in the default order. Selecting a single attachment replaces the list. These choices do not enable dependency integrity. Security profiles save the list. Replace `host` with `target` to stage a change and review it with `ism plan show`. The plan lists the implementation requirements from Implementations-Main. The target kernel and cache still need a runtime check.
 
-**DependencyPreverification** starts at Required. Automatic also reads the entire image with both current methods. Disabled skips the preliminary scan. ISM still authenticates the manifest, checks the selected live resources and establishes kernel verification for reads. Unused damaged blocks can then go unnoticed. Run `ism security show dependencypreverification` for details.
+**DependencyPreverification** starts at Required. Automatic also reads every protected file or image. Disabled skips the preliminary scan. ISM still authenticates the manifest, checks the selected live resources and establishes kernel verification for reads. Unused damaged blocks can then go unnoticed. Run `ism security show dependencypreverification` for details.
 
 Each target signs its own cache records. ISM binds the method, resource selection, installation evidence, image length and verification parameters to a signed manifest. Both methods use SHA-512, a fresh 32-byte salt and 4096-byte blocks. ISM attaches the same open file it verified. Both FsVerityImage attachments share authenticated cache entries. The actual attachment is recorded in build history and checkpoint evidence. Older cache entries are rebuilt as needed. Installed files stay in place.
 

@@ -6,7 +6,9 @@ module ISM::Core::Security::Resolution
         AuthenticatedContents
         AuthenticatedMetadata
         RestrictedView
-        ContinuousVerification
+        AuthenticatedStructure
+        ContinuousContentVerification
+        ContinuousStructureProtection
         CommandCounts
         ArgumentCounts
     end
@@ -211,7 +213,12 @@ module ISM::Core::Security::Resolution
     def self.validate(settings)
         rules = parse(data: settings.fallbackRules)
 
-        imagePlan(settings: settings)
+        dependencyPlan(settings: settings)
+
+        if rules.preference(name: D::Integrity) == D::FsFiles &&
+           (settings.dependencyIntegrity == D::Required || settings.filesystemIsolation == D::Off || rules.fallback(name: D::Integrity) != D::ReducedMode)
+            raise ArgumentError.new(D::FileRestriction)
+        end
 
         if rules.preference(name: D::Integrity) == D::Copy
             unless settings.dependencyIntegrity != D::Required && settings.filesystemIsolation != D::Off && rules.fallback(name: D::Integrity) == D::ReducedMode
@@ -226,11 +233,15 @@ module ISM::Core::Security::Resolution
         guarantees = case name
                      when D::Bpf, D::Trace
                          [Guarantee::CommandCounts, Guarantee::ArgumentCounts]
-                     when D::Verity, D::FsImage, D::Copy
-                         properties = [Guarantee::AuthenticatedContents, Guarantee::AuthenticatedMetadata, Guarantee::RestrictedView]
+                     when D::Verity, D::FsImage, D::FsFiles, D::Copy
+                         properties = [Guarantee::AuthenticatedContents, Guarantee::AuthenticatedMetadata, Guarantee::AuthenticatedStructure, Guarantee::RestrictedView]
 
                          unless name == D::Copy
-                             properties << Guarantee::ContinuousVerification
+                             properties << Guarantee::ContinuousContentVerification
+                         end
+
+                         if name == D::Verity || name == D::FsImage
+                             properties << Guarantee::ContinuousStructureProtection
                          end
 
                          properties
@@ -256,6 +267,10 @@ module ISM::Core::Security::Resolution
         order.each_with_index do |method, index|
             if index > 0 && fallback == D::Off
                 break
+            end
+
+            if method == D::FsFiles && preference != method && !rules.alternatives.fetch(name, [] of String).includes?(method)
+                next
             end
 
             candidate = implementation(name: method)
@@ -290,7 +305,7 @@ module ISM::Core::Security::Resolution
         ISM::Error.propagate(failure)
     end
 
-    def self.imageMethods(rules)
+    def self.dependencyMethods(rules)
         selected = rules.preferred.fetch(D::Integrity, D::Verity)
         methods = [selected] | rules.alternatives.fetch(D::Integrity, [] of String)
 
@@ -307,13 +322,13 @@ module ISM::Core::Security::Resolution
         ISM::Error.propagate(failure)
     end
 
-    def self.imagePlan(settings)
+    def self.dependencyPlan(settings)
         result = Hash(String, Array(String)).new
 
         unless settings.dependencyIntegrity == D::Off
             rules = parse(data: settings.fallbackRules)
 
-            imageMethods(rules: rules).each do |method|
+            dependencyMethods(rules: rules).each do |method|
                 unless method == D::Copy
                     result[method] = rules.allowed(method: method)
                 end
@@ -335,7 +350,7 @@ module ISM::Core::Security::Resolution
             end
 
             selected = rules.preferred.fetch(name, D::Methods[name].first)
-            methods = name == D::Integrity ? imageMethods(rules: rules) : [selected] | rules.alternatives.fetch(name, [] of String)
+            methods = name == D::Integrity ? dependencyMethods(rules: rules) : [selected] | rules.alternatives.fetch(name, [] of String)
 
             methods.each do |method|
                 result.concat(implementation(name: method).requirements)
@@ -377,6 +392,12 @@ module ISM::Core::Security::Resolution
                     return D::MissingTool % path
                 end
             end
+        when D::FsFiles
+            if settings.filesystemIsolation == D::Off
+                return D::FileRestriction
+            end
+
+            return ISM::Integrity.imageMissing(method: method)
         when D::Copy
             if settings.filesystemIsolation == D::Off
                 return D::CopyRestriction

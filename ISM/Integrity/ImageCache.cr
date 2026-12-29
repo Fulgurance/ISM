@@ -1,78 +1,5 @@
 module ISM::Integrity
 
-    private def self.cacheDirectory(session)
-        cache = protectedDirectory(path: File.join(vault, Default::ImageCache), create: true)
-
-        unless session.locks.has_key?(cache)
-            lock = File.open(filename: File.join(cache, Default::ImageLock), mode: "a")
-
-            begin
-                lock.flock_exclusive(blocking: false)
-            rescue error
-                lock.close
-                raise error
-            end
-
-            session.locks[cache] = lock
-            signer = File.join(cache, Default::ImageIdentity)
-            reset = !File.exists?(File.join(signer, Default::Key)) || !File.exists?(File.join(signer, Default::Public))
-
-            Dir.each_child(cache) do |name|
-                if name.starts_with?(Default::ImageWork) || (reset && (imageEntry(name: name) || name == Default::ImageIdentity))
-                    FileUtils.rm_r(path: File.join(cache, name))
-                end
-            end
-
-            if reset
-                createIdentity(directory: signer)
-            end
-
-            protectedDirectory(path: signer)
-        end
-
-        cache
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
-    private def self.pruneImages(session, cache, reserve = 0_i64)
-        capacity = Core::Linux::Filesystem.capacity(path: cache)
-        total = capacity.total
-        free = capacity.available
-        minimum = total // 100 * Default::ImageFreePercent
-        limit = total // 100 * Default::ImageMaxPercent
-        images = Dir.children(cache).select { |name| imageEntry(name: name) }.map do |name|
-            directory = File.join(cache, name)
-            data = File.info?(File.join(directory, Default::ImageFile), follow_symlinks: false)
-            bytes = data.try(&.size) || 0_i64
-            fs = name.starts_with?(Default::FsImagePrefix)
-            usage = fs ? bytes + DependencyIntegrity.treeSize(bytes: bytes) : bytes
-
-            {directory, usage, File.info(directory).modification_time, fs}
-        end
-
-        used = images.sum(0_i64) { |item| item[1] }
-        activeFs = session.implementation == Core::Security::Policy::Default::FsImage
-
-        images.sort_by { |item| {item[3] == activeFs ? 1 : 0, item[2]} }.each do |directory, size, _, _|
-            if used + reserve <= limit && free - reserve >= minimum
-                break
-            end
-
-            unless session.layers.has_key?(directory)
-                FileUtils.rm_r(path: directory)
-                used -= size
-                free = Core::Linux::Filesystem.capacity(path: cache).available
-            end
-        end
-
-        if free - reserve < minimum
-            raise IO::Error.new(Default::ImageSpace % {cache, reserve + minimum, free, reserve + minimum - free})
-        end
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     private def self.formatImage(data, key, size, method)
         length, hash, salt = DependencyIntegrity.prepare(method: method, data: data, size: size) do |arguments|
             imageCommand(tool: Default::Verity, arguments: arguments)
@@ -108,7 +35,7 @@ module ISM::Integrity
             end
         end
 
-        pruneImages(session: session, cache: cache, reserve: bytes + DependencyIntegrity.treeSize(bytes: bytes))
+        pruneDependencyCache(session: session, cache: cache, reserve: bytes + DependencyIntegrity.treeSize(bytes: bytes))
         imageCommand(tool: Default::ImageBuilder, arguments: Default::ImageFormat + [data, tree])
         FileUtils.rm_r(path: tree)
 
@@ -118,7 +45,7 @@ module ISM::Integrity
             raise IO::Error.new(Default::Invalid % data)
         end
 
-        pruneImages(session: session, cache: cache, reserve: DependencyIntegrity.treeSize(bytes: size))
+        pruneDependencyCache(session: session, cache: cache, reserve: DependencyIntegrity.treeSize(bytes: size))
 
         body = formatImage(data: data, key: key, size: size, method: session.implementation)
 

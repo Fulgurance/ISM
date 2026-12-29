@@ -1,8 +1,8 @@
 module ISM::Integrity
 
-    alias ImageSet = Tuple(String, Array(Entry))
+    alias DependencySelection = Tuple(String, Array(Entry))
 
-    private def self.imageLink(entry)
+    private def self.dependencyLink(entry)
         target = File.readlink(File.join(root, entry.path.lchop('/')))
 
         unless entry.checksum == Default::LinkSha + Digest::SHA512.hexdigest(target)
@@ -22,7 +22,7 @@ module ISM::Integrity
         entries.each_with_index do |entry, index|
             if entry.kind == File::Type::Symlink.to_s
                 if Default::SharedObject.matches?(entry.path)
-                    targets << File.basename(imageLink(entry: entry))
+                    targets << File.basename(dependencyLink(entry: entry))
                 end
             elsif entry.kind == File::Type::File.to_s && (entry.mode.to_i(8) & 0o111 != 0 || Default::SharedObject.matches?(entry.path))
                 withVerifiedFile(entry: entry) do |io|
@@ -53,7 +53,7 @@ module ISM::Integrity
 
     # Recompute the runtime closure on each invocation, even with warm mappings.
     private def self.selections(consumer, direct, indirect, workspace)
-        selected = Array(ImageSet).new
+        selected = Array(DependencySelection).new
         needed = Set(String).new
         seen = Set(String).new
         paths = Hash(String, String).new
@@ -130,7 +130,7 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.materialise(tree, entries)
+    private def self.materialise(tree, entries, seal = false)
         Default::MountPoints.each do |directory|
             Dir.mkdir_p(path: File.join(tree, directory))
         end
@@ -150,11 +150,25 @@ module ISM::Integrity
                     end
 
                     File.chmod(path: path, permissions: entry.mode.to_i(8) & 0o555)
+
+                    if seal
+                        File.open(filename: path) do |file|
+                            Core::Linux::FsVerity.enable(file: file)
+
+                            expected = entry.distributedChecksum || entry.checksum
+
+                            unless Default::Sha + Digest::SHA512.hexdigest(file) == expected
+                                raise IO::Error.new(Default::Changed % entry.path)
+                            end
+
+                            file.fsync
+                        end
+                    end
                 end
             when File::Type::Directory.to_s
                 Dir.mkdir_p(path: path)
             when File::Type::Symlink.to_s
-                File.symlink(old_path: imageLink(entry: entry), new_path: path)
+                File.symlink(old_path: dependencyLink(entry: entry), new_path: path)
             else
                 raise IO::Error.new(Default::Unsafe % path)
             end

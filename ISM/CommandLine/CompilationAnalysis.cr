@@ -449,10 +449,10 @@ class ISM::CommandLine
         @sourceReceipts.clear
         @sourcesReady = false
 
-        Integrity.withImages do |images|
-            session = images || raise IO::Error.new(Tools::MissingView)
+        Integrity.withDependencySession do |dependencySession|
+            session = dependencySession || raise IO::Error.new(Tools::MissingView)
 
-            prepareDependencyImages(session: session, consumer: item)
+            prepareDependencyView(session: session, consumer: item)
 
             path = session.view || raise IO::Error.new(Tools::MissingView)
 

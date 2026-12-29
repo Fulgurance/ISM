@@ -73,7 +73,7 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    def self.imagePreflight
+    def self.dependencyPreflight
         settings = Ism.buildSettings
 
         if settings.dependencyIntegrity == Core::Security::Policy::Default::Off
@@ -96,22 +96,22 @@ module ISM::Integrity
 
     # A mount namespace belongs to an OS thread. Keep the entire manager loop
     # on one thread, including waits for the task and external helpers.
-    def self.withImages(&block : ImageSession? ->)
+    def self.withDependencySession(&block : DependencySession? ->)
         Ism.resetDependencyDecision
 
-        unless imagePreflight || Ism.buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
+        unless dependencyPreflight || Ism.buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
             block.call(nil)
             return
         end
 
         {% if !flag?(:without_mt) && !flag?(:preview_mt) || flag?(:execution_context) %}
             worker = Fiber::ExecutionContext::Isolated.new(name: Default::ImageCache) do
-                imageTransaction(&block)
+                dependencyTransaction(&block)
             end
 
             worker.wait
         {% elsif flag?(:without_mt) %}
-            imageTransaction(&block)
+            dependencyTransaction(&block)
         {% else %}
             raise IO::Error.new(Default::ImageFailure % Default::ImageNamespace)
         {% end %}
@@ -119,8 +119,8 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.imageTransaction(&block : ImageSession? ->)
-        session = imageSession
+    private def self.dependencyTransaction(&block : DependencySession? ->)
+        session = dependencySession
         original = nil
 
         begin
@@ -130,7 +130,7 @@ module ISM::Integrity
             raise error
         ensure
             begin
-                closeImages(session: session)
+                closeDependencySession(session: session)
             rescue cleanup
                 if original
                     ISM::Log.event(kind: Default::ImageFailureContext, status: ISM::Log::Default::Failed, detail: cleanup.class.name)
@@ -143,11 +143,11 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.imageSession
-        session = ImageSession.new
+    private def self.dependencySession
+        session = DependencySession.new
 
         Core::Security.runAsSuperUser(propagate: true) do
-            unless imagePreflight
+            unless dependencyPreflight
                 session.attachment = ""
                 session.implementation = Core::Security::Policy::Default::Copy
                 session.workspace = protectedDirectory(path: File.join(Default::ImageRuntime, Random::Secure.hex(12)), create: true)
@@ -174,7 +174,7 @@ module ISM::Integrity
     rescue failure
         if session
             begin
-                closeImages(session: session)
+                closeDependencySession(session: session)
             rescue cleanup
                 ISM::Log.event(kind: Default::ImageFailureContext, status: ISM::Log::Default::Failed, detail: cleanup.class.name)
             end
@@ -204,7 +204,7 @@ module ISM::Integrity
             else
                 layer = mountImage(session: session, device: device, blocks: blocks, hash: hash, salt: salt)
 
-                session.layers[directory] = ImageSession::Layer.new(name: layer, number: number, manifest: body, attachment: session.attachment)
+                session.layers[directory] = DependencySession::Layer.new(name: layer, number: number, manifest: body, attachment: session.attachment)
                 layer
             end
         end
@@ -242,7 +242,7 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    def self.releaseView(session : ImageSession)
+    def self.releaseView(session : DependencySession)
         if path = session.view
             Core::Security.runAsSuperUser(propagate: true) do
                 if session.implementation != Core::Security::Policy::Default::Copy
@@ -266,7 +266,7 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    def self.prepareImages(session : ImageSession, consumer : Package, direct : Array(Package), indirect : Array(Package))
+    def self.prepareDependencyView(session : DependencySession, consumer : Package, direct : Array(Package), indirect : Array(Package))
         Core::Security.runAsSuperUser(propagate: true) do
             releaseView(session: session)
 
@@ -302,6 +302,11 @@ module ISM::Integrity
                 raise IO::Error.new(Default::ImageUnavailable)
             end
 
+            if session.implementation == Core::Security::Policy::Default::FsFiles
+                prepareFiles(session: session, cache: cache, sets: sets)
+                return
+            end
+
             layers = Array(String).new
 
             imageGroups(sets: sets).each do |group|
@@ -314,12 +319,12 @@ module ISM::Integrity
                 else
                     entries = group.flat_map(&.[1])
 
-                    pruneImages(session: session, cache: cache)
+                    pruneDependencyCache(session: session, cache: cache)
                     layers << createImage(session: session, cache: cache, key: key, entries: entries)
                 end
             end
 
-            pruneImages(session: session, cache: cache)
+            pruneDependencyCache(session: session, cache: cache)
 
             view = File.join(session.workspace, Default::ImageView)
 
@@ -337,7 +342,7 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.closeImages(session : ImageSession)
+    private def self.closeDependencySession(session : DependencySession)
         Core::Security.runAsSuperUser(propagate: true) do
             fault = nil
 
@@ -374,7 +379,7 @@ module ISM::Integrity
 
             session.layers.clear
 
-            session.locks.each_key { |cache| pruneImages(session: session, cache: cache) }
+            session.locks.each_key { |cache| pruneDependencyCache(session: session, cache: cache) }
 
             if problem = fault
                 raise problem

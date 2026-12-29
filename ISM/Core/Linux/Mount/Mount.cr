@@ -18,7 +18,7 @@ module ISM::Core::Linux::Mount
         ISM::Error.propagate(failure)
     end
 
-    private def self.validate(path)
+    private def self.validate(path, image = true)
         File.open(filename: path) do |file|
             buffer = StaticArray(UInt64, 32).new(0_u64)
 
@@ -27,7 +27,7 @@ module ISM::Core::Linux::Mount
                 raise IO::Error.from_errno(D::Failure % path)
             end
 
-            unless buffer.first == D::Magic && info.flags & D::Restricted == D::Restricted
+            unless (!image || buffer.first == D::Magic) && info.flags & D::Restricted == D::Restricted
                 raise IO::Error.new(D::Failure % path)
             end
         end
@@ -41,12 +41,21 @@ module ISM::Core::Linux::Mount
         ISM::Error.propagate(failure)
     end
 
-    def self.bind(source, path)
+    def self.bind(source, path, image = true)
         if LibC.ismMount(source: source, target: path, filesystem: nil, flags: D::Bind, options: nil).negative?
             raise IO::Error.from_errno(D::Failure % path)
         end
 
-        validate(path: path)
+        unless image
+            if LibC.ismMount(source: nil, target: path, filesystem: nil, flags: D::Bind | D::Remount | D::Restricted, options: nil).negative?
+                error = IO::Error.from_errno(D::Failure % path)
+
+                release(path: path)
+                raise error
+            end
+        end
+
+        validate(path: path, image: image)
     rescue failure
         ISM::Error.propagate(failure)
     end

@@ -24,7 +24,7 @@ module ISM::Integrity::DependencyIntegrity
             D::ImageTools
         when Policy::FsImage
             D::SharedImageTools
-        when Policy::Copy
+        when Policy::Copy, Policy::FsFiles
             [D::ElfReader]
         else
             raise ArgumentError.new(Policy::InvalidMethod)
@@ -42,8 +42,12 @@ module ISM::Integrity::DependencyIntegrity
             return Policy::DmUnavailable
         end
 
-        if method == Policy::FsImage && cache && !Core::Linux::FsVerity.supported?(directory: cache)
+        if (method == Policy::FsImage || method == Policy::FsFiles) && cache && !Core::Linux::FsVerity.supported?(directory: cache)
             return Policy::FsUnavailable
+        end
+
+        if method == Policy::FsFiles && cache && !Core::Linux::Immutable.supported?(directory: cache)
+            return Core::Linux::Immutable::Default::Unavailable
         end
 
         nil

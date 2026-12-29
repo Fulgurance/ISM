@@ -14,6 +14,7 @@ module ISM::Core::Linux::Mount::Default
     CurrentDirectory = -100
     PrivateTree = 0x44000_u64
     Bind = 4096_u64
+    Remount = 32_u64
     Restricted = 7_u64
     Magic = 0xe0f5e1e2_u64
     Format = "erofs"

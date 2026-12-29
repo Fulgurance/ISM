@@ -208,7 +208,7 @@ class ISM::CommandLine
         unless host
             puts Labels::Future
             policyRow(label: Labels::HostChecks, value: @hostSettings.vulnerabilityChecks)
-            policyRow(label: Labels::HostImages, value: @hostSettings.dependencyIntegrity)
+            policyRow(label: Labels::HostIntegrity, value: @hostSettings.dependencyIntegrity)
         end
 
         true

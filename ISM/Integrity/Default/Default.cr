@@ -62,7 +62,7 @@ module ISM::Integrity::Default
 
     # The host administrator enables manager-side image preparation independently
     # of any installer, target or inherited process environment.
-    ImageUnavailable = "The verified image method is no longer available. ISM cannot reduce protection during a build."
+    ImageUnavailable = "The dependency protection method is no longer available. ISM cannot reduce protection during a build."
     ImageCache = "DependencyImages"
     ImageIdentity = "Identity"
     ImageFile = "Data.erofs"
@@ -103,6 +103,11 @@ module ISM::Integrity::Default
     ElfReader = "readelf"
     SharedImageTools = [ImageBuilder, ElfReader]
     ImageTools = SharedImageTools + [Verity, Mapper]
+    MountId = 0x1000_u32
+    FilesPrefix = "files-"
+    FilesManifest = "Selection.inf"
+    FilesSignature = "Selection.sig"
+    FilesVersion = "ISM-FILES-1"
     FsImagePrefix = "fs-"
     ImageScanBuffer = 1024 * 1024
     ImageBins = %w(/usr/bin /usr/sbin /bin /sbin)

@@ -44,7 +44,7 @@ class ISM::CommandLine
         attachment = String.new
         explanation = String.new
 
-        if previous && previous.missing.empty?
+        if previous && (previous.missing.empty? || previous.selected.name == Core::Security::Policy::Default::FsFiles)
             rules.preferred[Core::Security::Policy::Default::Integrity] = previous.selected.name
         end
 
@@ -56,7 +56,7 @@ class ISM::CommandLine
                 reason = Core::Security.runAsSuperUser(propagate: true) do
                     problem = Integrity::DependencyIntegrity.unavailable(method: method, cache: cache)
 
-                    if !problem && method != Core::Security::Policy::Default::Copy
+                    if !problem && method != Core::Security::Policy::Default::Copy && method != Core::Security::Policy::Default::FsFiles
                         attachment, explanation = Integrity::DependencyIntegrity.attachment(method: method, rules: rules, previous: previous)
 
                         if attachment.empty?
@@ -71,7 +71,7 @@ class ISM::CommandLine
             reason
         end
 
-        if decision.selected.name != Core::Security::Policy::Default::Copy
+        if decision.selected.name != Core::Security::Policy::Default::Copy && decision.selected.name != Core::Security::Policy::Default::FsFiles
             decision = decision.copy_with(attachment: attachment, reason: [decision.reason, explanation].reject(&.empty?).join(", "))
         end
 
@@ -92,7 +92,9 @@ class ISM::CommandLine
             end
 
             unless decision.missing.empty?
-                puts Core::Security::Policy::Default::ReducedCopy.colorize(Core::Colour::Default::Amber)
+                message = decision.selected.name == Core::Security::Policy::Default::FsFiles ? Core::Security::Policy::Default::ReducedFiles : Core::Security::Policy::Default::ReducedCopy
+
+                puts message.colorize(Core::Colour::Default::Amber)
             end
 
             @dependencyDecision = decision
@@ -103,14 +105,14 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    private def implementationEvidence(images)
+    private def implementationEvidence(dependencySession)
         details = [] of String
 
-        if images && images.view
-            details << images.implementation
+        if dependencySession && dependencySession.view
+            details << dependencySession.implementation
 
-            unless images.attachment.empty?
-                details << images.attachment
+            unless dependencySession.attachment.empty?
+                details << dependencySession.attachment
             end
 
             if decision = @dependencyDecision

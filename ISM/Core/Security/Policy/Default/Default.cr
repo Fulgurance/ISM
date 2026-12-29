@@ -13,10 +13,10 @@ module ISM::Core::Security::Policy::Default
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
         "Authenticates installation records and checks selected build inputs. Full file verification is a separate operation.",
-        "Verifies the selected build inputs. DmVerity requires LoopDevice. FsVerityImage can use FileBacked or LoopDevice. Both check blocks during reads. A private verified copy lacks this continuous check.",
+        "Verifies the selected build inputs. DmVerity requires LoopDevice. FsVerityImage can use FileBacked or LoopDevice. Both check blocks during reads. FsVerityFiles verifies individual file contents without an image. Metadata and paths lack continuous authentication. A private verified copy lacks this continuous check.",
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
         "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
-        "Build commands see verified dependencies and writable work areas. Without dependency images ISM creates private verified copies, requiring extra space and preparation time.",
+        "Build commands see verified dependencies and writable work areas. When dependency integrity is disabled ISM creates private verified copies, requiring extra space and preparation time.",
         "Runs build commands in private process, IPC and hostname namespaces. Recipe workers need four subordinate user and group IDs assigned to ism. Remaining processes are terminated when the command exits.",
         "Places build commands in a private network namespace without external connectivity.",
         "Limits the number of processes per build account and prevents core dumps during compilation.",
@@ -25,9 +25,9 @@ module ISM::Core::Security::Policy::Default
         "Narrows permitted socket domains and memory protections for an individual command. Requires individual compilation policies. ISM always enforces internal limits.",
         "Counts external build calls and selected arguments in a private cgroup. By default ISM tries eBPF first, then strace. Measurement needs a working collector. Measurements never grant permissions.",
         "Permits explicit isolated policy detection and testing on this host. Both require verified inputs, isolation, filtering and live measurement. No analysis starts automatically.",
-        "Reads the complete protected image before use. Required and Automatic both scan supported images. This setting is inactive for private copies and when dependency integrity is disabled.",
+        "Required and Automatic read the full protected image or file selection before use. This setting is inactive for private copies and when dependency integrity is disabled.",
     ]
-    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Image signatures, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Signature checks, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
@@ -68,14 +68,18 @@ module ISM::Core::Security::Policy::Default
     NoAttachment = "No permitted image attachment is available"
     ImageMount = "ErofsMount"
     KernelField = "KERNELDEPENDENCIES"
+    FsFiles = "FsVerityFiles"
+    ReducedFiles = "Reduced — continuous file contents verification only. Metadata and paths are checked at preparation."
+    FileRestriction = "FsVerityFiles requires Automatic dependency integrity, filesystem isolation and Reduced fallback"
     FsImage = "FsVerityImage"
     DmUnavailable = "Linux cannot provide the dm-verity target"
     FsUnavailable = "The cache filesystem lacks the requested fs-verity support"
     Copy = "VerifiedCopy"
     Bpf = "Ebpf"
     Trace = "Strace"
-    Methods = {Integrity => [Verity, FsImage, Copy], Measurement => [Bpf, Trace]}
+    Methods = {Integrity => [Verity, FsImage, FsFiles, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
+        FsFiles => %w(ElfInspection),
         FsImage => %w(ErofsImageCreation ElfInspection),
         Verity => %w(ErofsImageCreation VerityDeviceManagement DeviceMapperManagement ElfInspection),
         Bpf => %w(BpfMeasurement),
@@ -135,7 +139,7 @@ module ISM::Core::Security::Policy::Default
     Separator = "|"
     PendingTitle = "Pending security changes"
     HostChecks = "Host advisory checks"
-    HostImages = "Host dependency integrity"
+    HostIntegrity = "Host dependency integrity"
     HostTitle = "Host security"
     TargetTitle = "Target security"
     Profiles = "Security profiles"

@@ -16,7 +16,7 @@ module ISM
             Core::FileWorker.verify
             resolveBuildControls(plan: plan)
 
-            if Integrity.imagePreflight || buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
+            if Integrity.dependencyPreflight || buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
                 if first = selected.find { |item| !item.platformRequirements.empty? }
                     raise ArgumentError.new(Default::MissingBuildSeed % {first.fullVersionName, first.platformRequirements.to_a.sort.join(", ")})
                 end
@@ -991,7 +991,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def imageProviders(software, inventory, required)
+        private def dependencyProviders(software, inventory, required)
             providers = Array(Software::Information).new
             dependencies = required ? software.buildDependencies : software.installedChoiceDependencies
 
@@ -1022,9 +1022,9 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        private def prepareDependencyImages(session, consumer)
+        private def prepareDependencyView(session, consumer)
             inventory = completedInstalledSoftwares.group_by(&.fullName.downcase)
-            direct = imageProviders(software: consumer, inventory: inventory, required: true)
+            direct = dependencyProviders(software: consumer, inventory: inventory, required: true)
             pending = direct.dup
             seen = direct.map(&.fullVersionName).to_set
             indirect = Array(Software::Information).new
@@ -1038,7 +1038,7 @@ module ISM
             seen << consumer.fullVersionName
 
             while provider = pending.shift?
-                imageProviders(software: provider, inventory: inventory, required: false).each do |dependency|
+                dependencyProviders(software: provider, inventory: inventory, required: false).each do |dependency|
                     if seen.add?(dependency.fullVersionName)
                         indirect << dependency
                         pending << dependency
@@ -1046,12 +1046,12 @@ module ISM
                 end
             end
 
-            Integrity.prepareImages(session: session, consumer: consumer, direct: direct, indirect: indirect)
+            Integrity.prepareDependencyView(session: session, consumer: consumer, direct: direct, indirect: indirect)
         rescue failure
             ISM::Error.propagate(failure)
         end
 
-        private def serveInstallation(images, channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
+        private def serveInstallation(dependencySession, channel : Core::TaskChannel, declarative : Set(Int32), plan : Array(Software::Information), addFavourites : Bool)
             kernelItems = Set(Int32).new
 
             plan.each_with_index { |item, index| 
@@ -1080,31 +1080,31 @@ module ISM
                     cleanBuildingDirectory(path)
 
                     if operation.prepare?
-                        if images
-                            prepareDependencyImages(session: images, consumer: software)
+                        if dependencySession
+                            prepareDependencyView(session: dependencySession, consumer: software)
                         else
                             verifyBuildResources(consumer: software)
                         end
 
-                        channel.viewPath = images.try(&.view)
+                        channel.viewPath = dependencySession.try(&.view)
                         channel.protections = Core::Security::Policy.history(
-                            images: !!images.try(&.view) && images.try(&.implementation) != Core::Security::Policy::Default::Copy, review: !!@securityAssessment, settings: buildSettings,
+                            dependencySession: !!dependencySession.try(&.view) && dependencySession.try(&.implementation) != Core::Security::Policy::Default::Copy, review: !!@securityAssessment, settings: buildSettings,
                             individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: !@sourceKeys.has_key?(software.fullVersionName),
-                            empty: !!images && !images.view, evidence: implementationEvidence(images: images))
+                            empty: !!dependencySession && !dependencySession.view, evidence: implementationEvidence(dependencySession: dependencySession))
                     end
                 when .begin_installation?
                     if declarative.includes?(index)
                         software.protectionHistory = Core::Security::Policy.history(
-                            images: false, review: !!@securityAssessment, settings: buildSettings,
+                            dependencySession: false, review: !!@securityAssessment, settings: buildSettings,
                             individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: true)
 
                         verifyBuildResources(consumer: software)
-                    elsif images
-                        Integrity.releaseView(session: images)
+                    elsif dependencySession
+                        Integrity.releaseView(session: dependencySession)
                     end
 
                     beginSoftwareInstallation(software)
@@ -1192,8 +1192,8 @@ module ISM
 
                         spawn do
                             begin
-                                Integrity.withImages do |images|
-                                    serveInstallation(images: images, channel: channel, declarative: declarative, plan: softwareList, addFavourites: addFavourites)
+                                Integrity.withDependencySession do |dependencySession|
+                                    serveInstallation(dependencySession: dependencySession, channel: channel, declarative: declarative, plan: softwareList, addFavourites: addFavourites)
                                 end
 
                                 result.send(nil)

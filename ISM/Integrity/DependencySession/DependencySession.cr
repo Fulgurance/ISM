@@ -1,4 +1,4 @@
-class ISM::Integrity::ImageSession
+class ISM::Integrity::DependencySession
 
     record Layer, name : String, number : Int32?, manifest : String, attachment : String
 

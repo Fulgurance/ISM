@@ -30,8 +30,8 @@ module ISM::Core::Security::Policy
         ISM::Error.propagate(failure)
     end
 
-    def self.history(images, review, settings, metadata = false, empty = false, unavailable = false, individual = false, evidence = D::None)
-        image = images ? D::Enabled : D::Off
+    def self.history(dependencySession, review, settings, metadata = false, empty = false, unavailable = false, individual = false, evidence = D::None)
+        image = dependencySession ? D::Enabled : D::Off
         source = metadata ? D::Skipped : D::Required
         checks = review ? settings.vulnerabilityChecks : D::Off
 
@@ -43,9 +43,9 @@ module ISM::Core::Security::Policy
                  settings.resourceRestrictions, settings.systemCallFiltering, individual ? D::Enabled : D::Off, individual ? settings.individualArgumentRestrictions : D::Off, settings.compilationMeasurement]
 
         applied = build.map { |state| metadata ? D::Skipped : (state == D::Off ? D::Off : D::Enabled) }
-        verified = (metadata || empty) ? D::Skipped : (evidence.starts_with?(D::Copy) && settings.dependencyIntegrity != D::Off ? D::ReducedMode : image)
+        verified = (metadata || empty) ? D::Skipped : ((evidence.starts_with?(D::Copy) || evidence.starts_with?(D::FsFiles)) && settings.dependencyIntegrity != D::Off ? D::ReducedMode : image)
 
-        scan = images && !metadata && !empty ? (settings.dependencyPreverification == D::Off ? D::Off : D::Enabled) : D::Skipped
+        scan = dependencySession && !metadata && !empty ? (settings.dependencyPreverification == D::Off ? D::Off : D::Enabled) : D::Skipped
 
         [source, D::Required, D::Required, verified, checks,
          metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(evidence).join(D::Separator)

@@ -21,13 +21,17 @@ module ISM
     end
 
     private def securityKernelRequirements(settings)
-      plan = Core::Security::Resolution.imagePlan(settings: settings)
+      plan = Core::Security::Resolution.dependencyPlan(settings: settings)
 
       if plan.empty?
         return [] of String
       end
 
-      names = [Core::Security::Policy::Default::ImageMount] | plan.keys | plan.values.flatten
+      names = plan.keys | plan.values.flatten
+
+      if plan.values.any? { |attachments| !attachments.empty? }
+        names << Core::Security::Policy::Default::ImageMount
+      end
 
       names.flat_map do |name|
         key = Core::Security::Policy::Default::ImplementationPrefix + name
@@ -46,8 +50,12 @@ module ISM
       unless symbols.empty?
         Core::Display.heading(text: Core::Security::Policy::Default::KernelTitle)
 
-        Core::Security::Resolution.imagePlan(settings: settings).each do |method, choices|
-          Core::Interface.paragraph(text: "#{method}  #{choices.join(" → ")}")
+        Core::Security::Resolution.dependencyPlan(settings: settings).each do |method, choices|
+          Core::Interface.paragraph(text: ([method] + choices).join(" → "))
+
+          if method == Core::Security::Policy::Default::FsFiles
+            Core::Interface.paragraph(text: Core::Security::Policy::Default::ReducedFiles)
+          end
         end
 
         Core::Interface.paragraph(text: symbols.join(" "))

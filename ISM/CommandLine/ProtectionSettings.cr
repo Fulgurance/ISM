@@ -21,7 +21,7 @@ class ISM::CommandLine
             rules.global = Labels::Equivalent
             rules.overrides.clear
 
-            if rules.preference(name: Labels::Integrity) == Labels::Copy
+            if [Labels::Copy, Labels::FsFiles].includes?(rules.preference(name: Labels::Integrity))
                 rules.preferred.delete(Labels::Integrity)
             end
         elsif action == Labels::SetFallback && ARGV.size == 4
@@ -179,7 +179,7 @@ class ISM::CommandLine
 
             methods.each do |method|
                 reason = host ? Resolver.unavailable(method: method, settings: settings) : Labels::Unverified
-                status = reason || (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe)
+                status = reason || (method == Labels::FsFiles ? Labels::ReducedFiles : (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe))
 
                 policyRow(label: method, value: status, colour: reason ? PaintPolicy::Amber : PaintPolicy::White)
             end
