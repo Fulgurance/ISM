@@ -17,9 +17,11 @@ module ISM
 
         # Combines package requirements with exact values recorded by ISM.
         # Example: CONFIG_USB from a package means enabled; a recorded module pins m.
-        def self.requirements(packages : Array(Software::Information), recorded : Array(NeededKernelOption))
+        def self.requirements(packages : Array(Software::Information), recorded : Array(NeededKernelOption), security = [] of String)
             targets = Hash(String, ISM::KernelDependencySolver::Default::KconfigTristate?).new
             exact = Hash(String, String).new
+
+            security.each { |symbol| targets[symbolName(symbol: symbol)] = nil }
 
             packages.each do |software|
                 software.kernelDependencies.each do |requirement|

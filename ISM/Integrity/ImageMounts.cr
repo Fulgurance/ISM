@@ -148,6 +148,7 @@ module ISM::Integrity
 
         Core::Security.runAsSuperUser(propagate: true) do
             unless imagePreflight
+                session.attachment = ""
                 session.implementation = Core::Security::Policy::Default::Copy
                 session.workspace = protectedDirectory(path: File.join(Default::ImageRuntime, Random::Secure.hex(12)), create: true)
 
@@ -162,7 +163,7 @@ module ISM::Integrity
             end
 
             session.namespace = previous
-            imageCommand(tool: Default::MountTool, arguments: ["-n", "--make-rprivate", "/"])
+            Core::Linux::Mount.privateTree
 
             directory = File.join(Default::ImageRuntime, Random::Secure.hex(12))
 
@@ -186,13 +187,24 @@ module ISM::Integrity
         directory = File.join(cache, key)
         previous = session.layers[directory]?
 
+        if previous && previous.attachment != session.attachment
+            path = File.join(session.workspace, previous.name)
+
+            Core::Linux::Mount.release(path: path)
+            session.cleanup.delete({Default::UnmountTool, [path]})
+            Dir.delete(path: path)
+            session.layers.delete(directory)
+
+            previous = nil
+        end
+
         withVerifiedImage(session: session, cache: cache, key: key, previous: previous, preparing: preparing) do |device, number, body, blocks, hash, salt|
             if previous
                 previous.name
             else
                 layer = mountImage(session: session, device: device, blocks: blocks, hash: hash, salt: salt)
 
-                session.layers[directory] = ImageSession::Layer.new(name: layer, number: number, manifest: body)
+                session.layers[directory] = ImageSession::Layer.new(name: layer, number: number, manifest: body, attachment: session.attachment)
                 layer
             end
         end
@@ -210,13 +222,13 @@ module ISM::Integrity
             end
         end
 
-        layer = session.layers.size.to_s
+        layer = (session.serial += 1).to_s
         mount = File.join(session.workspace, layer)
 
         Dir.mkdir(path: mount)
-        imageCommand(tool: Default::MountTool, arguments: ["-i", "-n", "-t", "erofs", "-o", Default::ImageOptions, source, mount])
+        Core::Linux::Mount.erofs(source: source, path: mount)
 
-        session.cleanup << {Default::UnmountTool, ["-i", "-n", mount]}
+        session.cleanup << {Default::UnmountTool, [mount]}
 
         # Schedule kernel teardown while the mount still pins both devices.
         # A worker exit will then release them with the private namespace.
@@ -234,7 +246,7 @@ module ISM::Integrity
         if path = session.view
             Core::Security.runAsSuperUser(propagate: true) do
                 if session.implementation != Core::Security::Policy::Default::Copy
-                    imageCommand(tool: Default::UnmountTool, arguments: ["-i", "-n", path])
+                    Core::Linux::Mount.release(path: path)
                 else
                     FileUtils.rm_r(path: path)
                 end
@@ -274,6 +286,7 @@ module ISM::Integrity
                 settings = Ism.buildSettings
                 decision = Ism.dependencyDecision(settings: settings, cache: cache)
                 session.implementation = decision.selected.name
+                session.attachment = decision.attachment
                 session.preverify = settings.dependencyPreverification != Core::Security::Policy::Default::Off
             end
 
@@ -313,7 +326,7 @@ module ISM::Integrity
             Dir.mkdir_p(path: view)
 
             if layers.size == 1
-                imageCommand(tool: Default::MountTool, arguments: ["-i", "-n", "--bind", File.join(session.workspace, layers.first), view])
+                Core::Linux::Mount.bind(source: File.join(session.workspace, layers.first), path: view)
             else
                 Core::Linux::Filesystem.mountOverlay(workspace: session.workspace, view: view, layers: layers)
             end
@@ -336,7 +349,11 @@ module ISM::Integrity
 
             session.cleanup.reverse_each do |tool, arguments|
                 begin
-                    imageCommand(tool: tool, arguments: arguments)
+                    if tool == Default::UnmountTool
+                        Core::Linux::Mount.release(path: arguments.last)
+                    else
+                        imageCommand(tool: tool, arguments: arguments)
+                    end
                 rescue error
                     fault ||= error
                 end

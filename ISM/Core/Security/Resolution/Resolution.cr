@@ -12,13 +12,62 @@ module ISM::Core::Security::Resolution
     end
 
     record Implementation, name : String, guarantees : Array(Guarantee), requirements : Array(String)
-    record Decision, selected : Implementation, missing : Array(Guarantee), reason : String
+    record Decision, selected : Implementation, missing : Array(Guarantee), reason : String, attachment : String = ""
 
     class Preferences
         property global = D::Equivalent
         getter overrides = Hash(String, String).new
         getter preferred = Hash(String, String).new
         getter alternatives = Hash(String, Array(String)).new
+
+        getter attachments : Array(String) = D::Attachments.dup
+        property automaticAttachment = true
+
+        def allowed(method)
+            case method
+            when D::Verity
+                attachments & [D::Loop]
+            when D::FsImage
+                fallback(name: D::Integrity) == D::Off ? attachments.first(1) : attachments.dup
+            else
+                [] of String
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        def changeAttachment(action, value)
+            if action == D::SetAttachment && value.downcase == D::Auto.downcase
+                @automaticAttachment = true
+                @attachments = D::Attachments.dup
+                return
+            end
+
+            item = D::Attachments.find { |entry| entry.downcase == value.downcase } || raise ArgumentError.new(D::InvalidAttachment)
+
+            case action
+            when D::SetAttachment
+                @attachments = [item]
+            when D::AddAttachment
+                if attachments.includes?(item)
+                    return
+                end
+
+                attachments << item
+            when D::RemoveAttachment
+                if attachments == [item]
+                    raise ArgumentError.new(D::InvalidAttachment)
+                end
+
+                attachments.delete(item)
+            else
+                raise ArgumentError.new(D::InvalidAttachment)
+            end
+
+            @automaticAttachment = false
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
 
         def fallback(name)
             overrides.fetch(name, global)
@@ -41,12 +90,24 @@ module ISM::Core::Security::Resolution
                 end
             end
 
+            unless automaticAttachment
+                parts << ([D::Attachment] + attachments).join(",")
+            end
+
             parts.join(";")
         rescue failure
             ISM::Error.propagate(failure)
         end
 
         def change(name, action, value)
+            if D::AttachmentActions.includes?(action)
+                unless name == D::Integrity
+                    raise ArgumentError.new(D::InvalidAttachment)
+                end
+
+                return changeAttachment(action: action, value: value)
+            end
+
             if action == D::SetFallback
                 mode = [D::Equivalent, D::ReducedMode, D::Off, D::Inherit].find { |item| item.downcase == value.downcase } || raise ArgumentError.new(D::InvalidFallback)
 
@@ -111,6 +172,16 @@ module ISM::Core::Security::Resolution
             fields = part.split(',')
             name = fields.first
 
+            if name == D::Attachment && fields.size.in?(2..3)
+                rules.changeAttachment(action: D::SetAttachment, value: fields[1])
+
+                if extra = fields[2]?
+                    rules.changeAttachment(action: D::AddAttachment, value: extra)
+                end
+
+                next
+            end
+
             unless fields.size == 4 && D::Names[3..].includes?(name)
                 raise ArgumentError.new(D::Invalid)
             end
@@ -139,6 +210,8 @@ module ISM::Core::Security::Resolution
 
     def self.validate(settings)
         rules = parse(data: settings.fallbackRules)
+
+        imagePlan(settings: settings)
 
         if rules.preference(name: D::Integrity) == D::Copy
             unless settings.dependencyIntegrity != D::Required && settings.filesystemIsolation != D::Off && rules.fallback(name: D::Integrity) == D::ReducedMode
@@ -217,6 +290,41 @@ module ISM::Core::Security::Resolution
         ISM::Error.propagate(failure)
     end
 
+    def self.imageMethods(rules)
+        selected = rules.preferred.fetch(D::Integrity, D::Verity)
+        methods = [selected] | rules.alternatives.fetch(D::Integrity, [] of String)
+
+        if selected == D::Verity && !rules.attachments.includes?(D::Loop)
+            if rules.fallback(name: D::Integrity) == D::Off
+                raise ArgumentError.new(D::NoAttachment)
+            end
+
+            methods = [D::FsImage] | methods
+        end
+
+        methods.reject { |item| item == D::Verity && !rules.attachments.includes?(D::Loop) }
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.imagePlan(settings)
+        result = Hash(String, Array(String)).new
+
+        unless settings.dependencyIntegrity == D::Off
+            rules = parse(data: settings.fallbackRules)
+
+            imageMethods(rules: rules).each do |method|
+                unless method == D::Copy
+                    result[method] = rules.allowed(method: method)
+                end
+            end
+        end
+
+        result
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def self.requirements(settings)
         rules = parse(data: settings.fallbackRules)
         result = [] of String
@@ -227,8 +335,9 @@ module ISM::Core::Security::Resolution
             end
 
             selected = rules.preferred.fetch(name, D::Methods[name].first)
+            methods = name == D::Integrity ? imageMethods(rules: rules) : [selected] | rules.alternatives.fetch(name, [] of String)
 
-            ([selected] | rules.alternatives.fetch(name, [] of String)).each do |method|
+            methods.each do |method|
                 result.concat(implementation(name: method).requirements)
             end
         end
@@ -241,11 +350,21 @@ module ISM::Core::Security::Resolution
     def self.unavailable(method, settings) : String?
         case method
         when D::Verity, D::FsImage
+            allowed = parse(data: settings.fallbackRules).allowed(method: method)
+
+            if allowed.empty?
+                return D::NoAttachment
+            end
+
             if missing = ISM::Integrity.imageMissing(method: method)
                 return missing
             end
 
-            controls = [Linux::LoopDevice::Default::Control]
+            controls = [] of String
+
+            unless allowed.includes?(D::Direct)
+                controls << Linux::LoopDevice::Default::Control
+            end
 
             if method == D::Verity
                 controls << D::MapperControl

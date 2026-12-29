@@ -1,4 +1,6 @@
 lib LibC
+    fun ismUnmount = umount2(target : Char*, flags : Int) : Int
+    fun ismStatfs = fstatfs(fd : Int, result : Void*) : Int
     fun ismMount = mount(source : Char*, target : Char*, filesystem : Char*, flags : ULong, options : Char*) : Int
 
     # Linux dm_ioctl header followed by space for one dm_target_versions record.

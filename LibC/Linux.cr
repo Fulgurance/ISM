@@ -15,7 +15,12 @@ lib LibC
         blocks : UInt64
         freeBlocks : UInt64
         availableBlocks : UInt64
-        remaining : UInt64[9]
+        files : UInt64
+        freeFiles : UInt64
+        availableFiles : UInt64
+        filesystemId : UInt64
+        flags : UInt64
+        remaining : UInt64[4]
     end
 
     fun linuxSystemName = uname(info : LinuxSystemName*) : Int

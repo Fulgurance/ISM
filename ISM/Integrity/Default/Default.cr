@@ -99,17 +99,15 @@ module ISM::Integrity::Default
     ImageBuilder = "mkfs.erofs"
     Verity = "veritysetup"
     Mapper = "dmsetup"
-    MountTool = "mount"
     UnmountTool = "umount"
     ElfReader = "readelf"
-    SharedImageTools = [ImageBuilder, MountTool, UnmountTool, ElfReader]
+    SharedImageTools = [ImageBuilder, ElfReader]
     ImageTools = SharedImageTools + [Verity, Mapper]
     FsImagePrefix = "fs-"
     ImageScanBuffer = 1024 * 1024
     ImageBins = %w(/usr/bin /usr/sbin /bin /sbin)
     ImageEnvironment = {"PATH" => ImageBins.join(":"), "LC_ALL" => "C"}
     ImageFailureContext = "Image cleanup"
-    ImageOptions = "ro,nosuid,nodev"
     ImageNeeded = /\(NEEDED\).*?\[([^\]\/]+)\]/
     ImageDevice = "/dev/dm-"
     ImagePrefix = "ism-"

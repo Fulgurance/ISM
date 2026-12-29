@@ -830,11 +830,11 @@ To require image preparation on the machine running ISM, use the command below.
 ism security host dependencyintegrity setState required
 ```
 
-Both methods use `mkfs.erofs` with Zstandard level 3, `readelf`, `mount` and `umount`. The host needs EROFS with Zstandard, OverlayFS, private mount namespaces and native [loop devices](https://man7.org/linux/man-pages/man4/loop.4.html) with `LOOP_CONFIGURE`. ISM tests an actual loop mapping. A target package cannot supply missing host support.
+Both methods use `mkfs.erofs` with Zstandard level 3 and `readelf`. ISM mounts and releases the images directly through Linux. The host needs EROFS with Zstandard, OverlayFS and private mount namespaces. A target package cannot supply missing host support.
 
 | Method | Additional requirements | What Linux checks |
 | --- | --- | --- |
-| `dmverity` (preferred) | Device Mapper with the verity target, `dmsetup` and `veritysetup` | Blocks of the mapped EROFS image |
+| `dmverity` (preferred) | [Loop devices](https://man7.org/linux/man-pages/man4/loop.4.html) with `LOOP_CONFIGURE`, Device Mapper with the verity target, `dmsetup` and `veritysetup` | Blocks of the mapped EROFS image |
 | `fsverityimage` | [fs-verity](https://docs.kernel.org/filesystems/fsverity.html) on the actual cache filesystem with 4096-byte verity blocks | Contents of the sealed EROFS file |
 
 For a kernel built from source, enable `CONFIG_FS_VERITY` if you plan to use fs-verity. The cache filesystem must also support it. ISM probes fs-verity using a disposable file in the cache directory. It needs no external fs-verity tools. With Equivalent fallback, ISM can switch between these methods if a recognised capability is missing. It makes that decision before a build, keeps the replacement while it remains available and retries your preference next transaction. An invalid signature, missing expected protection, failed read or insufficient space stops preparation. ISM never switches a running build to other mounts.
@@ -847,11 +847,26 @@ ism security host dependencypreverification setState required
 ism security host dependencyintegrity
 ```
 
-Use `ism security host dependencyintegrity setImplementation automatic` to restore the default order. To prepare both methods on a target that prefers fs-verity, add `dmverity` with `ism security target dependencyintegrity addAlternative dmverity`. Review the target tools with `ism plan show`. A standby request prepares software. The fallback rule governs switching.
+Use `ism security host dependencyintegrity setImplementation automatic` to restore the default order. To prepare both methods on a target that prefers fs-verity, add `dmverity` with `ism security target dependencyintegrity addAlternative dmverity`. Review the target tools with `ism plan show`. A standby request prepares software. The fallback rule governs switching. Disabled fallback limits each method to its first compatible attachment.
+
+### Choosing how to attach an image
+
+ISM chooses the protection method first, then the first permitted attachment that works with it. DmVerity requires LoopDevice. FsVerityImage tries [FileBacked](https://docs.kernel.org/filesystems/erofs.html#file-backed-mounts) first, then LoopDevice. FileBacked needs `CONFIG_EROFS_FS_BACKED_BY_FILE` and a kernel that accepts an open image descriptor. ISM probes this interface at runtime.
+
+To run without loop devices, choose FsVerityImage as above and run `ism security host dependencyintegrity setAttachment filebacked`. This allows only FileBacked. Required integrity stops preparation if no approved path works.
+
+To prefer loop devices for FsVerityImage and allow direct mounts second, run both commands in order.
+
+```sh
+ism security host dependencyintegrity setAttachment loopdevice
+ism security host dependencyintegrity addAttachment filebacked
+```
+
+Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one attachment. Use `setAttachment automatic` to restore both in the default order. Selecting a single attachment replaces the list. These choices do not enable dependency integrity. Security profiles save the list. Replace `host` with `target` to stage a change and review it with `ism plan show`. The plan lists the implementation requirements from Implementations-Main. The target kernel and cache still need a runtime check.
 
 **DependencyPreverification** starts at Required. Automatic also reads the entire image with both current methods. Disabled skips the preliminary scan. ISM still authenticates the manifest, checks the selected live resources and establishes kernel verification for reads. Unused damaged blocks can then go unnoticed. Run `ism security show dependencypreverification` for details.
 
-Each target signs its own cache records. ISM binds the method, resource selection, installation evidence, image length and verification parameters to a signed manifest. Both methods use SHA-512, a fresh 32-byte salt and 4096-byte blocks. ISM checks the same open file it attaches to the read-only loop device. Older cache entries are rebuilt as needed. Installed files stay in place.
+Each target signs its own cache records. ISM binds the method, resource selection, installation evidence, image length and verification parameters to a signed manifest. Both methods use SHA-512, a fresh 32-byte salt and 4096-byte blocks. ISM attaches the same open file it verified. Both FsVerityImage attachments share authenticated cache entries. The actual attachment is recorded in build history and checkpoint evidence. Older cache entries are rebuilt as needed. Installed files stay in place.
 
 Each method has separate cache entries. ISM groups large selections into at most 400 layers and mounts them through read-only OverlayFS. It keeps active layers pinned, evicts unused images of the inactive method first, then the oldest remaining unused images. ISM targets a 15% cache limit and 10% free space. Free space on that filesystem if preparation stops.
 

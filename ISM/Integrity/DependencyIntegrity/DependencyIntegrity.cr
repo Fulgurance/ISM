@@ -38,10 +38,6 @@ module ISM::Integrity::DependencyIntegrity
             return nil
         end
 
-        if reason = Core::Linux::LoopDevice.unavailable
-            return reason
-        end
-
         if method == Policy::Verity && !Core::Linux::DeviceMapper.verityAvailable?(control: Policy::MapperControl)
             return Policy::DmUnavailable
         end
@@ -51,6 +47,34 @@ module ISM::Integrity::DependencyIntegrity
         end
 
         nil
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.attachment(method, rules, previous)
+        choices = rules.allowed(method: method)
+
+        if previous && previous.selected.name == method && choices.includes?(previous.attachment)
+            choices = [previous.attachment] | choices
+        end
+
+        reasons = [] of String
+
+        choices.each do |item|
+            reason = if item == Policy::Direct
+                         Core::Linux::Mount.fileSupported? ? nil : Core::Linux::Mount::Default::Unsupported
+                     else
+                         Core::Linux::LoopDevice.unavailable
+                     end
+
+            if reason
+                reasons << reason
+            else
+                return {item, reasons.join(", ")}
+            end
+        end
+
+        {"", reasons.empty? ? Policy::NoAttachment : reasons.join(", ")}
     rescue failure
         ISM::Error.propagate(failure)
     end

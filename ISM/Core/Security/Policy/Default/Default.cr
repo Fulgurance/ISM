@@ -13,7 +13,7 @@ module ISM::Core::Security::Policy::Default
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
         "Authenticates installation records and checks selected build inputs. Full file verification is a separate operation.",
-        "Verifies the selected build inputs. Both image methods check blocks during reads. A private verified copy lacks this continuous check.",
+        "Verifies the selected build inputs. DmVerity requires LoopDevice. FsVerityImage can use FileBacked or LoopDevice. Both check blocks during reads. A private verified copy lacks this continuous check.",
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
         "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
         "Build commands see verified dependencies and writable work areas. Without dependency images ISM creates private verified copies, requiring extra space and preparation time.",
@@ -53,6 +53,21 @@ module ISM::Core::Security::Policy::Default
     Integrity = "DependencyIntegrity"
     Measurement = "CompilationMeasurement"
     Verity = "DmVerity"
+    Attachment = "Attachments"
+    PreferredAttachment = "Preferred attachment"
+    KernelTitle = "Dependency image requirements"
+    MissingDefinition = "Missing kernel requirements for %s. Synchronise the implementation port."
+    Direct = "FileBacked"
+    Loop = "LoopDevice"
+    Attachments = [Direct, Loop]
+    SetAttachment = "setattachment"
+    AddAttachment = "addattachment"
+    RemoveAttachment = "removeattachment"
+    AttachmentActions = [SetAttachment, AddAttachment, RemoveAttachment]
+    InvalidAttachment = "Choose FileBacked or LoopDevice for DependencyIntegrity. Keep at least one attachment."
+    NoAttachment = "No permitted image attachment is available"
+    ImageMount = "ErofsMount"
+    KernelField = "KERNELDEPENDENCIES"
     FsImage = "FsVerityImage"
     DmUnavailable = "Linux cannot provide the dm-verity target"
     FsUnavailable = "The cache filesystem lacks the requested fs-verity support"

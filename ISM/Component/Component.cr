@@ -10,6 +10,8 @@ module ISM
 
       if kind == "Port"
         allowed.concat(%w(TYPE CATALOGUE))
+      elsif kind == "Implementation"
+        allowed << Core::Security::Policy::Default::KernelField
       elsif kind == "Catalogue"
         allowed.concat(%w(CATEGORY ARGUMENTS EXAMPLES RELATED REFERENCES))
       end
@@ -22,7 +24,7 @@ module ISM
           next
         end
         if line.starts_with?("    ") && !key.empty?
-          unless (kind == "Catalogue" && %w(ARGUMENTS EXAMPLES RELATED REFERENCES).includes?(key)) || key == Registry::Default::InitialField || %w(DEPENDENCIES FILES VALUES PROVIDEDENVIRONMENT).includes?(key) || data[key].empty?
+          unless (kind == "Catalogue" && %w(ARGUMENTS EXAMPLES RELATED REFERENCES).includes?(key)) || key == Registry::Default::InitialField || %w(DEPENDENCIES FILES VALUES PROVIDEDENVIRONMENT KERNELDEPENDENCIES).includes?(key) || data[key].empty?
             raise ArgumentError.new("Repeated #{key} in #{path}")
           end
           data[key] << line.strip
@@ -97,6 +99,10 @@ module ISM
           end
         end
       end
+      if entries = data[Core::Security::Policy::Default::KernelField]?
+        entries.each { |symbol| KernelConfiguration.symbolName(symbol: symbol) }
+      end
+
       if kind == "Catalogue" && data.values.flatten.any? { |text| text.matches?(/[\p{Cc}\p{Cf}]/) }
         raise ArgumentError.new("Unsafe catalogue text in #{path}")
       end

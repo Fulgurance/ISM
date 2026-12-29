@@ -181,6 +181,19 @@ module ISM::Integrity
                 raise IO::Error.new(Default::Unsafe % data)
             end
 
+            if session.attachment == Core::Security::Policy::Default::Direct
+                unless fs
+                    raise IO::Error.new(Default::Invalid % data)
+                end
+
+                DependencyIntegrity::FsVerityImage.verify(image: image, size: offset, hash: hash, preverify: session.preverify)
+                File.touch(filename: directory)
+
+                next yield image, nil, body, offset // Default::ImageBlock, hash, salt
+            elsif session.attachment != Core::Security::Policy::Default::Loop
+                raise IO::Error.new(Default::Invalid % data)
+            end
+
             Core::Linux::LoopDevice.withDevice(image: image, size: size, existing: previous.try(&.number)) do |path, number, device|
                 DependencyIntegrity.verify(method: method, image: image, path: path, offset: offset, hash: hash,
                     salt: salt, preverify: session.preverify) do |arguments|

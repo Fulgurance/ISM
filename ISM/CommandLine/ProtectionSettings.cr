@@ -36,6 +36,10 @@ class ISM::CommandLine
 
             case action
             when Labels::Reset
+                if name == Labels::Integrity
+                    rules.changeAttachment(action: Labels::SetAttachment, value: Labels::Auto)
+                end
+
                 rules.overrides.delete(name)
                 rules.preferred.delete(name)
                 rules.alternatives.delete(name)
@@ -55,6 +59,10 @@ class ISM::CommandLine
     private def ruleRows(settings)
         rules = Resolver.parse(data: settings.fallbackRules)
         rows = {Labels::Fallback => rules.global}
+
+        unless rules.automaticAttachment
+            rows[Labels::Attachment] = rules.attachments.join(" → ")
+        end
 
         Labels::Names.each do |name|
             if mode = rules.overrides[name]?
@@ -92,8 +100,13 @@ class ISM::CommandLine
                 next
             end
 
-            from = previous[key]? || Labels::None
-            to = requested[key]? || Labels::None
+            from = previous[key]? || Labels::NoProfile
+            to = requested[key]? || Labels::NoProfile
+
+            if key == Labels::Attachment
+                from = previous[key]? || Labels::Auto
+                to = requested[key]? || Labels::Auto
+            end
 
             if key.ends_with?("/ #{Labels::Fallback}")
                 from = previous[key]? || previous[Labels::Fallback] + Labels::Inherited
@@ -145,7 +158,17 @@ class ISM::CommandLine
 
         if methods = Labels::Methods[name]?
             policyRow(label: Labels::Preferred, value: rules.preference(name: name))
-            policyRow(label: Labels::Alternatives, value: rules.alternatives[name]?.try(&.join(", ")) || Labels::None)
+            policyRow(label: Labels::Alternatives, value: rules.alternatives[name]?.try(&.join(", ")) || Labels::NoProfile)
+            if name == Labels::Integrity
+                policyRow(label: Labels::Attachment, value: rules.attachments.join(" → "))
+
+                if rules.automaticAttachment
+                    policyRow(label: Labels::PreferredAttachment, value: Labels::Auto)
+                else
+                    policyRow(label: Labels::PreferredAttachment, value: rules.attachments.first)
+                end
+            end
+
             state = Rules.values(settings: settings)[index]
 
             if host && state != Labels::Off

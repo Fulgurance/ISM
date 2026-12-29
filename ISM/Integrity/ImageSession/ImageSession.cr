@@ -1,8 +1,10 @@
 class ISM::Integrity::ImageSession
 
-    record Layer, name : String, number : Int32, manifest : String
+    record Layer, name : String, number : Int32?, manifest : String, attachment : String
 
     property implementation = Core::Security::Policy::Default::Verity
+    property serial = 0
+    property attachment = Core::Security::Policy::Default::Loop
     property preverify = true
     property workspace = String.new
     property namespace : File?

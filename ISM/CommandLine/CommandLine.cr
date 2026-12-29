@@ -2984,7 +2984,7 @@ module ISM
         # Checks the normalized candidate, including changes Kconfig made to dependent symbols.
         private def checkKernelOptionChange(catalog : KernelOptionCatalog, configuration : String, name : String, value : String)
             softwares = kernelRequirementPackages
-            targets, exact = KernelConfiguration.requirements(packages: softwares, recorded: @neededKernelOptions)
+            targets, exact = KernelConfiguration.requirements(packages: softwares, recorded: @neededKernelOptions, security: securityKernelRequirements(settings: @hostSettings.targetSettings))
             replacements = loadKernelReplacements
             used = Hash(String, String).new
             originalNames = targets.keys | exact.keys
@@ -3171,7 +3171,7 @@ module ISM
 
         # Collects requirements and offers to explain conflicts before searching for a config.
         private def kernelRequirements
-            return KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions)
+            return KernelConfiguration.requirements(packages: kernelRequirementPackages, recorded: @neededKernelOptions, security: securityKernelRequirements(settings: @hostSettings.targetSettings))
         rescue failure : KernelConfiguration::ResolutionFailure
             explainKernelResolutionFailure(failure: failure)
             raise failure

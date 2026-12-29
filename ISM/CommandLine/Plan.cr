@@ -20,8 +20,38 @@ module ISM
       ISM::Error.propagate(failure)
     end
 
+    private def securityKernelRequirements(settings)
+      plan = Core::Security::Resolution.imagePlan(settings: settings)
+
+      if plan.empty?
+        return [] of String
+      end
+
+      names = [Core::Security::Policy::Default::ImageMount] | plan.keys | plan.values.flatten
+
+      names.flat_map do |name|
+        key = Core::Security::Policy::Default::ImplementationPrefix + name
+        fields = @registry.definitions[key]? || raise ArgumentError.new(Core::Security::Policy::Default::MissingDefinition % key)
+
+        fields[Core::Security::Policy::Default::KernelField]? || raise ArgumentError.new(Core::Security::Policy::Default::MissingDefinition % key)
+      end.uniq
+    rescue failure
+      ISM::Error.propagate(failure)
+    end
+
     private def showSecurityProviders(settings)
       providers = securityProviders(settings: settings)
+      symbols = securityKernelRequirements(settings: settings)
+
+      unless symbols.empty?
+        Core::Display.heading(text: Core::Security::Policy::Default::KernelTitle)
+
+        Core::Security::Resolution.imagePlan(settings: settings).each do |method, choices|
+          Core::Interface.paragraph(text: "#{method}  #{choices.join(" → ")}")
+        end
+
+        Core::Interface.paragraph(text: symbols.join(" "))
+      end
 
       unless providers.empty?
         Core::Display.heading(text: Core::Security::Policy::Default::SecurityTools)

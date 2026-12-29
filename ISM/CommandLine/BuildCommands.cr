@@ -41,6 +41,8 @@ class ISM::CommandLine
     def dependencyDecision(settings, cache : String? = nil)
         rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
         previous = @dependencyDecision
+        attachment = String.new
+        explanation = String.new
 
         if previous && previous.missing.empty?
             rules.preferred[Core::Security::Policy::Default::Integrity] = previous.selected.name
@@ -52,14 +54,28 @@ class ISM::CommandLine
 
             unless reason
                 reason = Core::Security.runAsSuperUser(propagate: true) do
-                    Integrity::DependencyIntegrity.unavailable(method: method, cache: cache)
+                    problem = Integrity::DependencyIntegrity.unavailable(method: method, cache: cache)
+
+                    if !problem && method != Core::Security::Policy::Default::Copy
+                        attachment, explanation = Integrity::DependencyIntegrity.attachment(method: method, rules: rules, previous: previous)
+
+                        if attachment.empty?
+                            problem = explanation
+                        end
+                    end
+
+                    problem
                 end
             end
 
             reason
         end
 
-        if previous && previous.selected.name == decision.selected.name
+        if decision.selected.name != Core::Security::Policy::Default::Copy
+            decision = decision.copy_with(attachment: attachment, reason: [decision.reason, explanation].reject(&.empty?).join(", "))
+        end
+
+        if previous && previous.selected.name == decision.selected.name && previous.attachment == decision.attachment
             return previous
         end
 
@@ -69,7 +85,7 @@ class ISM::CommandLine
             end
 
             Core::Display.heading(text: Core::Security::Policy::Default::SelectedMethod)
-            puts "    #{decision.selected.name}"
+            puts "    #{[decision.selected.name, decision.attachment].reject(&.empty?).join(" / ")}"
 
             unless decision.reason.empty?
                 puts "    #{decision.reason}".colorize(Core::Colour::Default::Amber)
@@ -92,6 +108,10 @@ class ISM::CommandLine
 
         if images && images.view
             details << images.implementation
+
+            unless images.attachment.empty?
+                details << images.attachment
+            end
 
             if decision = @dependencyDecision
                 unless decision.reason.empty?
