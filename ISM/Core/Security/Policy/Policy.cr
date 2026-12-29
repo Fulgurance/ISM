@@ -3,7 +3,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification]
+        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification, settings.kernelDependencyVerification]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -43,12 +43,20 @@ module ISM::Core::Security::Policy
                  settings.resourceRestrictions, settings.systemCallFiltering, individual ? D::Enabled : D::Off, individual ? settings.individualArgumentRestrictions : D::Off, settings.compilationMeasurement]
 
         applied = build.map { |state| metadata ? D::Skipped : (state == D::Off ? D::Off : D::Enabled) }
-        verified = (metadata || empty) ? D::Skipped : ((evidence.starts_with?(D::Copy) || evidence.starts_with?(D::FsFiles)) && settings.dependencyIntegrity != D::Off ? D::ReducedMode : image)
+        verified = (metadata || empty) ? D::Skipped : ((evidence.starts_with?(D::Fuse) || evidence.starts_with?(D::Copy) || evidence.starts_with?(D::FsFiles)) && settings.dependencyIntegrity != D::Off ? D::ReducedMode : image)
 
         scan = dependencySession && !metadata && !empty ? (settings.dependencyPreverification == D::Off ? D::Off : D::Enabled) : D::Skipped
 
+        kernel = if metadata || empty || settings.dependencyIntegrity == D::Off
+                     D::Skipped
+                 elsif evidence.starts_with?(D::Fuse) || evidence.starts_with?(D::Copy)
+                     D::Off
+                 else
+                     D::Enabled
+                 end
+
         [source, D::Required, D::Required, verified, checks,
-         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(evidence).join(D::Separator)
+         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(kernel).push(evidence).join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

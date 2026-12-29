@@ -24,7 +24,7 @@ module ISM::Integrity::DependencyIntegrity
             D::SharedImageTools + [D::Verity, D::Mapper]
         when Policy::FsImage
             D::SharedImageTools
-        when Policy::Copy, Policy::FsFiles
+        when Policy::Copy, Policy::FsFiles, Policy::Fuse
             [D::ElfReader]
         else
             raise ArgumentError.new(Policy::InvalidMethod)

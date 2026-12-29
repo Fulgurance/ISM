@@ -31,6 +31,11 @@ module ISM::Core
         end
 
         def request(operation : Operation)
+            if operation.next_phase? || operation.begin_installation?
+                @view.try(&.close)
+                @view = nil
+            end
+
             @socket.write_byte(operation.value)
 
             unless @socket.read_byte == Accepted
@@ -49,12 +54,18 @@ module ISM::Core
                 else
                     raise IO::Error.new(InvalidView)
                 end
-            elsif operation.begin_installation?
-                @view.try(&.close)
-                @view = nil
+            elsif operation.next_phase?
+                @socket.write_byte(Accepted)
+                transferView(descriptor: nil)
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
+        end
+
+        def rotating?
+            @protections.split(Security::Policy::Default::Separator).last?.to_s.starts_with?(Security::Policy::Default::Fuse)
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         def close
@@ -70,6 +81,27 @@ module ISM::Core
             if value.nil?
                 raise IO::EOFError.new
             end
+            if operation.begin_installation? && rotating?
+                3.times do
+                    unless value == Operation::NextPhase.value
+                        raise IO::Error.new(InvalidView)
+                    end
+
+                    yield Operation::NextPhase, index
+                    @socket.write_byte(Accepted)
+
+                    unless @socket.read_byte == Accepted
+                        raise IO::Error.new(InvalidView)
+                    end
+
+                    Security.runAsSuperUser(propagate: true) do
+                        File.open(filename: @viewPath.not_nil!) { |file| transferView(descriptor: file.fd) }
+                    end
+
+                    value = @socket.read_byte
+                end
+            end
+
             # One optional request inside publication, followed by the mandatory close.
             if allowShells && value == Operation::RegisterInstalledShells.value
                 yield Operation::RegisterInstalledShells, index
@@ -114,6 +146,8 @@ module ISM::Core
                 raise ArgumentError.new("Empty installation plan")
             end
             count.times do |index|
+                @protections = String.new
+
                 if declarativeItems.includes?(index)
                     {Operation::BeginInstallation, Operation::RegisterSoftware, Operation::Complete}.each do |expected|
                         expect(expected, index) { |operation, position| yield operation, position }

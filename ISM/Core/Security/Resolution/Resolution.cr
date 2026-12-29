@@ -9,6 +9,7 @@ module ISM::Core::Security::Resolution
         AuthenticatedStructure
         ContinuousContentVerification
         ContinuousStructureProtection
+        KernelEnforcedVerification
         CommandCounts
         ArgumentCounts
     end
@@ -286,6 +287,18 @@ module ISM::Core::Security::Resolution
 
         dependencyPlan(settings: settings)
 
+        selected = rules.preference(name: D::Integrity)
+
+        if dependencyMethods(rules: rules).includes?(D::Fuse) &&
+           (settings.kernelDependencyVerification == D::Required || settings.dependencyIntegrity == D::Required ||
+            settings.filesystemIsolation != D::Required || rules.fallback(name: D::Integrity) != D::ReducedMode)
+            raise ArgumentError.new(D::FuseNote)
+        end
+
+        if selected == D::Copy && settings.kernelDependencyVerification == D::Required
+            raise ArgumentError.new(D::KernelOnly)
+        end
+
         if rules.preference(name: D::Integrity) == D::FsFiles &&
            (settings.dependencyIntegrity == D::Required || settings.filesystemIsolation == D::Off || rules.fallback(name: D::Integrity) != D::ReducedMode)
             raise ArgumentError.new(D::FileRestriction)
@@ -304,11 +317,15 @@ module ISM::Core::Security::Resolution
         guarantees = case name
                      when D::Bpf, D::Trace
                          [Guarantee::CommandCounts, Guarantee::ArgumentCounts]
-                     when D::Verity, D::FsImage, D::FsFiles, D::Copy
+                     when D::Verity, D::FsImage, D::FsFiles, D::Fuse, D::Copy
                          properties = [Guarantee::AuthenticatedContents, Guarantee::AuthenticatedMetadata, Guarantee::AuthenticatedStructure, Guarantee::RestrictedView]
 
                          unless name == D::Copy
                              properties << Guarantee::ContinuousContentVerification
+                         end
+
+                         if [D::Verity, D::FsImage, D::FsFiles].includes?(name)
+                             properties << Guarantee::KernelEnforcedVerification
                          end
 
                          if name == D::Verity || name == D::FsImage
@@ -340,7 +357,7 @@ module ISM::Core::Security::Resolution
                 break
             end
 
-            if method == D::FsFiles && preference != method && !rules.alternatives.fetch(name, [] of String).includes?(method)
+            if [D::Fuse, D::FsFiles].includes?(method) && preference != method && !rules.alternatives.fetch(name, [] of String).includes?(method)
                 next
             end
 
@@ -399,7 +416,7 @@ module ISM::Core::Security::Resolution
         unless settings.dependencyIntegrity == D::Off
             rules = parse(data: settings.fallbackRules)
 
-            if rules.imageFormats.empty?
+            if rules.imageFormats.empty? && dependencyMethods(rules: rules).any? { |method| method == D::Verity || method == D::FsImage }
                 raise ArgumentError.new(D::FormatConflict)
             end
 
@@ -477,6 +494,12 @@ module ISM::Core::Security::Resolution
                     return D::MissingTool % path
                 end
             end
+        when D::Fuse
+            if settings.kernelDependencyVerification == D::Required || settings.filesystemIsolation != D::Required
+                return D::FuseNote
+            end
+
+            return ISM::Integrity.fuseMissing || ISM::Integrity.imageMissing(method: method)
         when D::FsFiles
             if settings.filesystemIsolation == D::Off
                 return D::FileRestriction
@@ -484,6 +507,9 @@ module ISM::Core::Security::Resolution
 
             return ISM::Integrity.imageMissing(method: method)
         when D::Copy
+            if settings.kernelDependencyVerification == D::Required
+                return D::KernelOnly
+            end
             if settings.filesystemIsolation == D::Off
                 return D::CopyRestriction
             end

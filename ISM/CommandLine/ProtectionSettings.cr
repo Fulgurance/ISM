@@ -21,7 +21,7 @@ class ISM::CommandLine
             rules.global = Labels::Equivalent
             rules.overrides.clear
 
-            if [Labels::Copy, Labels::FsFiles].includes?(rules.preference(name: Labels::Integrity))
+            if [Labels::Copy, Labels::FsFiles, Labels::Fuse].includes?(rules.preference(name: Labels::Integrity))
                 rules.preferred.delete(Labels::Integrity)
             end
         elsif action == Labels::SetFallback && ARGV.size == 4
@@ -128,7 +128,8 @@ class ISM::CommandLine
             if key == Labels::Format
                 Core::Interface.paragraph(text: Labels::FormatInfo)
             elsif (key == Labels::Fallback || key.starts_with?(Labels::Integrity)) &&
-                  (to.starts_with?(Labels::ReducedMode) || to.includes?(Labels::Copy) || to.includes?(Labels::FsFiles))
+                  (to.starts_with?(Labels::ReducedMode) || to.includes?(Labels::Copy) || to.includes?(Labels::FsFiles) || to.includes?(Labels::Fuse))
+                Core::Interface.paragraph(text: Labels::FuseNote)
                 Core::Interface.paragraph(text: Labels::ReducedFiles)
                 Core::Interface.paragraph(text: Labels::ReducedCopy)
             end
@@ -211,11 +212,11 @@ class ISM::CommandLine
 
             methods.each do |method|
                 reason = host ? Resolver.unavailable(method: method, settings: settings) : Labels::Unverified
-                status = reason || (method == Labels::FsFiles ? Labels::ReducedFiles : (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe))
+                status = reason || (method == Labels::Fuse ? Labels::FuseNote : nil) || (method == Labels::FsFiles ? Labels::ReducedFiles : (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe))
 
                 policyRow(label: method, value: status, colour: reason ? PaintPolicy::Amber : PaintPolicy::White)
             end
-        elsif name == Labels::Preverification && settings.dependencyIntegrity == Labels::Off
+        elsif [Labels::Preverification, Labels::KernelCheck].includes?(name) && settings.dependencyIntegrity == Labels::Off
             policyRow(label: Labels::Activation, value: Labels::Skipped)
         else
             policyRow(label: Labels::Activation, value: host ? Labels::Probe : Labels::Unverified)

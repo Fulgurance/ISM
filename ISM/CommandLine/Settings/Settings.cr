@@ -26,6 +26,7 @@ module ISM
             property compilationMeasurement : String
             property compilationAnalysis : String
             property dependencyPreverification : String
+            property kernelDependencyVerification : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -89,6 +90,7 @@ module ISM
                             @compilationMeasurement = Controls::Off,
                             @compilationAnalysis = Controls::Off,
                             @dependencyPreverification = Controls::Required,
+                            @kernelDependencyVerification = Controls::Auto,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -240,6 +242,7 @@ module ISM
                                         compilationMeasurement : String,
                                         compilationAnalysis : String,
                                         dependencyPreverification : String,
+                                        kernelDependencyVerification : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -290,6 +293,7 @@ module ISM
                             compilationMeasurement: compilationMeasurement,
                             compilationAnalysis: compilationAnalysis,
                             dependencyPreverification: dependencyPreverification,
+                            kernelDependencyVerification: kernelDependencyVerification,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -365,6 +369,7 @@ module ISM
                                                 @compilationMeasurement,
                                                 @compilationAnalysis,
                                                 @dependencyPreverification,
+                                                @kernelDependencyVerification,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -418,6 +423,7 @@ module ISM
                                             compilationMeasurement = targetConfiguration.compilationMeasurement,
                                             compilationAnalysis = targetConfiguration.compilationAnalysis,
                                             dependencyPreverification = targetConfiguration.dependencyPreverification,
+                                            kernelDependencyVerification = targetConfiguration.kernelDependencyVerification,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
@@ -467,6 +473,7 @@ module ISM
                                                 compilationMeasurement,
                                                 compilationAnalysis,
                                                 dependencyPreverification,
+                                                kernelDependencyVerification,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

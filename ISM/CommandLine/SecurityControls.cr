@@ -71,6 +71,7 @@ class ISM::CommandLine
 
         if Labels::Names[index] == Labels::Integrity
             Core::Interface.paragraph(text: Labels::FormatInfo)
+            Core::Interface.paragraph(text: Labels::FuseNote)
             Core::Interface.paragraph(text: Labels::ReducedFiles)
             Core::Interface.paragraph(text: Labels::ReducedCopy)
         end
@@ -113,7 +114,7 @@ class ISM::CommandLine
                 next
             end
 
-            effective = if Labels::Names[i] == Labels::Preverification && settings.dependencyIntegrity == Labels::Off
+            effective = if [Labels::KernelCheck, Labels::Preverification].includes?(Labels::Names[i]) && settings.dependencyIntegrity == Labels::Off
                             Labels::Skipped
                         elsif state == Labels::Off
                             Labels::Off
@@ -286,6 +287,8 @@ class ISM::CommandLine
             settings.compilationAnalysis = state
         when 15
             settings.dependencyPreverification = state
+        when 16
+            settings.kernelDependencyVerification = state
         else
             raise ArgumentError.new(Labels::Foundation)
         end
@@ -333,6 +336,7 @@ class ISM::CommandLine
             when 13 then settings.compilationMeasurement = value
             when 14 then settings.compilationAnalysis = value
             when 15 then settings.dependencyPreverification = value
+            when 16 then settings.kernelDependencyVerification = value
             else raise ArgumentError.new(Labels::Foundation)
             end
         end
@@ -437,6 +441,7 @@ class ISM::CommandLine
             after.compilationMeasurement = selection.compilationMeasurement
             after.compilationAnalysis = selection.compilationAnalysis
             after.dependencyPreverification = selection.dependencyPreverification
+            after.kernelDependencyVerification = selection.kernelDependencyVerification
         else
             changeProtection(settings: after, action: option.longText)
 

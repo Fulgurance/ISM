@@ -4,7 +4,7 @@ class ISM::Core::Worker
     end
 
     # Each active phase occupies a different slot in a dedicated subordinate ID range.
-    def self.range(records : Array(String))
+    def self.range(records : Array(String), count = Default::Phases.size)
         ranges = records.reject { |line| line.empty? || line.starts_with?('#') }.map do |line|
             owner, start, length = line.split(':', 3)
             {owner, start.to_i64, start.to_i64 + length.to_i64}
@@ -12,7 +12,7 @@ class ISM::Core::Worker
 
         ranges.each do |owner, first, limit|
             unless owner == CommandLine::Default::Name && first >= Default::FirstSubordinate &&
-                   limit <= Int32::MAX && limit - first >= Default::Phases.size
+                   limit <= Int32::MAX && limit - first >= count
                 next
             end
 
@@ -26,7 +26,7 @@ class ISM::Core::Worker
         ISM::Error.propagate(failure)
     end
 
-    def self.identities
+    def self.identities(count = Default::Phases.size)
         Default::Subordinates.map do |path|
             info = File.info(path: path, follow_symlinks: false)
 
@@ -34,7 +34,7 @@ class ISM::Core::Worker
                 raise IO::Error.new(Default::NoRange)
             end
 
-            range(records: File.read_lines(filename: path))
+            range(records: File.read_lines(filename: path), count: count)
         end
     rescue failure : File::NotFoundError
         raise MissingRange.new(Default::NoRange)

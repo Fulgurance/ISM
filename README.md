@@ -616,7 +616,7 @@ ism security target
 | SourceAuthentication | Required | Authenticate the catalogue and verify SHA-512 before extraction. |
 | InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
 | IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
-| DependencyIntegrity | Disabled | Verify a dependency image or an authorised selection of files. FsVerityFiles and VerifiedCopy offer reduced protection. |
+| DependencyIntegrity | Disabled | Verify a dependency image or an authorised selection of files. AuthenticatedFuse, FsVerityFiles and VerifiedCopy offer reduced protection. |
 | DependencyPreverification | Required | Read each protected image or file selection before use. Inactive for private copies and when dependency integrity is disabled. |
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
 | CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
@@ -629,6 +629,7 @@ ism security target
 | IndividualArgumentRestrictions | Disabled | Apply a command's narrower socket and memory limits. Requires individual compilation policies. |
 | CompilationAnalysis | Disabled | Allow dedicated temporary policy builds with mandatory isolation and measurement. |
 | CompilationMeasurement | Disabled | Count calls during external build commands. Required needs a working collector. Enabled measurement needs a working collector. |
+| KernelDependencyVerification | Automatic | Require kernel checks or permit authorised userspace methods. Inactive when dependency integrity is disabled. |
 
 ```sh
 ism security show sourceauthentication
@@ -912,6 +913,35 @@ ism security host dependencyintegrity addAttachment filebacked
 ```
 
 Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one attachment. Use `setAttachment automatic` to restore both in the default order. Selecting a single attachment replaces the list. These choices do not enable dependency integrity. Security profiles save the list. Replace `host` with `target` to stage a change and review it with `ism plan show`. The plan lists the implementation requirements from Implementations-Main. The target kernel and cache still need a runtime check.
+
+#### Authenticated FUSE
+
+Use this optional method when the cache filesystem lacks verity support and loop devices are unavailable. It needs neither an image builder nor OverlayFS. The Linux kernel handles mounting and caching. A separate, restricted ISM process uses low-level libfuse to serve verified data. This puts a userspace worker inside the trust boundary, so ISM classifies the method as **reduced**.
+
+On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and five exclusive subordinate user and group IDs for ism. Build the helper from the matching ISM source directory and install it in a root-controlled directory.
+
+```sh
+crystal build --release ISM/Core/Linux/Fuse/Runtime/Runtime.cr -o ism-fuse-worker
+sudo install -D -o root -g root -m 0755 ism-fuse-worker /usr/lib/ism/ism-fuse-worker
+```
+
+Starting from the default settings, enable the following only on a host where you accept userspace verification.
+
+```sh
+ism security show kerneldependencyverification
+ism security host filesystemisolation setState required
+ism security host dependencyintegrity setState automatic
+ism security host dependencyintegrity setFallback reduced
+ism security host dependencyintegrity setImplementation authenticatedfuse
+ism security host dependencyintegrity
+ism plan show
+```
+
+Use `addAlternative authenticatedfuse` in place of the preference command to retain the existing preference. Review all permitted reduced methods before proceeding. Use target for a pending target change. KernelDependencyVerification defaults to Automatic. Required excludes FUSE and private copies. Disabled removes the kernel requirement while retaining the selected method's checks. DependencyIntegrity Required also excludes this method.
+
+ISM signs the inventory and salted SHA-512 Merkle root for one uncompressed container per exact selection. A new container must pass a complete check. Reuse checks the signature, selection and hash table again. Each phase gets a fresh worker. Each read served by the worker checks complete 64 KiB blocks before returning bytes. DependencyPreverification also scans cached content before use unless disabled. Unexpected changes or worker failure stop installation. Selections with extended attributes or ACLs are unsupported.
+
+Budget uncompressed disk space plus 64 bytes per block for hashes, inventory space and temporary preparation space. The manager and worker each hold hashes and metadata in memory. The kernel file cache also uses memory. Repeated scans and fresh mounts can slow builds. Build checkpoints are skipped for FUSE.
 
 **DependencyPreverification** starts at Required. Automatic also reads every protected file or image. Disabled skips the preliminary scan. ISM still authenticates the manifest, checks the selected live resources and establishes kernel verification for reads. Unused damaged blocks can then go unnoticed. Run `ism security show dependencypreverification` for details.
 

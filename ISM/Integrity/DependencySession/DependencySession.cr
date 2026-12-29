@@ -7,6 +7,13 @@ class ISM::Integrity::DependencySession
     property copyEntries = Array(Entry).new
     property immutableCopy = false
     getter sealedNodes = Set(Tuple(UInt64, UInt64)).new
+    property container : IO::FileDescriptor?
+    property stoppingFuse = false
+    property fuseProcess : Process?
+    property fuseExit : Channel(Bool)?
+    property cancel : Proc(Nil)?
+    property fuseBody = String.new
+    property leaves = Bytes.empty
     property serial = 0
     property attachment = Core::Security::Policy::Default::Loop
     property preverify = true

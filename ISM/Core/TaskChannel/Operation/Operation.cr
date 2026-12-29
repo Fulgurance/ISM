@@ -11,6 +11,7 @@ module ISM::Core
             InstallKernel
             RegisterSoftware
             RegisterInstalledShells
+            NextPhase
         end
     end
 end

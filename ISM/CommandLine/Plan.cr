@@ -57,7 +57,9 @@ module ISM
         Core::Security::Resolution.dependencyPlan(settings: settings).each do |method, choices|
           Core::Interface.paragraph(text: ([method] + choices).join(" → "))
 
-          if method == Core::Security::Policy::Default::FsFiles
+          if method == Core::Security::Policy::Default::Fuse
+            Core::Interface.paragraph(text: Core::Security::Policy::Default::FuseNote)
+          elsif method == Core::Security::Policy::Default::FsFiles
             Core::Interface.paragraph(text: Core::Security::Policy::Default::ReducedFiles)
           end
         end

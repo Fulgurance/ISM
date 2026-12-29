@@ -6,9 +6,9 @@ module ISM::Core::Security::Policy::Default
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyIntegrity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis DependencyPreverification)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency integrity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis", "Dependency preverification"]
-    Fields = %w(dependencyIntegrity fallbackRules vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis dependencyPreverification securityProfile)
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyIntegrity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis DependencyPreverification KernelDependencyVerification)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency integrity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis", "Dependency preverification", "Kernel verification"]
+    Fields = %w(dependencyIntegrity fallbackRules vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis dependencyPreverification kernelDependencyVerification securityProfile)
     Descriptions = [
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
@@ -26,8 +26,9 @@ module ISM::Core::Security::Policy::Default
         "Counts external build calls and selected arguments in a private cgroup. By default ISM tries eBPF first, then strace. Measurement needs a working collector. Measurements never grant permissions.",
         "Permits explicit isolated policy detection and testing on this host. Both require verified inputs, isolation, filtering and live measurement. No analysis starts automatically.",
         "Required and Automatic read the full protected image or file selection before use. This setting is inactive for private copies and when dependency integrity is disabled.",
+        "Required excludes userspace verification and private copies. Automatic prefers kernel verification by default. Disabled removes this requirement. Inactive when dependency integrity is disabled.",
     ]
-    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Signature checks, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Signature checks, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected.", "Allows authorised userspace verification. The dependency integrity policy still applies."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
@@ -89,8 +90,12 @@ module ISM::Core::Security::Policy::Default
     FormatTools = "Image formats in preference order"
     NoKernel = "Kernel support unavailable for %s"
     KernelField = "KERNELDEPENDENCIES"
+    Fuse = "AuthenticatedFuse"
+    KernelCheck = "KernelDependencyVerification"
+    FuseNote = "AuthenticatedFuse — userspace verification. Requires strict filesystem isolation, Automatic dependency integrity and Reduced fallback. Fresh phase workers repeat reads. Uncompressed containers use extra disk and memory for hashes. No loop or OverlayFS required."
+    KernelOnly = "Kernel verification required"
     FsFiles = "FsVerityFiles"
-    ReducedFiles = "Reduced — continuous file contents verification only. Metadata and paths are checked at preparation. Each selection needs a separate tree and time to seal each file. File cache memory varies with the workload."
+    ReducedFiles = "FsVerityFiles — continuous file contents verification only. Metadata and paths are checked at preparation. Each selection needs a separate tree and time to seal each file. File cache memory varies with the workload."
     FileRestriction = "FsVerityFiles requires Automatic dependency integrity, filesystem isolation and Reduced fallback"
     FsImage = "FsVerityImage"
     DmUnavailable = "Linux cannot provide the dm-verity target"
@@ -98,8 +103,9 @@ module ISM::Core::Security::Policy::Default
     Copy = "VerifiedCopy"
     Bpf = "Ebpf"
     Trace = "Strace"
-    Methods = {Integrity => [Verity, FsImage, FsFiles, Copy], Measurement => [Bpf, Trace]}
+    Methods = {Integrity => [Verity, FsImage, Fuse, FsFiles, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
+        Fuse => %w(ElfInspection FuseLibrary),
         FsFiles => %w(ElfInspection),
         FsImage => %w(ElfInspection),
         Verity => %w(VerityDeviceManagement DeviceMapperManagement ElfInspection),
@@ -117,7 +123,7 @@ module ISM::Core::Security::Policy::Default
     MapperControl = "/dev/mapper/control"
     Reason = "Selection reason"
     MissingTool = "Missing %s"
-    ReducedCopy = "Reduced — no continuous verification. Copying and rechecking take time and require an uncompressed private tree. File cache memory varies with the workload."
+    ReducedCopy = "VerifiedCopy — no continuous verification. Copying and rechecking take time and require an uncompressed private tree. File cache memory varies with the workload."
     InvalidFallback = "Choose Equivalent, Reduced or Disabled. Use Inherit on a protection."
     InvalidMethod = "Unknown or unsupported implementation for this protection"
     InvalidAlternative = "Select a different standby implementation"

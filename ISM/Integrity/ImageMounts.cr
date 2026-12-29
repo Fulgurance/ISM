@@ -291,7 +291,17 @@ module ISM::Integrity
     def self.releaseView(session : DependencySession)
         if path = session.view
             Core::Security.runAsSuperUser(propagate: true) do
-                if session.implementation != Core::Security::Policy::Default::Copy
+                if session.container
+                    begin
+                        stopFuse(session: session)
+                    ensure
+                        session.container.try(&.close)
+                        session.container = nil
+                        session.copyEntries.clear
+                        session.fuseBody = String.new
+                        session.leaves = Bytes.empty
+                    end
+                elsif session.implementation != Core::Security::Policy::Default::Copy
                     Core::Linux::Mount.release(path: path)
                 else
                     begin
@@ -345,7 +355,8 @@ module ISM::Integrity
                 acl = sets.any? do |_, entries|
                     entries.any? { |entry| entry.attributes.split(',').any? { |field| Default::AccessRules.any? { |prefix| field.starts_with?(prefix) } } }
                 end
-                decision = Ism.dependencyDecision(settings: settings, cache: cache, acl: acl)
+                attributes = sets.any? { |_, entries| entries.any? { |entry| !entry.attributes.empty? } }
+                decision = Ism.dependencyDecision(settings: settings, cache: cache, acl: acl, attributes: attributes)
                 session.format = decision.format
                 session.implementation = decision.selected.name
                 session.attachment = decision.attachment
@@ -383,6 +394,11 @@ module ISM::Integrity
 
             unless cache
                 raise IO::Error.new(Default::ImageUnavailable)
+            end
+
+            if session.implementation == Core::Security::Policy::Default::Fuse
+                prepareFuse(session: session, cache: cache, sets: sets)
+                return
             end
 
             if session.implementation == Core::Security::Policy::Default::FsFiles

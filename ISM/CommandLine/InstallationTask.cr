@@ -478,7 +478,7 @@ module ISM
                         information.protectionHistory = manager.protections
 
                         checkpoint = ISM::Software::InstallationCheckpoint::Session.new(target, "#{apiDigest.hexfinal}" + information.protectionHistory + worker.key)
-                        bypass = freshBuilds.includes?({fullVersionName, information.getEnabledPass})
+                        bypass = freshBuilds.includes?({fullVersionName, information.getEnabledPass}) || manager.rotating?
                         resumed = checkpoint.resume(force: bypass)
 
                         if resumed
@@ -555,6 +555,10 @@ module ISM
                                 begin
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
+                                    if manager.rotating?
+                                        manager.request(operation: ISM::Core::TaskChannel::Operation::NextPhase)
+                                    end
+
                                     target.withToolPhase(phase: ISM::Software::LocalTools::Default::Configure) do
                                         worker.run(target: target, phase: "configure")
                                     end
@@ -569,6 +573,10 @@ module ISM
                                 begin
                                     ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
 
+                                    if manager.rotating?
+                                        manager.request(operation: ISM::Core::TaskChannel::Operation::NextPhase)
+                                    end
+
                                     target.withToolPhase(phase: ISM::Software::LocalTools::Default::Build) do
                                         worker.run(target: target, phase: "build")
                                     end
@@ -578,10 +586,16 @@ module ISM
                                 end
 
                                 buildTime = Time.instant - buildClock
-                                checkpoint.save(buildTime)
+                                unless manager.rotating?
+                                    checkpoint.save(buildTime)
+                                end
                             end
 
                             begin
+                                if manager.rotating? && !resumed
+                                    manager.request(operation: ISM::Core::TaskChannel::Operation::NextPhase)
+                                end
+
                                 target.withToolPhase(phase: ISM::Software::LocalTools::Default::Stage) do
                                     worker.run(target: target, phase: "prepareInstallation")
                                     target.stageServices
@@ -1094,6 +1108,8 @@ module ISM
                             metadata: !@sourceKeys.has_key?(software.fullVersionName),
                             empty: !!dependencySession && !dependencySession.view, evidence: implementationEvidence(dependencySession: dependencySession))
                     end
+                when .next_phase?
+                    Integrity.nextFusePhase(session: dependencySession.not_nil!)
                 when .begin_installation?
                     if declarative.includes?(index)
                         software.protectionHistory = Core::Security::Policy.history(
@@ -1193,6 +1209,16 @@ module ISM
                         spawn do
                             begin
                                 Integrity.withDependencySession do |dependencySession|
+                                    if dependencySession
+                                        dependencySession.cancel = ->{
+                                            unless process.terminated?
+                                                process.signal(Signal::KILL)
+                                            end
+
+                                            nil
+                                        }
+                                    end
+
                                     serveInstallation(dependencySession: dependencySession, channel: channel, declarative: declarative, plan: softwareList, addFavourites: addFavourites)
                                 end
 

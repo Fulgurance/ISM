@@ -433,6 +433,12 @@ class ISM::CommandLine
 
                 begin
                     Tools::Phases.each_with_index do |phase, i|
+                        if i > 0 && session.container
+                            @analysisView.try(&.close)
+                            Integrity.nextFusePhase(session: session)
+                            @analysisView = Core::Security.runAsSuperUser(propagate: true) { File.open(filename: path) }
+                        end
+
                         policyRow(label: "Phase", value: phase, colour: PaintPolicy::Green)
 
                         target.withToolPhase(phase: Software::LocalTools::Default::Phases[i]) do

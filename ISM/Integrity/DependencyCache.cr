@@ -17,7 +17,7 @@ module ISM::Integrity
             signer = File.join(cache, Default::ImageIdentity)
             reset = !File.exists?(File.join(signer, Default::Key)) || !File.exists?(File.join(signer, Default::Public))
 
-            if reset && Dir.children(cache).any? { |name| filesEntry(name: name) }
+            if reset && Dir.children(cache).any? { |name| filesEntry(name: name) || fuseEntry(name: name) }
                 raise IO::Error.new(Default::Untrusted % signer)
             end
 
@@ -49,7 +49,7 @@ module ISM::Integrity
         free = capacity.available
         minimum = total // 100 * Default::ImageFreePercent
         limit = total // 100 * Default::ImageMaxPercent
-        entries = Dir.children(cache).select { |name| imageEntry(name: name) || filesEntry(name: name) }.map do |name|
+        entries = Dir.children(cache).select { |name| imageEntry(name: name) || fuseEntry(name: name) || filesEntry(name: name) }.map do |name|
             directory = File.join(cache, name)
 
             if filesEntry(name: name)
@@ -65,6 +65,11 @@ module ISM::Integrity
             data = File.info?(File.join(directory, Default::ImageFile), follow_symlinks: false)
             data ||= File.info?(path: File.join(directory, Default::PreviousImageFile), follow_symlinks: false)
             bytes = data.try(&.size) || 0_i64
+            if fuseEntry(name: name)
+                bytes += File.size(File.join(directory, Default::ImageManifest))
+                next {directory, bytes, File.info(directory).modification_time, Core::Security::Policy::Default::Fuse}
+            end
+
             fs = name.starts_with?(Default::FsImagePrefix)
             usage = fs ? bytes + DependencyIntegrity.treeSize(bytes: bytes) : bytes
 

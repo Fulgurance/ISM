@@ -38,14 +38,14 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    def dependencyDecision(settings, cache : String? = nil, acl = false)
+    def dependencyDecision(settings, cache : String? = nil, acl = false, attributes = false)
         rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
         previous = @dependencyDecision
         format = String.new
         attachment = String.new
         explanation = String.new
 
-        if previous && (previous.missing.empty? || previous.selected.name == Core::Security::Policy::Default::FsFiles)
+        if previous && (previous.missing.empty? || [Core::Security::Policy::Default::FsFiles, Core::Security::Policy::Default::Fuse].includes?(previous.selected.name))
             rules.preferred[Core::Security::Policy::Default::Integrity] = previous.selected.name
         end
 
@@ -57,7 +57,11 @@ class ISM::CommandLine
                 reason = Core::Security.runAsSuperUser(propagate: true) do
                     problem = Integrity::DependencyIntegrity.unavailable(method: method, cache: cache)
 
-                    if !problem && method != Core::Security::Policy::Default::Copy && method != Core::Security::Policy::Default::FsFiles
+                    if method == Core::Security::Policy::Default::Fuse && attributes
+                        problem = Core::Linux::Fuse::Default::Attributes
+                    end
+
+                    if !problem && method != Core::Security::Policy::Default::Fuse && method != Core::Security::Policy::Default::Copy && method != Core::Security::Policy::Default::FsFiles
                         attachment, format, explanation = Integrity::DependencyIntegrity.attachment(method: method, rules: rules, previous: previous, acl: acl)
 
                         if attachment.empty?
@@ -72,7 +76,7 @@ class ISM::CommandLine
             reason
         end
 
-        if decision.selected.name != Core::Security::Policy::Default::Copy && decision.selected.name != Core::Security::Policy::Default::FsFiles
+        if decision.selected.name != Core::Security::Policy::Default::Fuse && decision.selected.name != Core::Security::Policy::Default::Copy && decision.selected.name != Core::Security::Policy::Default::FsFiles
             decision = decision.copy_with(attachment: attachment, format: format, reason: [decision.reason, explanation].reject(&.empty?).join(", "))
         end
 
@@ -93,7 +97,7 @@ class ISM::CommandLine
             end
 
             unless decision.missing.empty?
-                message = decision.selected.name == Core::Security::Policy::Default::FsFiles ? Core::Security::Policy::Default::ReducedFiles : Core::Security::Policy::Default::ReducedCopy
+                message = decision.selected.name == Core::Security::Policy::Default::Fuse ? Core::Security::Policy::Default::FuseNote : decision.selected.name == Core::Security::Policy::Default::FsFiles ? Core::Security::Policy::Default::ReducedFiles : Core::Security::Policy::Default::ReducedCopy
 
                 puts message.colorize(Core::Colour::Default::Amber)
             end
