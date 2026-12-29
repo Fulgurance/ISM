@@ -27,11 +27,10 @@ module ISM::Core::Measurement::Default
     Installation = "Installation"
     Missing = "No compatible completed measurement session for this installer"
     Disabled = "Compilation analysis is disabled. Review CompilationAnalysis in the host security settings."
-    Options = "Expected withOption=NAME, withoutOption=NAME, withEachOption or withAllCombinations"
+    Options = "Expected withOption=NAME, withoutOption=NAME or withEachOption"
     NoBuild = "No compatible build configuration"
     Unsupported = "This installer needs a specialised build environment. Analysis stopped before running it."
     Each = "witheachoption"
-    All = "withallcombinations"
     Enable = "withoption"
     Disable = "withoutoption"
 

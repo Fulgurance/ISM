@@ -111,6 +111,10 @@ def read_pair(get, key, directory, freshness, pin=None):
     first,(dates,link,sources)=read('Sources')
     second,(other,_,additions)=read('Additions')
     require(dates==other and digest(second)==link,'Mixed mirror generations')
+    sizes = {}
+    for entries in (sources, additions):
+        for _, size, checksum in entries.values():
+            require(sizes.setdefault(checksum, size) == size, 'Inconsistent archive size for identical checksum')
     for name,record in additions.items():
         if name in sources:
             require(sources[name]==record,'Conflicting archive name '+name)
@@ -137,7 +141,8 @@ def transfer(base, directory, requests, records):
         actual,size,checksum=records[kind][name]
         require(not owner or owner==actual, 'Incorrect source identity '+name)
         results.append([name,actual,checksum])
-        jobs.setdefault(checksum,(kind,name,size))
+        previous = jobs.setdefault(checksum,(kind,name,size))
+        require(previous[2] == size, 'Inconsistent archive size for identical checksum')
     def valid(path,size,checksum):
         return path.is_file() and not path.is_symlink() and path.stat().st_size==size and sha(path)==checksum
     missing=[(k,*v) for k,v in jobs.items() if not valid(directory/k,v[2],k)]

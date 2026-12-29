@@ -175,7 +175,7 @@ class ISM::CommandLine
             key, delimiter, value = arg.partition('=')
             key = key.downcase
 
-            if {Analysis::Each, Analysis::All}.includes?(key) && delimiter.empty? && mode.empty?
+            if key == Analysis::Each && delimiter.empty? && mode.empty?
                 mode = key
                 next
             end
@@ -226,60 +226,25 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    # Enumerate only valid group selections, even for a large exclusive group.
-    private def combinations(item, groups, index, visit)
-        if index == groups.size
-            visit.call(item.clone)
-            return
-        end
-
-        members, minimum, maximum = groups[index]
-
-        minimum.upto(maximum) do |size|
-            members.each_combination(size) do |selected|
-                members.each { |entry| entry.active = selected.includes?(entry) }
-                combinations(item: item, groups: groups, index: index + 1, visit: visit)
-            end
-        end
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     private def variants(item, mode, &visit : Software::Information ->)
         names = item.options.reject(&.isPass).map(&.name)
 
-        if mode == Analysis::All
-            copy = item.clone
-            groups = copy.optionGroups.map do |group|
-                members = copy.options.select { |entry| group.options.includes?(entry.name) }
+        if validSelection(item: item)
+            visit.call(item.clone)
+        end
 
-                names -= group.options
-                {members, group.minimum, group.maximum || members.size}
-            end
-
+        if mode == Analysis::Each
             names.each do |name|
-                groups << {[copy.options.find! { |entry| entry.name == name }], 0, 1}
-            end
+                variant = item.clone
 
-            combinations(item: copy, groups: groups, index: 0, visit: visit)
-        else
-            if validSelection(item: item)
-                visit.call(item.clone)
-            end
+                if variant.option(optionName: name)
+                    variant.disableOption(optionName: name)
+                else
+                    variant.enableOption(optionName: name)
+                end
 
-            if mode == Analysis::Each
-                names.each do |name|
-                    variant = item.clone
-
-                    if variant.option(optionName: name)
-                        variant.disableOption(optionName: name)
-                    else
-                        variant.enableOption(optionName: name)
-                    end
-
-                    if validSelection(item: variant)
-                        visit.call(variant)
-                    end
+                if validSelection(item: variant)
+                    visit.call(variant)
                 end
             end
         end
@@ -288,44 +253,11 @@ class ISM::CommandLine
     end
 
     private def variantCount(item, mode)
-        if mode != Analysis::All
-            count = 0_i64
+        count = 0_i64
 
-            variants(item: item, mode: mode) { |_| count += 1 }
-            return count
-        end
+        variants(item: item, mode: mode) { |_| count += 1 }
 
-        names = item.options.reject(&.isPass).map(&.name).to_set
-        count = 1_i64
-
-        item.optionGroups.each do |group|
-            choices = 0_i64
-            size = group.options.size
-            coefficient = 1_i64
-
-            group.options.each do |name|
-                unless names.delete(name)
-                    raise ArgumentError.new(Analysis::Options)
-                end
-            end
-
-            (0..(group.maximum || size)).each do |k|
-                if k >= group.minimum && k <= (group.maximum || size)
-                    choices += coefficient
-                end
-
-                if k < (group.maximum || size)
-                    coefficient = (coefficient.to_i128 * (size - k) // (k + 1)).to_i64
-                end
-            end
-
-            count *= choices
-        end
-
-        names.size.times { count *= 2 }
         count
-    rescue overflow : OverflowError
-        raise IO::Error.new("The build count exceeds the supported range", cause: overflow)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -348,8 +280,7 @@ class ISM::CommandLine
         Core::Display.heading(text: testing ? "Compilation policy test" : "Compilation policy detection")
         puts "    Software        #{item.colouredFullVersionName}"
         if !mode.empty?
-            policyRow(label: "Scope", value: mode == Analysis::All ? "All compatible combinations" : "Each option")
-            policyRow(label: "Combinations", value: count.to_s, colour: PaintPolicy::Amber)
+            policyRow(label: "Scope", value: "Each option")
         end
 
         policyRow(label: "Total builds", value: count.to_s, colour: PaintPolicy::Amber)

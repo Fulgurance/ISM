@@ -728,9 +728,8 @@ Both commands accept these optional arguments.
 | --- | --- |
 | `withOption=NAME` or `withoutOption=NAME` | Change a selection for this run. Use `withOption=Pass1` for a declared bootstrap pass. |
 | `withEachOption` | Include the baseline and vary one option at a time. |
-| `withAllCombinations` | Enumerate compatible option combinations. Ten independent switches can require 1,024 builds. |
 
-Choose one series mode. ISM shows the build count and asks before starting a series. Omit both modes for one build.
+Use `withEachOption` alone or with a declared pass. ISM shows the build count and asks before starting the series. For one build, omit it and specify any individual options you need.
 
 History lists signed sessions under `/var/lib/ism-measurements`. Omit the software name to list all. To select a session, append its ID to the generation command. Otherwise review and confirm the latest compatible session. Use a complete detection or eligible measured build. Failed, incomplete and test sessions cannot generate policies.
 

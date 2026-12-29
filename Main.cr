@@ -44,7 +44,7 @@ begin
             end
 
             if option.is_a?(ISM::Option::Tools::TestCompilationPolicy) && (argument = ARGV[3]?)
-                unless argument.downcase.in?("witheachoption", "withallcombinations") || argument.downcase.starts_with?("withoption=") || argument.downcase.starts_with?("withoutoption=")
+                unless argument.downcase == ISM::Core::Measurement::Default::Each || argument.downcase.starts_with?("withoption=") || argument.downcase.starts_with?("withoutoption=")
                     if LibC.setresgid(callerGid, callerGid, 0).negative? || LibC.setresuid(callerUid, callerUid, 0).negative?
                         raise IO::Error.new(ISM::Core::Measurement::Default::Invalid)
                     end
