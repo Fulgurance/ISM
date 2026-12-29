@@ -40,10 +40,10 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    def self.imageMissing : String?
+    def self.imageMissing(method) : String?
         missing = nil
 
-        Default::ImageTools.each do |tool|
+        DependencyIntegrity.tools(method: method).each do |tool|
             present = Default::ImageBins.any? do |directory|
                 begin
                     File.info(path: File.join(directory, tool), follow_symlinks: false)
@@ -73,14 +73,6 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    def self.imageAvailable?
-        Default::ImageTools.all? do |tool|
-            Default::ImageBins.any? { |directory| File::Info.executable?(path: File.join(directory, tool)) }
-        end && File.exists?(Default::ImageNamespace) && File.exists?(Core::Linux::LoopDevice::Default::Control)
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     def self.imagePreflight
         settings = Ism.buildSettings
 
@@ -95,7 +87,7 @@ module ISM::Integrity
         end
 
         Core::Security.runAsSuperUser(propagate: true) do
-            Default::ImageTools.each { |tool| imageTool(tool: tool) }
+            DependencyIntegrity.tools(method: decision.selected.name).each { |tool| imageTool(tool: tool) }
             true
         end
     rescue failure
@@ -105,6 +97,8 @@ module ISM::Integrity
     # A mount namespace belongs to an OS thread. Keep the entire manager loop
     # on one thread, including waits for the task and external helpers.
     def self.withImages(&block : ImageSession? ->)
+        Ism.resetDependencyDecision
+
         unless imagePreflight || Ism.buildSettings.filesystemIsolation != Core::Security::Policy::Default::Off
             block.call(nil)
             return
@@ -154,7 +148,9 @@ module ISM::Integrity
 
         Core::Security.runAsSuperUser(propagate: true) do
             unless imagePreflight
+                session.implementation = Core::Security::Policy::Default::Copy
                 session.workspace = protectedDirectory(path: File.join(Default::ImageRuntime, Random::Secure.hex(12)), create: true)
+
                 next
             end
 
@@ -186,11 +182,11 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    private def self.mapImage(session, cache, key)
+    private def self.mapImage(session, cache, key, preparing = false)
         directory = File.join(cache, key)
         previous = session.layers[directory]?
 
-        withVerifiedImage(cache: cache, key: key, previous: previous) do |device, number, body, blocks, hash, salt|
+        withVerifiedImage(session: session, cache: cache, key: key, previous: previous, preparing: preparing) do |device, number, body, blocks, hash, salt|
             if previous
                 previous.name
             else
@@ -205,33 +201,29 @@ module ISM::Integrity
     end
 
     private def self.mountImage(session, device, blocks, hash, salt)
-        name = Default::ImagePrefix + Random::Secure.hex(12)
-        table = "0 #{blocks * Default::ImageSectors} verity 1 #{device} #{device} #{Default::ImageBlock} #{Default::ImageBlock} #{blocks} #{blocks + 1} #{Default::ImageAlgorithm} #{hash} #{salt}"
+        source = device
 
-        imageCommand(tool: Default::Mapper, arguments: ["create", name, "--noudevsync", "--readonly", "--table", table])
-
-        remove = {Default::Mapper, ["remove", "--noudevsync", "--deferred", name]}
-
-        session.cleanup << remove
-
-        minor = imageCommand(tool: Default::Mapper, arguments: ["info", "-c", "--noheadings", "-o", "minor", name])
-
-        unless Default::ImageMinor.matches?(minor)
-            raise IO::Error.new(Default::Invalid % name)
+        if session.implementation == Core::Security::Policy::Default::Verity
+            source, remove = DependencyIntegrity::DmVerity.mapping(session: session, device: device,
+                blocks: blocks, hash: hash, salt: salt) do |arguments|
+                imageCommand(tool: Default::Mapper, arguments: arguments)
+            end
         end
 
         layer = session.layers.size.to_s
         mount = File.join(session.workspace, layer)
 
         Dir.mkdir(path: mount)
-        imageCommand(tool: Default::MountTool, arguments: ["-i", "-n", "-t", "erofs", "-o", Default::ImageOptions, Default::ImageDevice + minor, mount])
+        imageCommand(tool: Default::MountTool, arguments: ["-i", "-n", "-t", "erofs", "-o", Default::ImageOptions, source, mount])
 
         session.cleanup << {Default::UnmountTool, ["-i", "-n", mount]}
 
         # Schedule kernel teardown while the mount still pins both devices.
         # A worker exit will then release them with the private namespace.
-        imageCommand(tool: remove[0], arguments: remove[1])
-        session.cleanup.delete(remove)
+        if remove
+            imageCommand(tool: remove[0], arguments: remove[1])
+            session.cleanup.delete(remove)
+        end
 
         layer
     rescue failure
@@ -241,7 +233,7 @@ module ISM::Integrity
     def self.releaseView(session : ImageSession)
         if path = session.view
             Core::Security.runAsSuperUser(propagate: true) do
-                if session.namespace
+                if session.implementation != Core::Security::Policy::Default::Copy
                     imageCommand(tool: Default::UnmountTool, arguments: ["-i", "-n", path])
                 else
                     FileUtils.rm_r(path: path)
@@ -276,31 +268,42 @@ module ISM::Integrity
                 return nil
             end
 
-            unless session.namespace
-                directory = File.join(session.workspace, Default::ImageView)
+            # Resolve only at a build boundary, after releasing the previous view.
+            if session.namespace && session.implementation != Core::Security::Policy::Default::Copy
+                cache = cacheDirectory(session: session)
+                settings = Ism.buildSettings
+                decision = Ism.dependencyDecision(settings: settings, cache: cache)
+                session.implementation = decision.selected.name
+                session.preverify = settings.dependencyPreverification != Core::Security::Policy::Default::Off
+            end
 
-                Dir.mkdir(path: directory, mode: 0o755)
-                materialise(tree: directory, entries: sets.flat_map(&.[1]))
-                File.chmod(path: directory, permissions: 0o555)
-                session.view = directory
+            if session.implementation == Core::Security::Policy::Default::Copy
+                DependencyIntegrity::VerifiedCopy.prepare(session: session, entries: sets.flat_map(&.[1])) do |directory, entries|
+                    materialise(tree: directory, entries: entries)
+                end
+
                 return
             end
 
-            cache = cacheDirectory(session: session)
+            unless cache
+                raise IO::Error.new(Default::ImageUnavailable)
+            end
+
             layers = Array(String).new
 
             imageGroups(sets: sets).each do |group|
-                key = Digest::SHA256.hexdigest(Default::MountPoints.join + group.map(&.[0]).join)
+                digest = Digest::SHA256.hexdigest(session.implementation + Default::MountPoints.join + group.map(&.[0]).join)
+                key = session.implementation == Core::Security::Policy::Default::FsImage ? Default::FsImagePrefix + digest : digest
                 directory = File.join(cache, key)
 
-                unless Dir.exists?(directory)
+                if session.layers.has_key?(directory) || File.info?(path: directory, follow_symlinks: false)
+                    layers << mapImage(session: session, cache: cache, key: key)
+                else
                     entries = group.flat_map(&.[1])
 
                     pruneImages(session: session, cache: cache)
-                    createImage(session: session, cache: cache, key: key, entries: entries)
+                    layers << createImage(session: session, cache: cache, key: key, entries: entries)
                 end
-
-                layers << mapImage(session: session, cache: cache, key: key)
             end
 
             pruneImages(session: session, cache: cache)
@@ -312,13 +315,7 @@ module ISM::Integrity
             if layers.size == 1
                 imageCommand(tool: Default::MountTool, arguments: ["-i", "-n", "--bind", File.join(session.workspace, layers.first), view])
             else
-                options = Default::ImageOptions + ",lowerdir=" + layers.join(':')
-
-                if options.bytesize >= Default::ImageBlock
-                    raise IO::Error.new(Default::ImageFailure % Default::ImageView)
-                end
-
-                imageCommand(tool: Default::MountTool, arguments: ["-i", "-n", "-t", "overlay", "-o", options, "overlay", view], directory: session.workspace)
+                Core::Linux::Filesystem.mountOverlay(workspace: session.workspace, view: view, layers: layers)
             end
 
             session.view = view

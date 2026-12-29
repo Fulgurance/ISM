@@ -2,6 +2,8 @@ class ISM::Integrity::ImageSession
 
     record Layer, name : String, number : Int32, manifest : String
 
+    property implementation = Core::Security::Policy::Default::Verity
+    property preverify = true
     property workspace = String.new
     property namespace : File?
     property view : String?

@@ -26,9 +26,15 @@ module ISM::Core::Linux::FsVerity
             case error
             when Errno::ENOTTY, Errno::EOPNOTSUPP, Default::NoAlgorithm
                 raise Unsupported.new("#{Default::EnableFailure}: #{error}")
-            else
-                raise IO::Error.from_os_error(message: Default::EnableFailure, os_error: error)
+            when Errno::EINVAL
+                # A small filesystem block cannot hold the configured verity block.
+                if LibC.openVolume(fd: file.fd, info: out volume).zero? &&
+                   volume.blockSize > 0 && volume.blockSize < Linux::Default::VerityBlock
+                    raise Unsupported.new("#{Default::EnableFailure}: #{error}")
+                end
             end
+
+            raise IO::Error.from_os_error(message: Default::EnableFailure, os_error: error)
         end
 
         Evidence.new(digest: measure(file: file), salt: salt.hexstring)

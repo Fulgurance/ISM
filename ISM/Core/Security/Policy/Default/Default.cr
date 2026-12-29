@@ -6,14 +6,14 @@ module ISM::Core::Security::Policy::Default
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyIntegrity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency integrity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis"]
-    Fields = %w(dependencyIntegrity fallbackRules vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis securityProfile)
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyIntegrity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis DependencyPreverification)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency integrity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis", "Dependency preverification"]
+    Fields = %w(dependencyIntegrity fallbackRules vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis dependencyPreverification securityProfile)
     Descriptions = [
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
         "Signs the installed inventory and the recorded build protections.",
         "Authenticates installation records and checks selected build inputs. Full file verification is a separate operation.",
-        "Verifies the selected build inputs. dm-verity also checks image blocks during reads. A private verified copy lacks this continuous check.",
+        "Verifies the selected build inputs. Both image methods check blocks during reads. A private verified copy lacks this continuous check.",
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
         "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
         "Build commands see verified dependencies and writable work areas. Without dependency images ISM creates private verified copies, requiring extra space and preparation time.",
@@ -25,8 +25,9 @@ module ISM::Core::Security::Policy::Default
         "Narrows permitted socket domains and memory protections for an individual command. Requires individual compilation policies. ISM always enforces internal limits.",
         "Counts external build calls and selected arguments in a private cgroup. By default ISM tries eBPF first, then strace. Measurement needs a working collector. Measurements never grant permissions.",
         "Permits explicit isolated policy detection and testing on this host. Both require verified inputs, isolation, filtering and live measurement. No analysis starts automatically.",
+        "Reads the complete protected image before use. Required and Automatic both scan supported images. This setting is inactive for private copies and when dependency integrity is disabled.",
     ]
-    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Image signatures, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
@@ -48,14 +49,19 @@ module ISM::Core::Security::Policy::Default
     AddAlternative = "addalternative"
     RemoveAlternative = "removealternative"
     Applied = "Implementation evidence"
+    Preverification = "DependencyPreverification"
     Integrity = "DependencyIntegrity"
     Measurement = "CompilationMeasurement"
     Verity = "DmVerity"
+    FsImage = "FsVerityImage"
+    DmUnavailable = "Linux cannot provide the dm-verity target"
+    FsUnavailable = "The cache filesystem lacks the requested fs-verity support"
     Copy = "VerifiedCopy"
     Bpf = "Ebpf"
     Trace = "Strace"
-    Methods = {Integrity => [Verity, Copy], Measurement => [Bpf, Trace]}
+    Methods = {Integrity => [Verity, FsImage, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
+        FsImage => %w(ErofsImageCreation ElfInspection),
         Verity => %w(ErofsImageCreation VerityDeviceManagement DeviceMapperManagement ElfInspection),
         Bpf => %w(BpfMeasurement),
         Trace => %w(SystemCallTracing),

@@ -18,7 +18,7 @@ module ISM::Integrity
             reset = !File.exists?(File.join(signer, Default::Key)) || !File.exists?(File.join(signer, Default::Public))
 
             Dir.each_child(cache) do |name|
-                if name.starts_with?(Default::ImageWork) || (reset && (Default::ImageName.matches?(name) || name == Default::ImageIdentity))
+                if name.starts_with?(Default::ImageWork) || (reset && (imageEntry(name: name) || name == Default::ImageIdentity))
                     FileUtils.rm_r(path: File.join(cache, name))
                 end
             end
@@ -41,16 +41,20 @@ module ISM::Integrity
         free = capacity.available
         minimum = total // 100 * Default::ImageFreePercent
         limit = total // 100 * Default::ImageMaxPercent
-        images = Dir.children(cache).select { |name| Default::ImageName.matches?(name) }.map do |name|
+        images = Dir.children(cache).select { |name| imageEntry(name: name) }.map do |name|
             directory = File.join(cache, name)
             data = File.info?(File.join(directory, Default::ImageFile), follow_symlinks: false)
+            bytes = data.try(&.size) || 0_i64
+            fs = name.starts_with?(Default::FsImagePrefix)
+            usage = fs ? bytes + DependencyIntegrity.treeSize(bytes: bytes) : bytes
 
-            {directory, data.try(&.size) || 0_i64, File.info(directory).modification_time}
+            {directory, usage, File.info(directory).modification_time, fs}
         end
 
         used = images.sum(0_i64) { |item| item[1] }
+        activeFs = session.implementation == Core::Security::Policy::Default::FsImage
 
-        images.sort_by(&.[2]).each do |directory, size, _|
+        images.sort_by { |item| {item[3] == activeFs ? 1 : 0, item[2]} }.each do |directory, size, _, _|
             if used + reserve <= limit && free - reserve >= minimum
                 break
             end
@@ -58,7 +62,7 @@ module ISM::Integrity
             unless session.layers.has_key?(directory)
                 FileUtils.rm_r(path: directory)
                 used -= size
-                free += size
+                free = Core::Linux::Filesystem.capacity(path: cache).available
             end
         end
 
@@ -69,34 +73,18 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    # Count the superblock and every level of the dm-verity hash tree.
-    private def self.treeSize(bytes : Int64)
-        blocks = (bytes + Default::ImageBlock - 1) // Default::ImageBlock
-        total = 1_i64
-
-        while blocks > 1
-            blocks = (blocks + Default::ImageFanout - 1) // Default::ImageFanout
-            total += blocks
+    private def self.formatImage(data, key, size, method)
+        length, hash, salt = DependencyIntegrity.prepare(method: method, data: data, size: size) do |arguments|
+            imageCommand(tool: Default::Verity, arguments: arguments)
         end
 
-        total * Default::ImageBlock
+        Default::ImageFields % {key, length, size, hash, salt, method}
     rescue failure
         ISM::Error.propagate(failure)
     end
 
-    private def self.formatImage(data, key, size)
-        salt = Random::Secure.hex(Default::ImageSaltBytes)
-        arguments = ["format"] + Default::ImageParameters + ["--salt=#{salt}", "--hash-offset=#{size}", data, data]
-        report = imageCommand(tool: Default::Verity, arguments: arguments)
-        hash = report.match(Default::ReportRoot).try(&.[1])
-        reportedSalt = report.match(Default::ReportSalt).try(&.[1])
-        length = File.size(data)
-
-        unless hash && Default::ImageRoot.matches?(hash) && reportedSalt == salt && length == size + treeSize(bytes: size)
-            raise IO::Error.new(Default::Invalid % data)
-        end
-
-        Default::ImageFields % {key, length, size, hash, salt}
+    private def self.imageEntry(name)
+        Default::ImageName.matches?(name.lchop(Default::FsImagePrefix))
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -120,7 +108,7 @@ module ISM::Integrity
             end
         end
 
-        pruneImages(session: session, cache: cache, reserve: bytes + treeSize(bytes: bytes))
+        pruneImages(session: session, cache: cache, reserve: bytes + DependencyIntegrity.treeSize(bytes: bytes))
         imageCommand(tool: Default::ImageBuilder, arguments: Default::ImageFormat + [data, tree])
         FileUtils.rm_r(path: tree)
 
@@ -130,15 +118,22 @@ module ISM::Integrity
             raise IO::Error.new(Default::Invalid % data)
         end
 
-        pruneImages(session: session, cache: cache, reserve: treeSize(bytes: size))
+        pruneImages(session: session, cache: cache, reserve: DependencyIntegrity.treeSize(bytes: size))
 
-        body = formatImage(data: data, key: key, size: size)
+        body = formatImage(data: data, key: key, size: size, method: session.implementation)
 
         File.open(filename: data) { |file| file.fsync }
         atomic(path: File.join(temp, Default::ImageManifest), data: body)
         atomic(path: File.join(temp, Default::ImageSignature), data: Signing.sign(seed: seed(directory: signer), message: body))
+        syncDirectory(directory: temp)
+
+        # Publish only after authenticating and mounting the exact prepared file.
+        layer = mapImage(session: session, cache: cache, key: key, preparing: true)
+
         File.rename(old_filename: temp, new_filename: File.join(cache, key))
         syncDirectory(directory: cache)
+
+        layer
     rescue failure
         ISM::Error.propagate(failure)
     ensure
@@ -147,8 +142,8 @@ module ISM::Integrity
         end
     end
 
-    private def self.withVerifiedImage(cache, key, previous, &)
-        directory = protectedDirectory(path: File.join(cache, key))
+    private def self.withVerifiedImage(session, cache, key, previous, preparing, &)
+        directory = protectedDirectory(path: File.join(cache, preparing ? Default::ImageWork + key : key))
         data = File.join(directory, Default::ImageFile)
         body = read(path: File.join(directory, Default::ImageManifest))
         signature = read(path: File.join(directory, Default::ImageSignature))
@@ -163,7 +158,10 @@ module ISM::Integrity
         end
 
         fields = body.lines.map(&.strip)
-        unless fields.size == 14 && Default::ImageName.matches?(key)
+        method = session.implementation
+        fs = method == Core::Security::Policy::Default::FsImage
+
+        unless fields.size == 16 && imageEntry(name: key) && key.starts_with?(Default::FsImagePrefix) == fs
             raise IO::Error.new(Default::Invalid % directory)
         end
 
@@ -172,22 +170,26 @@ module ISM::Integrity
         hash = fields[7]
         salt = fields[9]
 
-        unless offset > 0 && offset.divisible_by?(Default::ImageBlock) && size == offset + treeSize(bytes: offset) &&
+        unless offset > 0 && offset.divisible_by?(Default::ImageBlock) && size == (fs ? offset : offset + DependencyIntegrity.treeSize(bytes: offset)) &&
                Default::ImageRoot.matches?(hash) && Default::ImageSalt.matches?(salt) &&
-               body == Default::ImageFields % {key, size, offset, hash, salt}
+               body == Default::ImageFields % {key, size, offset, hash, salt, method}
             raise IO::Error.new(Default::Invalid % directory)
         end
 
         Core::Linux::LoopDevice.withImage(path: data, size: size) do |image|
-            Core::Linux::LoopDevice.withDevice(image: image, size: size, existing: previous.try(&.number)) do |path, number, device|
-                # Use the authenticated parameters and skip the on-disk superblock, just like the kernel table.
-                arguments = ["verify", "--no-superblock"] + Default::ImageParameters + ["--salt=#{salt}",
-                    "--data-blocks=#{offset // Default::ImageBlock}", "--hash-offset=#{offset + Default::ImageBlock}", path, path, hash]
+            if LibC.fstat(fd: image.fd, buf: out info).negative? || info.st_nlink != 1
+                raise IO::Error.new(Default::Unsafe % data)
+            end
 
-                imageCommand(tool: Default::Verity, arguments: arguments)
+            Core::Linux::LoopDevice.withDevice(image: image, size: size, existing: previous.try(&.number)) do |path, number, device|
+                DependencyIntegrity.verify(method: method, image: image, path: path, offset: offset, hash: hash,
+                    salt: salt, preverify: session.preverify) do |arguments|
+                    imageCommand(tool: Default::Verity, arguments: arguments)
+                end
+
                 File.touch(filename: directory)
 
-                yield device, number, body, offset // Default::ImageBlock, hash, salt
+                yield fs ? path : device, number, body, offset // Default::ImageBlock, hash, salt
             end
         end
     rescue failure

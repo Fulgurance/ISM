@@ -32,26 +32,42 @@ class ISM::CommandLine
     property measurementReason = String.new
     @dependencyDecision : Core::Security::Resolution::Decision?
 
-    def dependencyDecision(settings)
+    def resetDependencyDecision
+        @dependencyDecision = nil
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def dependencyDecision(settings, cache : String? = nil)
         rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
+        previous = @dependencyDecision
+
+        if previous && previous.missing.empty?
+            rules.preferred[Core::Security::Policy::Default::Integrity] = previous.selected.name
+        end
+
         decision = Core::Security::Resolution.resolve(name: Core::Security::Policy::Default::Integrity,
             state: settings.dependencyIntegrity, rules: rules) do |method|
             reason = Core::Security::Resolution.unavailable(method: method, settings: settings)
 
-            if !reason && method == Core::Security::Policy::Default::Verity
+            unless reason
                 reason = Core::Security.runAsSuperUser(propagate: true) do
-                    Core::Linux::LoopDevice.unavailable
+                    Integrity::DependencyIntegrity.unavailable(method: method, cache: cache)
                 end
             end
 
             reason
         end
 
-        if previous = @dependencyDecision
-            if previous.selected.name != decision.selected.name
+        if previous && previous.selected.name == decision.selected.name
+            return previous
+        end
+
+        if cache || decision.selected.name == Core::Security::Policy::Default::Copy
+            if previous && !decision.missing.empty?
                 raise IO::Error.new(Integrity::Default::ImageUnavailable)
             end
-        else
+
             Core::Display.heading(text: Core::Security::Policy::Default::SelectedMethod)
             puts "    #{decision.selected.name}"
 
@@ -62,9 +78,11 @@ class ISM::CommandLine
             unless decision.missing.empty?
                 puts Core::Security::Policy::Default::ReducedCopy.colorize(Core::Colour::Default::Amber)
             end
+
+            @dependencyDecision = decision
         end
 
-        @dependencyDecision = decision
+        decision
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -73,9 +91,7 @@ class ISM::CommandLine
         details = [] of String
 
         if images && images.view
-            method = images.namespace ? Core::Security::Policy::Default::Verity : Core::Security::Policy::Default::Copy
-
-            details << method
+            details << images.implementation
 
             if decision = @dependencyDecision
                 unless decision.reason.empty?

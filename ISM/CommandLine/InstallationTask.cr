@@ -1088,7 +1088,7 @@ module ISM
 
                         channel.viewPath = images.try(&.view)
                         channel.protections = Core::Security::Policy.history(
-                            images: !!images.try(&.namespace) && !!images.try(&.view), review: !!@securityAssessment, settings: buildSettings,
+                            images: !!images.try(&.view) && images.try(&.implementation) != Core::Security::Policy::Default::Copy, review: !!@securityAssessment, settings: buildSettings,
                             individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
                             metadata: !@sourceKeys.has_key?(software.fullVersionName),

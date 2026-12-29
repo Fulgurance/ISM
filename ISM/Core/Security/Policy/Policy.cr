@@ -3,7 +3,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis]
+        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -45,8 +45,10 @@ module ISM::Core::Security::Policy
         applied = build.map { |state| metadata ? D::Skipped : (state == D::Off ? D::Off : D::Enabled) }
         verified = (metadata || empty) ? D::Skipped : (evidence.starts_with?(D::Copy) && settings.dependencyIntegrity != D::Off ? D::ReducedMode : image)
 
+        scan = images && !metadata && !empty ? (settings.dependencyPreverification == D::Off ? D::Off : D::Enabled) : D::Skipped
+
         [source, D::Required, D::Required, verified, checks,
-         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(evidence).join(D::Separator)
+         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(evidence).join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

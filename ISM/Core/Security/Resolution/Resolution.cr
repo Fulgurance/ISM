@@ -153,10 +153,10 @@ module ISM::Core::Security::Resolution
         guarantees = case name
                      when D::Bpf, D::Trace
                          [Guarantee::CommandCounts, Guarantee::ArgumentCounts]
-                     when D::Verity, D::Copy
+                     when D::Verity, D::FsImage, D::Copy
                          properties = [Guarantee::AuthenticatedContents, Guarantee::AuthenticatedMetadata, Guarantee::RestrictedView]
 
-                         if name == D::Verity
+                         unless name == D::Copy
                              properties << Guarantee::ContinuousVerification
                          end
 
@@ -240,13 +240,21 @@ module ISM::Core::Security::Resolution
 
     def self.unavailable(method, settings) : String?
         case method
-        when D::Verity
-            if missing = ISM::Integrity.imageMissing
+        when D::Verity, D::FsImage
+            if missing = ISM::Integrity.imageMissing(method: method)
                 return missing
             end
 
-            [D::MapperControl, Linux::LoopDevice::Default::Control].each do |path|
-                unless File.exists?(path)
+            controls = [Linux::LoopDevice::Default::Control]
+
+            if method == D::Verity
+                controls << D::MapperControl
+            end
+
+            controls.each do |path|
+                begin
+                    File.info(path: path, follow_symlinks: false)
+                rescue File::NotFoundError
                     return D::MissingTool % path
                 end
             end

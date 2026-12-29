@@ -25,6 +25,7 @@ module ISM
             property individualArgumentRestrictions : String
             property compilationMeasurement : String
             property compilationAnalysis : String
+            property dependencyPreverification : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -87,6 +88,7 @@ module ISM
                             @individualArgumentRestrictions = Controls::Off,
                             @compilationMeasurement = Controls::Off,
                             @compilationAnalysis = Controls::Off,
+                            @dependencyPreverification = Controls::Required,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -237,6 +239,7 @@ module ISM
                                         individualArgumentRestrictions : String,
                                         compilationMeasurement : String,
                                         compilationAnalysis : String,
+                                        dependencyPreverification : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -286,6 +289,7 @@ module ISM
                             individualArgumentRestrictions: individualArgumentRestrictions,
                             compilationMeasurement: compilationMeasurement,
                             compilationAnalysis: compilationAnalysis,
+                            dependencyPreverification: dependencyPreverification,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -360,6 +364,7 @@ module ISM
                                                 @individualArgumentRestrictions,
                                                 @compilationMeasurement,
                                                 @compilationAnalysis,
+                                                @dependencyPreverification,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -412,6 +417,7 @@ module ISM
                                             individualArgumentRestrictions = targetConfiguration.individualArgumentRestrictions,
                                             compilationMeasurement = targetConfiguration.compilationMeasurement,
                                             compilationAnalysis = targetConfiguration.compilationAnalysis,
+                                            dependencyPreverification = targetConfiguration.dependencyPreverification,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
@@ -460,6 +466,7 @@ module ISM
                                                 individualArgumentRestrictions,
                                                 compilationMeasurement,
                                                 compilationAnalysis,
+                                                dependencyPreverification,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

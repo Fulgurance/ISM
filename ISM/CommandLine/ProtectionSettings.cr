@@ -160,6 +160,8 @@ class ISM::CommandLine
 
                 policyRow(label: method, value: status, colour: reason ? PaintPolicy::Amber : PaintPolicy::White)
             end
+        elsif name == Labels::Preverification && settings.dependencyIntegrity == Labels::Off
+            policyRow(label: Labels::Activation, value: Labels::Skipped)
         else
             policyRow(label: Labels::Activation, value: host ? Labels::Probe : Labels::Unverified)
         end

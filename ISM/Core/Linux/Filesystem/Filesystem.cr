@@ -1,5 +1,25 @@
 module ISM::Core::Linux::Filesystem
 
+    # The caller owns a private mount namespace and filesystem context.
+    # Use compact relative layer names even when there are hundreds of images.
+    def self.mountOverlay(workspace, view, layers)
+        options = Default::LowerDirectories + layers.join(':')
+
+        unless layers.size > 1 && layers.all? { |layer| Default::LayerName.matches?(layer) } &&
+               options.bytesize < Default::MountDataLimit && File.dirname(view) == workspace
+            raise ArgumentError.new(Default::DirectoryFailure % view)
+        end
+
+        Dir.cd(path: workspace) do
+            if LibC.ismMount(source: Default::Overlay, target: view, filesystem: Default::Overlay,
+                flags: Default::ReadOnlyLayers, options: options).negative?
+                raise IO::Error.from_errno(Default::DirectoryFailure % view)
+            end
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     record Capacity, total : Int64, available : Int64
 
     private def self.directory(parent : Int32, name : String)

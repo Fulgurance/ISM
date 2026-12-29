@@ -19,6 +19,7 @@ lib LibC
     end
 
     fun linuxSystemName = uname(info : LinuxSystemName*) : Int
+    fun openVolume = fstatvfs(fd : Int, info : LinuxVolume*) : Int
     fun linuxVolume = statvfs(path : Char*, info : LinuxVolume*) : Int
     fun makeDirectoryAt = mkdirat(directory : Int, path : Char*, mode : ModeT) : Int
 end

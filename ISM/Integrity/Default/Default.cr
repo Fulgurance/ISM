@@ -62,7 +62,7 @@ module ISM::Integrity::Default
 
     # The host administrator enables manager-side image preparation independently
     # of any installer, target or inherited process environment.
-    ImageUnavailable = "    Dependency images unavailable on this host (Automatic)"
+    ImageUnavailable = "The verified image method is no longer available. ISM cannot reduce protection during a build."
     ImageCache = "DependencyImages"
     ImageIdentity = "Identity"
     ImageFile = "Data.erofs"
@@ -82,7 +82,7 @@ module ISM::Integrity::Default
     ImageSaltBytes = Core::Linux::Default::VeritySaltBytes
     ImageFanout = ImageBlock // Core::Linux::Default::VerityDigestBytes
     ImageSectors = ImageBlock // 512
-    ImagePolicyVersion = "ISM-EROFS-2 zstd:3 #{ImageAlgorithm}:#{ImageBlock}"
+    ImagePolicyVersion = "ISM-EROFS-3 zstd:3 #{ImageAlgorithm}:#{ImageBlock}"
     ImageParameters = ["--format=1", "--hash=#{ImageAlgorithm}", "--data-block-size=#{ImageBlock}", "--hash-block-size=#{ImageBlock}"]
     ImageMaxPercent = 15
     ImageFreePercent = 10
@@ -102,7 +102,10 @@ module ISM::Integrity::Default
     MountTool = "mount"
     UnmountTool = "umount"
     ElfReader = "readelf"
-    ImageTools = [ImageBuilder, Verity, Mapper, MountTool, UnmountTool, ElfReader]
+    SharedImageTools = [ImageBuilder, MountTool, UnmountTool, ElfReader]
+    ImageTools = SharedImageTools + [Verity, Mapper]
+    FsImagePrefix = "fs-"
+    ImageScanBuffer = 1024 * 1024
     ImageBins = %w(/usr/bin /usr/sbin /bin /sbin)
     ImageEnvironment = {"PATH" => ImageBins.join(":"), "LC_ALL" => "C"}
     ImageFailureContext = "Image cleanup"
@@ -110,6 +113,6 @@ module ISM::Integrity::Default
     ImageNeeded = /\(NEEDED\).*?\[([^\]\/]+)\]/
     ImageDevice = "/dev/dm-"
     ImagePrefix = "ism-"
-    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\nALGORITHM\n    #{ImageAlgorithm}\nBLOCKSIZE\n    #{ImageBlock}\n"
+    ImageFields = "IDENTITY\n    %s\nSIZE\n    %s\nOFFSET\n    %s\nROOT\n    %s\nSALT\n    %s\nALGORITHM\n    #{ImageAlgorithm}\nBLOCKSIZE\n    #{ImageBlock}\nIMPLEMENTATION\n    %s\n"
     ImageMinor = /\A\d+\z/
 end

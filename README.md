@@ -1,4 +1,4 @@
-![ISM — Ingenius System Manager. Build Linux from source.](.readme/ISM.gif)
+![ISM — Ingenius System Manager. Freedom by design. Security by choice.](.readme/ISM.gif)
 
 # ISM · Ingenius System Manager
 
@@ -6,7 +6,7 @@
 
 [Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
-**Build a Linux system from source, from the first compiler to the desktop.** Choose your C library, kernel, init system and desktop. ISM works out which packages can satisfy those choices, shows what will change and asks before starting the build.
+**Freedom by design. Security by choice.** Build your own Linux system from source. Choose your C library, kernel, init system and desktop. Decide which protections your builds require. ISM shows the packages, security settings and tools in the installation plan so you can review the changes before they take effect.
 
 > [!WARNING]
 > ISM is under active development. Use a disposable virtual machine for testing. Follow the [installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) to prepare a fresh target and open the ports before trying these examples.
@@ -616,7 +616,8 @@ ism security target
 | SourceAuthentication | Required | Authenticate the catalogue and verify SHA-512 before extraction. |
 | InstallationSigning | Required | Sign installation evidence, including the recorded protections. |
 | IntegrityChecks | Required | Authenticate installed records and verify selected resources. Use `ism security verify` for a full live check. |
-| DependencyIntegrity | Disabled | Verified images use dm-verity with SHA-512 and native Linux loop devices. Private verified copies provide reduced protection. |
+| DependencyIntegrity | Disabled | Verify dependency images with dm-verity or fs-verity. Private verified copies provide reduced protection. |
+| DependencyPreverification | Required | Read the entire protected image before each use. Inactive for private copies and when dependency integrity is disabled. |
 | VulnerabilityChecks | Automatic | Use available advisories for dependency choices and patch review. Report missing coverage. |
 | CatalogueFreshness | Required | Require unexpired metadata. Automatic also refreshes and rejects expired metadata. Disabled permits expired signed catalogues with a warning. |
 | FilesystemIsolation | Disabled | Use the verified dependency view for build commands. Without images ISM prepares private verified copies. |
@@ -829,19 +830,30 @@ To require image preparation on the machine running ISM, use the command below.
 ism security host dependencyintegrity setState required
 ```
 
-The host needs `mkfs.erofs` with Zstandard support, `veritysetup`, `dmsetup`, `readelf`, `mount` and `umount`. ISM reads the host architecture and filesystem capacity directly on 64-bit Linux. Its kernel must support loop devices, dm-verity, EROFS with Zstandard, OverlayFS and private mount namespaces. Install these on the host before resolving the plan. Adding a port to the target alone cannot supply a missing host tool.
+Both methods use `mkfs.erofs` with Zstandard level 3, `readelf`, `mount` and `umount`. The host needs EROFS with Zstandard, OverlayFS, private mount namespaces and native [loop devices](https://man7.org/linux/man-pages/man4/loop.4.html) with `LOOP_CONFIGURE`. ISM tests an actual loop mapping. A target package cannot supply missing host support.
 
-ISM uses the Linux [loop device interface](https://man7.org/linux/man-pages/man4/loop.4.html) directly. The host must expose `/dev/loop-control` and usable loop devices with `LOOP_CONFIGURE` (Linux 5.8 or a backport). ISM tests a temporary mapping before using this method. Installing `losetup` cannot supply missing kernel support. If support is unavailable, ISM follows the configured dependency integrity rules. Required protection prevents switching to a reduced copy.
+| Method | Additional requirements | What Linux checks |
+| --- | --- | --- |
+| `dmverity` (preferred) | Device Mapper with the verity target, `dmsetup` and `veritysetup` | Blocks of the mapped EROFS image |
+| `fsverityimage` | [fs-verity](https://docs.kernel.org/filesystems/fsverity.html) on the actual cache filesystem with 4096-byte verity blocks | Contents of the sealed EROFS file |
 
-ISM opens the signed manifest’s image read-only, checks its ownership and attaches that same open file. It verifies the backing device, inode, length and flags, then runs `veritysetup verify` on the loop device before mounting or reusing the layer. A mismatch stops the build. Allocation retries are bounded. Linux releases each association after the last reference closes, including references held by dm-verity.
+For a kernel built from source, enable `CONFIG_FS_VERITY` if you plan to use fs-verity. The cache filesystem must also support it. ISM probes fs-verity using a disposable file in the cache directory. It needs no external fs-verity tools. With Equivalent fallback, ISM can switch between these methods if a recognised capability is missing. It makes that decision before a build, keeps the replacement while it remains available and retries your preference next transaction. An invalid signature, missing expected protection, failed read or insufficient space stops preparation. ISM never switches a running build to other mounts.
 
-New dependency images use SHA-512, a random 32-byte salt and 4096-byte blocks. ISM signs the root hash and verification parameters together. The first build that needs an older SHA-256 cache entry prepares a new image from verified files. Installed software stays in place.
+To try fs-verity first on a test host and keep full preverification, run the following commands after enabling dependency integrity.
 
-The native Linux fs-verity helper can test a filesystem with a temporary file, enable protection and compare a file’s measured digest with an authenticated value. Missing protection on an already protected file stops verification. This helper is available internally. ISM still uses dm-verity for dependency images.
+```sh
+ism security host dependencyintegrity setImplementation fsverityimage
+ism security host dependencypreverification setState required
+ism security host dependencyintegrity
+```
 
-With image preparation enabled, ISM checks host tools during installer analysis. At preparation time it checks live dependency resources against the signed inventory, selects runtime libraries from indirect dependencies and prepares read-only EROFS images with Zstandard level 3. Each target has a separate cache identity. ISM verifies the signed manifest and hash tree before reuse. A damaged image or changed input stops preparation. A lost cache key invalidates disposable images. Keep the installation signing identity intact.
+Use `ism security host dependencyintegrity setImplementation automatic` to restore the default order. To prepare both methods on a target that prefers fs-verity, add `dmverity` with `ism security target dependencyintegrity addAlternative dmverity`. Review the target tools with `ism plan show`. A standby request prepares software. The fallback rule governs switching.
 
-The manager combines images with read-only OverlayFS and groups large selections to stay within 400 layers. Active mappings stay pinned during the transaction. ISM evicts the least recently used inactive images first, targeting a 15% cache limit and 10% free space.
+**DependencyPreverification** starts at Required. Automatic also reads the entire image with both current methods. Disabled skips the preliminary scan. ISM still authenticates the manifest, checks the selected live resources and establishes kernel verification for reads. Unused damaged blocks can then go unnoticed. Run `ism security show dependencypreverification` for details.
+
+Each target signs its own cache records. ISM binds the method, resource selection, installation evidence, image length and verification parameters to a signed manifest. Both methods use SHA-512, a fresh 32-byte salt and 4096-byte blocks. ISM checks the same open file it attaches to the read-only loop device. Older cache entries are rebuilt as needed. Installed files stay in place.
+
+Each method has separate cache entries. ISM groups large selections into at most 400 layers and mounts them through read-only OverlayFS. It keeps active layers pinned, evicts unused images of the inactive method first, then the oldest remaining unused images. ISM targets a 15% cache limit and 10% free space. Free space on that filesystem if preparation stops.
 
 Enable `FilesystemIsolation` to run build commands from this view. With images disabled ISM creates a temporary verified copy and needs additional space. A missing shell or unavailable bootstrap environment can prevent isolated builds. With filesystem isolation disabled, compilation retains access to the normal host or target tree.
 
