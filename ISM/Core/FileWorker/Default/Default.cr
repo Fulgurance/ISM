@@ -1,7 +1,6 @@
 module ISM::Core::FileWorker::Default
 
-    Program = "/usr/lib/ism/ism-file-worker"
-    Missing = "Install the root-owned ISM file worker at #{Program} and check kernel support"
+    Missing = "Cannot start the embedded file worker. Check kernel support and rebuild ISM"
     Parallel = 4
     Failed = "Restricted file transfer failed for %s"
     Unsafe = "Unsafe workspace file %s"

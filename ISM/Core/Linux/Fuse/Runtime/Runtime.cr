@@ -5,7 +5,11 @@ module ISM::Core::Linux::Fuse::Runtime
     alias D = ISM::Core::Linux::Fuse::Default
     alias F = ISM::Core::Linux::Fuse
 
-    @[Link("fuse3")]
+    {% if file_exists?("/usr/lib64/libfuse3.so.4") && !file_exists?("/usr/lib64/libfuse3.so") %}
+        @[Link(ldflags: "-l:libfuse3.so.4")]
+    {% else %}
+        @[Link("fuse3")]
+    {% end %}
     @[Link(ldflags: "-l:libseccomp.so.2")]
     lib Api
         struct Entry

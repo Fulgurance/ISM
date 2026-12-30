@@ -17,8 +17,7 @@ module ISM::Core::Elf::Inspection
     end
 
     def self.missing(method)
-        trusted(path: File.dirname(D::Worker), directory: true)
-        trusted(path: D::Worker)
+        Embedded.open(name: Embedded::Default::Elf).close
         Worker.identities(count: D::First + 1)
 
         if method == D::External || method == D::Loader
@@ -142,9 +141,11 @@ module ISM::Core::Elf::Inspection
         root = method.in?(D::External, D::Loader) ? D::Tools : D::Empty
 
         Security.runAsSuperUser(propagate: true) do
-            Process.new(command: D::Worker, args: [uid.to_s, gid.to_s, Process.pid.to_s, method],
-                input: input, output: Process::Redirect::Pipe, error: Process::Redirect::Close, chdir: root,
-                env: D::Environment, clear_env: true)
+            Embedded.withProgram(name: Embedded::Default::Elf) do |path|
+                Process.new(command: path, args: [uid.to_s, gid.to_s, Process.pid.to_s, method],
+                    input: input, output: Process::Redirect::Pipe, error: Process::Redirect::Close, chdir: root,
+                    env: D::Environment, clear_env: true)
+            end
         end
     rescue failure
         ISM::Error.propagate(failure)

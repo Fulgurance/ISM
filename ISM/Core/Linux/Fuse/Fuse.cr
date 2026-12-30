@@ -5,7 +5,6 @@ module ISM::Core::Linux::Fuse
 
     module Default
         Device = "/dev/fuse"
-        Worker = "/usr/lib/ism/ism-fuse-worker"
         Environment = {"GC_MARKERS" => "1", "CRYSTAL_WORKERS" => "1"}
         Failure = "Authenticated FUSE failed. Compilation and publication refused"
         Unsupported = "AuthenticatedFuse requires Linux FUSE, the ISM FUSE worker and five exclusive subordinate IDs"

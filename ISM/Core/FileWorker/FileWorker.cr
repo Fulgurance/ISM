@@ -3,24 +3,11 @@ module ISM::Core::FileWorker
     alias D = Default
 
     def self.verify
-        path = D::Program
-
-        loop do
-            info = File.info(path, follow_symlinks: false)
-
-            unless info.owner_id == "0" && (info.permissions.value & 0o6022).zero? &&
-                   (path == D::Program ? info.file? : info.directory?)
-                raise IO::Error.new(D::Missing)
-            end
-
-            if path == "/"
-                break
-            end
-
-            path = File.dirname(path)
+        status = Embedded.withProgram(name: Embedded::Default::Transfer) do |path|
+            Process.run(command: path, clear_env: true, input: IO::Memory.new, output: :close, error: :close)
         end
 
-        unless Process.run(command: D::Program, clear_env: true, input: IO::Memory.new, output: :close, error: :close).success?
+        unless status.success?
             raise IO::Error.new(D::Missing)
         end
     rescue failure : File::Error
@@ -162,7 +149,9 @@ module ISM::Core::FileWorker
     end
 
     private def self.sendBytes(input, output, destination)
-        status = Process.run(command: D::Program, clear_env: true, input: input, output: output, error: :close)
+        status = Embedded.withProgram(name: Embedded::Default::Transfer) do |path|
+            Process.run(command: path, clear_env: true, input: input, output: output, error: :close)
+        end
 
         unless status.success?
             raise IO::Error.new(D::Failed % destination)

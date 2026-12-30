@@ -1,6 +1,7 @@
 module ISM::Core::Worker::Default
 
-    Inventory = {{ read_file("#{__DIR__}/../Inventory/Inventory.cr") }}
+    NativeCompiler = "/usr/lib64/crystal/crystal"
+    CompilerFlags = ["--no-color"]
     Runtime = {{ read_file("#{__DIR__}/../Runtime/Runtime.cr") }}
     Entry = <<-'CODE'
 

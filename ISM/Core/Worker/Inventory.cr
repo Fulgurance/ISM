@@ -1,29 +1,7 @@
 class ISM::Core::Worker
 
-    @@inventoryCompiler : String?
-
-    private def self.inventoryCompiler
-        @@inventoryCompiler ||= compilerIdentity
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     def self.inventory(path : String, operation = System.cpu_count.clamp(1, 4).to_s, allowed = [] of String, destination : String? = nil, input : IO? = nil, output : IO? = nil)
-        worker = new(recipe: "", compiler: inventoryCompiler, permissions: "{}", inventory: true)
-
-        begin
-            worker.start
-            worker.ready
-            worker.inspectTree(path: path, operation: operation, input: input, output: output, allowed: allowed, destination: destination)
-        ensure
-            worker.close
-        end
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
-    protected def inspectTree(path, operation, input, output, allowed, destination)
-        binary = verified
+        binary = Embedded.open(name: Embedded::Default::Inventory)
 
         begin
             arguments = Default::InventoryLaunch + [binary.fd.to_s, Default::Program]

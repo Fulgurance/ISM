@@ -19,4 +19,7 @@ jobs:
     - name: Generating ism tree
       run: mkdir /etc/ism && mkdir /var/ism
     - name: Building ism
-      run: crystal build Main.cr -o ism
+      run: |
+        apt-get update
+        apt-get install -y binutils libarchive-dev libseccomp-dev libfuse3-dev libelf-dev libssl-dev
+        ISM_CLEAN=1 crystal run CompileISM.cr

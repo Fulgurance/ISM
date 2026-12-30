@@ -1,6 +1,5 @@
 module ISM::Core::Elf::Default
 
-    Worker = "/usr/lib/ism/ism-elf-worker"
     Tools = "/usr/lib/ism/elf-tools"
     Empty = "/run/ism-elf"
     Input = "/snapshot/input"
@@ -11,7 +10,7 @@ module ISM::Core::Elf::Default
     Decode = "Decode"
     Inspection = "ElfInspection"
     Invalid = "Incomplete or invalid ELF inspection"
-    Missing = "Install the matching ELF worker and allocate at least six exclusive ism subordinate user and group IDs"
+    Missing = "Check the embedded ELF worker and allocate at least six exclusive ism subordinate user and group IDs"
     NoSlot = "No exclusive ELF worker identity available"
     Limit = 16 * 1024 * 1024
     Maximum = 1024 * 1024 * 1024

@@ -1,0 +1,19 @@
+module ISM::Core::Embedded::Default
+
+    Transfer = "transfer"
+    Inventory = "inventory"
+    Elf = "elf"
+    Fuse = "fuse"
+    Names = [Transfer, Inventory, Elf, Fuse]
+    Executable = "/proc/self/exe"
+    Descriptors = "/proc/self/fd"
+    MemoryPolicy = "/proc/sys/vm/memfd_noexec"
+    Event = "worker"
+    Temporary = "/var/tmp"
+    Invalid = "Embedded worker verification failed. Rebuild with crystal run CompileISM.cr"
+    Seals = 15
+    AddSeals = 1033
+    GetSeals = 1034
+    ExecutableMemory = 0x13_u32
+    LegacyMemory = 3_u32
+end

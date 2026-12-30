@@ -1,13 +1,9 @@
 module ISM::Integrity
 
     def self.fuseMissing
+        Core::Embedded.open(name: Core::Embedded::Default::Fuse).close
+
         begin
-            info = File.info(path: FD::Worker, follow_symlinks: false)
-
-            unless info.file? && info.owner_id == "0" && (info.permissions.value & 0o6022).zero? && info.permissions.value & 0o111 != 0
-                raise IO::Error.new(Default::Unsafe % FD::Worker)
-            end
-
             device = File.info(path: FD::Device, follow_symlinks: false)
 
             unless device.type.character_device?
@@ -28,8 +24,6 @@ module ISM::Integrity
         if reason = fuseMissing
             raise IO::Error.new(reason)
         end
-
-        protectedDirectory(path: File.dirname(FD::Worker))
 
         path = File.join(session.workspace, Default::ImageView)
         jail = File.join(session.workspace, FD::Prefix)
@@ -54,8 +48,11 @@ module ISM::Integrity
                 parent.sync = true
                 parent.read_timeout = 30.seconds
                 parent.write_timeout = 30.seconds
-                process = Process.new(command: FD::Worker, args: arguments, chdir: jail, env: FD::Environment, clear_env: true,
-                    input: IO::FileDescriptor.new(fd: child.fd, close_on_finalize: false), output: device, error: data)
+                process = Core::Embedded.withProgram(name: Core::Embedded::Default::Fuse) do |program|
+                    Process.new(command: program, args: arguments, chdir: jail, env: FD::Environment, clear_env: true,
+                        input: IO::FileDescriptor.new(fd: child.fd, close_on_finalize: false), output: device, error: data)
+                end
+
                 session.stoppingFuse = false
                 session.fuseProcess = process
                 session.fuseExit = channel

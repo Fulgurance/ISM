@@ -339,9 +339,7 @@ module ISM
                 end
             end
 
-            if neededSoftwares.any? { |item| !item.declarative? }
-                apiDigest.update(File.read(filename: Core::FileWorker::Default::Program))
-            end
+            apiDigest.update(Core::Embedded.manifest)
 
             apiDigest.update(Core::Worker.compilerIdentity)
             apiDigest.update(Core::Worker::Default::Runtime)
@@ -368,6 +366,7 @@ module ISM
                     require #{("./#{corePath}").inspect}
 
                     # Start ordinary task work with the service account's credentials.
+                    ISM::Core::Embedded.configure(source: #{File.realpath(Core::Embedded::Default::Executable).inspect}, manifest: #{Core::Embedded.manifest.inspect})
                     ISM::Core::Security.dropToIsm
                     manager = ISM::Core::TaskChannel.connect
 

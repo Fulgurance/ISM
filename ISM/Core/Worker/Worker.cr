@@ -17,15 +17,23 @@ class ISM::Core::Worker
     end
 
     def self.compilerIdentity
-        File.open(filename: Default::Compiler) { |input| Digest::SHA512.new.update(input).hexfinal }
+        digest = Digest::SHA512.new
+
+        [Default::Compiler, Default::NativeCompiler].uniq.each do |path|
+            if path == Default::Compiler || File.file?(path)
+                File.open(filename: path) { |input| digest.update(input) }
+            end
+        end
+
+        digest.hexfinal
     rescue failure
         ISM::Error.propagate(failure)
     end
 
-    def initialize(@recipe : String, compiler : String, permissions : String, @inventory = false)
+    def initialize(@recipe : String, compiler : String, permissions : String)
         @permissions = Hash(String, Array(String)).from_json(permissions)
 
-        @key = Digest::SHA512.hexdigest({compiler, Crystal::VERSION, Default::Runtime, @recipe, Default::Entry, @inventory, @inventory ? Default::Inventory : ""}.to_json)
+        @key = Digest::SHA512.hexdigest({compiler, Crystal::DESCRIPTION, Default::CompilerFlags, Default::Runtime, @recipe, Default::Entry, permissions, Embedded.manifest}.to_json)
     end
 
     private def kind(value : String)

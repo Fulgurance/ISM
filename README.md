@@ -11,6 +11,23 @@
 > [!WARNING]
 > ISM is under active development. Use a disposable virtual machine for testing. Follow the [installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) to prepare a fresh target and open the ports before trying these examples.
 
+## Compile ISM
+
+From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use Crystal with execution context support, a C toolchain, GNU binutils, OpenSSL development files, libarchive.so.13 with Zstandard, libseccomp.so.2 and libfuse 3 development files. The ELF inspector loads libelf.so.1 at runtime.
+
+```sh
+cd ~/Documents/ISM
+crystal run CompileISM.cr
+```
+
+[CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Keep the matching sources for generated installation tasks. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
+
+The build compiles four independent release workers for transfers, workspace inventories and checkpoints, ELF inspection and authenticated FUSE. It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
+
+To rebuild all four workers even when the local cache matches, run `ISM_CLEAN=1 crystal run CompileISM.cr`. The build authenticates reused worker bytes and their input fingerprints with a private key in `~/.ism-worker-key`. Keep that key private and separate from `~/.ism-worker-cache/`. Investigate authentication errors before rebuilding. Use a clean build after changing system libraries or the linker environment. The build account, checkout and toolchain must be trusted.
+
+Each process checks the worker against the SHA-512 digest compiled into ISM before first use. Sealed memory avoids repeated extraction. When executable memory files are unavailable or the kernel explicitly prohibits their creation, ISM can use an unlinked fs-verity file on an executable /var/tmp filesystem. This adds disk writes and verification work. A damaged worker, failed seal or failed verification stops the operation. Restart ISM after upgrading.
+
 ## Find a command
 
 Run `ism help` for the command list. Use `ism help software` to see its actions and `ism help software show` for the syntax of a single action. Each menu pairs the shortcut with its full name and purpose.
@@ -773,14 +790,9 @@ History lists signed sessions under `/var/lib/ism-measurements`. Omit the softwa
 
 Generation writes `CompilationPolicy.inf` in the current directory and asks before replacing it. Review calls across all measured configurations, including optional features and failed probes. Measurements alone cannot establish which permissions are necessary. The provider decides whether to include the file in a release. Generation never rebuilds or installs software.
 
-### Install the file worker
+### Embedded file transfers
 
-Build the worker from the same checkout as ISM. On Linux x86-64, run the following from the source root. Install the helper on the **host** before resolving a compilation plan.
-
-```sh
-crystal build --release --prelude=empty ISM/Core/FileWorker/Runtime/Runtime.cr -o ism-file-worker
-sudo install -D -o root -g root -m 0755 ism-file-worker /usr/lib/ism/ism-file-worker
-```
+[Compile ISM](#compile-ism) once on the build host. The file worker uses Crystal’s empty prelude and travels inside the executable.
 
 ISM checks the worker before compilation. Each file copy starts a fresh helper with an input and an output descriptor. The manager verifies the contents before replacing the destination. This requires Linux `close_range` and seccomp. Use a version of Bubblewrap supporting `--json-status-fd` for command supervision.
 
@@ -955,11 +967,9 @@ Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one att
 
 ISM checks executable files and shared libraries for dependencies and symbol versions. It records the interpreter, build ID and hardening flags in the authenticated installation record. These observations do not impose a new hardening policy. Version 5 records replace version 4. Use a fresh VM for testing. Existing version 4 records are rejected.
 
-Build the worker from the same checkout as ISM. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Six IDs allow one inspection and nine allow four. Keep the first five for the other workers.
+[Compile ISM](#compile-ism) to include the ELF inspector. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Six IDs allow one inspection and nine allow four. Keep the first five for the other workers.
 
 ```bash
-crystal build --release ISM/Core/Elf/Runtime/Runtime.cr -o ism-elf-worker
-sudo install -D -o root -g root -m 0755 ism-elf-worker /usr/lib/ism/ism-elf-worker
 ism security show elfinspection
 ism security host elfinspection setImplementation libelf
 ```
@@ -981,12 +991,7 @@ The alternative requires explicit authorisation. An inspection error stops the o
 
 Use this optional method when the cache filesystem lacks verity support and loop devices are unavailable. It needs neither an image builder nor OverlayFS. The Linux kernel handles mounting and caching. A separate, restricted ISM process uses low-level libfuse to serve verified data. This puts a userspace worker inside the trust boundary, so ISM classifies the method as **reduced**.
 
-On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and five exclusive subordinate user and group IDs for ism. Build the helper from the matching ISM source directory and install it in a root-controlled directory.
-
-```sh
-crystal build --release ISM/Core/Linux/Fuse/Runtime/Runtime.cr -o ism-fuse-worker
-sudo install -D -o root -g root -m 0755 ism-fuse-worker /usr/lib/ism/ism-fuse-worker
-```
+On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and five exclusive subordinate user and group IDs for ism. [Compile ISM](#compile-ism) to embed the FUSE worker.
 
 Starting from the default settings, enable the following only on a host where you accept userspace verification.
 
