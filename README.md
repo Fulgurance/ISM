@@ -30,17 +30,17 @@ Each process checks the worker against the SHA-512 digest compiled into ISM befo
 
 ## Benchmarks
 
-**Planning a Plasma Desktop installation.** With an empty target and 825 software names (1,571 releases), ISM resolved Plasma Desktop 6.5.3 to the same 481 installation steps in the same order in five runs. The median time from starting the database load through dependency resolution was **417 ms**. Peak process memory was 43.4 MiB.
+**Planning a Plasma Desktop installation.** Starting with an empty target, ISM resolved Plasma Desktop 6.5.3 from 825 software names and 1,571 releases. All three paths produced the same 481 steps in the same order. Times are medians of five runs after warm-up with the filesystem cache intact. The release build of the test harness used an Intel Core i9-10980HK with 31 GiB of RAM.
 
-| Operation | Workload | Median elapsed time | Runs |
-| --- | --- | ---: | ---: |
-| Load the ISM software database | 825 names, 1,571 releases | 204 ms | 5 |
-| Resolve Plasma Desktop dependencies after loading | 481 steps, including build passes | 218 ms | 5 |
-| Load a distribution-sized test database | 19,800 names, 37,704 releases | 5.96 s | 3 |
+| Catalogue operation | Load | Load through dependency resolution | Peak process memory |
+| --- | ---: | ---: | ---: |
+| Build and sign a new catalogue | 276 ms | 545 ms | 45.6 MiB |
+| Verify and reuse a sealed mapping | 98 ms | 366 ms | 42.2 MiB |
+| Verify and reuse private memory with simulated missing kernel support | 97 ms | 368 ms | 42.2 MiB |
 
-The large database uses 24 copies of the ISM metadata with distinct port names. Its median peak process memory was 354 MiB. This simulates the scale of a large distribution such as Gentoo. It measures loading only, using ISM data and formats.
+The signed catalogue occupied 1.65 MiB. These measurements include checking port inputs. They exclude downloads, compilation and installation.
 
-These independent tests ran ISM's release-compiled database loader and resolver in fresh processes on an Intel Core i9-10980HK with 31 GiB of RAM. The filesystem cache was left intact. Each median was calculated separately. Timings exclude command startup, downloads, compilation and installation.
+**Loading a larger collection.** To test distribution-scale metadata, we repeated the collection 24 times under distinct port names without installer files. For 19,800 names and 37,704 releases, initial generation took 8.80 seconds in one run. The median reload took 2.89 seconds over three runs, with 250 MiB peak process memory and 41.3 MiB on disk. This synthetic test measures catalogue loading alone. It does not represent a complete distribution or its dependency structure.
 
 **Protecting build files.** These separate tests show the time and storage needed for two security operations. Each row reports the median of three runs.
 
@@ -495,7 +495,7 @@ Suppose two applications need the same library. One requires an extra feature. I
 
 | Technique | How it reduces work | Source |
 | --- | --- | --- |
-| Catalogue indexing and lazy loading | Compare file identity, size and change timestamps with saved records. Load unchanged metadata on demand. A missing index can be rebuilt from the catalogue. | [CatalogueIndex](ISM/CommandLine/CatalogueIndex/CatalogueIndex.cr) |
+| Local catalogue | Check input digests, regenerate changed records and publish a signed snapshot atomically. | [CatalogueIndex](ISM/CommandLine/CatalogueIndex/CatalogueIndex.cr) |
 | Memoisation | Cache repeated version lookups and stable dependency expansions for a calculation. Revisit a node when a new request changes its options. | [SoftwarePlanning](ISM/CommandLine/SoftwarePlanning.cr) |
 | Fixed-point iteration | Repeat dependency expansion until provider and option choices settle. Detect repeated states so conflicting choices cannot loop indefinitely. | [SoftwarePlanning](ISM/CommandLine/SoftwarePlanning.cr) |
 | Iterative Tarjan algorithm | Find strongly connected components in linear time in the number of nodes and edges. Explicit stacks avoid recursive graph traversal. | [PlanGraph](ISM/PlanGraph/PlanGraph.cr) |
@@ -534,25 +534,20 @@ The release directory and `VERSION` in `Information.inf` use the same public spe
 
 Automatic updates stay in the installed family. Select another family explicitly by installing its public release. Filesystem ownership checks still apply. A dependency such as `@ProgrammingLanguages-Main:Python[3.12]>=3.12.0` accepts only releases in the 3.12 family at or above the listed boundary. Omit the comparison to select the entire family.
 
-### Precompiled dependency graphs
+### Local software catalogue
 
-Port maintainers can ship a single indexed `DependencyGraph.inf` beside a version’s `Information.inf`. ISM reads the index first and looks up candidate versions as the build needs them. A recipe can include branches for optional features and build passes without forcing every installation to load them all.
-
-Suppose a port adds a newer SQLite release. When the candidate list for SQLite no longer matches, ISM resolves that requirement from the current catalogue. Other valid branches can still be used. A missing or unreadable graph does not prevent you from opening a port or calculating dependencies.
-
-From the root of a local programming tools port, generate a graph for one GCC recipe.
+Search for SSH software and inspect one result.
 
 ```sh
-ism tools compiledependencygraphs ./Gcc/15.2.0 ./Gcc/15.2.0/DependencyGraph.inf
+ism software search ssh
+ism software Openssh show
 ```
 
-To inspect the result elsewhere, supply an existing output directory or a file path. You can also select a version from an open port.
+Search displays a frame for each match. The title gives the port, software name, version and installation status. The description helps distinguish the OpenSSH package from related libraries, accounts and groups.
 
-```sh
-ism tools compiledependencygraphs @ProgrammingTools-Main:Gcc-15.2.0 /tmp
-```
+ISM builds one signed binary catalogue per target from the open ports. Keep the version and software declarations in the ports. ISM checks input contents and regenerates changed records automatically. A dedicated local key authenticates the cache. You still need to trust the ports you open. Each plan resolves versions against current options, installed software and local rules.
 
-The index lets ISM reuse version lookups within a plan. ISM still evaluates your local choices and security policy for each plan.
+Readers verify a complete snapshot before using it. Where sealed memory is unavailable, ISM can verify a private copy that lacks kernel seals. A failed signature stops the operation. A read-only query can use the port declarations directly when the catalogue is absent. After a port change, review a fresh plan before applying it.
 
 ## Local dependency rules
 

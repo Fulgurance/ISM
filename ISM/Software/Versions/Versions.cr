@@ -26,6 +26,12 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.snapshot(path : String, content : String)
+                @@cache[path] = new(path: path, text: content)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.read(path : String)
                 new(path, PatchInformation.readRegular(path: path))
             rescue ismFailure

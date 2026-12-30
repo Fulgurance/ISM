@@ -30,6 +30,7 @@ Ism.installationManager = manager
 at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
 Ism.installEmergencyCleanup
 ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: plan.text) }
+expectedCatalogue = plan.text
 Ism.setBuildControls(filesystem: plan.text, processes: plan.text, limits: plan.text, filtering: plan.text,
                       individual: plan.text, restrictions: plan.text, measurement: plan.text, backend: plan.text)
 Ism.planningSoftware = true
@@ -37,6 +38,11 @@ Ism.planningSoftware = true
 Ism.loadBaseDirectories
 Ism.loadPortsDatabase
 Ism.loadSoftwareDatabase
+
+unless Ism.catalogueGeneration == expectedCatalogue
+    raise IO::Error.new(ISM::CommandLine::CatalogueData::Default::Changed)
+end
+
 Ism.loadInstalledSoftwareDatabase
 Ism.loadPendingSoftwareInstallations
 

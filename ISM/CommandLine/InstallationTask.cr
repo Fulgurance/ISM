@@ -280,6 +280,7 @@ module ISM
             plan.put(value: outputToken)
             plan.put(value: @requestedSoftwares.map(&.fullVersionName))
             plan.put(value: @hostSettings.targetPath)
+            plan.put(value: catalogueGeneration)
             plan.put(value: buildSettings.filesystemIsolation)
             plan.put(value: buildSettings.processIsolation)
             plan.put(value: buildSettings.resourceRestrictions)

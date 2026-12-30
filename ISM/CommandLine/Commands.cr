@@ -145,7 +145,7 @@ module ISM
                (option.is_a?(ISM::Option::Storage::Show) && count > 1) ||
                (option.is_a?(ISM::Option::Software::ShowConfigurationHistory) && count > 1) ||
                (option.is_a?(ISM::Option::Software::SetConfiguration) && count > 3) ||
-               (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::ShowCompilationPolicyHistory) && count > 1) || ((option.is_a?(ISM::Option::Tools::CompileDependencyGraphs) || option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)) && count > 2)
+               (count > option.minimumArguments && !option.multiple) || (option.is_a?(ISM::Option::Tools::ShowCompilationPolicyHistory) && count > 1) || (option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy) && count > 2)
                 option.showHelp
                 exit ISM::Core::ExitCode::InvalidArgument
             end
@@ -227,7 +227,7 @@ module ISM
             case option
             when ISM::Option::Tools::DetectCompilationPolicy, ISM::Option::Tools::TestCompilationPolicy, ISM::Option::Environment::Action, ISM::Option::Software::SetConfiguration, ISM::Option::Software::ResetConfiguration, ISM::Option::Software::EditConfiguration, ISM::Option::Software::ReviewConfiguration
                 return [Core::OperationGuard::Default::Resource::Settings, Core::OperationGuard::Default::Resource::Catalogue, Core::OperationGuard::Default::Resource::Installed]
-            when ISM::Option::Tools::CompileDependencyGraphs, ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
+            when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
                  ISM::Option::Software::ResetBuildEnvironment, ISM::Option::Software::AddDependency, ISM::Option::Software::RemoveDependency
@@ -434,16 +434,6 @@ module ISM
                 loadConfigurationOwners
                 executeOption(option: option)
                 return
-            when ISM::Option::Tools::CompileDependencyGraphs
-                @readOnly = true
-
-                @hostSettings = Settings.loadConfiguration(createMissing: false)
-
-                if Dir.exists?(File.join(@hostSettings.targetPath, Path::SoftwaresDirectory))
-                    loadSoftwareDatabase
-                end
-                executeOption(option: option)
-                return
             when ISM::Option::Software::Blacklist, ISM::Option::Software::Unblacklist,
                  ISM::Option::Software::SetBuildVariable, ISM::Option::Software::UnsetBuildVariable,
                  ISM::Option::Software::ExcludeDependency, ISM::Option::Software::RestoreDependency,
@@ -479,10 +469,11 @@ module ISM
             loadSystemInformationFile
             loadBaseDirectories
 
-            # Port operations validate their own checkout. Opening a port needs no software inventory.
+            # Refresh only after the checkout has been published.
             if option.is_a?(ISM::Option::Port::Open) || option.is_a?(ISM::Option::Port::Synchronize) || option.is_a?(ISM::Option::Port::Close)
                 loadPortsDatabase
                 executeOption(option: option)
+                loadSoftwareDatabase
                 return
             end
 
@@ -530,7 +521,7 @@ module ISM
                option.is_a?(ISM::Option::Environment::Action) || option.is_a?(ISM::Option::Software::SetConfiguration) || option.is_a?(ISM::Option::Software::ExcludeDependency) || option.is_a?(ISM::Option::Software::RestoreDependency) ||
                option.is_a?(ISM::Option::Software::ShowExcludedDependencies) ||
                option.is_a?(ISM::Option::Software::AddDependency) || option.is_a?(ISM::Option::Software::RemoveDependency) ||
-               option.is_a?(ISM::Option::Software::SetBuildVariable) || option.is_a?(ISM::Option::Tools::CompileDependencyGraphs)
+               option.is_a?(ISM::Option::Software::SetBuildVariable)
                 setTerminalTitle("#{Default::Name.capitalize} #{option.longText}")
             else
                 setTerminalTitle("#{Default::Name.capitalize} #{ARGV.join(" ")}")

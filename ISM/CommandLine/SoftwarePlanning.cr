@@ -266,7 +266,6 @@ module ISM
         end
 
         private def expandBranch(node, key, cache, deep, includeInstalled)
-            @dependencyGraph.try(&.register(node))
             # Scope reuse to this fixed-point calculation. Revisit all incoming requests.
             unless includeInstalled && @dependencyGraph && !deep
                 requirements = node.dependencies(allowDeepSearch: deep, includeInstalled: includeInstalled)
@@ -603,7 +602,7 @@ module ISM
             puts
             @softwareCalculation = Core::SoftwareCalculationOutput.new(initialRequests: @requestedSoftwares.size, terminalOutput: @calculationTerminal)
             roots = @requestedSoftwares.dup
-            @dependencyGraph = Software::DependencyGraph::Plan.new(roots: roots)
+            @dependencyGraph = Software::DependencyGraph::Plan.new
             softwareHash = getRequiredDependencies(roots, allowRebuild: true)
             installed = completedInstalledSoftwares.reject(&.passEnabled)
 

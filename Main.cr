@@ -108,17 +108,21 @@ begin
             if option.is_a?(ISM::Option::Tools::GenerateCompilationPolicy)
                 Ism.providerIds = {callerUid, callerGid}
                 ISM::Core::Security.dropToIsm
-            elsif option.is_a?(ISM::Option::Tools::CompileDependencyGraphs)
-                # A provider's output path must be writable by the caller.
-                if LibC.setresgid(callerGid, callerGid, callerGid).negative? || LibC.setresuid(callerUid, callerUid, callerUid).negative?
-                    raise IO::Error.new(ISM::Core::Security::Default::CheckWhetherTheUidAndGidBitsAreText)
-                end
             else
                 ISM::Core::Security.dropToIsm
                 Ism.prepareWorkingDirectory(option, ARGV)
             end
 
             if readResources
+                if option.is_a?(ISM::Option::Software::Search)
+                    # The renderer only consumes copied values after the snapshot is ready.
+                    option.releaseSnapshot = ->{
+                        locks.reverse_each(&.close)
+                        locks.clear
+                        nil
+                    }
+                end
+
                 Ism.startReadOnly(option: option)
             else
                 Ism.start(option: option)

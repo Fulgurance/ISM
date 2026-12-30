@@ -226,7 +226,7 @@ module ISM
 
         private def loadSoftware(port : String, name : String, version : String, data : CatalogueData, stamp) : Software::Information
             path = "#{@hostSettings.targetPath}#{Path::SoftwaresDirectory}#{port}/#{name}/#{version}/#{Filename::Information}"
-            software = data.fetch(path, stamp) { Software::Information.loadConfiguration(path) }
+            software = data.fetch(path: path, stamp: stamp)
 
             path = software.settingsFilePath
 
@@ -310,6 +310,8 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        getter catalogueGeneration = String.new
+
         def loadSoftwareDatabase
             @catalogueChanged = false
             @softwares.clear
@@ -322,7 +324,7 @@ module ISM
             Software::Versions.reset
             path = "#{@hostSettings.targetPath}#{Path::SoftwaresDirectory}"
 
-            index = CatalogueIndex.new(@hostSettings.targetPath, writable: !@readOnly)
+            index = ISM::Error.guard { CatalogueIndex.new(root: @hostSettings.targetPath, writable: !@readOnly) }
             portDirectories = Dir.children(path).sort
 
             @registry = Component::Registry.new
@@ -334,7 +336,19 @@ module ISM
 
                 root = File.join(path, portDirectory)
 
+                index.includeFile(path: File.join(root, Filename::Information))
+
                 unless @registry.scan(root, portDirectory)
+                    Dir.children(root).sort.each do |name|
+                        if !name.starts_with?(".") && File.directory?(File.join(root, name))
+                            descriptor = File.join(root, name, Filename::Information)
+
+                            if File.file?(descriptor)
+                                index.includeFile(path: descriptor)
+                            end
+                        end
+                    end
+
                     next
                 end
 
@@ -346,7 +360,10 @@ module ISM
 
                     versionDirectories.delete(Core::Security::Vulnerability::Default::Filename)
                     versionDirectories.delete(Software::Versions::Default::Filename)
-                    history = Software::Versions.current(portDirectory, softwareDirectory)
+                    historyPath = File.join(root, softwareDirectory, Software::Versions::Default::Filename)
+                    historyContent = PatchInformation.readRegular(path: historyPath)
+                    historyDigest = Digest::SHA512.hexdigest(historyContent)
+                    history = Software::Versions.snapshot(path: historyPath, content: historyContent)
 
                     versionDirectories.each { |version| history.rank(version) }
                     versionDirectories.sort_by! { |version| history.rank(version) }
@@ -355,9 +372,9 @@ module ISM
                         next
                     end
 
-                    stamps = versionDirectories.map { |version| index.stamp(portDirectory, softwareDirectory, version) }
+                    stamps = versionDirectories.map { |version| index.stamp(port: portDirectory, name: softwareDirectory, version: version, history: historyDigest) }
 
-                    if stamps.all? { |stamp| index.known?(stamp) }
+                    if stamps.all? { |stamp| index.data.known?(stamp: stamp) }
                         deferSoftware(portDirectory, softwareDirectory, versionDirectories, index.data, stamps)
                         next
                     end
@@ -367,9 +384,6 @@ module ISM
                         softwaresInformations << loaded
                         unless loaded.resources.empty?
                             @registry.add(loaded)
-                        end
-                        if loaded.resources.empty? && loaded.port == portDirectory && loaded.name == softwareDirectory && loaded.version == version
-                            index.record(stamps[position])
                         end
                     end
 
@@ -381,9 +395,7 @@ module ISM
 
             end
 
-            unless @readOnly
-                index.publish
-            end
+            @catalogueGeneration = index.finish
 
             rescue exception
                 ISM::Error.report(exception,

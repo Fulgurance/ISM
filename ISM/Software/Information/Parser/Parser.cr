@@ -81,7 +81,12 @@ module ISM
 
                 def self.fromInformationFile(path : String, versionFamily : String? = nil) : Information
                     path = File.expand_path(path)
-                    content = PatchInformation.readRegular(path: path)
+                    fromSnapshot(path: path, content: PatchInformation.readRegular(path: path), versionFamily: versionFamily)
+                rescue failure
+                    ISM::Error.propagate(failure)
+                end
+
+                def self.fromSnapshot(path : String, content : String, versionFamily : String? = nil) : Information
                     file = content.lines
 
                     currentSection = String.new

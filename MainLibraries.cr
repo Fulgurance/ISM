@@ -455,7 +455,5 @@ require "./ISM/Option/Tools/ShowCompilationPolicyHistory/ShowCompilationPolicyHi
 require "./ISM/Option/Tools/ShowCompilationPolicyHistory/Default/Default"
 require "./ISM/Option/Tools/Default/Default"
 require "./ISM/CommandLine/CompilationAnalysis"
-require "./ISM/Option/Tools/CompileDependencyGraphs/CompileDependencyGraphs"
-require "./ISM/Option/Tools/CompileDependencyGraphs/Default/Default"
 require "./ISM/Option/Tools/GenerateCompilationPolicy/GenerateCompilationPolicy"
 require "./ISM/Option/Tools/GenerateCompilationPolicy/Default/Default"

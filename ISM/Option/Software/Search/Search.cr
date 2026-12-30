@@ -1,6 +1,9 @@
 module ISM
+
     module Option
+
         class Software
+
             class Search < CommandLine::Option
 
                 def initialize
@@ -15,13 +18,15 @@ module ISM
                 alias UI = Core::Interface
                 alias Paint = Core::Colour::Default
 
+                property releaseSnapshot : Proc(Nil)?
+
                 def start
                     query = ARGV[2].downcase
                     matches = Ism.softwares.select { |item| item.name.downcase.includes?(query) }
-                    Core::Display.heading(text: Default::Title)
 
                     if matches.empty?
-                        UI.paragraph(text: UI::Default::NoMatch % ARGV[2])
+                        Core::Display.heading(text: Default::Title)
+                        UI.paragraph(text: UI::Default::NoMatch % Core::Display.safe(text: ARGV[2]))
                         suggest(query: query)
                         return
                     end
@@ -37,14 +42,21 @@ module ISM
                     end
 
                     installed = Ism.installedSoftwares.group_by(&.fullName)
-                    UI.field(label: Default::Matches, value: matches.size)
+                    versionsByMatch = matches.map(&.greatestVersion)
+
+                    @releaseSnapshot.try(&.call)
+
+                    label = matches.size == 1 ? Default::SingleMatch : Default::Matches
+
+                    puts
+                    puts "  #{Default::Title.colorize(Paint::Green)}    #{matches.size} #{label.downcase}"
                     puts
 
-                    matches.each do |item|
-                        info = item.greatestVersion
+                    matches.each_with_index do |item, index|
+                        info = versionsByMatch[index]
                         versions = installed[item.fullName]?.try(&.map(&.version)) || [] of String
                         status = Default::Absent
-                        colour = Paint::DarkGray
+                        colour = Default::Inactive
 
                         unless versions.empty?
                             status = Default::Installed
@@ -55,17 +67,7 @@ module ISM
                             end
                         end
 
-                        name = info.colouredFullVersionName
-                        span = UI.width - UI::Default::Margin.size - status.size
-
-                        if UI.size(text: name) + UI::Default::ColumnGap <= span
-                            puts "  " + UI.pad(text: name, width: span) + status.colorize(colour).to_s
-                        else
-                            Core::Notification::CatalogueDisplay.title(software: info)
-                            UI.field(label: UI::Default::Status, value: status, colour: colour)
-                        end
-
-                        UI.paragraph(text: info.description)
+                        frame(software: info, status: status, colour: colour)
                         puts
                     end
 
@@ -74,6 +76,58 @@ module ISM
                     puts
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
+                end
+
+                private def band(text : String, width : Int32, background : Core::Colour::Value)
+                    margin = " " * Core::InstallationOutput::Default::ViewSideMargin
+                    padding = " " * Math.max(0, width - UI.size(text: text))
+                    puts margin + (text + padding).colorize.back(background).to_s
+                rescue failure
+                    ISM::Error.propagate(failure)
+                end
+
+                private def frame(software, status : String, colour : Core::Colour::Value)
+                    width = UI.width - 2 * Core::InstallationOutput::Default::ViewSideMargin
+                    content = width - 2
+                    name = software.colouredFullVersionName
+                    state = Core::Display.safe(text: status)
+                    gap = content - UI.size(text: name) - UI.size(text: state)
+
+                    if gap >= UI::Default::ColumnGap
+                        band(text: " #{name}#{" " * gap}#{state.colorize(colour)}", width: width, background: Paint::FrameTitleBackground)
+                    else
+                        parts = { {"@#{software.port}", Paint::PortName}, {":", Paint::White}, {software.name, Paint::Green}, {" /", Paint::White}, {software.version, Paint::SoftwareVersion}, {"/", Paint::White}}
+                        line = ""
+
+                        parts.each do |part, paint|
+                            part.each_grapheme do |character|
+                                value = character.to_s
+
+                                if UI.size(text: line) + UI.size(text: value) > content
+                                    band(text: " " + line, width: width, background: Paint::FrameTitleBackground)
+                                    line = ""
+                                end
+
+                                line += value.colorize(paint).to_s
+                            end
+                        end
+
+                        band(text: " " + line, width: width, background: Paint::FrameTitleBackground)
+                        Core::Display.wrap(text: state, width: content).each do |part|
+                            indent = " " * (width - 1 - UI.size(text: part))
+                            band(text: indent + part.colorize(colour).to_s, width: width, background: Paint::FrameTitleBackground)
+                        end
+                    end
+
+                    description = Core::Display.safe(text: software.description)
+
+                    UI.lines(text: description, space: content).each do |line|
+                        Core::Display.wrap(text: line, width: content).each do |part|
+                            band(text: " " + part.colorize(Paint::White).to_s, width: width, background: Paint::BuildOutputBackground)
+                        end
+                    end
+                rescue failure
+                    ISM::Error.propagate(failure)
                 end
 
                 private def suggest(*, query : String)

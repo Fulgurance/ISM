@@ -1,7 +1,11 @@
 module ISM
+
     module Option
+
         class Software
+
             class Search
+
                 module Default
 
                     ShortText = "-se"
@@ -10,6 +14,8 @@ module ISM
                     Usage = "#{CommandLine::Default::Name} software search [softwarename]"
                     Examples = Array(String){"#{CommandLine::Default::Name} software search python"}
                     Title = "Software search"
+                    Inactive = Core::Colour.selectColour(rgb: Colorize::ColorRGB.new(red: 197, green: 211, blue: 215), indexed: 252, basic: :white)
+                    SingleMatch = "Match"
                     Matches = "Matches"
                     Installed = "Installed"
                     Absent = "Not installed"

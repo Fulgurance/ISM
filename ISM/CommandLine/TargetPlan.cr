@@ -303,6 +303,7 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
+        @preparedCatalogue = String.new
         @preparedSelections = Hash(String, Array(String)).new
         @preparedFiles = Hash(String, String).new
         @preparedHost : String?
@@ -406,7 +407,7 @@ module ISM
 
             current = reviewedSelections
 
-            unless current == @preparedSelections && TargetRegistry.read(target: target, name: TargetDefaults::Layers) == @preparedLayers
+            unless catalogueGeneration == @preparedCatalogue && current == @preparedSelections && TargetRegistry.read(target: target, name: TargetDefaults::Layers) == @preparedLayers
                 raise ArgumentError.new(TargetDefaults::ChoicesChanged)
             end
 

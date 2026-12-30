@@ -312,6 +312,7 @@ module ISM
       if @planningRoot
         @preparedPlan = plan
         @preparedSelections = reviewedSelections
+        @preparedCatalogue = catalogueGeneration
 
         return
       end
