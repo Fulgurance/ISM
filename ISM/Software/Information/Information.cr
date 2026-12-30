@@ -252,7 +252,7 @@ module ISM
             end
 
             def colouredFullVersionName : String
-                return "#{"@#{@port}".colorize(ISM::Core::Colour::Default::Red)}:#{@name.colorize(ISM::Core::Colour::Default::Green)} /#{@version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+                return "#{"@#{@port}".colorize(ISM::Core::Colour::Default::PortName)}:#{@name.colorize(ISM::Core::Colour::Default::Green)} /#{@version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
             end

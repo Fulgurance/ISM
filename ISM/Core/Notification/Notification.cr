@@ -763,6 +763,19 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            private def self.versionHeading(fullName : String, version : String) : String
+                port, separator, name = fullName.partition(':')
+                label = fullName.colorize(Colour::Default::Green).to_s
+
+                unless separator.empty?
+                    label = "#{port.colorize(Colour::Default::PortName)}:#{name.colorize(Colour::Default::Green)}"
+                end
+
+                "#{label} /#{colourVersionComparisons(text: version, colour: Colour::Default::SoftwareVersion)}/"
+            rescue ismFailure
+                ISM::Error.propagate(ismFailure)
+            end
+
             def self.unavailableDependency(software : Software::Information, dependency : Software::Information, allowTitle = true)
                 puts
 
@@ -771,13 +784,13 @@ module ISM
                     puts "\n"
                 end
 
-                dependencyText = "#{dependency.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{colourVersionComparisons(dependency.version, Colour::Default::SoftwareVersion)}/ "
+                dependencyText = versionHeading(fullName: dependency.fullName, version: dependency.version) + " "
 
                 optionsText = colouredOptions(options: dependency.options)
 
                 missingDependencyText = "#{Default::UnavailableText2.colorize(ISM::Core::Colour::Default::Red)}"
 
-                softwareText = "#{software.fullName.colorize(ISM::Core::Colour::Default::Green)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+                softwareText = software.colouredFullVersionName
 
                 puts "\t#{dependencyText}#{optionsText}#{missingDependencyText}#{softwareText}\n"
 
@@ -798,17 +811,9 @@ module ISM
                     puts errorHeading("Dependency resolution failed", installation: true)
                     puts "\n"
 
-                    #Now we print each chains with in highlight the first and last one
                     dependencyChains.each do |chain|
-
-                        chain.each_with_index do |software, index|
-                            if index == 0
-                                color = ISM::Core::Colour::Default::Green
-                            else
-                                color = ISM::Core::Colour::Default::Magenta
-                            end
-
-                            softwareText = "#{software.fullName.colorize(color)} /#{software.version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
+                        chain.each do |software|
+                            softwareText = software.colouredFullVersionName + " "
                             optionsText = colouredOptions(options: software.options)
 
                             puts "\t#{softwareText} #{optionsText}\n"
@@ -827,7 +832,7 @@ module ISM
                 puts errorHeading("Dependency selection required", installation: true)
                 puts "\n"
 
-                puts "#{fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/ "
+                puts versionHeading(fullName: fullName, version: version) + " "
 
                 dependencySelection.each do |selection|
                     dependencySet = selection.map { |entry| "#{(entry[0..entry.index(":")])[0..-2].colorize(ISM::Core::Colour::Default::Red)}:#{entry.gsub(entry[0..entry.index(":")],"").colorize(ISM::Core::Colour::Default::Green)}" }

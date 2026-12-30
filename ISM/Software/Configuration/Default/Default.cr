@@ -1,7 +1,12 @@
 module ISM
+
     class Software
+
         class Configuration
+
             module Default
+
+                DisabledChoices = %w(no off disabled false)
                 Filename = "Configuration.inf"
                 Map = "ConfigurationSecurityMap.inf"
                 Invalid = "Invalid configuration descriptor"

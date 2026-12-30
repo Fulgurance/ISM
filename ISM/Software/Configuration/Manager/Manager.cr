@@ -1,5 +1,7 @@
 class ISM::Software::Configuration
+
     class Manager
+
         include ISM::Core::Notification::CatalogueDisplay
         alias Paint = ISM::Core::Colour::Default
         alias View = ISM::Core::Display
@@ -129,6 +131,57 @@ class ISM::Software::Configuration
             ISM::Error.propagate(ismFailure)
         end
 
+        private def configurationLine(text : String, colour : ISM::Core::Colour::Value)
+            space = Math.max(1, ISM::Core::Interface.width - 4)
+
+            lines = ISM::Core::Interface.lines(text: text, space: space)
+
+            if text.includes?("  ")
+                lines = [text]
+            end
+
+            lines.each do |line|
+                View.wrap(text: line, width: space).each do |part|
+                    puts "    #{part.colorize(colour)}"
+                end
+            end
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        private def detail(label : String, value : String, colour : ISM::Core::Colour::Value)
+            ISM::Core::Interface.field(label: "  " + label, value: View.safe(text: value), colour: colour, span: 18)
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
+        private def currentColour(entry, values, valid)
+            unless valid
+                return Paint::Red
+            end
+
+            if values.empty? || entry.secret?
+                return Paint::DarkGray
+            end
+
+            if values.size == 1
+                case entry.kind
+                when "boolean", "flag"
+                    if values.first == entry.values.last?
+                        return Paint::Red
+                    end
+                when "enumeration"
+                    if Configuration::Default::DisabledChoices.includes?(values.first.downcase)
+                        return Paint::Red
+                    end
+                end
+            end
+
+            Paint::Green
+        rescue ismFailure
+            ISM::Error.propagate(ismFailure)
+        end
+
         def show(search : String? = nil, header = true)
             if header
                 puts
@@ -149,11 +202,20 @@ class ISM::Software::Configuration
 
                 found = true
 
-                unless search
-                    fileHeading(file.description, file)
+                heading = printable(value: file.description)
+                path = printable(value: file.path)
+
+                puts
+
+                if ISM::Core::Interface.size(text: heading + "   " + path) + 4 <= ISM::Core::Interface.width
+                    puts "    #{heading.colorize(Paint::White)}   #{path.colorize(Paint::Lavender)}"
+                else
+                    configurationLine(text: heading, colour: Paint::White)
+                    configurationLine(text: path, colour: Paint::Lavender)
                 end
-                if file.grammar.scoped? && !search
-                    puts "    #{Text::Global.colorize(Paint::DarkGray)}"
+
+                if file.grammar.scoped?
+                    puts "    #{Text::Global.colorize(Paint::Amber)}"
                 end
 
                 change = begin
@@ -180,11 +242,11 @@ class ISM::Software::Configuration
                         puts "\n    #{section.colorize(Paint::Green)}"
                     end
 
-                    widths = View.widths(Math.max(26, group.max_of(&.keyword.size)), 21, 18)
+                    widths = View.widths(28, 15, 18)
 
                     unless search
                         puts
-                        View.row(widths, {"Keyword", "Current", "Type"}, {Paint::White, Paint::White, Paint::White})
+                        View.row(widths: widths, values: {"  Keyword", "Current", "Type"}, colours: {Paint::White, Paint::White, Paint::White})
                         puts
                     end
                     group.each do |entry|
@@ -202,45 +264,45 @@ class ISM::Software::Configuration
                             current = %("")
                         end
 
-                        colour = !valid ? Paint::Red : (values.empty? ? Paint::DarkGray : Paint::Amber)
-
-                        original = entry.defaultValue.try { |v| visible(entry, v) } || Text::Undeclared
+                        colour = currentColour(entry: entry, values: values, valid: valid)
+                        kindColour = Paint::ConfigurationTypes.fetch(entry.kind, Paint::White)
 
                         if search
-                            fileHeading(entry.keyword, file)
-                            if file.grammar.scoped?
-                                puts "    #{Text::Global.colorize(Paint::DarkGray)}"
-                            end
+                            original = entry.defaultValue.try { |v| visible(entry: entry, value: v) } || Text::Undeclared
+
                             puts
-                            puts "  #{printable(entry.description)}"
-                            View.field("Current", current, colour)
-                            View.field("Default", original, Paint::Amber)
-                            View.field("Type", entry.kind, Paint::Purple)
-                            limits(entry).try { |v| View.field("Range", v, Paint::Purple) }
+                            configurationLine(text: printable(value: entry.keyword), colour: Paint::White)
+                            configurationLine(text: printable(value: entry.description), colour: Paint::White)
+                            puts
+                            detail(label: "Current", value: current, colour: colour)
+                            detail(label: "Default", value: original, colour: Paint::White)
+                            detail(label: "Type", value: entry.kind, colour: kindColour)
+                            limits(entry: entry).try { |v| detail(label: "Range", value: v, colour: Paint::White) }
+
                             if entry.multiple
-                                View.field("Multiple", "yes", Paint::Green)
+                                detail(label: "Multiple", value: "yes", colour: Paint::Green)
                             end
                             unless entry.units.empty?
-                                View.field(Text::Units, entry.units.join(", "), Paint::Amber)
+                                detail(label: Text::Units, value: entry.units.join(", "), colour: Paint::Amber)
                             end
                             unless entry.values.empty? || entry.secret?
-                                View.field("Choices", entry.values.join(", "), Paint::Purple)
+                                detail(label: "Choices", value: entry.values.join(", "), colour: Paint::Purple)
                             end
 
                             last = @software.configurationHistory.reverse_each.find { |edit| edit.file == file.path && edit.keyword == entry.keyword && edit.section == entry.section }
 
                             if last && !last.automatic && !entry.secret? && doc
                                 if last.current == doc.occurrences(entry).map(&.value).inspect
-                                    View.field(label: Text::Origin, value: last.requester, colour: Paint::Lavender)
-                                    View.field(Text::Status, Text::Modified, Paint::Green)
+                                    detail(label: Text::Origin, value: last.requester, colour: Paint::Lavender)
+                                    detail(label: Text::Status, value: Text::Modified, colour: Paint::Amber)
                                 else
-                                    View.field(Text::Status, Text::External, Paint::Amber)
+                                    detail(label: Text::Status, value: Text::External, colour: Paint::Amber)
                                 end
                             elsif valid && !entry.secret? && entry.defaultValue && !values.empty? && values != [entry.defaultValue]
-                                View.field(Text::Status, Text::Modified, Paint::Amber)
+                                detail(label: Text::Status, value: Text::Modified, colour: Paint::Amber)
                             end
                         else
-                            View.row(widths, {entry.keyword, current, entry.kind}, {Paint::Green, colour, Paint::Purple})
+                            View.row(widths: widths, values: {"  " + entry.keyword, current, entry.kind}, colours: {Paint::White, colour, kindColour})
                         end
                         unless valid
                             puts "    #{Text::Invalid.colorize(Paint::Red)}"

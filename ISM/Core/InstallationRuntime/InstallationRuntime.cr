@@ -169,7 +169,7 @@ targets.each_with_index do |target, index|
     version = information.version
     passNumber = information.getEnabledPassNumber
     fullVersionName = information.fullVersionName
-    colouredFullVersionName = "#{information.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/"
+    colouredFullVersionName = information.colouredFullVersionName
 
     #START INSTALLATION PROCESS
 
