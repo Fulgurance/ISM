@@ -2,7 +2,7 @@
 
 # ISM · Ingenius System Manager
 
-[Installer API (PDF)](https://github.com/Fulgurance/ISM-Documentation/blob/master/ISM-Installer-API.pdf) · [ISM documentation](https://github.com/Fulgurance/ISM-Documentation) · [Commit reports](https://github.com/Fulgurance/ISM-Documentation/tree/master/Commits)
+[Installer API (HTML)](https://github.com/Fulgurance/ISM-Documentation/raw/refs/heads/master/ISM-Installer-API.html) · [ISM documentation](https://github.com/Fulgurance/ISM-Documentation) · [Commit reports](https://github.com/Fulgurance/ISM-Documentation/tree/master/Commits)
 
 [Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Benchmarks](#benchmarks) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
@@ -543,7 +543,7 @@ ism software search ssh
 ism software Openssh show
 ```
 
-Search displays a frame for each match. The title gives the port, software name, version and installation status. The description helps distinguish the OpenSSH package from related libraries, accounts and groups.
+Search shows the query and match count, then lists each port, software name and version with its installation status on the right. The show command groups architecture, website, versions and build options under coloured headings. The description helps distinguish the OpenSSH package from related libraries, accounts and groups.
 
 ISM builds one signed binary catalogue per target from the open ports. Keep the version and software declarations in the ports. ISM checks input contents and regenerates changed records automatically. A dedicated local key authenticates the cache. You still need to trust the ports you open. Each plan resolves versions against current options, installed software and local rules.
 

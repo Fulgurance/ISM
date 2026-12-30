@@ -1,8 +1,13 @@
 module ISM
+
     module Option
+
         class Software
+
             class Show < CommandLine::Option
+
                 alias View = Core::Display
+                alias Catalogue = Core::Notification::CatalogueDisplay
                 alias Paint = Core::Colour::Default
 
                 def initialize
@@ -14,51 +19,53 @@ module ISM
                 def start
                     software = ShowPatches.resolve(request: ARGV[1])
                     available = Ism.softwares.find { |item| item.fullName == software.fullName }
-
                     installed = Ism.installedSoftwares.select { |item| item.fullName == software.fullName }
+                    versions = installed.map(&.version)
+
                     puts
-                    Core::Notification::CatalogueDisplay.title(software: software)
+                    Catalogue.summary(software: software, versions: versions)
                     puts
-                    Core::Interface.paragraph(text: software.description)
+                    Catalogue.heading(label: Default::SoftwareLabel)
+                    field(label: Default::Architecture, value: software.architectures.join(", "), colour: :light_blue)
+                    field(label: Default::Website, value: software.website, colour: :light_cyan)
                     puts
-                    View.field(label: Default::Architecture, value: software.architectures.join(", "), colour: Paint::White)
-                    View.field(label: Default::Website, value: software.website, colour: Paint::White)
-                    puts
+                    Catalogue.heading(label: Default::Versions)
 
                     if available
-                        View.field(label: Default::Available, value: available.versions.sort_by { |item| item.versionRank }.reverse.map(&.version).join("   "), colour: Paint::White)
+                        choices = available.versions.sort_by(&.versionRank).reverse.map(&.version)
+
+                        availableVersions(choices: choices, installed: versions)
                     end
 
                     if installed.empty?
-                        View.field(label: Search::Default::Installed, value: Search::Default::Absent, colour: Paint::DarkGray)
+                        field(label: Catalogue::Default::Installed, value: Catalogue::Default::Absent, colour: Catalogue::Default::Inactive)
                     end
 
                     installed.each do |record|
                         active = record.options.select(&.active).map(&.name)
 
-                        value = record.version
+                        field(label: Catalogue::Default::Installed, value: record.version, colour: Paint::Green)
 
                         unless active.empty?
-                            value += "    " + active.join(", ") + Default::EnabledSuffix
+                            field(label: Default::BuiltWith, value: active.join(", "), colour: Paint::Green)
                         end
-
-                        View.field(label: Search::Default::Installed, value: value, colour: Paint::Green)
                     end
 
                     Default::Roles.each do |key, label|
                         entries = software.declarations(key).map { |name, fields| name }
 
                         unless entries.empty?
-                            View.field(label: label, value: entries.join(", "), colour: Paint::Purple)
+                            field(label: label, value: entries.join(", "), colour: Paint::Purple)
                         end
                     end
 
                     unless software.options.empty?
-                        View.heading(text: Default::Options)
+                        puts
+                        Catalogue.heading(label: Default::Options, count: Default::EnabledCount % software.options.count(&.active))
 
                         software.options.each do |option|
                             state = Core::Interface::Default::Off
-                            colour = Paint::DarkGray
+                            colour = Paint::SoftRed
 
                             if option.active
                                 state = Core::Interface::Default::On
@@ -67,13 +74,13 @@ module ISM
 
                             label = Core::Display.safe(text: option.name)
                             description = Core::Display.safe(text: option.description)
-                            span = Math.max(Core::Interface::Default::LabelWidth, Core::Interface.size(text: label) + Core::Interface::Default::ColumnGap)
+                            span = Math.max(Default::FieldWidth, Core::Interface.size(text: label) + Core::Interface::Default::ColumnGap)
 
                             if span + Default::StateWidth + Core::Interface::Default::Margin.size < Core::Interface.width
                                 prefix = Core::Interface.pad(text: label, width: span) + state.colorize(colour).to_s
                                 Core::Interface.field(label: prefix, value: description, span: span + Default::StateWidth)
                             else
-                                View.field(label: label, value: state, colour: colour)
+                                field(label: label, value: state, colour: colour)
                                 Core::Interface.paragraph(text: description)
                             end
                         end
@@ -81,7 +88,7 @@ module ISM
 
                     software.optionGroups.each do |group|
                         limits = Default::Selector % {group.minimum, group.maximumText, group.defaultOption.presence || Core::Interface::Default::None}
-                        View.field(label: group.name, value: limits + group.options.join(", "), colour: Paint::Purple)
+                        field(label: group.name, value: limits + group.options.join(", "), colour: Paint::Purple)
                     end
 
                     software.uniqueDependencies.each do |choices|
@@ -91,14 +98,16 @@ module ISM
                             if software.uniqueDependencyIsEnabled(dependency: choice)
                                 colour = Paint::Green
                             end
-                            View.field(label: Default::Choices, value: choice, colour: colour)
+
+                            field(label: Default::Choices, value: choice, colour: colour)
                         end
                     end
 
                     patches = PatchInformation.files(directory: PatchInformation.localDirectory(software: software))
 
                     unless patches.empty?
-                        View.heading(text: Default::Patches)
+                        puts
+                        Catalogue.heading(label: Default::Patches)
                         Core::Interface.field(label: Default::Local, value: Core::Interface.hint(text: Default::Inspect % {patches.size, View.safe(text: software.fullVersionName)}, colour: Paint::Amber))
                     end
 
@@ -108,6 +117,44 @@ module ISM
                     Ism.exitProgram(code: Core::ExitCode::SoftwareNotFound)
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
+                end
+
+                private def field(label, value, colour)
+                    Core::Interface.field(label: View.safe(text: label), value: View.safe(text: value), colour: colour, span: Default::FieldWidth)
+                rescue failure
+                    ISM::Error.propagate(failure)
+                end
+
+                private def availableVersions(choices, installed)
+                    margin = Core::Interface::Default::Margin
+                    prefix = margin + Default::Available.ljust(Default::FieldWidth)
+                    indent = " " * prefix.size
+                    width = Core::Interface.width - prefix.size
+                    line = ""
+
+                    choices.each_with_index do |version, index|
+                        colour = installed.includes?(version) ? Paint::Green : Paint::White
+                        suffix = index == choices.size - 1 ? "" : ","
+
+                        View.wrap(text: View.safe(text: version) + suffix, width: width).each do |part|
+                            if !line.empty? && Core::Interface.size(text: line) + 1 + Core::Interface.size(text: part) > width
+                                puts prefix + line
+
+                                prefix = indent
+                                line = ""
+                            end
+
+                            unless line.empty?
+                                line += " "
+                            end
+
+                            line += part.colorize(colour).to_s
+                        end
+                    end
+
+                    puts prefix + line
+                rescue failure
+                    ISM::Error.propagate(failure)
                 end
             end
         end

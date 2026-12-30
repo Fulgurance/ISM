@@ -1,8 +1,13 @@
 module ISM
+
     module Option
+
         class Software
+
             class Show
+
                 module Default
+
                     Selector = "Choose %s to %s (default %s)    "
                     ShortText = "-s"
                     LongText = "show"
@@ -14,7 +19,11 @@ module ISM
                     Available = "Available"
                     Options = "Build options"
                     Choices = "Dependencies"
-                    EnabledSuffix = " enabled"
+                    SoftwareLabel = "Software"
+                    Versions = "Versions"
+                    BuiltWith = "Built with"
+                    EnabledCount = "%d enabled"
+                    FieldWidth = 18
                     Roles = {"COMPONENTS" => "Components", "PROVIDES" => "Implementations"}
                     Patches = "Patches"
                     Local = "Local"
