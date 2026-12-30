@@ -6,6 +6,7 @@ class ISM::Software
     @preserveEvidence = false
     @ownedAttempt = false
     @sourceSeal = ""
+    @recordedInventory : String?
     @treeMethods = Hash(String, String).new
 
     def protectSources?
@@ -94,7 +95,7 @@ class ISM::Software
         ISM::Error.propagate(failure)
     end
 
-    private def allowedTrees
+    def checkpointTrees
         allowed = @treeMethods.select { |_, method| method == Core::Security::Policy::Default::Snapshot }.keys.map do |entry|
             File.join(".", Default::WorkingRoot, entry)
         end
@@ -109,14 +110,14 @@ class ISM::Software
     end
 
     def workspaceInventory
-        Core::Worker.inventory(path: hostWorkspacePath, allowed: allowedTrees)
+        Core::Worker.inventory(path: hostWorkspacePath, allowed: checkpointTrees)
     rescue failure
         ISM::Error.propagate(failure)
     end
 
-    private def handoffMessage
+    private def handoffMessage(inventory : String)
         {Default::Handoff, hostWorkspacePath, information.fullVersionName, information.getEnabledPass,
-         allowedTrees, @treeMethods, workspaceInventory}.to_json
+         checkpointTrees, @treeMethods, inventory}.to_json
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -124,9 +125,22 @@ class ISM::Software
     def verifyHandoff
         unless @handoff.empty?
             @preserveEvidence = true
-            Integrity.workspaceSignature(message: handoffMessage, signature: @handoff)
+            Integrity.workspaceSignature(message: handoffMessage(inventory: workspaceInventory), signature: @handoff)
             @preserveEvidence = false
         end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    # A saved baseline is only an expectation. The archive worker compares
+    # its own complete inventory against it before completing the stream.
+    def checkpointInventory
+        if inventory = @recordedInventory
+            Integrity.workspaceSignature(message: handoffMessage(inventory: inventory), signature: @handoff)
+            return inventory
+        end
+
+        workspaceInventory
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -139,15 +153,16 @@ class ISM::Software
                 raise IO::Error.new(Trees::Default::Invalid)
             end
 
-            digest = Core::Worker.inventory(path: hostSourcePath)
+            inventory = workspaceInventory
+            digest = inventory.split[1]
 
             if !@sourceSeal.empty? && @sourceSeal != digest
                 raise IO::Error.new(Trees::Default::Invalid)
             end
 
             @sourceSeal = digest
-
-            message = handoffMessage
+            @recordedInventory = inventory
+            message = handoffMessage(inventory: inventory)
             @handoff = Integrity.workspaceSignature(message: message)
 
             if @ownedAttempt

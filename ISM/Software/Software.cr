@@ -212,6 +212,25 @@ module ISM
 
             mountGuard.reportSweepExclusions
 
+            excluded = mountGuard.sweepExclusions.to_set
+            directories = [ISM::Path::SourcesDirectory, ISM::Path::ToolsDirectory,
+                           ISM::Path::RuntimeDataDirectory, ISM::Path::TemporaryDirectory,
+                           ISM::Path::SettingsDirectory, ISM::Path::LogsDirectory]
+
+            directories.each do |entry|
+                excluded << File.join(root, entry.rstrip('/'))
+            end
+
+            native = Core::Security.runAsSuperUser(propagate: true) do
+                Core::Linux::Ownership.sweep(root: root, excluded: excluded)
+            end
+
+            ISM::Log.event(kind: "ownership", status: native ? "fchownat" : "find/chown")
+
+            if native
+                return
+            end
+
             mountExclusions = mountGuard.sweepExclusions.map do |path|
                 relativePath = ".#{path.lchop(root)}"
                 pattern = relativePath.gsub(/[\\*?\[\]]/) { |character| "\\#{character}" }

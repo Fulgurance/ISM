@@ -125,7 +125,7 @@ module ISM
                         userAgreement = Ism.getUserAgreement
 
                         if userAgreement
-                            Ism.startInstallationProcess(neededSoftwares, addFavourites: !temporary && !rebuild, withoutCheckpoint: withoutCheckpoint)
+                            Ism.startInstallationProcess(neededSoftwares: neededSoftwares, addFavourites: !temporary && !rebuild, withoutCheckpoint: withoutCheckpoint, rebuild: rebuild)
                         end
                     end
                 rescue exception : ArgumentError

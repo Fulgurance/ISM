@@ -43,6 +43,28 @@ module ISM::Core::Linux::FsVerity
     end
 
     # A failed measurement of an expected protected file is never a capability result.
+    def self.compilerProof(file : IO::FileDescriptor) : String?
+        result = LibC::FsVerityDigest.new(size: Linux::Default::VerityDigestBytes.to_u16)
+
+        if LibC.deviceControl(fd: file.fd, request: Default::Measure, argument: pointerof(result)).negative?
+            error = Errno.value
+
+            if error.in?(Errno::ENODATA, Errno::ENOTTY, Errno::EOPNOTSUPP, Errno::ENOSYS)
+                return nil
+            end
+
+            raise IO::Error.from_os_error(message: Default::MeasureFailure, os_error: error)
+        end
+
+        if result.algorithm == Default::Sha512 && result.size == Linux::Default::VerityDigestBytes
+            return result.digest.to_slice.hexstring
+        end
+
+        nil
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def self.measure(file : IO::FileDescriptor) : String
         result = LibC::FsVerityDigest.new(size: Linux::Default::VerityDigestBytes.to_u16)
 

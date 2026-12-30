@@ -576,13 +576,38 @@ ism software install Gcc
 
 ISM checks the saved build against the current recipe, options, dependencies, patches, sources and environment. If the build is still valid, ISM verifies the sources again, restores the completed build and prepares a fresh staging directory. A change to an earlier compilation step triggers a rebuild.
 
-To force a fresh build for GCC, use the following command. Dependencies can still resume, and ISM can save a new checkpoint.
+To force a fresh build for GCC, use the following command. GCC will neither resume nor save a checkpoint for this request. Dependencies follow their usual settings.
 
 ```sh
 ism software installwithoutcheckpoint Gcc
 ```
 
+For an installed package, `ism software rebuild Gcc` also starts fresh but can save a replacement checkpoint. The boolean `compilationCheckpoints` still controls saving. No duration threshold applies.
+
+The restricted inventory worker hashes the same file bytes it archives. It checks the complete result against the signed phase inventory, including a separate source digest. Hard links across the source boundary are rejected. The task reads the temporary archive back before publishing it. On resume it verifies the restored tree again. The updated worker changes checkpoint compatibility, so expect a fresh build after upgrading.
+
+Within one installation task, a matching SHA-512 fs-verity measurement allows reuse of a compiler digest. Ordinary compiler files are hashed again. A changed identity stops the task.
+
 A signed record covers the Zstandard archive digest and the inventory of the tree. ISM verifies both before resuming. Damaged records stop the installation. Review old unsigned checkpoints before starting a fresh build. Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on the target. ISM discards the snapshot before installing files into the system. It cannot resume a half-finished compilation or roll back a partial installation.
+
+### Checkpoint measurements
+
+Three alternating local trials per method used the GCC 15.2.0 source tree (144,090 regular files) after a phase inventory was available. The reference worker included the same binary filename fix. The timer includes saving, syncing and rereading the archive. CPU and peak process memory also include the initial inventory. Other builds were active. These are component measurements and do not predict installation time.
+
+| Median | Earlier save | Combined save |
+| --- | ---: | ---: |
+| Elapsed | 12.06 s | 13.18 s |
+| CPU time | 20.91 s | 17.27 s |
+| Peak process memory | 10.8 MiB | 14.0 MiB |
+| Archive | 156.7 MiB | 151.6 MiB |
+
+The sequential archive stream reduces duplicate work but can take longer than parallel scans. Allow temporary space for the full archive. ISM does not collect performance profiles during installation.
+
+## Applying security metadata
+
+ISM can apply ACLs through libacl and explicit SELinux contexts through libselinux. It keeps policy lookup in separate processes. Target ownership traversal uses pinned descriptors and skips protected mounts and ISM working directories. Missing libraries or unavailable descriptor paths can require `setfacl`, `chcon` or `find` with `chown`. Keep these tools available. The alternatives use path names and require a stable, trusted destination. ISM logs the method and stops on an application error.
+
+Direct library calls avoid starting a process per file. They load trusted host libraries into the manager and need no extra on-disk cache. A local test of 200 ACL changes took 12 ms through libacl and 207 ms through setfacl. These figures exclude policy lookup. On 10,000 already-owned files, descriptor traversal took about 30 ms versus 20 ms for find, with roughly 2.5 MiB more peak process memory. Pinning each object reduces exposure to path changes.
 
 ## Installation checks and security boundaries
 

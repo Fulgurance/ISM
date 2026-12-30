@@ -28,7 +28,7 @@ class ISM::Core::Worker
                 raise IO::Error.new(Default::Failed % operation)
             end
 
-            if !destination && !output && !input && !result.to_s.matches?(/\A[0-9a-f]{128} \d+ \d+\n\z/)
+            if !destination && !output && !input && !result.to_s.matches?(/\A[0-9a-f]{128} [0-9a-f]{128} \d+ \d+\n\z/)
                 raise IO::Error.new(Default::Invalid)
             end
 

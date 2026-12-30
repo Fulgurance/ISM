@@ -10,6 +10,7 @@ end
 record Item, path : String, stat : LibC::Stat, link : String?
 
 class HashWork
+
   @hash = Digest::SHA512.new
   @buf = Bytes.new(65536)
   @names = Bytes.new(65536)
@@ -27,9 +28,10 @@ class HashWork
     raise failure
   end
 
-  def process(item, dst)
+  def process(item, dst, archive : CheckpointArchive::Stream? = nil)
     p = item.path
     s = item.stat
+    archive.try &.header(item: item)
     @hash.reset
     put(p.to_slice)
     field(s.st_mode)
@@ -75,7 +77,13 @@ class HashWork
           if r == 0
             break
           end
-          @hash.update(@buf[0, r])
+          block = @buf[0, r]
+
+          @hash.update(block)
+
+          if archive && !item.link
+            archive.write(data: block)
+          end
           total += r
         end
         unless total == s.st_size
@@ -94,6 +102,10 @@ class HashWork
     else
       raise "unexpected type"
     end
+    if archive
+      archive.finish(item: item)
+    end
+
     @hash.final(dst)
   rescue failure
     raise failure
@@ -101,6 +113,7 @@ class HashWork
 end
 
 class Walk
+
   @threads = 1
   @items = [] of Item
   @groups = {} of Tuple(UInt64, UInt64) => Tuple(String, UInt64)
@@ -108,11 +121,15 @@ class Walk
   @total = 0_i64
   @result = Bytes.new(1024*64)
   @tree = Digest::SHA512.new
+  @branch = Digest::SHA512.new
+  @branchName = ""
+  @source = Digest::SHA512.hexdigest("")
+  @serial = HashWork.new
   @counter = Atomic(Int32).new(0)
   @start = Channel(Bool).new
   @done = Channel(Exception?).new
 
-  def initialize(@threads : Int32)
+  def initialize(@threads : Int32, @archive : CheckpointArchive::Stream? = nil)
     @threads.times do
       Fiber::ExecutionContext::Isolated.new("hash") do
         work = HashWork.new
@@ -138,7 +155,50 @@ class Walk
     raise failure
   end
 
+  # Each immediate subtree has its own digest. Bind names through the complete
+  # relative paths in the leaves and fold fixed-size branch digests in order.
+  def finishBranch
+    unless @branchName.empty?
+      digest = @branch.final
+
+      if @branchName == "Sources"
+        @source = digest.hexstring
+      end
+
+      @tree.update(digest)
+      @branch.reset
+    end
+  rescue failure
+    raise failure
+  end
+
   def flush
+    if archive = @archive
+      @items.each_with_index do |item, index|
+        @serial.process(item: item, dst: @result[index*64, 64], archive: archive)
+      end
+    else
+      parallelHash
+    end
+
+    @items.each_with_index do |item, index|
+      name = item.path.byte_slice(2).partition('/')[0]
+
+      if name != @branchName
+        finishBranch
+
+        @branchName = name
+      end
+
+      @branch.update(@result[index*64, 64])
+    end
+
+    @items.clear
+  rescue failure
+    raise failure
+  end
+
+  def parallelHash
     @counter.set(0)
     @threads.times { @start.send(true) }
     @threads.times do
@@ -146,8 +206,6 @@ class Walk
         raise ex
       end
     end
-    @tree.update(@result[0, @items.size*64])
-    @items.clear
   rescue failure
     raise failure
   end
@@ -172,7 +230,14 @@ class Walk
         if s.st_nlink > 1
           key = {s.st_dev, s.st_ino}
           first, left = @groups.fetch(key, {p, s.st_nlink})
-          link = first
+          if first.starts_with?("./Sources/") != p.starts_with?("./Sources/")
+            raise "link crosses source boundary"
+          end
+
+          if p != first
+            link = first
+          end
+
           @groups[key] = {first, left - 1}
         end
       end
@@ -205,7 +270,9 @@ class Walk
       raise "outside link"
     end
     @threads.times { @start.send(false) }
-    puts "#{@tree.final.hexstring} #{@count} #{@total}"
+    finishBranch
+
+    "#{@tree.final.hexstring} #{@source} #{@count} #{@total}"
   rescue failure
     raise failure
   end
@@ -213,6 +280,11 @@ end
 
 @[Link(ldflags: "-l:libarchive.so.13")]
 lib LibArchive
+  fun archive_entry_new : Void*
+  fun archive_entry_free(entry : Void*)
+  fun archive_entry_copy_pathname(entry : Void*, path : UInt8*)
+  fun archive_read_disk_entry_from_file(reader : Void*, entry : Void*, fd : Int32, stat : LibC::Stat*) : Int32
+  fun archive_write_set_options(writer : Void*, options : UInt8*) : Int32
   fun archive_read_disk_new : Void*
   fun archive_read_disk_open(reader : Void*, path : UInt8*) : Int32
   fun archive_read_disk_descend(reader : Void*) : Int32
@@ -244,6 +316,7 @@ lib LibArchive
 end
 
 module CheckpointArchive
+
   alias A = LibArchive
 
   def self.check(status)
@@ -274,9 +347,103 @@ module CheckpointArchive
     raise failure
   end
 
-  def self.save(copy = false, clone = false)
+  class Stream
+
+    def initialize(@reader : Void*, @writer : Void*)
+    end
+
+    def header(item)
+      entry = A.archive_entry_new
+
+      if entry.null?
+        raise IO::Error.new("Missing archive entry")
+      end
+
+      begin
+        stat = item.stat
+
+        A.archive_entry_copy_pathname(entry, item.path)
+        CheckpointArchive.check(status: A.archive_read_disk_entry_from_file(@reader, entry, -1, pointerof(stat)))
+
+        if link = item.link
+          A.archive_entry_set_hardlink(entry, link)
+          A.archive_entry_set_size(entry, 0)
+        end
+
+        CheckpointArchive.check(status: A.archive_write_header(@writer, entry))
+      ensure
+        A.archive_entry_free(entry)
+      end
+    rescue failure
+      raise failure
+    end
+
+    def write(data)
+      unless A.archive_write_data(@writer, data, data.size) == data.size
+        raise IO::Error.new("Incomplete checkpoint")
+      end
+    rescue failure
+      raise failure
+    end
+
+    def finish(item)
+      original = item.stat
+
+      unless LibC.lstat(item.path, out current) == 0 && original.st_dev == current.st_dev &&
+             original.st_ino == current.st_ino && original.st_ctim == current.st_ctim &&
+             original.st_mtim == current.st_mtim && original.st_size == current.st_size
+        raise IO::Error.new("Workspace changed during checkpoint creation")
+      end
+
+      CheckpointArchive.check(status: A.archive_write_finish_entry(@writer))
+    rescue failure
+      raise failure
+    end
+  end
+
+  def self.save(expected : String)
+    # Libarchive writes directly to the descriptor and cannot retry EAGAIN.
+    IO::FileDescriptor.set_blocking(fd: STDOUT.fd, value: true)
+
     reader = A.archive_read_disk_new
-    writer = copy ? A.archive_write_disk_new : A.archive_write_new
+    writer = A.archive_write_new
+
+    begin
+      if reader.null? || writer.null?
+        raise IO::Error.new("Missing archive writer")
+      end
+
+      check(status: A.archive_read_disk_set_symlink_physical(reader))
+      check(status: A.archive_write_set_format_pax(writer))
+      check(status: A.archive_write_set_options(writer, "hdrcharset=BINARY"))
+      check(status: A.archive_write_add_filter_zstd(writer))
+      check(status: A.archive_write_set_bytes_in_last_block(writer, 1))
+      check(status: A.archive_write_open_fd(writer, 1))
+
+      stream = Stream.new(reader: reader, writer: writer)
+      inventory = Walk.new(threads: 0, archive: stream).run
+
+      unless inventory == expected
+        raise IO::Error.new("Checkpoint inventory mismatch")
+      end
+
+      check(status: A.archive_write_close(writer))
+    ensure
+      unless reader.null?
+        A.archive_read_free(reader)
+      end
+
+      unless writer.null?
+        A.archive_write_free(writer)
+      end
+    end
+  rescue failure
+    raise failure
+  end
+
+  def self.copyTree(clone = false)
+    reader = A.archive_read_disk_new
+    writer = A.archive_write_disk_new
     if reader.null? || writer.null?
       raise IO::Error.new("Missing archive writer")
     end
@@ -284,16 +451,10 @@ module CheckpointArchive
       links = {} of Tuple(UInt64, UInt64) => String
       buffer = Bytes.new(65536)
       check(A.archive_read_disk_set_symlink_physical(reader))
-      check(A.archive_read_disk_open(reader, copy ? "/tree" : "."))
+      check(A.archive_read_disk_open(reader, "/tree"))
 
-      if copy
-        check(A.archive_write_disk_set_options(writer, 0x10386))
-      else
-        check(A.archive_write_set_format_pax(writer))
-        check(A.archive_write_add_filter_zstd(writer))
-        check(A.archive_write_set_bytes_in_last_block(writer, 1))
-        check(A.archive_write_open_fd(writer, 1))
-      end
+      check(status: A.archive_write_disk_set_options(writer, 0x10386))
+
       while (status = A.archive_read_next_header(reader, out entry)) == 0
         if A.archive_read_disk_can_descend(reader) == 1
           check(A.archive_read_disk_descend(reader))
@@ -302,10 +463,9 @@ module CheckpointArchive
         if LibC.lstat(path, out st) != 0
           raise IO::Error.new("Missing entry")
         end
-        dest = copy ? "." + path.lchop("/tree") : path
-        if copy
-          A.archive_entry_set_pathname(entry, dest)
-        end
+        dest = "." + path.lchop("/tree")
+
+        A.archive_entry_set_pathname(entry, dest)
         regular = st.st_mode & LibC::S_IFMT == LibC::S_IFREG
         if regular && st.st_nlink > 1
           key = {st.st_dev, st.st_ino}
@@ -353,11 +513,13 @@ end
 
 case ARGV.first
 when "full", "clone"
-  CheckpointArchive.save(copy: true, clone: ARGV.first == "clone")
+  CheckpointArchive.copyTree(clone: ARGV.first == "clone")
 when "save"
-  CheckpointArchive.save
+  expected = ARGV.delete_at(1)
+
+  CheckpointArchive.save(expected: expected)
 when "restore"
   CheckpointArchive.restore
 else
-  Walk.new(ARGV.first.to_i.clamp(1, 4)).run
+  puts Walk.new(threads: ARGV.first.to_i.clamp(1, 4)).run
 end

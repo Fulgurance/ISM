@@ -292,7 +292,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false)
+        def startInstallationProcess(neededSoftwares : Array(Software::Information), addFavourites : Bool = false, withoutCheckpoint : Bool = false, rebuild : Bool = false)
             Storage::Registry.verify
 
             unless @sourcesReady
@@ -341,7 +341,9 @@ module ISM
 
             apiDigest.update(Core::Embedded.manifest)
 
-            apiDigest.update(Core::Worker.compilerIdentity)
+            compilerInputs = Core::Worker.compilerInputs
+
+            apiDigest.update(Core::Worker.compilerIdentity(inputs: compilerInputs))
             apiDigest.update(Core::Worker::Default::Runtime)
             apiDigest.update(File.read(filename: Core::Worker::Default::Launcher))
 
@@ -409,7 +411,8 @@ module ISM
                     #{versionReplacementInstructions}
                     #{securityInstructions}
 
-                    compilerIdentity = ISM::Core::Worker.compilerIdentity
+                    expectedInputs = ISM::Core::Worker::CompilerInputs.from_json(#{compilerInputs.to_json.inspect})
+                    compilerIdentity = ISM::Core::Worker.compilerIdentity(inputs: ISM::Core::Worker.compilerInputs(expected: expectedInputs))
                     #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
                     CODE
 
@@ -477,7 +480,8 @@ module ISM
                         information.protectionHistory = manager.protections
 
                         checkpoint = ISM::Software::InstallationCheckpoint::Session.new(target, "#{apiDigest.hexfinal}" + information.protectionHistory + worker.key)
-                        bypass = freshBuilds.includes?({fullVersionName, information.getEnabledPass}) || manager.rotating?
+                        fresh = freshBuilds.includes?({fullVersionName, information.getEnabledPass})
+                        bypass = fresh || manager.rotating?
                         resumed = checkpoint.resume(force: bypass)
 
                         if resumed
@@ -486,7 +490,10 @@ module ISM
                                 ISM::Core::Security::Assessment.verifyApplied(software: information, required: requiredPatches)
                             end
                         else
-                            checkpoint.start
+                            unless manager.rotating? || (fresh && !#{rebuild})
+                                checkpoint.start
+                            end
+
                             #Setup
                             begin
                                 target.setup

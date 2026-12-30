@@ -16,16 +16,44 @@ class ISM::Core::Worker
         ISM::Error.propagate(failure)
     end
 
-    def self.compilerIdentity
-        digest = Digest::SHA512.new
+    alias CompilerInputs = Hash(String, Tuple(String, String?))
+
+    # Reuse a manager digest only after the opened file proves the same fs-verity
+    # measurement. An ordinary compiler is always hashed again in the task.
+    def self.compilerInputs(expected = CompilerInputs.new)
+        inputs = CompilerInputs.new
 
         [Default::Compiler, Default::NativeCompiler].uniq.each do |path|
             if path == Default::Compiler || File.file?(path)
-                File.open(filename: path) { |input| digest.update(input) }
+                File.open(filename: path) do |file|
+                    previous = expected[path]?
+                    proof = Linux::FsVerity.compilerProof(file: file)
+
+                    if previous && previous[1]
+                        unless previous[1] == proof
+                            raise IO::Error.new(Default::Unsafe)
+                        end
+
+                        inputs[path] = previous
+                    else
+                        digest = Digest::SHA512.new.update(file).hexfinal
+                        inputs[path] = {digest, proof}
+                    end
+                end
             end
         end
 
-        digest.hexfinal
+        unless expected.empty? || inputs == expected
+            raise IO::Error.new(Default::Unsafe)
+        end
+
+        inputs
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.compilerIdentity(inputs = compilerInputs)
+        Digest::SHA512.hexdigest(inputs.to_json)
     rescue failure
         ISM::Error.propagate(failure)
     end

@@ -177,8 +177,7 @@ module ISM
                         raise IO::Error.new(Default::Invalid)
                     end
 
-                    @target.verifyHandoff
-                    state.inventory = @target.workspaceInventory
+                    state.inventory = @target.checkpointInventory
 
                     unless spaceAvailable(inventory: state.inventory)
                         discard
@@ -186,14 +185,23 @@ module ISM
                     end
 
                     File.tempfile(prefix: ".build-", suffix: nil, dir: @directory) do |destination|
-                        Core::Worker.inventory(path: work, operation: "save", output: destination)
-                        destination.flush
+                        stream = IO::Digest.new(io: destination, digest_algorithm: Digest::SHA512.new, mode: IO::Digest::DigestMode::Write)
+                        arguments = [state.inventory] + @target.checkpointTrees
+
+                        Core::Worker.inventory(path: work, operation: "save", allowed: arguments, output: stream)
+                        stream.flush
                         destination.fsync
+                        state.archiveDigest = stream.final.hexstring
+                        destination.rewind
+
+                        unless Digest::SHA512.new.update(destination).hexfinal == state.archiveDigest
+                            raise IO::Error.new(Default::Invalid)
+                        end
+
                         destination.close
                         File.rename(old_filename: destination.path, new_filename: archive)
                     end
 
-                    state.archiveDigest = InstallationCheckpoint.digest(archive)
                     advance(Default::Build, Default::Prepare)
                 rescue failure
                     ISM::Error.propagate(failure)

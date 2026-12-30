@@ -34,7 +34,7 @@ module ISM
             Retained = ".failed"
             RetainedMessage = "Private debugging files retained at %s"
             Sidecar = ".inventory"
-            Handoff = "ISM/workspace/v1"
+            Handoff = "ISM/workspace/v2"
             Attempt = /\A[0-9a-f]{32}\z/
             UnknownWork = "Unrecognised or altered compilation workspace. Inspect %s before retrying."
             BuildRoot = "Build"

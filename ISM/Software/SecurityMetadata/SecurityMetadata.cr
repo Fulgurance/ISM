@@ -325,9 +325,18 @@ module ISM
                     removeAttribute(path, attribute)
                 else
                     resolved = entries.map { |entry| resolveAclEntry(entry) }.join(",")
-                    # Replace only the requested ACL and keep its declared mask.
-                    option = directoryDefault ? "-d " : ""
-                    run("setfacl -n #{option}--set #{quote(resolved)} -- #{quote(path)}")
+
+                    native = Core::Security.runAsSuperUser(propagate: true) do
+                        Core::Linux::AccessControlList.apply(path: path, entries: resolved, directoryDefault: directoryDefault)
+                    end
+
+                    recordMethod(name: native ? "libacl" : "setfacl")
+
+                    unless native
+                        option = directoryDefault ? "-d " : ""
+
+                        run("setfacl -n #{option}--set #{quote(resolved)} -- #{quote(path)}")
+                    end
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -372,12 +381,36 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            @reportedMethods = Set(String).new
+
+            private def recordMethod(name : String)
+                if @reportedMethods.add?(name)
+                    ISM::Log.event(kind: "metadata", status: name)
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            private def setContext(path : String, label : String)
+                native = Core::Security.runAsSuperUser(propagate: true) do
+                    Core::Linux::SecurityContext.apply(path: path, label: label)
+                end
+
+                recordMethod(name: native ? "libselinux" : "chcon")
+
+                unless native
+                    run(Process.quote(["chcon", "--", label, path]))
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def applyLabel(path : String, label : String?)
                 unless label = label.presence
                     return
                 end
                 if label != "policy"
-                    run("chcon -- #{quote(label)} #{quote(path)}")
+                    setContext(path: path, label: label)
                 elsif @root == "/"
                     if File.exists?("/sys/fs/selinux/enforce")
                         run("restorecon -F -- #{quote(path)}")
@@ -394,7 +427,7 @@ module ISM
                         raise IO::Error.new("Cannot resolve security context")
                     end
 
-                    run(Process.quote(["chcon", "--", buffer.to_s.strip, path]))
+                    setContext(path: path, label: buffer.to_s.strip)
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
