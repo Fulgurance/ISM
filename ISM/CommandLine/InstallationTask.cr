@@ -3,7 +3,7 @@ module ISM
     class CommandLine
 
         # The same reviewed installer moves from the planning profile to the mounted target.
-        @analysedInstallers = Hash(Tuple(String, String, String), Tuple(Array(String), Hash(String, String))).new
+        @analysedInstallers = Hash(Tuple(String, String, String), Tuple(Array(String), Hash(String, String), String, String)).new
 
         def analyseInstallers(*, plan : Array(Software::Information), visible : Bool = true)
             @analysedInstallers.clear
@@ -27,7 +27,7 @@ module ISM
             selected.each do |software|
                 file = software.requireFilePath
                 lines, tree = progress.snapshot(software: software.fullVersionName, path: file, generated: software.languageInstaller)
-                @analysedInstallers[{software.port, software.name, software.version}] = {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
+                @analysedInstallers[{software.port, software.name, software.version}] = installerDetails(lines: lines, tree: tree)
             end
 
             progress.finish
@@ -38,151 +38,70 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def getRequestedSoftwareFullVersionNames
-            names = @requestedSoftwares.map { |software| software.fullVersionName.inspect }
+        private def installerDetails(lines, tree)
+            constructor = tree.as(Crystal::ClassDef).superclass.to_s
 
-            if names.empty?
-                return "requestedSoftwareFullVersionNames = Array(String).new"
+            unless InstallerAnalyser::Default::Parents.includes?(constructor)
+                raise ArgumentError.new(Core::Worker::Default::Invalid)
             end
-            return "requestedSoftwareFullVersionNames = Array(String){#{names.join(", ")}}"
 
-            rescue exception
-                ISM::Error.report(exception)
+            permissions = InstallerAnalyser::WorkerPlan.new
+
+            tree.accept(permissions)
+            {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree), constructor, permissions.permissions.to_json}
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
-        private def getRequiredTargets(declarative : Set(Int32), neededSoftwares : Array(Software::Information)) : String
-            requiredTargetArrayResult = String::Builder.new
-            requiredTargetArrayResult << "targets = ISM::Error.startup { ["
-            requiredTargetOptionsResult = String::Builder.new
-            requiredTargetOptionsResult << "\n"
-            workers = Array(String).new
+        private def appendTarget(plan, software)
+            constructor = "ISM::VirtualSoftware"
+            checksums = Hash(String, String).new
+            permissions = original = recipe = String.new
 
-            neededSoftwares.each_with_index do |software, index|
-                if software.declarative?
-                    declarative << index
+            unless software.declarative?
+                lines, checksums, constructor, permissions = @analysedInstallers.fetch({software.port, software.name, software.version}) do
+                    content = software.languageInstaller || PatchInformation.readRegular(path: software.requireFilePath).lines
+                    tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: content, generated: !software.languageClass.nil?)
+
+                    installerDetails(lines: content, tree: tree)
                 end
 
-                constructor = "ISM::VirtualSoftware"
-                checksums = Hash(String, String).new
+                original = lines.join('\n')
 
-                if declarative.includes?(index)
-                    workers << "nil"
-                else
-                    fileContent, checksums = @analysedInstallers.fetch({software.port, software.name, software.version}) do
-                        lines = software.languageInstaller || PatchInformation.readRegular(path: software.requireFilePath).lines
-                        tree = InstallerAnalyser.analyse(software: software.fullVersionName, path: software.requireFilePath, lines: lines, generated: !software.languageClass.nil?)
-                        {lines, Core::InstallerChecksums.calculate(lines: lines, root: tree)}
-                    end
-
-                    unless software.compilationGrants.empty?
-                        unless Core::CallFilter.selection(restrict: buildSettings.individualArgumentRestrictions != Core::Security::Policy::Default::Off, software: software, installer: fileContent.join('\n')).try(&.to_json) == software.compilationGrants
-                            raise ArgumentError.new(Core::CallFilter::Default::Invalid % software.fullVersionName)
-                        end
-                    end
-
-                    tree = Crystal::Parser.parse(fileContent.join('\n')).as(Crystal::ClassDef)
-                    constructor = tree.superclass.to_s
-
-                    unless InstallerAnalyser::Default::Parents.includes?(constructor)
-                        raise ArgumentError.new(Core::Worker::Default::Invalid)
-                    end
-
-                    plan = InstallerAnalyser::WorkerPlan.new
-
-                    tree.accept(plan)
-
-                    recipe = fileContent.join('\n').sub(/^([ \t]*class[ \t]+Target[ \t]*<[ \t]*)ISM::[A-Za-z:]+/) { |header| header.sub(constructor, "ISM::Software") }
-                    requiredTargetOptionsResult << "targets[#{index}].measurementRecipe = #{Digest::SHA512.hexdigest(fileContent.join('\n')).inspect}\n"
-                    workers << "ISM::Core::Worker.new(recipe: #{recipe.inspect}, compiler: compilerIdentity, permissions: #{plan.permissions.to_json.inspect})"
-                end
-
-                unless index.zero?
-                    requiredTargetArrayResult << ",\n"
-                end
-                requiredTargetArrayResult << "#{constructor}.new(#{software.filePath.inspect})"
-                if index == neededSoftwares.size - 1
-                    requiredTargetArrayResult << "] }"
-                end
-
-                sourceEvidence(software: software).each do |file, digest|
-                    requiredTargetOptionsResult << "targets[#{index}].sourceDigests[#{file.inspect}] = #{digest.inspect}\n"
-                end
-
-                software.bootstrapReleases.each do |name, release|
-                    requiredTargetOptionsResult << "targets[#{index}].information.bootstrapReleases[#{name.inspect}] = #{release.inspect}\n"
-                end
-
-                software.providerSelections.each do |key, version|
-                    requiredTargetOptionsResult << "targets[#{index}].information.providerSelections[#{key.inspect}] = #{version.inspect}\n"
-                end
-                requiredTargetOptionsResult << "targets[#{index}].information.providerFingerprint = #{software.providerFingerprint.inspect}\n"
-
-                #GENERATE TARGET OPTION ARRAY
-                software.options.each do |option|
-                    if option.active
-                        requiredTargetOptionsResult << "targets[#{index}].information.enableOption(#{option.name.inspect})\n"
-                    else
-                        requiredTargetOptionsResult << "targets[#{index}].information.disableOption(#{option.name.inspect})\n"
+                unless software.compilationGrants.empty?
+                    unless Core::CallFilter.selection(restrict: buildSettings.individualArgumentRestrictions != Core::Security::Policy::Default::Off, software: software, installer: original).try(&.to_json) == software.compilationGrants
+                        raise ArgumentError.new(Core::CallFilter::Default::Invalid % software.fullVersionName)
                     end
                 end
 
-                if !software.selectedDependencies.empty?
-                    selections = software.selectedDependencies.map { |name| name.inspect }.join(", ")
-                    requiredTargetOptionsResult << "targets[#{index}].information.selectedDependencies = [#{selections}]\n"
-                end
-
-                # Keep the analysed recipe fingerprints for checkpoint validation.
-                if declarative.includes?(index)
-                    next
-                end
-
-                requiredTargetOptionsResult << "targets[#{index}].information.compilationGrants = #{software.compilationGrants.inspect}\n"
-
-                checksums.each do |name, digest|
-                    requiredTargetOptionsResult << "targets[#{index}].installerChecksums[#{name.inspect}] = #{digest.inspect}\n"
-                end
+                recipe = original.sub(/^([ \t]*class[ \t]+Target[ \t]*<[ \t]*)ISM::[A-Za-z:]+/) { |header| header.sub(constructor, "ISM::Software") }
             end
 
-            return String.build do |output|
-                output << requiredTargetArrayResult.to_s << requiredTargetOptionsResult.to_s
-                output << "\nworkers = ISM::Error.startup { Array(ISM::Core::Worker?){#{workers.join(", ")}} }\n"
+            plan.put(value: constructor)
+            plan.put(value: software.filePath)
+            plan.put(value: sourceEvidence(software: software))
+            plan.put(value: software.bootstrapReleases)
+            plan.put(value: software.providerSelections)
+            plan.put(value: software.providerFingerprint)
+            plan.count(value: software.options.size)
+
+            software.options.each do |option|
+                plan.put(value: option.name)
+                plan.put(value: option.active)
             end
 
-            rescue exception
-                ISM::Error.report(exception)
-        end
+            plan.put(value: software.selectedDependencies)
+            plan.put(value: software.declarative?)
 
-        # Quote both names as Crystal literals for the generated installer.
-        private def versionReplacementInstructions : String
-            return @versionReplacements.map do |target, previous|
-                "Ism.versionReplacements[#{target.inspect}] = #{previous.inspect}"
-            end.join("\n")
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Send only changed version decisions and verified patch identities to the generated task.
-        private def securityInstructions : String
-            lines = Array(String).new
-
-            @securityVersions.each do |key, version|
-                options = key[2].map { |name| name.inspect }.join(", ")
-                selection = options.empty? ? "Array(String).new" : "Array(String){#{options}}"
-                lines << "Ism.securityVersions[{#{key[0].inspect}, #{key[1].inspect}, #{selection}}] = #{version.inspect}"
+            unless software.declarative?
+                plan.put(value: software.compilationGrants)
+                plan.put(value: checksums)
+                plan.put(value: Digest::SHA512.hexdigest(original))
+                plan.put(value: recipe)
+                plan.put(value: permissions)
             end
-
-            lines << "securityPatches = Hash(String, String).new"
-            review = @securityAssessment
-
-            if review
-                review.expected.each do |name, digest|
-                    lines << "securityPatches[#{name.inspect}] = #{digest.inspect}"
-                end
-            end
-
-            return lines.join("\n")
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
+        rescue failure
+            ISM::Error.propagate(failure)
         end
 
         @reviewedPermissions = Hash(Tuple(String, String), String).new
@@ -326,7 +245,7 @@ module ISM
 
             apiDigest = Digest::SHA512.new
 
-            # Fingerprint the same core imports that the generated task loads.
+            # Fingerprint the same core imports that the embedded runtime loads.
             manifest = File.join("/", Path::LibraryDirectory, Filename::CoreLibraries)
 
             File.each_line(filename: manifest) do |line|
@@ -350,383 +269,63 @@ module ISM
             outputToken = Random::Secure.hex(16)
             verifyTaskCleanup(neededSoftwares)
             Core::Security.restrictInstallation
-            workspace = Core::TaskWorkspace.create
 
-            @taskCleanup = ->do
-                begin
-                    workspace.close
-                    nil
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
-                end
-            end
-
-            taskDirectory = workspace.directory
-            sourceMap = Core::TaskSourceMap.new(directory: taskDirectory)
-            corePath = ::Path.new(manifest).relative_to(base: taskDirectory)
-            header = <<-CODE
-                    require #{("./#{corePath}").inspect}
-
-                    # Start ordinary task work with the service account's credentials.
-                    ISM::Core::Embedded.configure(source: #{File.realpath(Core::Embedded::Default::Executable).inspect}, manifest: #{Core::Embedded.manifest.inspect})
-                    ISM::Core::Security.dropToIsm
-                    manager = ISM::Core::TaskChannel.connect
-
-                    # The task sends its output through a pipe to the invoking terminal.
-                    Colorize.enabled = #{Colorize.enabled?}
-                    ISM::Core::Terminal.forwardedProgress = #{Core::Terminal.supportsAnimation}
-                    STDOUT.sync = true
-                    ISM::Core::InstallationOutput.taskToken = "#{outputToken}"
-
-                    # Report uncaught task failures outside the individual installation steps.
-                    at_exit do |status, failure|
-                        if failure
-                            ISM::Core::InstallationOutput.signalTaskNotification(event: "stage-failure")
-                            ISM::Core::InstallationOutput.sendTaskTrace(frames: failure.backtrace, reason: failure.message.to_s)
-                            # Crystal writes its original report after this hook. Keep it in the log through EOF.
-                        end
-                    end
-
-                    #LOADING REQUESTED SOFTWARE VERSION NAMES
-                    #{getRequestedSoftwareFullVersionNames}
-
-                    # Constructors can expand version families while reading package descriptors.
-                    Ism = ISM::Error.startup { ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new) }
-                    Ism.installationManager = manager
-
-                    at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
-                    Ism.installEmergencyCleanup
-                    ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: #{@hostSettings.targetPath.inspect}) }
-
-                    Ism.setBuildControls(filesystem: #{buildSettings.filesystemIsolation.inspect}, processes: #{buildSettings.processIsolation.inspect}, limits: #{buildSettings.resourceRestrictions.inspect}, filtering: #{buildSettings.systemCallFiltering.inspect}, individual: #{buildSettings.individualCompilationPolicies.inspect}, restrictions: #{buildSettings.individualArgumentRestrictions.inspect}, measurement: #{buildSettings.compilationMeasurement.inspect}, backend: #{measurementBackend.inspect})
-                    Ism.planningSoftware = true
-
-                    Ism.loadBaseDirectories
-                    Ism.loadPortsDatabase
-                    Ism.loadSoftwareDatabase
-                    Ism.loadInstalledSoftwareDatabase
-                    Ism.loadPendingSoftwareInstallations
-
-                    Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(userEntry: entry) }
-                    #{versionReplacementInstructions}
-                    #{securityInstructions}
-
-                    expectedInputs = ISM::Core::Worker::CompilerInputs.from_json(#{compilerInputs.to_json.inspect})
-                    compilerIdentity = ISM::Core::Worker.compilerIdentity(inputs: ISM::Core::Worker.compilerInputs(expected: expectedInputs))
-                    #LOADING TARGETS, ADDITIONAL INFORMATION INDEX AND NEEDED OPTIONS
-                    CODE
-
+            plan = Core::InstallationPlan.new
             declarative = Set(Int32).new
-            targets = getRequiredTargets(declarative: declarative, neededSoftwares: neededSoftwares)
 
-            body = <<-CODE
+            plan.put(value: File.realpath(Core::Embedded::Default::Executable))
+            plan.put(value: Core::Embedded.manifest)
+            plan.put(value: Colorize.enabled?)
+            plan.put(value: Core::Terminal.supportsAnimation)
+            plan.put(value: outputToken)
+            plan.put(value: @requestedSoftwares.map(&.fullVersionName))
+            plan.put(value: @hostSettings.targetPath)
+            plan.put(value: buildSettings.filesystemIsolation)
+            plan.put(value: buildSettings.processIsolation)
+            plan.put(value: buildSettings.resourceRestrictions)
+            plan.put(value: buildSettings.systemCallFiltering)
+            plan.put(value: buildSettings.individualCompilationPolicies)
+            plan.put(value: buildSettings.individualArgumentRestrictions)
+            plan.put(value: buildSettings.compilationMeasurement)
+            plan.put(value: measurementBackend)
+            plan.put(value: @versionReplacements)
+            plan.count(value: @securityVersions.size)
 
-                    Ism.softwarePlannedForInstallation = targets.map do |targetSoftware|
-                        targetSoftware.information
-                    end
-
-                    ISM::Software::Publication.plan(software: Ism.softwarePlannedForInstallation)
-
-                    freshBuilds = Array(Tuple(String, String)).new#{freshBuilds.map { |entry| " << #{entry.inspect}" }.join}
-                    declarativeItems = Set(Int32).new#{declarative.map { |item| " << #{item}" }.join}
-                    limit = targets.size
-                    installationStarted = Time.local
-                    installationClock = Time.instant
-                    installationResults = Array(ISM::Core::Notification::InstallationResult).new
-
-                    at_exit { workers.each { |item| item.try(&.close) } }
-
-                    targets.each_with_index do |target, index|
-                        Ism.loadSystemInformationFile
-
-                        information = target.information
-                        Ism.verifyAllowed(software: information)
-                        requiredPatches = securityPatches[information.patchSelectionKey]?
-                        port = information.port
-                        name = information.name
-                        version = information.version
-                        passNumber = information.getEnabledPassNumber
-                        fullVersionName = information.fullVersionName
-                        colouredFullVersionName = \"#\{information.fullName.colorize(ISM::Core::Colour::Default::Magenta)} /#\{version.colorize(ISM::Core::Colour::Default::SoftwareVersion)}/\"
-
-                        #START INSTALLATION PROCESS
-
-                        ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "software")
-                        if declarativeItems.includes?(index)
-                            information.notifyRegistration(index, limit)
-                            manager.request(ISM::Core::TaskChannel::Operation::BeginInstallation)
-                            Ism.notePendingInstallation(information)
-                            manager.request(ISM::Core::TaskChannel::Operation::RegisterSoftware)
-                            Ism.installedSoftwares.reject! { |entry| entry.fullVersionName == fullVersionName }
-                            Ism.installedSoftwares << information
-                            Ism.finishSoftwareInstallation(software: information)
-                            installationResults << ISM::Core::Notification::InstallationResult.new(name: name, version: version, buildTime: 0.seconds)
-                            next
-                        end
-                        worker = workers[index].not_nil!
-
-                        worker.start
-                        worker.ready
-
-                        if Ism.buildSettings.filesystemIsolation != ISM::Core::Security::Policy::Default::Off
-                            workers[index + 1]?.try(&.start)
-                        end
-
-                        Ism.updateInstallationTerminalTitle(index, limit, port, name, version, passNumber)
-                        ISM::Core::Notification.softwareInstallationStarted(index, limit, port, name, version, passNumber)
-
-                        manager.request(operation: ISM::Core::TaskChannel::Operation::Prepare)
-
-                        information.protectionHistory = manager.protections
-
-                        checkpoint = ISM::Software::InstallationCheckpoint::Session.new(target, "#{apiDigest.hexfinal}" + information.protectionHistory + worker.key)
-                        fresh = freshBuilds.includes?({fullVersionName, information.getEnabledPass})
-                        bypass = fresh || manager.rotating?
-                        resumed = checkpoint.resume(force: bypass)
-
-                        if resumed
-                            target.check
-                            if requiredPatches
-                                ISM::Core::Security::Assessment.verifyApplied(software: information, required: requiredPatches)
-                            end
-                        else
-                            unless manager.rotating? || (fresh && !#{rebuild})
-                                checkpoint.start
-                            end
-
-                            #Setup
-                            begin
-                                target.setup
-                            rescue exception
-                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Setup, information.colouredFullVersionName, colouredFullVersionName)
-                            end
-
-                            checkpoint.advance("setup", "download")
-                            begin
-                                target.stageSources
-                            rescue exception
-                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Download, information.colouredFullVersionName, colouredFullVersionName)
-                            end
-
-                            checkpoint.advance("download", "check")
-                            begin
-                                target.check
-                            rescue exception
-                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Check, information.colouredFullVersionName, colouredFullVersionName)
-                            end
-
-                            checkpoint.advance("check", "extract")
-                            begin
-                                target.unpackSources
-                            rescue exception
-                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Extract, information.colouredFullVersionName, colouredFullVersionName)
-                            end
-
-                            checkpoint.advance("extract", "patch")
-                            begin
-                                if requiredPatches
-                                    information.appliedPatches.clear
-                                end
-                                target.patch
-                                if requiredPatches
-                                    ISM::Core::Security::Assessment.verifyApplied(software: information, required: requiredPatches)
-                                end
-                            rescue exception
-                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::Patch, information.colouredFullVersionName, colouredFullVersionName)
-                            end
-
-                        end
-
-                        measured = !resumed && !Ism.measurementBackend.empty?
-
-                        if measured
-                            ISM::Core::Measurement.beginSession(info: information, digest: target.measurementRecipe, backend: Ism.measurementBackend, mode: ISM::Core::Measurement::Default::Installation, expected: 1)
-                        end
-
-                        Ism.beginBuildEnvironment(software: information)
-                        begin
-                            buildTime = checkpoint.duration
-
-                            unless resumed
-                                checkpoint.advance("patch", "prepare")
-                                begin
-                                    target.withToolPhase(phase: ISM::Software::LocalTools::Default::Prepare) do
-                                        worker.run(target: target, phase: "prepare")
-                                    end
-                                rescue exception
-                                    ISM::Error.reportStep(exception, ISM::Error::Default::Step::Prepare, information.colouredFullVersionName, colouredFullVersionName)
-                                end
-
-                                checkpoint.advance("prepare", "configure")
-                                begin
-                                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
-
-                                    if manager.rotating?
-                                        manager.request(operation: ISM::Core::TaskChannel::Operation::NextPhase)
-                                    end
-
-                                    target.withToolPhase(phase: ISM::Software::LocalTools::Default::Configure) do
-                                        worker.run(target: target, phase: "configure")
-                                    end
-                                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
-                                rescue exception
-                                    ISM::Error.reportStep(exception, ISM::Error::Default::Step::Configure, information.colouredFullVersionName, colouredFullVersionName)
-                                end
-
-                                buildClock = Time.instant
-
-                                checkpoint.advance("configure", "build")
-                                begin
-                                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
-
-                                    if manager.rotating?
-                                        manager.request(operation: ISM::Core::TaskChannel::Operation::NextPhase)
-                                    end
-
-                                    target.withToolPhase(phase: ISM::Software::LocalTools::Default::Build) do
-                                        worker.run(target: target, phase: "build")
-                                    end
-                                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
-                                rescue exception
-                                    ISM::Error.reportStep(exception, ISM::Error::Default::Step::Build, information.colouredFullVersionName, colouredFullVersionName)
-                                end
-
-                                buildTime = Time.instant - buildClock
-                                unless manager.rotating?
-                                    checkpoint.save(buildTime)
-                                end
-                            end
-
-                            begin
-                                if manager.rotating? && !resumed
-                                    manager.request(operation: ISM::Core::TaskChannel::Operation::NextPhase)
-                                end
-
-                                target.withToolPhase(phase: ISM::Software::LocalTools::Default::Stage) do
-                                    worker.run(target: target, phase: "prepareInstallation")
-                                    target.stageServices
-                                end
-                            rescue exception
-                                ISM::Error.reportStep(exception, ISM::Error::Default::Step::PrepareInstallation, information.colouredFullVersionName, colouredFullVersionName)
-                            end
-
-                            if measured
-                                ISM::Core::Measurement.completeBuild
-                                ISM::Core::Measurement.finishSession(success: true)
-                            end
-                        ensure
-                            Ism.endBuildEnvironment
-                        end
-
-                        begin
-                            directoryNumber, symlinkNumber, fileNumber, totalSize = target.recordInstallationInformation
-                            Ism.recordInstallationDetails(directoryNumber, symlinkNumber, fileNumber, totalSize)
-                        rescue exception
-                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::RecordInstallationInformation, information.colouredFullVersionName, colouredFullVersionName)
-                        end
-
-                        begin
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "stage-output")
-
-                            checkpoint.discard
-                            manager.request(ISM::Core::TaskChannel::Operation::BeginInstallation)
-                            Ism.notePendingInstallation(information)
-                            target.withToolPhase(phase: ISM::Software::LocalTools::Default::Install) do
-                                target.publish
-                            end
-                            ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "end-stage-output")
-                        rescue exception
-                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::Install, information.colouredFullVersionName, colouredFullVersionName)
-                        end
-
-                        begin
-                            target.recordNeededKernelOptions
-                        rescue exception
-                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::RecordNeededKernelOptions, information.colouredFullVersionName, colouredFullVersionName)
-                        end
-
-                        begin
-                            target.releaseWorkspace
-                        rescue exception
-                            ISM::Error.reportStep(exception, ISM::Error::Default::Step::Clean, information.colouredFullVersionName, colouredFullVersionName)
-                        end
-
-                        # addInstalledSoftware already published the independent installed record.
-                        unless Ism.installedSoftwares.any? { |item| item.fullVersionName == information.fullVersionName }
-                            Ism.installedSoftwares << information
-                        end
-
-                        manager.request(ISM::Core::TaskChannel::Operation::Clean)
-                        Ism.finishSoftwareInstallation(software: information)
-
-                        ISM::Core::Notification.softwareInstallationCompleted(index, limit, port, name, version, passNumber)
-
-                        installationResults << ISM::Core::Notification::InstallationResult.new(name: name, version: version, buildTime: buildTime)
-
-                    end
-
-                    ISM::Core::InstallationOutput.signalTaskNotification(event: "packages-complete")
-                    ISM::Software::Publication.flush
-                    manager.request(ISM::Core::TaskChannel::Operation::CheckKernel)
-                    manager.close
-                    libraryReport = Ism.verifyInstalledLibraries
-
-                    ISM::Software::Publication.notices(software: Ism.softwarePlannedForInstallation)
-
-                    restartReport = Ism.libraryRestarts.report(root: File.realpath(Ism.hostSettings.targetPath))
-                    ISM::Core::InstallationOutput.signal(token: "#{outputToken}", event: "report")
-                    ISM::Core::Notification.installationDetails(
-                        results: installationResults,
-                        startedAt: installationStarted,
-                        finishedAt: Time.local,
-                        elapsed: Time.instant - installationClock,
-                        directoryNumber: Ism.totalInstalledDirectoryNumber,
-                        symlinkNumber: Ism.totalInstalledSymlinkNumber,
-                        fileNumber: Ism.totalInstalledFileNumber,
-                        totalSize: Ism.totalInstalledSize,
-                        logPath: File.join(Ism.hostSettings.targetPath, ISM::Path::LogsDirectory),
-                        libraryReport: libraryReport,
-                        restartReport: restartReport
-                    )
-                    ISM::Software::Configuration::Evolution.summary
-
-                    CODE
-
-            tasks = "#{header}\n#{targets}#{body}"
-            sourceMap.taskLines = tasks.lines
-            workspace.writeSource(tasks)
-
-            buildTasksFile(workspace, sourceMap: sourceMap)
-
-            runTasksFile(workspace, declarative, addFavourites: addFavourites, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
-
-            rescue exception
-                ISM::Error.report(exception)
-            ensure
-                @taskCleanup.try(&.call)
-
-                @taskCleanup = nil
-        end
-
-        private def buildTasksFile(workspace : Core::TaskWorkspace, sourceMap : Core::TaskSourceMap)
-            puts
-            status, diagnostics = compileTask(workspace)
-
-            # Crystal also writes warnings to stderr. The exit status decides if the build failed.
-            if !status.success?
-                sourceMap.reportCompilation(diagnostics: diagnostics, logDirectory: File.join(@hostSettings.targetPath, Path::LogsDirectory))
-                exitProgram(code: ISM::Core::ExitCode::TaskCompilationFailure)
+            @securityVersions.each do |key, version|
+                plan.put(value: key[0])
+                plan.put(value: key[1])
+                plan.put(value: key[2])
+                plan.put(value: version)
             end
 
-            if !diagnostics.empty?
-                Core::Notification.compilerDiagnostics(diagnostics: diagnostics)
+            plan.put(value: @securityAssessment.try(&.expected) || Hash(String, String).new)
+            plan.put(value: compilerInputs.to_json)
+            plan.put(value: apiDigest.hexfinal)
+            plan.put(value: rebuild)
+            plan.count(value: freshBuilds.size)
+
+            freshBuilds.each do |name, pass|
+                plan.put(value: name)
+                plan.put(value: pass)
             end
 
-            rescue exception
-                ISM::Error.report(exception)
+            plan.count(value: neededSoftwares.size)
+
+            neededSoftwares.each_with_index do |software, index|
+                if software.declarative?
+                    declarative << index
+                end
+
+                appendTarget(plan: plan, software: software)
+            end
+
+            sourceMap = Core::TaskSourceMap.new(directory: File.join("/", Path::LibraryDirectory))
+
+            runInstallation(plan: plan, declarative: declarative, addFavourites: addFavourites, softwareList: neededSoftwares, outputToken: outputToken, sourceMap: sourceMap)
+        rescue exception
+            ISM::Error.report(exception)
         end
 
-        # Start before spawning so an interrupt during process creation is covered.
         private def superviseInstallation(enabled : Bool)
             Core::InstallationChildren.supervise(enabled: enabled)
             @supervisingInstallation = enabled
@@ -734,68 +333,14 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        # Compiles the task while refreshing the terminal line until Crystal exits.
-        # Example: the first frame appears immediately, even for a short build.
-        private def compileTask(workspace : Core::TaskWorkspace) : Tuple(Process::Status, String)
-            success = false
-
-            begin
-                Core::Notification.taskCompilationProgress(frame: 0)
-                compilerOutput = IO::Memory.new
-                superviseInstallation(enabled: true)
-                environment = workspace.environment
-                environment["HOME"] = workspace.build
-                environment["CRYSTAL_CACHE_DIR"] = workspace.compilerCache
-                environment["CRYSTAL_WORKERS"] = Core::Parallelism.resolve(settings: @hostSettings)
-                mask = LibC.umask(0o077)
-
-                begin
-                    ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::Compiler)
-
-                    compiler = Process.new(command: Core::TaskWorkspace::Default::Compiler,
-                                           args: ["build", workspace.source, "--no-color", "--error-trace", "-o", workspace.output],
-                                           env: environment, clear_env: true, error: compilerOutput, chdir: workspace.directory)
-                ensure
-                    LibC.umask(mask)
-                end
-
-                frame = 1
-
-                until compiler.terminated?
-                    sleep(50.milliseconds)
-
-                    if !compiler.terminated?
-                        Core::Notification.taskCompilationProgress(frame: frame)
-                        frame += 1
-                    end
-                end
-
-                status = compiler.wait
-
-                ISM::Log.event(kind: ISM::Log::Default::Command, status: status.success? ? ISM::Log::Default::Completed : ISM::Log::Default::Failed, detail: ISM::Log::Default::Compiler)
-                success = status.success?
-                return {status, compilerOutput.to_s}
-            ensure
-                if @supervisingInstallation && !success
-                    Core::InstallationChildren.stop
-                end
-                superviseInstallation(enabled: false)
-                Core::Notification.taskCompilationResult(success: success)
-            end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        private def runTasksFile(workspace : Core::TaskWorkspace, declarative : Set(Int32), addFavourites : Bool, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
-            digest = workspace.publish
-
+        private def runInstallation(plan : Core::InstallationPlan, declarative : Set(Int32), addFavourites : Bool, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
             logPaths = softwareList.map do |software|
                 directory = File.join(@hostSettings.targetPath, Path::LogsDirectory, software.port)
                 createSystemDirectory(directory)
                 File.join(directory, installationLogFilename(software: software))
             end
 
-            process = streamInstallationTask(workspace, declarative, digest, addFavourites, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
+            process = streamInstallationTask(plan: plan, declarative: declarative, addFavourites: addFavourites, softwareList: softwareList, logPaths: logPaths, outputToken: outputToken, sourceMap: sourceMap)
 
             if !process.success?
                 exitProgram(code: ISM::Core::ExitCode.taskFailure(status: process))
@@ -1188,7 +733,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        private def streamInstallationTask(workspace : Core::TaskWorkspace, declarative : Set(Int32), digest : String, addFavourites : Bool, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
+        private def streamInstallationTask(plan : Core::InstallationPlan, declarative : Set(Int32), addFavourites : Bool, softwareList : Array(Software::Information), logPaths : Array(String), outputToken : String, sourceMap : Core::TaskSourceMap) : Process::Status
             display = Core::InstallationOutput.new(token: outputToken, logPaths: logPaths, traceReport: ->sourceMap.runtimeReport(Array(String), String, Bool))
             success = false
             display.failureReminder = ->(index : Int32, patches : Array(String)) {
@@ -1208,12 +753,13 @@ module ISM
                         channel = Core::TaskChannel.new(parent)
                         ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::BuildTask)
 
-                        process = workspace.launch(digest, writer, child)
+                        process = Core::TaskWorkspace.launchInstallation(stream: writer, control: child)
                         writer.close
                         result = Channel(Exception?).new(1)
 
                         spawn do
                             begin
+                                plan.sendTo(socket: parent)
                                 Integrity.withDependencySession do |dependencySession|
                                     if dependencySession
                                         dependencySession.cancel = ->{

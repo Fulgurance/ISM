@@ -12,7 +12,7 @@ module ISM
 
             getter directory : String
 
-            private def initialize(@directory)
+            private def initialize(@directory, @owner : Int32 = Security::Default::Id, @group : Int32 = Security::Default::Id)
             end
 
             protected def self.trustedDirectory(path : String)
@@ -54,7 +54,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def self.create
+            def self.prepareBase
                 Security.runAsSuperUser(propagate: true) do
                     base = Default::Base
 
@@ -65,15 +65,24 @@ module ISM
                         File.chmod(base, 0o711)
                     end
                     verifyBase
-                    path = File.join(base, "task-#{Random::Secure.hex(16)}")
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.create(owner = Security::Default::Id, group = Security::Default::Id)
+                prepareBase
+
+                Security.runAsSuperUser(propagate: true) do
+                    path = File.join(Default::Base, "task-#{Random::Secure.hex(16)}")
                     Dir.mkdir(path, 0o700)
-                    workspace = new(path)
+                    workspace = new(path, owner, group)
 
                     begin
                         File.chmod(path, 0o711)
                         Dir.mkdir(workspace.execution, 0o700)
                         Dir.mkdir(workspace.build, 0o700)
-                        File.chown(workspace.build, Security::Default::Id, Security::Default::Id)
+                        File.chown(workspace.build, owner, group)
                         workspace
                     rescue exception
                         workspace.remove
@@ -143,7 +152,7 @@ module ISM
             def writeSource(text : String)
                 Security.runAsSuperUser(propagate: true) do
                     createFile(source) { |file| file.print(text) }
-                    File.chown(source, 0, Security::Default::Id)
+                    File.chown(source, 0, @group)
                     File.chmod(source, 0o640)
                 end
             rescue ismFailure
@@ -194,6 +203,12 @@ module ISM
 
             # Pin the compiler output before gaining privileges. Never make that inode privileged.
             def publish
+                Security.runAsSuperUser(propagate: true) { publishCompilerOutput }
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            private def publishCompilerOutput
                 fd = LibC.open(output, LibC::O_RDONLY | LibC::O_NOFOLLOW | LibC::O_NONBLOCK | LibC::O_CLOEXEC)
 
                 if fd < 0
@@ -203,7 +218,7 @@ module ISM
                 input = IO::FileDescriptor.new(fd)
 
                 begin
-                    verify(input, Security::Default::Id)
+                    verify(input, @owner)
                     digest = Digest::SHA512.new.update(input).hexfinal
                     input.rewind
                     Security.runAsSuperUser(propagate: true) do
@@ -223,33 +238,32 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            def launch(digest : String, stream : IO::FileDescriptor, control : UNIXSocket)
+            def self.launchInstallation(stream : IO::FileDescriptor, control : UNIXSocket)
                 Security.runAsSuperUser(propagate: true) do
-                    File.open(binary, "r") do |file|
-                        verify(file, 0)
-                        unless file.info.permissions.value == 0o700 && file.info.group_id == "0" &&
-                               Digest::SHA512.new.update(file).hexfinal == digest
-                            raise IO::Error.new("Published task failed verification")
-                        end
-
-                        # The child resolves this open descriptor before close-on-exec.
+                    Embedded.withProgram(name: Embedded::Default::Installation) do |program|
                         env = environment
                         env[TaskChannel::Descriptor] = control.fd.to_s
                         control.close_on_exec = false
 
                         begin
-                            Process.new("/proc/self/fd/#{file.fd}", env: env, clear_env: true,
-                                        input: Process::Redirect::Pipe, output: stream, error: stream, chdir: "/")
+                            Process.new(command: program, env: env, clear_env: true, input: Process::Redirect::Pipe,
+                                        output: stream, error: stream, chdir: "/")
                         ensure
                             control.close
                         end
                     end
                 end
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def environment
+                TaskWorkspace.environment
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
+            def self.environment
                 env = Default::Environment.dup
 
                 %w(TERM COLORTERM LANG LC_ALL LC_CTYPE NO_COLOR COLUMNS LINES).each do |key|
@@ -296,13 +310,19 @@ module ISM
                     end
                     # A compiler can leave nested directories. Only the build account
                     # may traverse them, including during recovery after a crash.
-                    if info.owner_id == Security::Default::Id.to_s
+                    if info.owner_id != "0"
                         utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new("Cannot clean compiler directory without setpriv.")
-                        id = Security::Default::Id
+                        id = info.owner_id.to_i
+                        group = info.group_id.to_i
+
+                        unless (id == Security::Default::Id && group == id) || Worker.compilerIdentities.includes?({id, group})
+                            raise IO::Error.new(Worker::Default::Unsafe)
+                        end
+
                         entries = Dir.children(build).map { |entry| File.join(build, entry) }
 
                         entries.each_slice(64) do |batch|
-                            arguments = ["--clear-groups", "--reuid=#{id}", "--regid=#{id}", "--no-new-privs",
+                            arguments = ["--clear-groups", "--reuid=#{id}", "--regid=#{group}", "--no-new-privs",
                                          Default::Remove, "-rf", "--one-file-system", "--"] + batch
                             status = ISM::Log.run(command: utility, args: arguments, env: Default::Environment, clear_env: true)
 

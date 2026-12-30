@@ -19,6 +19,12 @@ module ISM::Core
             end
         end
 
+        def receivePlan
+            InstallationPlan.receive(socket: @socket)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
         def self.connect
             descriptor = ENV.delete(Descriptor).not_nil!.to_i
 

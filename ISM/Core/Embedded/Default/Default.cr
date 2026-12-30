@@ -4,7 +4,8 @@ module ISM::Core::Embedded::Default
     Inventory = "inventory"
     Elf = "elf"
     Fuse = "fuse"
-    Names = [Transfer, Inventory, Elf, Fuse]
+    Installation = "installation"
+    Names = [Transfer, Inventory, Elf, Fuse, Installation]
     Executable = "/proc/self/exe"
     Descriptors = "/proc/self/fd"
     MemoryPolicy = "/proc/sys/vm/memfd_noexec"

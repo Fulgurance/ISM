@@ -82,7 +82,13 @@ module ISM::Compilation
     private def self.worker(index, name, fingerprint, secret, directory, cache)
         source = "ISM/Core/#{D::Sources[index]}.cr"
         flags = D::Flags + D::Options[index]
-        inputs = Dir.glob(D::Inputs[index]).sort.map { |path| {path, Digest::SHA512.hexdigest(File.read(filename: path))} }
+        paths = Dir.glob(D::Inputs[index])
+
+        if name == Core::Embedded::Default::Installation
+            paths.concat(Dir.glob("CoreLibraries.cr", "ISM/Mirror/catalogue.py", "Exception/**/*.cr", "IO/**/*.cr", "Lib*/**/*.cr"))
+        end
+
+        inputs = paths.sort.map { |path| {path, Digest::SHA512.hexdigest(File.read(filename: path))} }
         token = Digest::SHA512.hexdigest({name, source, flags, fingerprint, inputs}.to_json)
         path = File.join(cache, name)
         output = File.join(directory, name)

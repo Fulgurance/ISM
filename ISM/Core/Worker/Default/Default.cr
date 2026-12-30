@@ -56,6 +56,10 @@ module ISM::Core::Worker::Default
     Unsafe = "Unsafe worker cache or signing key"
     Cache = "workers"
     Key = "identity"
+    CompilerSlots = 2
+    CompilerFirst = Elf::Default::First + Elf::Default::Jobs
+    CompilerMemory = 2_i64 * Parallelism::Default::GiB
+    ProgramName = "installer"
     Temporary = ".partial"
     Signature = ".sig"
     Subordinates = {"/etc/subuid", "/etc/subgid"}

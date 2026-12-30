@@ -318,19 +318,9 @@ class ISM::CommandLine
         buildSettings.networkIsolation = required
         analyseInstallers(plan: [item])
 
-        lines, _ = @analysedInstallers[{item.port, item.name, item.version}]
+        lines, _, constructor, permissions = @analysedInstallers[{item.port, item.name, item.version}]
         recipe = lines.join('\n')
-        tree = Crystal::Parser.parse(recipe).as(Crystal::ClassDef)
-        plan = InstallerAnalyser::WorkerPlan.new
-
-        unless InstallerAnalyser::Default::Parents.includes?(tree.superclass.to_s)
-            raise ArgumentError.new(Analysis::Unsupported)
-        end
-
-        tree.accept(plan)
-
         digest = Digest::SHA512.hexdigest(recipe)
-        constructor = tree.superclass.to_s
         recipe = recipe.sub(/^([ \t]*class[ \t]+Target[ \t]*<[ \t]*)ISM::[A-Za-z:]+/) { |header| header.sub(constructor, "ISM::Software") }
         kind = testing ? Analysis::Test : Analysis::Detection
         id = Core::Measurement.beginSession(info: item, digest: digest, backend: measurementBackend, mode: kind, expected: count)
@@ -358,7 +348,7 @@ class ISM::CommandLine
                 puts "    Build           #{index}/#{count}  #{variant.options.select(&.active).map(&.name).join(", ")}"
                 verifyAllowed(software: variant)
                 resolveBuildEnvironment(consumer: variant)
-                analyseBuild(constructor: constructor, item: variant, digest: digest, recipe: recipe, permissions: plan.permissions.to_json)
+                analyseBuild(constructor: constructor, item: variant, digest: digest, recipe: recipe, permissions: permissions)
                 Core::Measurement.completeBuild
             end
 

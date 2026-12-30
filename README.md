@@ -4,7 +4,7 @@
 
 [Installer API (PDF)](https://github.com/Fulgurance/ISM-Documentation/blob/master/ISM-Installer-API.pdf) · [ISM documentation](https://github.com/Fulgurance/ISM-Documentation) · [Commit reports](https://github.com/Fulgurance/ISM-Documentation/tree/master/Commits)
 
-[Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
+[Installation guide](https://github.com/Fulgurance/ISM/wiki/Guide) · [Benchmarks](#benchmarks) · [Storage](#plan-storage-before-installation) · [Security measures](#installation-checks-and-security-boundaries) · [Build workflow](https://github.com/Fulgurance/ISM/actions/workflows/crystal.yml) · [Report an issue](https://github.com/Fulgurance/ISM/issues) · [GPL-3.0](LICENSE)
 
 **Freedom by design. Security by choice.** Build your own Linux system from source. Choose your C library, kernel, init system and desktop. Decide which protections your builds require. ISM shows the packages, security settings and tools in the installation plan so you can review the changes before they take effect.
 
@@ -20,13 +20,37 @@ cd ~/Documents/ISM
 crystal run CompileISM.cr
 ```
 
-[CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Keep the matching sources for generated installation tasks. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
+[CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Keep the matching sources for compiler and checkpoint verification. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
 
-The build compiles four independent release workers for transfers, workspace inventories and checkpoints, ELF inspection and authenticated FUSE. It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
+The build compiles five independent release programs for transfers, workspace inventories and checkpoints, ELF inspection, authenticated FUSE and [installation](ISM/Core/InstallationRuntime/InstallationRuntime.cr). It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
 
-To rebuild all four workers even when the local cache matches, run `ISM_CLEAN=1 crystal run CompileISM.cr`. The build authenticates reused worker bytes and their input fingerprints with a private key in `~/.ism-worker-key`. Keep that key private and separate from `~/.ism-worker-cache/`. Investigate authentication errors before rebuilding. Use a clean build after changing system libraries or the linker environment. The build account, checkout and toolchain must be trusted.
+To rebuild all five programs even when the local cache matches, run `ISM_CLEAN=1 crystal run CompileISM.cr`. The build authenticates reused worker bytes and their input fingerprints with a private key in `~/.ism-worker-key`. Keep that key private and separate from `~/.ism-worker-cache/`. Investigate authentication errors before rebuilding. Use a clean build after changing system libraries or the linker environment. The build account, checkout and toolchain must be trusted.
 
 Each process checks the worker against the SHA-512 digest compiled into ISM before first use. Sealed memory avoids repeated extraction. When executable memory files are unavailable or the kernel explicitly prohibits their creation, ISM can use an unlinked fs-verity file on an executable /var/tmp filesystem. This adds disk writes and verification work. A damaged worker, failed seal or failed verification stops the operation. Restart ISM after upgrading.
+
+## Benchmarks
+
+**Planning a Plasma Desktop installation.** With an empty target and 825 software names (1,571 releases), ISM resolved Plasma Desktop 6.5.3 to the same 481 installation steps in the same order in five runs. The median time from starting the database load through dependency resolution was **417 ms**. Peak process memory was 43.4 MiB.
+
+| Operation | Workload | Median elapsed time | Runs |
+| --- | --- | ---: | ---: |
+| Load the ISM software database | 825 names, 1,571 releases | 204 ms | 5 |
+| Resolve Plasma Desktop dependencies after loading | 481 steps, including build passes | 218 ms | 5 |
+| Load a distribution-sized test database | 19,800 names, 37,704 releases | 5.96 s | 3 |
+
+The large database uses 24 copies of the ISM metadata with distinct port names. Its median peak process memory was 354 MiB. This simulates the scale of a large distribution such as Gentoo. It measures loading only, using ISM data and formats.
+
+These independent tests ran ISM's release-compiled database loader and resolver in fresh processes on an Intel Core i9-10980HK with 31 GiB of RAM. The filesystem cache was left intact. Each median was calculated separately. Timings exclude command startup, downloads, compilation and installation.
+
+**Protecting build files.** These separate tests show the time and storage needed for two security operations. Each row reports the median of three runs.
+
+| Operation | Workload | Elapsed time | Output size |
+| --- | --- | ---: | ---: |
+| [Save, sync and reread a checkpoint](#checkpoint-measurements) | GCC 15.2.0 source tree, 144,090 regular files | 13.18 s | 151.6 MiB |
+| [Create an EROFS dependency image](#choose-a-dependency-image-format) | 837 files, 53.83 MiB | 0.94 s | 25.96 MiB |
+| Create a SquashFS dependency image | Same 837 files | 0.09 s | 22.98 MiB |
+
+The checkpoint test starts with an existing inventory. The image tests use four workers and Zstandard level 3. They exclude authentication and mounting. ISM does not collect performance profiles during installation.
 
 ## Find a command
 
@@ -562,7 +586,7 @@ ism security host workspaceintegrity setImplementation automatic
 
 ISM tries BtrfsSnapshot, Reflink and PrivateCopy in that order under the configured fallback rule. All three require a matching inventory. Snapshots share storage initially and cover a single subvolume. Reflinks share data and recreate each file. Full copies require the most initial space. Reserve space for later writes with every method. The restricted Crystal worker reads every file and the scan uses up to four hashing threads. On a GCC source tree, preparation plus verification took 2.78, 6.72 and 7.40 seconds respectively in prototype tests. Peak scanner memory was about 9 MiB excluding filesystem cache. These figures cover workspace preparation only.
 
-The host needs Bubblewrap, Crystal with execution context support and Libarchive with Zstandard (libarchive.so.13). The WorkspaceInventory implementation supplies the library on the target. The installation task keeps an independent Ed25519 identity under `/var/lib/ism-integrity/checkpoints`. Protect it against loss. Signing checks the recorded state between phases. Use process and filesystem isolation to restrict running tools.
+The host needs Bubblewrap, Crystal with execution context support and Libarchive with Zstandard (libarchive.so.13). The WorkspaceInventory implementation supplies the library on the target. The installation runtime keeps an independent Ed25519 identity under `/var/lib/ism-integrity/checkpoints`. Protect it against loss. Signing checks the recorded state between phases. Use process and filesystem isolation to restrict running tools.
 
 In the GENERAL section of the relevant settings file, `compilationCheckpoints` defaults to true and `retainFailedWorkspaces` defaults to false. Enable retention only for debugging. Treat retained .failed directories as untrusted, inspect them as data and remove them when done. They can occupy the entire build size. ISM never resumes a failed directory. Unexpected or altered attempts require inspection.
 
@@ -584,9 +608,9 @@ ism software installwithoutcheckpoint Gcc
 
 For an installed package, `ism software rebuild Gcc` also starts fresh but can save a replacement checkpoint. The boolean `compilationCheckpoints` still controls saving. No duration threshold applies.
 
-The restricted inventory worker hashes the same file bytes it archives. It checks the complete result against the signed phase inventory, including a separate source digest. Hard links across the source boundary are rejected. The task reads the temporary archive back before publishing it. On resume it verifies the restored tree again. The updated worker changes checkpoint compatibility, so expect a fresh build after upgrading.
+The restricted inventory worker hashes the same file bytes it archives. It checks the complete result against the signed phase inventory, including a separate source digest. Hard links across the source boundary are rejected. The runtime reads the temporary archive back before publishing it. On resume it verifies the restored tree again. The updated worker changes checkpoint compatibility, so expect a fresh build after upgrading.
 
-Within one installation task, a matching SHA-512 fs-verity measurement allows reuse of a compiler digest. Ordinary compiler files are hashed again. A changed identity stops the task.
+Within one installation, a matching SHA-512 fs-verity measurement allows reuse of a compiler digest. Ordinary compiler files are hashed again. A changed identity stops the task.
 
 A signed record covers the Zstandard archive digest and the inventory of the tree. ISM verifies both before resuming. Damaged records stop the installation. Review old unsigned checkpoints before starting a fresh build. Checkpoints need temporary space under `/var/ism/installationcheckpoints/` on the target. ISM discards the snapshot before installing files into the system. It cannot resume a half-finished compilation or roll back a partial installation.
 
@@ -616,7 +640,7 @@ These controls apply at different stages. A successful check in one stage does n
 | Area | What ISM checks or protects |
 | --- | --- |
 | Access and privileges | The CLI rejects direct root invocation and checks membership in the `ism-admin` group (GID 251). It clears supplementary groups, drops to the ISM account and restores elevated access around privileged work. Restrict membership to trusted administrators. |
-| Concurrent operations | A writer lock serialises changes. Resource locks coordinate queries and updates. Generated tasks inherit the locks needed to protect active work. |
+| Concurrent operations | A writer lock serialises changes. Resource locks coordinate queries and updates. The installation runtime inherits the locks needed to protect active work. |
 | Trusted inputs | ISM requires HTTPS for remote ports, public keys and mirror downloads. It verifies both signed catalogues and every selected archive digest. Local repositories require an explicit path. |
 | Ports and dependencies | Descriptor validation checks identity, version history, target architecture, options and component selections. The resolver checks dependency constraints, blocked releases and protected component replacements. Local rules and provider changes deserve the same review as upstream recipes. |
 | Advisories | The security audit and installation plan evaluate version-specific findings against the selected severity threshold and policy. Results depend on the advisories supplied by the ports. |
@@ -632,7 +656,7 @@ These controls apply at different stages. A successful check in one stage does n
 
 ### Prepare verified sources
 
-Before a first installation, configure the managing host with Python 3.11 or newer at `/usr/bin/python3`, OpenSSL 3 at `/usr/bin/openssl`, a CA certificate store, Git, tar and xz. Keep `ISM/Mirror/catalogue.py` with the Crystal sources when building ISM and its generated tasks. ISM embeds the reader at compile time and runs it with isolated Python settings. The mirror configuration contains a hostname, such as `ism-mirror.co.uk`. Remote ports take a full HTTPS URL. Use the final Git URL directly because Git redirects are disabled.
+Before a first installation, configure the managing host with Python 3.11 or newer at `/usr/bin/python3`, OpenSSL 3 at `/usr/bin/openssl`, a CA certificate store, Git, tar and xz. Keep `ISM/Mirror/catalogue.py` with the Crystal sources when building ISM and its installation runtime. ISM embeds the reader at compile time and runs it with isolated Python settings. The mirror configuration contains a hostname, such as `ism-mirror.co.uk`. Remote ports take a full HTTPS URL. Use the final Git URL directly because Git redirects are disabled.
 
 After confirmation, ISM prepares the selected sources before destructive storage work. A storage-only plan needs no source downloads. ISM checks available cache space, fetches up to four files at once, and verifies the bytes before making them available under `/var/cache/ism/sources`. Targets can reuse identical content. Each plan checks the accepted provider and catalogue again. Allow room for both the cache and the extracted build workspace. A live session may keep its cache in RAM.
 
@@ -671,7 +695,14 @@ Keep the host service account `ism` (UID and private GID 250, home `/var/lib/ism
 
 Install Bubblewrap with user namespace support, Crystal, setpriv and the libseccomp runtime (libseccomp.so.2) on the host. Use matching ISM sources, including the worker runtime. The new settings format requires a fresh configuration. The four architecture and vendor settings commands also accept lowercase names.
 
-ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the installation task. Only the task controls publication. ISM verifies the cached executable before each phase. With filesystem isolation enabled, it can compile one upcoming installer while the current software builds. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
+ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the trusted runtime. The manager controls the publication sequence. ISM verifies the cached executable before each phase. The manager sends a bounded binary plan through a private socket to a locally built runtime. The runtime accepts only known installer classes. It validates the compiler identity and checks signed installer cache entries before preparation. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
+
+Preparation can run ahead of the current package. ISM reserves subordinate ID offsets 0–3 for phases, 4 for FUSE and 5–8 for ELF inspection. To allow two private compiler workspaces, provide at least 11 exclusive IDs in both service ranges. The compilers use offsets 9 and 10 with cleared groups and no new privileges. Serial preparation uses the service account if the extra range is unavailable. Background preparation also requires filesystem and process isolation. Package installation remains sequential.
+
+ISM leaves one physical core free, reserves 15% of memory (1–4 GiB), then budgets 2 GiB for current work and 2 GiB per background compiler. These are scheduling estimates. Unknown capacity disables advance preparation. Each compiler has its own Crystal cache. The embedded program increases executable size and local build time while removing a Crystal build from each mixed or compiled installation plan.
+
+The trusted coordinator retains saved privileges for operations including workspace setup and checkpoint handling. Recipe workers run separately. ISM publishes a completed installer and signature together. An interrupted installation can reuse previously committed entries after verification. An incomplete entry is never launched. A failed runtime stops the affected installation and triggers descendant cleanup. Completed registrations and valid checkpoints remain available.
+
 
 ### Choose security protections
 
@@ -894,7 +925,7 @@ These examples first grant an exception, then remove it. **Inherit** follows fut
 
 VerifiedCopy requires automatic dependency integrity, filesystem isolation and Reduced fallback. ISM checks the private copy during preparation. It lacks continuous block verification. If the cache runs out of space, free space on that filesystem and retry. ISM does not select another disk.
 
-Use fresh settings, profiles and installation records for this format. Rebuild ISM, the measurement monitor and generated tasks from the same revision.
+Use fresh settings, profiles and installation records for this format. Rebuild ISM, the measurement monitor and installation runtime from the same revision.
 
 #### Verified dependency images
 
@@ -1246,6 +1277,6 @@ ism help kernel search
 
 ## Find your way around the source
 
-Start with [Main.cr](Main.cr) and [MainLibraries.cr](MainLibraries.cr). The latter loads the Crystal parser and console extension, then imports [CoreLibraries.cr](CoreLibraries.cr) and adds the command handlers. Generated installation tasks load the core directly. Install both library files alongside the matching ISM sources. Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
+Start with [Main.cr](Main.cr) and [MainLibraries.cr](MainLibraries.cr). The latter loads the Crystal parser and console extension, then imports [CoreLibraries.cr](CoreLibraries.cr) and adds the command handlers. The embedded installation runtime loads the core directly. Install both library files alongside the matching ISM sources. Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
 
 The command tree follows the same rule. [Software search](ISM/Option/Software/Search/Search.cr) lists matches and [Software show](ISM/Option/Software/Show/Show.cr) opens a single record. Both use the [shared terminal interface](ISM/Core/Interface/Interface.cr) for consistent spacing, colours and wrapping.

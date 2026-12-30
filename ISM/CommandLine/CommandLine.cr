@@ -36,7 +36,6 @@ module ISM
 
         @calculationStartingTime : Time::Instant?
         @installationDisplay : Core::InstallationOutput?
-        @taskCleanup : Proc(Nil)?
         @supervisingInstallation = false
         @shutdownSignal : Signal?
         @temporaryKernelConfigs = Set(String).new
@@ -2035,20 +2034,14 @@ module ISM
                 begin
                     restoreInterruptedTerminal
                 ensure
-                    begin
-                        @taskCleanup.try(&.call)
-                    rescue exception
-                        Core::Notification.error(exception.message.to_s, nil, title: "Cleanup failed")
-                    ensure
-                        cleanupTemporaryKernelConfigurations
-                    end
+                    cleanupTemporaryKernelConfigurations
                 end
             end
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
 
-        # Stops the generated task and closes the parent log with its interrupted status.
+        # Stops the installation runtime and closes the parent log with its interrupted status.
         private def stopInterruptedInstallation
             signal = @shutdownSignal
 
