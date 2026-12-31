@@ -5,9 +5,10 @@ ISM::Core::Security.restrictInstallation
 ISM::Core::Security.dropToIsm
 
 manager = ISM::Core::TaskChannel.connect
+executable = manager.receiveExecutable
 plan = manager.receivePlan
 
-ISM::Core::Embedded.configure(source: plan.text, manifest: plan.text)
+ISM::Core::Embedded.configure(source: executable, manifest: plan.text)
 Colorize.enabled = plan.flag
 ISM::Core::Terminal.forwardedProgress = plan.flag
 STDOUT.sync = true

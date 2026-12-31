@@ -3,8 +3,33 @@ class ISM::Core::TaskChannel
     property viewPath : String?
     getter view : IO::FileDescriptor?
 
-    # One open directory, transferred only after the peer has drained buffered policy data.
+    # Send the executable before any buffered plan bytes on the same socket.
+    def sendExecutable
+        transferDescriptor(descriptor: Embedded.sourceDescriptor, message: Embedded::Default::InvalidSource)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def receiveExecutable
+        transferDescriptor(descriptor: nil, message: Embedded::Default::InvalidSource).not_nil!
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     private def transferView(descriptor : Int32?)
+        if file = transferDescriptor(descriptor: descriptor, message: InvalidView)
+            unless file.info.directory?
+                file.close
+                raise IO::Error.new(InvalidView)
+            end
+
+            @view = file
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def transferDescriptor(descriptor : Int32?, message : String) : IO::FileDescriptor?
         token = Accepted
         part = LibC::Iovec.new
         part.iov_base = pointerof(token).as(Void*)
@@ -26,8 +51,10 @@ class ISM::Core::TaskChannel
             handle.value = descriptor
 
             unless LibC.sendmsg(@socket.fd, pointerof(packet), 0) == 1
-                raise IO::Error.new(InvalidView)
+                raise IO::Error.new(message)
             end
+
+            return nil
         else
             loop do
                 count = LibC.recvmsg(@socket.fd, pointerof(packet), CloseOnReceipt)
@@ -40,16 +67,10 @@ class ISM::Core::TaskChannel
                 unless count == 1 && token == Accepted && (packet.msg_flags & Truncated).zero? &&
                        header.value.cmsg_len == size + sizeof(Int32) && header.value.cmsg_level == LibC::SOL_SOCKET &&
                        header.value.cmsg_type == Rights && handle.value >= 3
-                    raise IO::Error.new(InvalidView)
+                    raise IO::Error.new(message)
                 end
 
-                @view = IO::FileDescriptor.new(handle.value)
-
-                unless @view.not_nil!.info.directory?
-                    raise IO::Error.new(InvalidView)
-                end
-
-                break
+                return IO::FileDescriptor.new(handle.value)
             end
         end
     rescue failure

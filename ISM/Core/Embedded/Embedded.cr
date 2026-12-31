@@ -1,12 +1,20 @@
 module ISM::Core::Embedded
 
     alias Entry = Tuple(String, Int64, String)
-    @@source = Default::Executable
+    @@source : IO::FileDescriptor?
     @@manifest = ""
     @@files = {} of Tuple(UInt32, String) => File
     @@lock = Mutex.new
 
-    def self.configure(source : String, manifest : String)
+    # Open the running image before the manager drops its administrator credentials.
+    def self.configure(manifest : String, source : IO::FileDescriptor = File.open(filename: Default::Executable))
+        source.close_on_exec = true
+        flags = LibC.fcntl(source.fd, LibC::F_GETFL, 0)
+
+        unless flags >= 0 && (flags & Default::AccessMask) == LibC::O_RDONLY && source.info.file?
+            raise IO::Error.new(Default::InvalidSource)
+        end
+
         entries = Array(Entry).from_json(manifest)
 
         unless @@manifest.empty? && entries.map(&.first) == Default::Names &&
@@ -16,6 +24,12 @@ module ISM::Core::Embedded
 
         @@source = source
         @@manifest = manifest
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def self.sourceDescriptor
+        @@source.try(&.fd) || raise IO::Error.new(Default::InvalidSource)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -35,17 +49,39 @@ module ISM::Core::Embedded
         index = Default::Names.index(name) || raise IO::Error.new(Default::Invalid)
         _, length, expected = entries[index]
 
-        File.open(filename: @@source) do |source|
-            offset = source.size - entries[index..].sum { |entry| entry[1] }
+        source = @@source || raise IO::Error.new(Default::InvalidSource)
+        offset = source.info.size - entries[index..].sum { |entry| entry[1] }
 
-            unless source.info.file? && offset > 0
-                raise IO::Error.new(Default::Invalid)
+        unless offset > 0
+            raise IO::Error.new(Default::Invalid)
+        end
+
+        # The manager and coordinator share an open file description. Never share a seek offset.
+        buffer = Bytes.new(Default::BlockSize)
+        remaining = length
+
+        while remaining > 0
+            count = LibC.pread(source.fd, buffer.to_unsafe.as(Void*), Math.min(remaining, buffer.size), offset)
+
+            if count < 0
+                error = Errno.value
+
+                if error == Errno::EINTR
+                    next
+                end
+
+                raise IO::Error.from_os_error(message: Default::ReadFailure, os_error: error)
+            elsif count == 0
+                raise IO::Error.new(Default::ReadFailure)
             end
 
-            source.seek(offset)
-            IO.copy(source, writer, length)
-            writer.flush
+            writer.write(buffer[0, count.to_i])
+
+            remaining -= count
+            offset += count
         end
+
+        writer.flush
 
         expected
     rescue failure

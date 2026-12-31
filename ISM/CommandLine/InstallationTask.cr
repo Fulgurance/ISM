@@ -270,7 +270,6 @@ module ISM
             plan = Core::InstallationPlan.new
             declarative = Set(Int32).new
 
-            plan.put(value: File.realpath(Core::Embedded::Default::Executable))
             plan.put(value: Core::Embedded.manifest)
             plan.put(value: Colorize.enabled?)
             plan.put(value: Core::Terminal.supportsAnimation)
@@ -757,6 +756,7 @@ module ISM
 
                         spawn do
                             begin
+                                channel.sendExecutable
                                 plan.sendTo(socket: parent)
                                 Integrity.withDependencySession do |dependencySession|
                                     if dependencySession

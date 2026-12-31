@@ -20,7 +20,7 @@ cd ~/Documents/ISM
 crystal run CompileISM.cr
 ```
 
-[CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Keep the matching sources for compiler and checkpoint verification. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
+[CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Install matching sources under `/usr/lib/ism/` for compiler and checkpoint verification. Check that `/usr/lib/ism/CoreLibraries.cr` and `/usr/lib/ism/ISM/` exist. ISM opens its running executable read-only before switching to the service account. The installation coordinator receives the same open file and verifies each worker before use. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
 
 The build compiles five independent release programs for transfers, workspace inventories and checkpoints, ELF inspection, authenticated FUSE and [installation](ISM/Core/InstallationRuntime/InstallationRuntime.cr). It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
 

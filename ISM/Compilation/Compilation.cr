@@ -166,7 +166,7 @@ module ISM::Compilation
             # The table is compiled into the trusted program. Only the payloads follow the ELF.
             File.write(filename: entry, content: <<-CODE)
                 require "../MainLibraries"
-                ISM::Core::Embedded.configure(source: ISM::Core::Embedded::Default::Executable, manifest: #{entries.to_json.inspect})
+                ISM::Core::Embedded.configure(manifest: #{entries.to_json.inspect})
                 require "../Main"
                 CODE
 
