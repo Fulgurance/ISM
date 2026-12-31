@@ -611,6 +611,14 @@ ism security host workspaceintegrity setImplementation automatic
 
 ISM tries BtrfsSnapshot, Reflink and PrivateCopy in that order under the configured fallback rule. All three require a matching inventory. Snapshots share storage initially and cover a single subvolume. Reflinks share data and recreate each file. Full copies require the most initial space. Reserve space for later writes with every method. The restricted Crystal worker reads every file and the scan uses up to four hashing threads. On a GCC source tree, preparation plus verification took 2.78, 6.72 and 7.40 seconds respectively in prototype tests. Peak scanner memory was about 9 MiB excluding filesystem cache. These figures cover workspace preparation only.
 
+Before preparing a fresh target, test the mandatory installer sandbox from the live session. On Kubuntu install `bubblewrap` and `util-linux`. Run the following after creating the locked `ism` service account.
+
+```sh
+(cd / && sudo -u ism -g ism -- env -i /usr/bin/bwrap --unshare-all --new-session --die-with-parent --cap-drop ALL --ro-bind / / -- /usr/bin/true) && echo OK
+```
+
+If the check fails, inspect the host error and kernel audit log before retrying. Target isolation settings do not control this check.
+
 The host needs Bubblewrap, Crystal with execution context support and Libarchive with Zstandard (libarchive.so.13). The WorkspaceInventory implementation supplies the library on the target. The installation runtime keeps an independent Ed25519 identity under `/var/lib/ism-integrity/checkpoints`. Protect it against loss. Signing checks the recorded state between phases. Use process and filesystem isolation to restrict running tools.
 
 In the GENERAL section of the relevant settings file, `compilationCheckpoints` defaults to true and `retainFailedWorkspaces` defaults to false. Enable retention only for debugging. Treat retained .failed directories as untrusted, inspect them as data and remove them when done. They can occupy the entire build size. ISM never resumes a failed directory. Unexpected or altered attempts require inspection.

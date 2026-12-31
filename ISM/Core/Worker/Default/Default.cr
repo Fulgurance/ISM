@@ -67,6 +67,11 @@ module ISM::Core::Worker::Default
     NoRange = "Process isolation requires at least four exclusive subordinate IDs for ism in both /etc/subuid and /etc/subgid."
     MissingLimits = "Build resource restrictions require prlimit on the host."
     Compiler = TaskWorkspace::Default::Compiler
-    Missing = "Installation workers require bubblewrap and unprivileged user namespaces on the host."
+    MissingLauncher = "Install bubblewrap on the host. ISM requires #{Launcher}."
+    UnusableLauncher = "The host must provide an executable #{Launcher}. Check its permissions and mount options."
+    MissingPrivilegesUtility = "Install setpriv from util-linux on the host to run installation workers."
+    ProbeFailure = "Host worker isolation failed for the ism account. Check Bubblewrap and host user namespace policy. %s"
+    ProbeDetailLimit = 512
+    ProbeStatus = "Bubblewrap status %s"
     Kinds = {:work, :source, :build, :staged, :symbolicLink, :symbolicLinkByOverwrite, :hardLink}
 end

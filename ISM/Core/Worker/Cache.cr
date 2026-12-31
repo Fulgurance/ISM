@@ -170,7 +170,7 @@ class ISM::Core::Worker
         environment["CRYSTAL_CACHE_DIR"] = workspace.compilerCache
         environment["CRYSTAL_WORKERS"] = "1"
         flags = ["build", workspace.source] + Default::CompilerFlags + ["-o", workspace.output]
-        utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new(Default::Missing)
+        utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new(Default::MissingPrivilegesUtility)
         arguments = ["--reuid=#{owner}", "--regid=#{group}", "--clear-groups", "--no-new-privs", "--", Default::Compiler] + flags
 
         Security.runAsSuperUser(propagate: true) do

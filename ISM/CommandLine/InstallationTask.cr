@@ -184,10 +184,7 @@ module ISM
                 Software::Accounts.new(name: Default::Name, user: true, root: "/").verifyService
             end
 
-            unless Core::Worker.available?
-                raise IO::Error.new(Core::Worker::Default::Missing)
-            end
-
+            Core::Worker.verifyLauncher
             Core::FileWorker.verify
             resolveBuildControls(plan: plan)
 

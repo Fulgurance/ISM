@@ -8,10 +8,28 @@ class ISM::Core::Worker
 
     @permissions : Hash(String, Array(String))
 
-    def self.available?
-        File::Info.executable?(Default::Launcher) && Process.run(command: Default::Launcher, args: Default::Probe, clear_env: true).success?
-    rescue failure : File::Error
-        false
+    def self.verifyLauncher
+        unless File.exists?(Default::Launcher)
+            raise IO::Error.new(Default::MissingLauncher)
+        end
+
+        unless File.file?(Default::Launcher) && File::Info.executable?(Default::Launcher)
+            raise IO::Error.new(Default::UnusableLauncher)
+        end
+
+        diagnostics = IO::Memory.new
+        status = Process.run(command: Default::Launcher, args: Default::Probe, clear_env: true,
+                             chdir: "/", error: diagnostics)
+
+        unless status.success?
+            detail = diagnostics.to_s.scrub.gsub(/[^ -~]/, " ").strip[0, Default::ProbeDetailLimit]
+
+            if detail.empty?
+                detail = Default::ProbeStatus % status.to_s
+            end
+
+            raise IO::Error.new(Default::ProbeFailure % detail)
+        end
     rescue failure
         ISM::Error.propagate(failure)
     end

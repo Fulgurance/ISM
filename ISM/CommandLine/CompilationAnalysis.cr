@@ -302,7 +302,7 @@ class ISM::CommandLine
         required = Core::Security::Policy::Default::Required
         individual = testing ? required : AnalysisOff
 
-        if item.declarative? || !Core::Worker.available? || !Core::CallFilter.available? ||
+        if item.declarative? || !Core::CallFilter.available? ||
            !File::Info.executable?(Tools::Limiter) || !Core::TaskWorkspace.cleanupUtility?
             raise IO::Error.new(Analysis::Unsupported)
         end
@@ -311,6 +311,7 @@ class ISM::CommandLine
             Software::Accounts.new(name: Default::Name, user: true, root: "/").verifyService
         end
 
+        Core::Worker.verifyLauncher
         Core::Worker.identities
         setBuildControls(filesystem: required, processes: required, limits: required, filtering: required,
                          individual: individual, restrictions: individual, measurement: required,

@@ -51,7 +51,7 @@ class ISM::Core::Worker
             if dedicated
                 uid, gid = Worker.identities
                 slot = Default::Phases.index!(phase)
-                utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new(Default::Missing)
+                utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new(Default::MissingPrivilegesUtility)
                 arguments = ["--reuid=#{uid + slot}", "--regid=#{gid + slot}", "--clear-groups", "--no-new-privs",
                              "--", executable, "--uid", Security::Default::Id.to_s, "--gid", Security::Default::Id.to_s] + arguments
                 executable = utility
