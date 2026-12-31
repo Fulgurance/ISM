@@ -57,6 +57,27 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
+    # The downloader inherits operation locks before the installation runtime starts.
+    private def withSourceSupervision(&)
+        if @supervisingInstallation
+            return yield
+        end
+
+        superviseInstallation(enabled: true)
+
+        begin
+            yield
+        ensure
+            begin
+                Core::InstallationChildren.stop
+            ensure
+                superviseInstallation(enabled: false)
+            end
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def prepareSources
         if @sourcesReady || @sourceQueue.empty?
             return
@@ -70,8 +91,10 @@ class ISM::CommandLine
             diagnostics = IO::Memory.new
 
             Core::Security.runAsSuperUser(propagate: true) do
-                status = ISM::Log.run(command: SourceDefaults::Python, args: SourceDefaults::Interpreter,
-                    input: IO::Memory.new(request.to_json), output: output, error: diagnostics, clear_env: true, chdir: "/")
+                status = withSourceSupervision do
+                    ISM::Log.run(command: SourceDefaults::Python, args: SourceDefaults::Interpreter,
+                        input: IO::Memory.new(request.to_json), output: output, error: diagnostics, clear_env: true, chdir: "/")
+                end
 
                 unless status.success?
                     raise IO::Error.new("#{SourceDefaults::Failed} — #{Core::Display.safe(text: diagnostics.to_s.strip)}")
