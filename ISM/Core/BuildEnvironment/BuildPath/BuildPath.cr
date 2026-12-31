@@ -143,7 +143,7 @@ module ISM
                 end
 
                 private def verifyDestination(file : String, info : File::Info)
-                    if Software::ProvidedEnvironmentVariable::Default::Executables.includes?(@entry.name)
+                    if @entry.name == Software::BuildRequirements::Default::Program || Software::ProvidedEnvironmentVariable::Default::Executables.includes?(@entry.name)
                         unless info.file?
                             reject(Default::NotExecutable)
                         end

@@ -496,6 +496,16 @@ module ISM
                     end
                 end
 
+                unless installedRecord || passEnabled
+                    BuildRequirements.linkers(software: self).values.uniq.each do |driver|
+                        provider = BuildRequirements.provider(driver: driver)
+
+                        if provider != fullName && !result.any? { |edge| edge.fullName == provider }
+                            result << Parser.parseDependencyDescriptor(descriptor: provider)
+                        end
+                    end
+                end
+
                 result.reject { |entry| dependencyIsUnique(entry.fullName) && !uniqueDependencyIsEnabled(entry.fullName) }
             rescue failure
                 ISM::Error.propagate(failure)

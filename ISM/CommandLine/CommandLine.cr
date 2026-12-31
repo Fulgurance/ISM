@@ -2455,6 +2455,10 @@ module ISM
                 end
 
                 Core::InstallationOutput.signalTaskNotification(event: outputEvent)
+
+                unless process.success?
+                    @buildOwner.try(&.warnLinker)
+                end
             end
 
             return process

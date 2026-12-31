@@ -2,6 +2,15 @@ module ISM
     module Core
         class BuildEnvironment
 
+            def self.verifyLinker(provider : Software::Information, path : String)
+                entry = Entry.new(scope: String.new, provider: provider.fullVersionName, name: Software::BuildRequirements::Default::Program,
+                                  operation: Software::ProvidedEnvironmentVariable::Default::Set, path: path)
+
+                BuildPath.new(entry: entry, provider: provider, root: Ism.hostSettings.targetPath, chroot: Ism.targetSystemInformation.handleChroot).verify
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             getter entries = Array(Entry).new
 
             def add(consumer : Software::Information, provider : Software::Information, scope : String)

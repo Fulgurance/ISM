@@ -369,6 +369,22 @@ module ISM
         end
 
         def linkerFlags
+            settings = Hash(String, String).new
+
+            if driver = @phaseLinker
+                unless @information.passEnabled
+                    BuildRequirements.applyLinker(settings: settings, flags: baseLinkerFlags, driver: driver)
+
+                    return settings[Default::Linker]
+                end
+            end
+
+            baseLinkerFlags
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def baseLinkerFlags
             if variableExists?(name: Default::Linker)
                 return get(variable: Default::Linker)
             end
@@ -475,6 +491,14 @@ module ISM
             @information.providedEnvironment.each do |variable|
                 if variable.scope == ProvidedEnvironmentVariable::Default::Local
                     settings[variable.name] = variable.expand(@information).sub(ProvidedEnvironmentVariable::Default::SourceToken, sourcePath)
+                end
+            end
+
+            if driver = @phaseLinker
+                unless @information.passEnabled
+                    flags = settings[Default::Linker]? || baseLinkerFlags
+
+                    BuildRequirements.applyLinker(settings: settings, flags: flags, driver: driver)
                 end
             end
 

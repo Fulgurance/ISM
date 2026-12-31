@@ -69,7 +69,7 @@ module ISM
                 state.inputs[Default::Sources] = Digest::SHA512.hexdigest({digest(info.filePath), digest(info.publicKeyFilePath), info.sourcesLink, target.sourceDigests.to_a.sort}.inspect)
                 variables = Default::Variables.map { |name| ENV[name]? }
 
-                settings = {api, info.compilationGrants, Ism.buildSettings.systemCallFiltering, Ism.measurementBackend, File.realpath(Ism.hostSettings.targetPath), Ism.hostSettings.toData, Ism.targetSystemInformation.toData,
+                settings = {api, BuildRequirements.linkerIdentity(software: info), info.compilationGrants, Ism.buildSettings.systemCallFiltering, Ism.measurementBackend, File.realpath(Ism.hostSettings.targetPath), Ism.hostSettings.toData, Ism.targetSystemInformation.toData,
                             variables, Ism.buildDigest(info, info.providerFingerprint), info.providerSelections.to_a.sort}
                 targetSettings = File.join(Ism.hostSettings.targetPath, CommandLine::Settings::Default::SettingsFilePath)
                 configuration = File.file?(targetSettings) ? digest(targetSettings) : ""

@@ -8,7 +8,32 @@ module ISM::Software::BuildRequirements::Default
     Option = "option"
     Passes = "passes"
     Phases = "phases"
-    Limits = [Memory, Minimum, Maximum, Mode]
+    Linkers = "allowedLinkers"
+    Limits = [Memory, Minimum, Maximum, Mode, Linkers]
+    Component = "Linker"
+    Key = "Component:Linker"
+    Providers = "COMPONENTS"
+    Driver = "linker"
+    Reference = "Bfd"
+    Drivers = {"Bfd" => "ld.bfd", "Lld" => "ld.lld", "Mold" => "ld.mold", "Wild" => "ld.wild"}
+    Bin = "/usr/bin"
+    Directory = "/usr/lib/ism/linkers/%s/"
+    Search = "-B" + Directory
+    Alias = "ld"
+    InvalidDirectory = "Unexpected contents in linker directory %s"
+    IncorrectProvider = "Installed linker does not match the planned provider %s"
+    ReferenceFlag = "-fuse-ld=bfd"
+    Program = "LD"
+    Flags = "LDFLAGS"
+    Conflict = "No compatible linker for %s during %s"
+    InvalidProvider = "Missing or ambiguous Linker provider for %s"
+    Missing = "Missing installation record for linker %s"
+    Override = /(?:^|\s)(?:-fuse-ld=|--ld-path=|-B\/usr\/lib\/ism\/linkers\/)/
+    OverrideError = "A linker override conflicts with the resolved build plan"
+    Warning = "Selected linker %s may have affected this failure. Recommended linker %s"
+    WarningEvent = "linker-warning:"
+    PlanLabel = "Linker"
+
     Modes = %w(Automatic Physical Logical)
     Separator = ", "
     Token = /\A[^,\s]+\z/

@@ -12,7 +12,7 @@ module ISM
         current = ""
 
         @resources[section]?.try &.each do |line|
-          match = /^    (name|version|localVersion): ([\w.-]+)$/.match(line) || raise ArgumentError.new("Invalid #{section} for #{fullName}")
+          match = /^    (name|version|localVersion|linker): ([\w.-]+)$/.match(line) || raise ArgumentError.new("Invalid #{section} for #{fullName}")
           key, value = match[1], match[2]
 
           if key == "name"
@@ -27,7 +27,11 @@ module ISM
             if current.empty? || values[current].has_key?(key)
               raise ArgumentError.new("Invalid #{key} for #{current}")
             end
-            if key == "localVersion"
+            if key == BuildRequirements::Default::Driver
+              unless section == BuildRequirements::Default::Providers && current == BuildRequirements::Default::Component && BuildRequirements::Default::Drivers.has_key?(value)
+                raise ArgumentError.new(BuildRequirements::Default::InvalidProvider % fullName)
+              end
+            elsif key == "localVersion"
               unless section == "COMPONENTS" && value.matches?(/\A-[\w.-]+\z/)
                 raise ArgumentError.new("Invalid kernel suffix")
               end
@@ -56,7 +60,12 @@ module ISM
           end
         end
         Stripping.new(@resources["STRIPPING"]?)
-        declarations("COMPONENTS")
+        provider = declarations(section: BuildRequirements::Default::Providers)[BuildRequirements::Default::Component]?
+
+        if provider && !provider.has_key?(BuildRequirements::Default::Driver)
+          raise ArgumentError.new(BuildRequirements::Default::InvalidProvider % fullName)
+        end
+
         declarations("PROVIDES")
         declarations(section: Storage::Default::Section).each do |name, fields|
           valid = name.starts_with?(Storage::Default::FS) && Storage::Default::FileSystems.has_key?(name.lchop(Storage::Default::FS))

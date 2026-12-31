@@ -367,6 +367,17 @@ module ISM
                     startInstallerCommandOutput
                 when Default::InstallerCommandEndEvent
                     finishInstallerCommandOutput(success: true)
+                when .starts_with?(Software::BuildRequirements::Default::WarningEvent)
+                    pair = event.lchop(Software::BuildRequirements::Default::WarningEvent).split(Software::BuildRequirements::Default::Separator)
+
+                    if pair.size == 2 && pair.all? { |driver| Software::BuildRequirements::Default::Drivers.has_key?(driver) }
+                        warning = Software::BuildRequirements::Default::Warning % {pair.first, pair.last}
+
+                        pauseStageView
+                        STDERR.puts(warning.colorize(Colour::Default::Amber))
+
+                        @showingNotification = false
+                    end
                 when Default::InstallerCommandFailureEvent
                     finishInstallerCommandOutput(success: false)
                 when "notification"

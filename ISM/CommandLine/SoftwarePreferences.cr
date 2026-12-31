@@ -135,7 +135,7 @@ module ISM
 
             current = getAvailableSoftware(installed.fullName).versions.find { |item| item.version == installed.version }
 
-            if current && (current.resources != installed.resources || current.providedEnvironment != installed.providedEnvironment)
+            if current && (Software::BuildRequirements.changedResources(current: current, installed: installed) || current.providedEnvironment != installed.providedEnvironment)
                 return true
             end
 

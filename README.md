@@ -30,6 +30,19 @@ Each process checks the worker against the SHA-512 digest compiled into ISM befo
 
 ## Benchmarks
 
+**Linking a GCC library.** We linked 114 GCC 15.2.0 libquadmath objects into a shared library on x86-64 with immediate binding and RELRO. Each driver had one warm-up and 20 timed runs in rotating order. Figures cover the compiler driver and link, excluding compilation and installation.
+
+| Linker | Median elapsed | Median peak RSS (KiB) | Output (bytes) |
+| --- | ---: | ---: | ---: |
+| GNU BFD | 52.70 ms | 21,078 | 894,168 |
+| LLD | 31.30 ms | 74,814 | 894,368 |
+| Mold 3.1.0 | 47.49 ms | 6,932 | 899,152 |
+| Wild 0.11.0 | 13.02 ms | 5,254 | 901,792 |
+
+All four outputs exposed the same 94 function names and showed RELRO, immediate binding and a non-executable stack. LLD used 21.1.5 sources with LLVM 21.1.8. Wild won this workload. In a separate Linux 6.17.7 partial link test, Wild and LLD 22 rejected `--no-warn-rwx-segments`. BFD remains the compatibility reference. These checks do not establish compatibility for every port.
+
+**Checking the linker plan.** Four separate Plasma Desktop resolutions across 1,574 releases produced 481 steps with Binutils and 482 each with Lld, Mold or Wild. Each alternative added its provider. This checks ordering only. The following timing comparison used the earlier catalogue.
+
 **Planning a Plasma Desktop installation.** Starting with an empty target, ISM resolved Plasma Desktop 6.5.3 from 825 software names and 1,571 releases. All three paths produced the same 481 steps in the same order. Times are medians of five runs after warm-up with the filesystem cache intact. The release build of the test harness used an Intel Core i9-10980HK with 31 GiB of RAM.
 
 | Catalogue operation | Load | Load through dependency resolution | Peak process memory |
@@ -157,6 +170,23 @@ A port explains how to build a release. ISM combines those instructions with the
 For example, making English/UK the default changes the desired language. After you resolve the plan, the Language component owns `/etc/locale.conf`. Bash reads that file when a login session starts. An installer that compiles a package still receives the build locale requested by the component.
 
 ## Components
+
+### Linker
+
+The linker combines compiled objects into programs and libraries. Use Binutils for GNU BFD, the reference choice. To try Mold on future native builds, inspect the pending plan before applying it.
+
+```sh
+ism component Linker show
+ism component Linker setDefault Mold
+ism plan show
+ism plan resolve
+```
+
+Choose Binutils, Lld, Mold or Wild. ISM plans installation of a missing selection and keeps required build tools ahead of their consumers. A package can require another linker. Changing the preference alone leaves installed binaries in place. If a command fails under a different linker, the warning suggests a comparison and does not establish the cause. To restore the reference, run `ism component Linker setDefault Binutils` and review the plan again.
+
+ISM intersects all matching lists for the phase, pass and option. An empty intersection stops planning. A pass must permit Bfd and retains its cross toolchain. Without a matching list, the recipe keeps its existing settings. For native builds ISM uses the preferred driver when permitted, otherwise the first permitted driver in Bfd, Lld, Mold, Wild order. Check the actual link command when maintaining a port. Build systems can ignore `LD` or `LDFLAGS`.
+
+### Component choices
 
 Run `ism component setupall` or `ism component -sa` to fill unset components. ISM preserves existing choices and explicit disablement. Unavailable selections are marked in place. ISM remembers the original missing choices for this target. Opening the relevant port or successfully running `ism port synchronize` retries them automatically. Only newly enabled choices appear after the port summary. Manual choices take precedence, and disabling a pending choice cancels its retry. Without a previous setup request, port operations leave components alone. Review pending changes with `ism plan show` before running `ism plan resolve`.
 

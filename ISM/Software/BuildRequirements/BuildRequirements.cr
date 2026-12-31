@@ -56,6 +56,12 @@ module ISM::Software::BuildRequirements
                 unless CommandLine::Settings::Default::JobNumber.matches?(value)
                     raise invalid
                 end
+            when D::Linkers
+                drivers = list(value: value)
+
+                if drivers.empty? || !(drivers - D::Drivers.keys).empty?
+                    raise invalid
+                end
             when D::Mode
                 unless D::Modes.includes?(value)
                     raise invalid
@@ -92,8 +98,8 @@ module ISM::Software::BuildRequirements
         ISM::Error.propagate(failure)
     end
 
-    def self.active(software, phase : String)
-        parse(software: software).select do |item|
+    def self.active(software, phase : String, rules = parse(software: software))
+        rules.select do |item|
             (!item.has_key?(D::Option) || software.option(optionName: item[D::Option])) &&
                 (!item.has_key?(D::Passes) || list(value: item[D::Passes]).includes?(software.getEnabledPass)) &&
                 (!item.has_key?(D::Phases) || list(value: item[D::Phases]).includes?(phase))

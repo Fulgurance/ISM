@@ -104,6 +104,18 @@ module ISM::Core::Notification
         next
       end
 
+      choices = Software::BuildRequirements.linkers(software: item)
+
+      choices.group_by { |_, driver| driver }.each do |driver, entries|
+        label = Software::BuildRequirements::Default::PlanLabel
+
+        if choices.values.uniq.size > 1 || choices.size != Software::LocalTools::Default::Phases.size
+          label += " (#{entries.map(&.[0]).join(Software::BuildRequirements::Default::Separator)})"
+        end
+
+        puts Default::OptionIndent + label.colorize(Ink::Purple).to_s + "  " + driver.colorize(Ink::Green).to_s
+      end
+
       counts = Software::LocalTools::Default::Phases.map do |phase|
         rules = Software::BuildRequirements.active(software: item, phase: phase)
         count, reason, warning = Parallelism.calculate(settings: settings, rules: rules, capacity: capacity)

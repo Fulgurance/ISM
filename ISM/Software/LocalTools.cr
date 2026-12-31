@@ -7,6 +7,21 @@ module ISM
         @triplets = Hash(String, String).new
 
         @phaseJobs : String?
+        @phaseLinker : String?
+
+        def warnLinker
+            if driver = @phaseLinker
+                reference = BuildRequirements.linkers(software: @information, recommended: true)[@toolPhase]
+
+                if driver != reference
+                    event = BuildRequirements::Default::WarningEvent + driver + BuildRequirements::Default::Separator + reference
+
+                    Core::InstallationOutput.signalTaskNotification(event: event)
+                end
+            end
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
 
         def buildJobs
             @phaseJobs || Core::Parallelism.resolve(settings: Ism.jobSettings)
@@ -15,6 +30,8 @@ module ISM
         end
 
         def withToolPhase(*, phase : String, &)
+            previousLinker = @phaseLinker
+            @phaseLinker = nil
             previousJobs = @phaseJobs
             previous = @toolPhase
             @toolPhase = phase
@@ -32,6 +49,14 @@ module ISM
                     verifyHandoff
 
                     rules = BuildRequirements.active(software: @information, phase: phase)
+                    @phaseLinker = BuildRequirements.linkers(software: @information)[phase]?
+
+                    if driver = @phaseLinker
+                        if driver != BuildRequirements::Default::Reference
+                            BuildRequirements.verify(driver: driver)
+                        end
+                    end
+
                     @phaseJobs = Core::Parallelism.resolve(settings: Ism.jobSettings, rules: rules)
 
                     generated.each do |entry|
@@ -70,6 +95,7 @@ module ISM
 
                 ISM::Error.propagate(failure)
             ensure
+                @phaseLinker = previousLinker
                 @phaseJobs = previousJobs
                 @toolPhase = previous
             end

@@ -240,6 +240,8 @@ module ISM
             available
           elsif File.file?(file)
             File.read_lines(file).reject(&.blank?)
+          elsif key == Software::BuildRequirements::Default::Key
+            @definitions[key][Default::InitialField].dup
           elsif @definitions[key]["SELECTION"]? == ["automatic"]
             available = candidates(key).reject { |s| Ism.blocked?(s) }.map(&.fullName).uniq
 
