@@ -31,7 +31,7 @@ module ISM
                 def heading(label : String, detail = "", count = "")
                     line = "  " + label.colorize(Paint::Lavender).to_s
 
-                    { {detail, :light_cyan}, {count, Paint::Amber} }.each do |value, colour|
+                    { {detail, Paint::Purple}, {count, Paint::Amber} }.each do |value, colour|
                         if value.empty?
                             next
                         end

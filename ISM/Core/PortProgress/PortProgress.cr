@@ -105,7 +105,7 @@ module ISM
                 }
                 now = Time.instant
                 add.call(Core::KernelCalculationOutput::Default::ElapsedLabel, duration((now - @started).total_seconds.to_i64), Core::Colour::Default::Amber)
-                add.call(Core::KernelCalculationOutput::Default::PhaseLabel, @phase, Core::Colour::Default::Blue)
+                add.call(Core::KernelCalculationOutput::Default::PhaseLabel, @phase, Core::Colour::Default::Lavender)
                 add.call(Default::LocalLabel, @local.to_s, Core::Colour::Default::Purple)
                 add.call(Default::RemoteLabel, (@total - @local).to_s, Core::Colour::Default::Purple)
                 remaining = @total - @processed

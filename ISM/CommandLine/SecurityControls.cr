@@ -40,6 +40,10 @@ class ISM::CommandLine
     end
 
     private def policyRow(label, value, colour = PaintPolicy::White)
+        if label.in?(Labels::Preferred, Labels::Alternatives, Labels::MethodsTitle)
+            colour = PaintPolicy::Implementation
+        end
+
         Core::Interface.field(label: label, value: value, colour: colour, span: Labels::Width)
     rescue failure
         ISM::Error.propagate(failure)
@@ -65,6 +69,7 @@ class ISM::CommandLine
         puts
         if methods = Labels::Methods[Labels::Names[index]]?
             policyRow(label: Labels::MethodsTitle, value: methods.join(", "))
+            puts
         end
 
         Core::Interface.paragraph(text: Labels::Descriptions[index])
@@ -135,7 +140,9 @@ class ISM::CommandLine
                      else PaintPolicy::Amber
                      end
 
-            puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{state.ljust(16)}#{effective.colorize(colour)}"
+            stateColour = Core::Colour.value(label: "", text: state)
+
+            puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{state.ljust(16).colorize(stateColour)}#{effective.colorize(colour)}"
         end
     rescue failure
         ISM::Error.propagate(failure)
@@ -197,7 +204,10 @@ class ISM::CommandLine
         changed.each do |i|
             colour = values[i] == Labels::Off ? PaintPolicy::SoftRed : PaintPolicy::Amber
 
-            puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{previous[i].ljust(13)}→  #{values[i].colorize(colour)}"
+            current = Core::Colour.value(label: "", text: previous[i])
+            requested = Core::Colour.value(label: "", text: values[i], fallback: colour)
+
+            puts "    #{Labels::Labels[i].ljust(Labels::Width)}#{previous[i].ljust(13).colorize(current)}→  #{values[i].colorize(requested)}"
         end
 
         if after.filesystemIsolation != Labels::Off && after.dependencyIntegrity == Labels::Off && (changed.includes?(3) || changed.includes?(6))
@@ -213,7 +223,8 @@ class ISM::CommandLine
         end
 
         unless host
-            puts Labels::Future
+            puts
+            puts Core::Interface.emphasis(text: Labels::Future)
             policyRow(label: Labels::HostChecks, value: @hostSettings.vulnerabilityChecks)
             policyRow(label: Labels::HostIntegrity, value: @hostSettings.dependencyIntegrity)
         end

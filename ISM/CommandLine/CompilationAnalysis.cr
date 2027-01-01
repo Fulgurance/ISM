@@ -527,7 +527,7 @@ class ISM::CommandLine
                     puts "    Violation       #{label} (unexpected privilege or owner)"
                 elsif !attributes.empty? || rule.capabilities.presence || !rule.acl.permissions.empty? ||
                       relative.starts_with?("/etc/") || mode & 0o002 != 0 || permissions & 0o6000 != 0 || mode != permissions
-                    puts "    Review          #{label}  #{mode.to_s(8)} -> #{rule.user}:#{rule.group} #{rule.mode}"
+                    puts "    Review          #{label}  #{mode.to_s(8)} -> #{Core::Interface.ownership(text: "#{rule.user}:#{rule.group}")} #{rule.mode}"
 
                     unless attributes.empty?
                         puts "                    #{Core::Display.safe(text: attributes.join(", "))}"

@@ -10,7 +10,7 @@ module ISM::Core::Notification
     StatusGroups   = {"Install" => {:new, :additionalVersion}, "Build passes" => {:buildingPhase}, "Rebuild" => {:rebuild, :codependency, :optionUpdate}, "Update" => {:update}, "Downgrade" => {:downgrade}}
     BuildMarker    = "●"
     SimpleMarker   = "*"
-    RebuildColour  = ISM::Core::Colour.selectColour(Colorize::ColorRGB.new(66, 210, 197), 80_u8, :cyan)
+    RebuildColour  = ISM::Core::Colour::Default::Lavender
     OptionIndent   = "      "
     OptionOpen     = "{ "
     OptionClose    = " }"

@@ -80,10 +80,10 @@ module ISM
             end
 
             Core::Display.heading(text: Core::Interface::Default::Excluded)
-            Core::Display.field(label: Core::Interface::Default::Software, value: name, colour: Core::Colour::Default::Green)
+            Core::Interface.field(label: Core::Interface::Default::Software, value: Core::Interface.softwareLabel(software: software))
 
             if scopes.empty?
-                puts Default::DependencyExclusion::Empty % name
+                Core::Interface.emptyMessage(text: Default::DependencyExclusion::Empty, indent: 6)
                 return
             end
             scopes.sort_by(&.version).each do |scope|

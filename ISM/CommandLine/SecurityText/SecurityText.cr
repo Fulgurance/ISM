@@ -6,7 +6,7 @@ module ISM
             Threshold = "     Minimum severity   "
             Advisory = "Advisory"
             Severity = "Severity"
-            ScoreLabel = "     CVS Score   "
+            ScoreLabel = "     CVSS   "
             Date = "Published"
             Issue = "Issue"
             Fix = "Fixed in"
@@ -34,7 +34,7 @@ module ISM
             Patches = "    Required patches: %s"
             Source = "    Reference: %s"
             Fixed = "    Corrected releases: %s"
-            Score = "    CVS Score: %s"
+            Score = "    CVSS: %s"
 
             AmbiguousAddition = "Multiple sources match %s. Specify the port and version."
             AdditionRefused = "The security policy blocked the additional source %s."

@@ -75,7 +75,7 @@ module ISM
                                     found = true
                                     View.heading(text: variable.scope.capitalize)
                                     View.field(label: variable.name, value: variable.expand(software: provider), colour: Paint::Green)
-                                    View.field(label: Environment::Default::Provider, value: provider.fullVersionName, colour: Paint::Lavender)
+                                    Core::Interface.field(label: Environment::Default::Provider, value: Core::Interface.softwareLabel(software: provider))
                                 end
                             end
                         end
@@ -122,8 +122,8 @@ module ISM
                     View.heading(text: Environment::Default::Change)
                     View.field(label: Environment::Default::Variable, value: name, colour: Paint::Lavender)
                     View.field(label: Environment::Default::Scope, value: scope, colour: Paint::Lavender)
-                    View.field(label: Environment::Default::Previous, value: previous || Registry::Default::Empty, colour: Paint::Amber)
-                    View.field(label: Environment::Default::New, value: following || Registry::Default::Empty, colour: Paint::Green)
+                    View.field(label: Environment::Default::Previous, value: previous || Registry::Default::Empty, colour: build ? Paint::Flags : Paint::Amber)
+                    View.field(label: Environment::Default::New, value: following || Registry::Default::Empty, colour: build ? Paint::Flags : Paint::Green)
                     View.field(label: Environment::Default::Origin, value: value ? Environment::Default::User : Environment::Default::Automatic, colour: Paint::Amber)
                     puts
                     Core::Notification.printQuestion(question: Environment::Default::Question, highlight: true)

@@ -51,7 +51,7 @@ module ISM
                     mode = Default::ModeText % info.permissions.value
 
                     if parent
-                        Display.field(label: Default::Ownership, value: owner, colour: Paint::Green)
+                        Core::Interface.field(label: Default::Ownership, value: Core::Interface.ownership(text: owner))
                         Display.field(label: Default::Permissions, value: mode, colour: Paint::SoftRed)
                         puts
                         puts Default::ParentNotice
@@ -59,13 +59,13 @@ module ISM
                     end
 
                     puts Default::Comparison
-                    puts "    #{Default::Ownership.ljust(16)}#{owner.ljust(24).colorize(Paint::Green)}#{Default::RootOwner.colorize(Paint::Green)}"
+                    puts "    #{Default::Ownership.ljust(16)}#{Core::Interface.pad(text: Core::Interface.ownership(text: owner), width: 24)}#{Core::Interface.ownership(text: Default::RootOwner)}"
                     puts "    #{Default::Permissions.ljust(16)}#{mode.ljust(24).colorize(Paint::SoftRed)}#{(Default::ModeText % Default::Mode).colorize(Paint::SoftRed)}"
                     puts
                     puts Default::RepairNotice % path.colorize(Paint::Purple)
                     ask(text: Default::RepairDirectory, warning: true)
                 else
-                    Display.field(label: Default::Ownership, value: Default::RootOwner, colour: Paint::Green)
+                    Core::Interface.field(label: Default::Ownership, value: Core::Interface.ownership(text: Default::RootOwner))
                     Display.field(label: Default::Permissions, value: Default::ModeText % Default::Mode, colour: Paint::SoftRed)
                     puts
                     puts Default::CreateNotice

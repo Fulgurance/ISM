@@ -45,6 +45,10 @@ module ISM
                     SystemVariant = "Variant"
                     SystemVariantId = "Variant ID"
 
+                    Paths = "Host paths"
+                    Columns = ["Settings", "Host", "Target"]
+                    Groups = {SecurityPolicy, BuildKernelOptionsAsModule, BuildJobs, Architecture, SystemName, SystemHomeUrl, SystemBuildId}
+
                     ShortText = "-s"
                     LongText = "show"
                     Description = "Display current settings for the host and target."

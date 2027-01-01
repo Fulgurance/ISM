@@ -22,7 +22,6 @@ module ISM
                     None = "None"
                     Indent = "  "
                     TargetsIndent = "      "
-                    Pattern = /[?*]+(?:\.[^\/\s*?]+)?/
                     CommonMode = "0755"
                     DirectoryWidth = 21
                     FileWidth = 29

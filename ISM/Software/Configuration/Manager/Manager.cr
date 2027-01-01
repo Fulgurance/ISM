@@ -126,7 +126,7 @@ class ISM::Software::Configuration
 
         private def fileHeading(label, file)
             puts
-            puts "  #{printable(label).colorize(Paint::Green)}    #{printable(file.path).colorize(Paint::Lavender)}"
+            puts "  #{printable(label).colorize(Paint::Green)}    #{printable(file.path).colorize(Paint::Purple)}"
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -208,14 +208,18 @@ class ISM::Software::Configuration
                 puts
 
                 if ISM::Core::Interface.size(text: heading + "   " + path) + 4 <= ISM::Core::Interface.width
-                    puts "    #{heading.colorize(Paint::White)}   #{path.colorize(Paint::Lavender)}"
+                    puts "    #{heading.colorize(Paint::White)}   #{path.colorize(Paint::Purple)}"
                 else
                     configurationLine(text: heading, colour: Paint::White)
-                    configurationLine(text: path, colour: Paint::Lavender)
+                    configurationLine(text: path, colour: Paint::Purple)
                 end
 
                 if file.grammar.scoped?
-                    puts "    #{Text::Global.colorize(Paint::Amber)}"
+                    boundary = file.grammar.scopes.size == 1 ? file.grammar.scopes.first : nil
+                    note = boundary ? Text::Boundary % boundary.capitalize : Text::Global
+
+                    puts
+                    ISM::Core::Interface.field(label: ISM::Core::Interface::Default::Scope, value: note, prose: true)
                 end
 
                 change = begin
@@ -271,8 +275,9 @@ class ISM::Software::Configuration
                             original = entry.defaultValue.try { |v| visible(entry: entry, value: v) } || Text::Undeclared
 
                             puts
-                            configurationLine(text: printable(value: entry.keyword), colour: Paint::White)
-                            configurationLine(text: printable(value: entry.description), colour: Paint::White)
+                            configurationLine(text: printable(value: entry.keyword), colour: Paint::Lavender)
+                            puts
+                            ISM::Core::Interface.paragraph(text: printable(value: entry.description), indent: 6)
                             puts
                             detail(label: "Current", value: current, colour: colour)
                             detail(label: "Default", value: original, colour: Paint::White)
@@ -293,7 +298,7 @@ class ISM::Software::Configuration
 
                             if last && !last.automatic && !entry.secret? && doc
                                 if last.current == doc.occurrences(entry).map(&.value).inspect
-                                    detail(label: Text::Origin, value: last.requester, colour: Paint::Lavender)
+                                    detail(label: Text::Origin, value: last.requester, colour: Paint::Purple)
                                     detail(label: Text::Status, value: Text::Modified, colour: Paint::Amber)
                                 else
                                     detail(label: Text::Status, value: Text::External, colour: Paint::Amber)
@@ -432,7 +437,7 @@ class ISM::Software::Configuration
 
             if matches.size > 1
                 puts "\n  #{Text::Matches}\n"
-                labels = matches.map { |f, e| "#{f.description}  #{printable(f.path).colorize(Paint::Lavender)}  #{e.section}" }
+                labels = matches.map { |f, e| "#{f.description}  #{printable(f.path).colorize(Paint::Purple)}  #{e.section}" }
 
                 index = choose(labels, Text::Select)
             end
@@ -440,7 +445,7 @@ class ISM::Software::Configuration
             file, entry = matches[index]
 
             if file.grammar.scoped? && (supplied || reset)
-                puts "  #{Text::Global}  #{file.path.colorize(Paint::Lavender)}"
+                puts "  #{Text::Global}  #{file.path.colorize(Paint::Purple)}"
             end
 
             change = @store.document(file)
@@ -491,7 +496,7 @@ class ISM::Software::Configuration
 
             message = value ? Text::Set % {label, nextValue.colorize(Paint::Amber)} : Text::Reset % label
 
-            summary = "#{printable(file.path).colorize(Paint::Lavender)}  #{printable(entry.section)}  #{label}:  #{previous.colorize(Paint::DarkGray)} -> #{nextValue.colorize(Paint::Green)}"
+            summary = "#{printable(file.path).colorize(Paint::Purple)}  #{printable(entry.section)}  #{label}:  #{previous.colorize(Paint::DarkGray)} -> #{nextValue.colorize(Paint::Green)}"
             {message, summary}
         rescue ismFailure
             ISM::Error.propagate(ismFailure)

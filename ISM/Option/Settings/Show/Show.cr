@@ -16,59 +16,86 @@ module ISM
 
                 alias View = ISM::Core::Display
                 alias Paint = ISM::Core::Colour::Default
+                alias UI = ISM::Core::Interface
 
                 def start
                     settings = Ism.hostSettings
                     target = settings.targetSettings
-                    View.heading(text: Core::Interface::Default::HostSettings)
-                    View.field(label: Default::TargetPath, value: settings.targetPath, colour: Paint::Green)
-                    View.field(label: Default::Tools, value: settings.toolsPath, colour: Paint::Green)
-                    View.field(label: Default::Sources, value: settings.sourcesPath, colour: Paint::Green)
-                    showSettings(settings: settings)
+                    host = values(settings: settings)
+                    remote = settings.targetPath != Default::SystemRoot
+                    other = remote ? values(settings: target) : host
+                    widths = remote ? View.widths(21, 26, 25) : View.widths(21, 53)
 
-                    unless settings.targetPath == Default::SystemRoot
-                        View.heading(text: Core::Interface::Default::TargetSettings)
-                        showSettings(settings: target)
+                    View.heading(text: Default::Paths)
+                    UI.field(label: Default::TargetPath, value: View.safe(text: settings.targetPath), colour: Paint::Purple, span: 21)
+                    UI.field(label: Default::Tools, value: View.safe(text: settings.toolsPath), colour: Paint::Purple, span: 21)
+                    UI.field(label: Default::Sources, value: View.safe(text: settings.sourcesPath), colour: Paint::Purple, span: 21)
+
+                    puts
+
+                    if remote
+                        View.row(widths: widths, values: Default::Columns, colours: {Paint::Green, Paint::White, Paint::White})
+                    else
+                        View.row(widths: widths, values: Default::Columns.first(2), colours: {Paint::Green, Paint::White})
+                    end
+
+                    host.each do |label, value|
+                        if Default::Groups.includes?(label)
+                            puts
+                        end
+
+                        colour = Core::Colour.value(label: label, text: value)
+
+                        if remote
+                            requested = other[label]
+                            targetColour = Core::Colour.value(label: label, text: requested)
+
+                            View.row(widths: widths, values: {label, value, requested}, colours: {Paint::White, colour, targetColour})
+                        else
+                            View.row(widths: widths, values: {label, value}, colours: {Paint::White, colour})
+                        end
                     end
 
                     puts
-                rescue ismFailure
-                    ISM::Error.propagate(ismFailure)
+                rescue failure
+                    ISM::Error.propagate(failure)
                 end
 
-                private def showSettings(*, settings : CommandLine::Settings)
-                    View.field(label: Default::SecurityPolicy, value: settings.securityPolicy, colour: Paint::Amber)
-                    View.field(label: Default::SecuritySeverity, value: settings.securitySeverity, colour: Paint::Amber)
-                    View.field(label: Default::DefaultMirror, value: settings.defaultMirror(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::BuildKernelOptionsAsModule, value: Core::Interface.settingText(value: settings.buildKernelOptionsAsModule(forTarget: false)), colour: Paint::Green)
-                    View.field(label: Default::AutoBuildKernel, value: Core::Interface.settingText(value: settings.autoBuildKernel(forTarget: false)), colour: Paint::Green)
-                    View.field(label: Default::AutoDeployServices, value: Core::Interface.settingText(value: settings.autoDeployServices(forTarget: false)), colour: Paint::Green)
-                    View.field(label: Default::BuildJobs, value: settings.buildJobs(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::MemoryPerJob, value: settings.memoryPerJob, colour: Paint::Green)
-                    View.field(label: Default::Parallelism, value: settings.parallelism, colour: Paint::Green)
-                    View.field(label: Default::BuildOptions, value: settings.buildOptions(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::Architecture, value: settings.architecture(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::Vendor, value: settings.vendor(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::OperatingSystem, value: settings.operatingSystem(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::Abi, value: settings.abi(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::Triplet, value: settings.triplet(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemName, value: settings.systemName(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemFullName, value: settings.systemFullName(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemId, value: settings.systemId(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemRelease, value: settings.systemRelease(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemCodeName, value: settings.systemCodeName(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemDescription, value: settings.systemDescription(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemVersion, value: settings.systemVersion(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemVersionId, value: settings.systemVersionId(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemAnsiColor, value: settings.systemAnsiColor(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemCpeName, value: settings.systemCpeName(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemHomeUrl, value: settings.systemHomeUrl(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemSupportUrl, value: settings.systemSupportUrl(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemBugReportUrl, value: settings.systemBugReportUrl(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemPrivacyPolicyUrl, value: settings.systemPrivacyPolicyUrl(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemBuildId, value: settings.systemBuildId(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemVariant, value: settings.systemVariant(forTarget: false), colour: Paint::Green)
-                    View.field(label: Default::SystemVariantId, value: settings.systemVariantId(forTarget: false), colour: Paint::Green)
+                private def values(*, settings : CommandLine::Settings)
+                    {
+                        Default::SecurityPolicy => UI.settingText(value: settings.securityPolicy),
+                        Default::SecuritySeverity => UI.settingText(value: settings.securitySeverity),
+                        Default::DefaultMirror => UI.settingText(value: settings.defaultMirror(forTarget: false)),
+                        Default::BuildKernelOptionsAsModule => UI.settingText(value: settings.buildKernelOptionsAsModule(forTarget: false)),
+                        Default::AutoBuildKernel => UI.settingText(value: settings.autoBuildKernel(forTarget: false)),
+                        Default::AutoDeployServices => UI.settingText(value: settings.autoDeployServices(forTarget: false)),
+                        Default::BuildJobs => UI.settingText(value: settings.buildJobs(forTarget: false)),
+                        Default::MemoryPerJob => UI.settingText(value: settings.memoryPerJob),
+                        Default::Parallelism => UI.settingText(value: settings.parallelism),
+                        Default::BuildOptions => UI.settingText(value: settings.buildOptions(forTarget: false)),
+                        Default::Architecture => UI.settingText(value: settings.architecture(forTarget: false)),
+                        Default::Vendor => UI.settingText(value: settings.vendor(forTarget: false)),
+                        Default::OperatingSystem => UI.settingText(value: settings.operatingSystem(forTarget: false)),
+                        Default::Abi => UI.settingText(value: settings.abi(forTarget: false)),
+                        Default::Triplet => UI.settingText(value: settings.triplet(forTarget: false)),
+                        Default::SystemName => UI.settingText(value: settings.systemName(forTarget: false)),
+                        Default::SystemFullName => UI.settingText(value: settings.systemFullName(forTarget: false)),
+                        Default::SystemId => UI.settingText(value: settings.systemId(forTarget: false)),
+                        Default::SystemRelease => UI.settingText(value: settings.systemRelease(forTarget: false)),
+                        Default::SystemCodeName => UI.settingText(value: settings.systemCodeName(forTarget: false)),
+                        Default::SystemDescription => UI.settingText(value: settings.systemDescription(forTarget: false)),
+                        Default::SystemVersion => UI.settingText(value: settings.systemVersion(forTarget: false)),
+                        Default::SystemVersionId => UI.settingText(value: settings.systemVersionId(forTarget: false)),
+                        Default::SystemAnsiColor => UI.settingText(value: settings.systemAnsiColor(forTarget: false)),
+                        Default::SystemCpeName => UI.settingText(value: settings.systemCpeName(forTarget: false)),
+                        Default::SystemHomeUrl => UI.settingText(value: settings.systemHomeUrl(forTarget: false)),
+                        Default::SystemSupportUrl => UI.settingText(value: settings.systemSupportUrl(forTarget: false)),
+                        Default::SystemBugReportUrl => UI.settingText(value: settings.systemBugReportUrl(forTarget: false)),
+                        Default::SystemPrivacyPolicyUrl => UI.settingText(value: settings.systemPrivacyPolicyUrl(forTarget: false)),
+                        Default::SystemBuildId => UI.settingText(value: settings.systemBuildId(forTarget: false)),
+                        Default::SystemVariant => UI.settingText(value: settings.systemVariant(forTarget: false)),
+                        Default::SystemVariantId => UI.settingText(value: settings.systemVariantId(forTarget: false)),
+                    }
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end

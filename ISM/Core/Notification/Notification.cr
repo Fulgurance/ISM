@@ -741,7 +741,7 @@ module ISM
                     end
 
                     options.each do |option|
-                        colour = option.active ? ISM::Core::Colour::Default::Red : ISM::Core::Colour::Default::Blue
+                        colour = option.active ? ISM::Core::Colour::Default::Red : ISM::Core::Colour::Default::Lavender
                         output << option.name.colorize(colour) << ' '
                     end
 
@@ -897,12 +897,12 @@ module ISM
                     previous = Ism.replacedVersion(software: software)
 
                     if previous
-                        return Default::ReplaceVersionText % {action.colorize(Colour::Default::Yellow), previous.version.colorize(Colour::Default::SoftwareVersion)}
+                        return Default::ReplaceVersionText % {action.colorize(Colour::Default::Amber), previous.version.colorize(Colour::Default::SoftwareVersion)}
                     end
 
-                    return action.colorize(Colour::Default::Yellow).to_s
+                    return action.colorize(Colour::Default::Amber).to_s
                 when :additionalVersion
-                    "#{Default::AdditionalVersionText.colorize(ISM::Core::Colour::Default::Yellow)}"
+                    "#{Default::AdditionalVersionText.colorize(ISM::Core::Colour::Default::Amber)}"
                 when :buildingPhase
                     "#{Default::BuildingPhaseText.colorize(Ink::White)} #{software.getEnabledPassNumber.colorize(Ink::Amber)}"
                 when :optionUpdate

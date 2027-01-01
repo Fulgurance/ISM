@@ -130,9 +130,10 @@ module ISM::Core::Notification
 
         groups.each do |key, entries|
           label = groups.size == 1 ? Parallelism::Default::Plan : entries.map(&.[0]).join(", ")
-          detail = "#{label}  #{requested} → #{key[0]}"
+          colour = Colour.value(label: "", text: requested, fallback: Ink::Count)
+          detail = "#{label}  #{requested.colorize(colour)} → #{key[0].colorize(Ink::Count)}"
 
-          puts Default::OptionIndent + detail.colorize(Ink::Amber).to_s
+          puts Default::OptionIndent + detail
 
           unless key[2].empty?
             puts Default::OptionIndent + key[2]
@@ -188,7 +189,7 @@ module ISM::Core::Notification
       noun = Default::OneStep
     end
     puts
-    Panel.field(Default::TotalLabel, "#{statuses.size} #{noun}")
+    Panel.field(label: Default::TotalLabel, value: "#{statuses.size.to_s.colorize(Ink::Count)} #{noun}")
     puts
     printQuestion(question: question, highlight: true)
   rescue ismFailure

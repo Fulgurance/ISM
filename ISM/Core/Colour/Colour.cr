@@ -1,8 +1,53 @@
 module ISM
+
     module Core
+
         module Colour
 
             alias Value = Symbol | Colorize::Color256 | Colorize::ColorRGB
+
+            def self.value(*, label : String, text : String, fallback : Value = Default::White) : Value
+                key = text.strip.downcase
+
+                if Default::Missing.includes?(key)
+                    return Default::DarkGray
+                end
+
+                if label == "Type" || fallback == Default::Red || fallback == Default::SoftRed
+                    return fallback
+                end
+
+                if state = Default::States[key]?
+                    return state
+                end
+
+                if key.starts_with?("/") || key.starts_with?("./") || key.starts_with?("../")
+                    return Default::Purple
+                end
+
+                if label.ends_with?("URL") || key.includes?("://")
+                    return Default::ConfigurationTypes["address"]
+                end
+
+                if role = Default::ValueRoles[label]?
+                    return Default::ConfigurationTypes[role]
+                end
+
+                case label
+                when "Version", "Version ID", "Release"
+                    Default::SoftwareVersion
+                when "Parallelism", "Protection"
+                    Default::Purple
+                when "Triplet", "ID", "Build ID", "Variant ID", "CPE name", "Revision", "Source ID"
+                    Default::Lavender
+                when "Default mirror", "Variant", "Branch"
+                    Default::Green
+                else
+                    fallback
+                end
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
 
             # Select one colour per role before the first frame is drawn.
             def self.selectColour(rgb : Colorize::ColorRGB, indexed : UInt8, basic : Symbol) : Value

@@ -3,10 +3,6 @@ module ISM
         class Software
             class Rebuild
                 module Default
-                    RebuildTitle = "Rebuild software"
-                    UsageLabel = "Usage"
-                    ShortcutLabel = "Shortcut"
-                    ExampleLabel = "Example"
                     RebuildShort       = "-r"
                     RebuildName        = "rebuild"
                     RebuildDescription = "Rebuild installed software without changing explicit requests."

@@ -106,10 +106,10 @@ module ISM
             end
 
             Core::Display.heading(text: Core::Interface::Default::Extra)
-            Core::Display.field(label: Core::Interface::Default::Software, value: name, colour: Core::Colour::Default::Green)
+            Core::Interface.field(label: Core::Interface::Default::Software, value: Core::Interface.softwareLabel(software: software))
 
             if scopes.empty?
-                puts Default::AdditionalDependency::Empty % name
+                Core::Interface.emptyMessage(text: Default::AdditionalDependency::Empty, indent: 6)
                 return
             end
             scopes.sort_by(&.version).each do |scope|

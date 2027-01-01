@@ -44,15 +44,15 @@ class ISM::Mirror
             last = if !method.empty?
                        field(label: "Protection", value: (method == Policy::SealedSource ? "fs-verity + SHA-512" : "SHA-512").colorize(Paint::Green))
                    elsif speed > 0 && bytes < size
-                       field(label: "Speed", value: "#{("%.2f" % (speed / unit))} #{suffix}/s     Remaining  ~#{((size - bytes) / speed).ceil.to_i64} s".colorize(:cyan))
+                       field(label: "Speed", value: "#{("%.2f" % (speed / unit))} #{suffix}/s     Remaining  ~#{((size - bytes) / speed).ceil.to_i64} s".colorize(Paint::Count))
                    else
                        ""
                    end
             @rows = ["  #{"Source preparation".colorize(Paint::Purple)}", "",
-                field(label: "Mode", value: "#{mode.colorize(Paint::Green)}     #{"Ready".colorize(Paint::White)}  #{"#{ready} / #{total}".colorize(:cyan)}"),
+                field(label: "Mode", value: "#{mode.colorize(Paint::Green)}     #{"Ready".colorize(Paint::White)}  #{"#{ready} / #{total}".colorize(Paint::Count)}"),
                 field(label: "Archive", value: title),
                 field(label: "Status", value: stage.colorize(method.empty? ? Paint::Amber : Paint::Green)),
-                field(label: "Progress", value: "#{bar.colorize(Paint::Green)}  #{amount.colorize(:cyan)}"), last]
+                field(label: "Progress", value: "#{bar.colorize(Paint::Green)}  #{amount.colorize(Paint::Count)}"), last]
 
             if ready == total
                 @finished = now

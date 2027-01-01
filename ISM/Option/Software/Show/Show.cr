@@ -26,8 +26,8 @@ module ISM
                     Catalogue.summary(software: software, versions: versions)
                     puts
                     Catalogue.heading(label: Default::SoftwareLabel)
-                    field(label: Default::Architecture, value: software.architectures.join(", "), colour: :light_blue)
-                    field(label: Default::Website, value: software.website, colour: :light_cyan)
+                    field(label: Default::Architecture, value: software.architectures.join(", "), colour: Paint::ConfigurationTypes["port"])
+                    field(label: Default::Website, value: software.website, colour: Paint::ConfigurationTypes["address"])
                     puts
                     Catalogue.heading(label: Default::Versions)
 

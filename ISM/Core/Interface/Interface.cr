@@ -101,7 +101,45 @@ module ISM::Core::Interface
     ISM::Error.propagate(ismFailure)
   end
 
-  def self.field(label, value, colour = Paint::White, span = Default::LabelWidth)
+  # Wrap plain text first. Only trusted display roles introduce terminal escapes.
+  def self.emphasis(*, text : String) : String
+    text.gsub(Paint::Keywords) do |word|
+      colour = case word
+               when "withOption", "withEachOption", "withoutOption", "withOption=Pass1", "CFLAGS", "CXXFLAGS"
+                 Paint::Flags
+               when "CompilationPolicy.inf", "SystemCall", "Match", "Luks2", "LoopDevice", "FileBacked"
+                 Paint::Purple
+               when "host policy", "SSH", "CPU", "RAM", "ELF", "POSIX", "ACLs", "OverlayFS"
+                 Paint::Lavender
+               when "EROFS", "SquashFS", "Btrfs"
+                 Paint::Green
+               else
+                 if Security::Policy::Default::Methods.any? { |_, names| names.includes?(word) }
+                   Paint::Implementation
+                 elsif Security::Policy::Default::Names.includes?(word)
+                   Paint::Purple
+                 elsif word[0].uppercase?
+                   Colour.value(label: "", text: word)
+                 end
+               end
+
+      colour && colour != Paint::White ? word.colorize(colour).to_s : word
+    end
+  rescue failure
+    ISM::Error.propagate(failure)
+  end
+
+  def self.cell(*, text : String, colour, prose : Bool = false)
+    if prose
+      return emphasis(text: text)
+    end
+
+    text.colorize(colour).to_s
+  rescue failure
+    ISM::Error.propagate(failure)
+  end
+
+  def self.field(label, value, colour = Paint::White, span = Default::LabelWidth, prose = false)
     span = Math.max(span, size(label) + Default::ColumnGap)
     content = value.to_s
 
@@ -110,18 +148,22 @@ module ISM::Core::Interface
       colour = Paint::DarkGray
     end
 
+    colour = Colour.value(label: label, text: content, fallback: colour)
+
     available = width - span - Default::Margin.size
 
     if available < Default::ColumnGap
       puts Default::Margin + label
-      paragraph(text: content)
-      return
+
+      available = width - Default::Margin.size
+      label = ""
+      span = 0
     end
 
     prefix = Default::Margin + pad(label, span)
 
     if size(content) <= available
-      puts prefix + content.colorize(colour).to_s
+      puts prefix + cell(text: content, colour: colour, prose: prose)
       return
     end
     lines(content, available).each_with_index do |line, index|
@@ -129,7 +171,7 @@ module ISM::Core::Interface
         prefix = " " * (Default::Margin.size + span)
       end
       Display.wrap(text: line, width: Math.max(available, 1)).each do |part|
-        puts prefix + part.colorize(colour).to_s
+        puts prefix + cell(text: part, colour: colour, prose: prose)
         prefix = " " * (Default::Margin.size + span)
       end
     end
@@ -137,7 +179,7 @@ module ISM::Core::Interface
     ISM::Error.propagate(ismFailure)
   end
 
-  def self.menu(name, description, options, examples)
+  def self.menu(name, description, options, examples, policy = false)
     Display.heading(text: name)
     gap = Default::ShortcutWidth
     action = Math.max(Default::ActionWidth, options.max_of(&.longText.size) + Default::ColumnGap)
@@ -158,7 +200,9 @@ module ISM::Core::Interface
 
     options.each do |option|
       command = option.shortText.ljust(gap).colorize(Paint::Amber).to_s + option.longText.colorize(Paint::Green).to_s
-      field(label: command, value: option.description.rstrip('.'), span: span)
+      purpose = policy ? Default::PolicyPurpose.fetch(option.longText, option.description) : option.description
+
+      field(label: command, value: purpose.rstrip('.'), span: span, prose: true)
     end
 
     puts
@@ -166,12 +210,12 @@ module ISM::Core::Interface
     ISM::Error.propagate(ismFailure)
   end
 
-  def self.paragraph(*, text : String)
-    available = width - Default::Margin.size
+  def self.paragraph(*, text : String, indent : Int32 = Default::Margin.size)
+    available = Math.max(width - indent, 1)
 
     lines(text: Display.safe(text: text), space: available).each do |line|
       Display.wrap(text: line, width: available).each do |part|
-        puts Default::Margin + part
+        puts " " * indent + emphasis(text: part)
       end
     end
   rescue ismFailure
@@ -205,12 +249,36 @@ module ISM::Core::Interface
     ISM::Error.propagate(ismFailure)
   end
 
-  def self.softwareLabel(*, software)
-    if software.version.empty?
-      return software.fullName
+  def self.identity(*, port : String, name : String, version : String = "")
+    prefix = "@#{Display.safe(text: port.lchop('@'))}".colorize(Paint::PortName)
+    result = "#{prefix}:#{Display.safe(text: name).colorize(Paint::Green)}"
+
+    if version.empty?
+      return result
     end
 
-    software.fullVersionName
+    "#{result} /#{Display.safe(text: version).colorize(Paint::SoftwareVersion)}/"
+  rescue failure
+    ISM::Error.propagate(failure)
+  end
+
+  def self.emptyMessage(*, text : String, indent : Int32 = 4)
+    puts
+    puts " " * indent + Display.safe(text: text).colorize(Paint::DarkGray).to_s
+  rescue failure
+    ISM::Error.propagate(failure)
+  end
+
+  def self.ownership(*, text : String)
+    user, separator, group = Display.safe(text: text).partition(':')
+
+    "#{user.colorize(Paint::Owner)}#{separator}#{group.colorize(Paint::Group)}"
+  rescue failure
+    ISM::Error.propagate(failure)
+  end
+
+  def self.softwareLabel(*, software)
+    identity(port: software.port, name: software.name, version: software.version)
   rescue ismFailure
     ISM::Error.propagate(ismFailure)
   end
@@ -219,7 +287,7 @@ module ISM::Core::Interface
     Display.heading(text: title)
 
     if software
-      Display.field(label: Default::Software, value: software, colour: Paint::Green)
+      field(label: Default::Software, value: software)
     end
 
     Display.field(label: label, value: value, colour: Paint::Purple)
@@ -246,8 +314,8 @@ module ISM::Core::Interface
 
     before = settingText(value: previous)
     after = settingText(value: current)
-    oldColour = pathValue ? Paint::Purple : Paint::DarkGray
-    newColour = pathValue ? Paint::Purple : Paint::Green
+    oldColour = Colour.value(label: label, text: before, fallback: pathValue ? Paint::Purple : Paint::DarkGray)
+    newColour = Colour.value(label: label, text: after, fallback: pathValue ? Paint::Purple : Paint::Green)
 
     if previous == current
       field(label: label, value: after, colour: newColour)
@@ -256,19 +324,13 @@ module ISM::Core::Interface
       field(label: label, value: before, colour: oldColour)
       field(label: Default::Changed, value: after, colour: newColour)
     else
-      colour = newColour
-
-      if current == false
-        colour = Paint::SoftRed
-      end
-
       arrow = Default::Fallback
 
       if Terminal.supportsUnicode
         arrow = Default::Arrow
       end
 
-      puts Default::Margin + label.ljust(Default::ChangeWidth) + before.colorize(oldColour).to_s + arrow + after.colorize(colour).to_s
+      puts Default::Margin + label.ljust(Default::ChangeWidth) + before.colorize(oldColour).to_s + arrow + after.colorize(newColour).to_s
     end
 
     puts

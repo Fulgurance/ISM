@@ -2,6 +2,21 @@ module ISM::Core::Interface
 
   module Default
 
+    PolicyPurpose = {
+        "setstate" => "Set Required, Automatic or Disabled",
+        "setfallback" => "Set a fallback or use Inherit to clear it",
+        "resetfallback" => "Clear overrides and reset the fallback",
+        "setimplementation" => "Choose an implementation or use Automatic",
+        "addalternative" => "Prepare a standby implementation",
+        "removealternative" => "Remove a standby implementation",
+        "setattachment" => "Choose an attachment or use Automatic",
+        "addattachment" => "Allow another attachment",
+        "removeattachment" => "Remove an attachment and keep at least one",
+        "setformat" => "Select EROFS, SquashFS or Automatic",
+        "addformat" => "Allow another image format",
+        "removeformat" => "Exclude a format and keep at least one",
+        "reset" => "Reset this scope or one protection",
+    }
     CommandHint = /(?:(?<=Run )|(?<=Use )|(?<=with )|(?<=    )|\A)ism [a-z]+(?: [^\s\e]+?)*?(?= (?:to |or |before |with a )|\.(?:\s|$)|$)/
     Remote = "Remote"
     Local = "Local"

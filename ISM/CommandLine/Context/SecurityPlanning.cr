@@ -53,7 +53,7 @@ module ISM
             policyColour = case review.policy
                            when Core::Security::Assessment::Default::Strict then Core::Colour::Default::SoftRed
                            when Core::Security::Assessment::Default::Interactive then Core::Colour::Default::Amber
-                           when "permissive" then Core::Colour::Default::Blue
+                           when "permissive" then Core::Colour::Default::Lavender
                            else Core::Colour::Default::DarkGray
                            end
 
@@ -78,6 +78,7 @@ module ISM
                     raise ArgumentError.new(refusal)
                 end
 
+                puts
                 Core::Notification.printWarningQuestion(question: SecurityText::Question)
                 if !getUserAgreement
                     raise ArgumentError.new(refusal)
@@ -101,7 +102,7 @@ module ISM
             Core::Interface.field(SecurityText::Severity, level)
 
             unless entry.date.empty?
-                Core::Interface.field(SecurityText::Date, entry.date, Core::Colour::Default::Blue)
+                Core::Interface.field(SecurityText::Date, entry.date, Core::Colour::Default::Lavender)
             end
             Core::Interface.field(SecurityText::Issue, entry.title)
 
@@ -116,7 +117,7 @@ module ISM
                 if fixes.empty?
                     fixes = entry.fixedVersions
                 end
-                Core::Interface.field(SecurityText::Fix, fixes.join(", "), Core::Colour::Default::Green)
+                Core::Interface.field(SecurityText::Fix, fixes.join(", "), Core::Colour::Default::SoftwareVersion)
             end
 
             unless parent.empty?
@@ -160,7 +161,7 @@ module ISM
             end
 
             unless entry.fixedVersions.empty?
-                Core::Display.field(label: Core::Interface::Default::Fix, value: entry.fixedVersions.join(", "), colour: Core::Colour::Default::Green)
+                Core::Display.field(label: Core::Interface::Default::Fix, value: entry.fixedVersions.join(", "), colour: Core::Colour::Default::SoftwareVersion)
             end
 
             unless entry.date.empty?

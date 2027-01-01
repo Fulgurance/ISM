@@ -53,8 +53,8 @@ module ISM
                                        wide : Bool, ownerWidth : Int32, groupWidth : Int32)
                     if wide
                         print "#{Default::Indent}#{type.capitalize.ljust(15)}"
-                        print printable(user).ljust(ownerWidth).colorize(Colour::Default::Purple)
-                        print printable(group).ljust(groupWidth).colorize(Colour::Default::Blue)
+                        print printable(user).ljust(ownerWidth).colorize(Colour::Default::Owner)
+                        print printable(group).ljust(groupWidth).colorize(Colour::Default::Group)
                         puts colouredMode(mode: mode)
                     else
                         puts "#{Default::Indent}#{type.capitalize} #{permissions(user: user, group: group, mode: mode)}"
@@ -137,20 +137,15 @@ module ISM
                 end
 
                 private def permissions(user : String, group : String, mode : String) : String
-                    owner = printable(user).colorize(Colour::Default::Purple)
-                    identity = printable(group).colorize(Colour::Default::Blue)
-                    return "#{colouredMode(mode: mode)}  #{owner}:#{identity}"
+                    owner = Interface.ownership(text: "#{printable(user)}:#{printable(group)}")
+
+                    return "#{colouredMode(mode: mode)}  #{owner}"
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
 
-                # In 1777, highlight the sticky bit separately from the access bits.
                 private def colouredMode(mode : String) : String
-                    if mode.size == 4 && mode[0] != '0'
-                        return "#{mode[0].colorize(Colour::Default::SoftRed)}#{mode[1..].colorize(Colour::Default::Amber)}"
-                    end
-
-                    return mode.colorize(Colour::Default::Amber).to_s
+                    mode.colorize(Colour::Default::SoftRed).to_s
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)
                 end
@@ -196,7 +191,6 @@ module ISM
                 end
 
                 # Measure before colouring so escape sequences do not affect alignment.
-                # Example: /etc/local.d/*.start keeps the entire suffix red.
                 private def targets(paths : Array(String), directory : Bool)
                     minimum = directory ? Default::DirectoryWidth : Default::FileWidth
 
@@ -206,7 +200,7 @@ module ISM
 
                     paths.each_slice(count) do |row|
                         text = row.map_with_index { |path, index| index == row.size - 1 ? path : Terminal.padded(text: path, width: width) }.join
-                        puts "#{Default::TargetsIndent}#{text.gsub(Default::Pattern) { |suffix| suffix.colorize(Colour::Default::SoftRed).to_s }}"
+                        puts "#{Default::TargetsIndent}#{text.colorize(Colour::Default::White)}"
                     end
                 rescue ismFailure
                     ISM::Error.propagate(ismFailure)

@@ -129,6 +129,10 @@ The checkpoint test starts with an existing inventory. The image tests use four 
 
 Run `ism help` for the command list. Use `ism help software` to see its actions and `ism help software show` for the syntax of a single action. Each menu pairs the shortcut with its full name and purpose.
 
+For example, `ism help port open` shows the shortcut `-o` and highlights the entire URL as one argument. In `ism settings show`, look above the table for host paths. Compare the **Host** and **Target** columns to check which compiler flags and job limits each system uses. A host-only installation shows one value column.
+
+In a security change, read **Current** and **Requested** before confirming. For example, changing **Strace** to **Automatic** lets ISM choose an implementation. The protection remains configured. In an installation plan, review each affected software version separately, even when two versions share an advisory.
+
 ![ISM help with shortcut, action and purpose columns](.readme/Commands.png)
 
 ## Plan storage before installation

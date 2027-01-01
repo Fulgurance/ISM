@@ -120,6 +120,8 @@ module ISM::Core::SystemCalls
             raise ArgumentError.new(D::Invalid)
         end
 
+        puts
+
         if fields = choices.values.first?
             Interface.paragraph(text: fields["DESCRIPTION"].first)
 
@@ -135,6 +137,7 @@ module ISM::Core::SystemCalls
         if name == "socket" || name == "socketpair"
             Display.heading(text: "Compilation restrictions")
             Interface.field(label: "Domain", value: "AF_UNIX", colour: Paint::Green)
+            puts
             Interface.paragraph(text: "Only local sockets are available when system-call filtering is active.")
         end
     rescue failure
@@ -162,7 +165,9 @@ module ISM::Core::SystemCalls
             unless matches.empty?
                 count += 1
 
-                Display.heading(text: item.fullVersionName)
+                puts
+                Notification::CatalogueDisplay.title(software: item)
+                puts
 
                 matches.each_key do |key|
                     phase, _, command = key.partition('/')
@@ -173,6 +178,7 @@ module ISM::Core::SystemCalls
         end
 
         Interface.field(label: "Matches", value: count.to_s)
+        puts
         Interface.paragraph(text: "Grants show permission, not observed use. Builds without individual records are excluded.")
     rescue failure
         ISM::Error.propagate(failure)

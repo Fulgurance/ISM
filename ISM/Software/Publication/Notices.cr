@@ -8,7 +8,7 @@ module ISM
                     colour = case match[1]
                              when "software" then Paint::Green
                              when "component" then Paint::Magenta
-                             when "command" then :light_cyan
+                             when "command" then Paint::Green
                              when "warning" then :light_red
                              else Paint::Amber
                              end

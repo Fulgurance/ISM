@@ -33,7 +33,7 @@ module ISM::Component
       Also               = "Also selected"
       AlsoActive         = "Also enabled"
       ZoneColumns        = 3
-      ZoneHeading        = :light_cyan
+      ZoneHeading        = ISM::Core::Colour::Default::Purple
       ZoneExample        = "Example"
       ZoneExampleWidth   = 12
       ZoneCommand        = "ism component timezone setdefault %s"

@@ -8,7 +8,7 @@ module ISM
             Ambiguous = "Multiple local dependencies match. Specify the full descriptor shown by showadditionaldependencies."
             Duplicate = "This local dependency is already set for %s."
             Unique = "Select %s with selectdependency because it belongs to a provider choice."
-            Empty = "No additional dependencies for %s."
+            Empty = "No additional dependencies."
             General = "All versions"
             Supplied = " (also declared by the port)"
             Heading = "Additional dependencies for %s"

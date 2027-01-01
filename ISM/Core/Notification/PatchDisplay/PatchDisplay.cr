@@ -62,7 +62,7 @@ module ISM
                     title(software: @software)
 
                     if @entries.empty?
-                        Interface.paragraph(text: Default::None)
+                        Interface.emptyMessage(text: Default::None)
                     end
 
                     section(text: Default::Selected, entries: @selected)
@@ -134,7 +134,7 @@ module ISM
                         details = [] of Field
 
                         if !info.date.empty?
-                            details << Field.new(Default::Date, printable(info.date), Colour::Default::Blue)
+                            details << Field.new(Default::Date, printable(info.date), Colour::Default::Lavender)
                         end
 
                         if !info.category.empty?

@@ -94,8 +94,37 @@ class ISM::CommandLine
 
     private def showPreferences(settings)
         ruleRows(settings: settings).each do |key, value|
-            policyRow(label: key, value: value)
+            label = protectionLabel(key: key, separate: true)
+
+            policyRow(label: label, value: value)
         end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def protectionLabel(*, key : String, separate : Bool = false)
+        name, separator, label = key.partition(" / ")
+
+        if separator.empty?
+            return key
+        end
+
+        index = policyIndex(name: name)
+
+        if separate
+            puts
+        end
+
+        policyRow(label: Labels::ProtectionTitle, value: Labels::Labels[index], colour: PaintPolicy::Purple)
+        label
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def ruleColour(*, label : String, value : String)
+        fallback = label.in?(Labels::Preferred, Labels::Alternatives) ? PaintPolicy::Implementation : PaintPolicy::Green
+
+        Core::Colour.value(label: label, text: value, fallback: fallback)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -112,7 +141,7 @@ class ISM::CommandLine
             from = previous[key]? || Labels::NoProfile
             to = requested[key]? || Labels::NoProfile
 
-            if key == Labels::Attachment || key == Labels::Format
+            if key == Labels::Attachment || key == Labels::Format || key.ends_with?("/ #{Labels::Preferred}")
                 from = previous[key]? || Labels::Auto
                 to = requested[key]? || Labels::Auto
             end
@@ -122,17 +151,21 @@ class ISM::CommandLine
                 to = requested[key]? || requested[Labels::Fallback] + Labels::Inherited
             end
 
-            if key == Labels::Format || key == Labels::Attachment
-                policyRow(label: key, value: from)
-                policyRow(label: Labels::Requested, value: to, colour: PaintPolicy::Amber)
-            else
-                Core::Interface.paragraph(text: "#{key}  #{from} → #{to}")
-            end
+            label = protectionLabel(key: key)
+            widths = Core::Display.widths(24, 23, 23)
+            current = ruleColour(label: label, value: from)
+            proposed = ruleColour(label: label, value: to)
+
+            puts
+            Core::Display.row(widths: widths, values: Labels::ChangeTitles, colours: {PaintPolicy::White, PaintPolicy::White, PaintPolicy::White})
+            Core::Display.row(widths: widths, values: {label, from, to}, colours: {PaintPolicy::White, current, proposed})
 
             if key == Labels::Format
+                puts
                 Core::Interface.paragraph(text: Labels::FormatInfo)
             elsif (key == Labels::Fallback || key.starts_with?(Labels::Integrity)) &&
                   (to.starts_with?(Labels::ReducedMode) || to.includes?(Labels::Copy) || to.includes?(Labels::FsFiles) || to.includes?(Labels::Fuse))
+                puts
                 Core::Interface.paragraph(text: Labels::FuseNote)
                 Core::Interface.paragraph(text: Labels::ReducedFiles)
                 Core::Interface.paragraph(text: Labels::ReducedCopy)
@@ -149,7 +182,7 @@ class ISM::CommandLine
         end
 
         if result.is_a?(Resolver::Decision)
-            return "#{result.selected.name} / #{Labels::Preflight}"
+            return "#{result.selected.name.colorize(PaintPolicy::Implementation)}  #{Labels::Preflight}"
         end
 
         Labels::Unavailable
@@ -224,13 +257,15 @@ class ISM::CommandLine
                 reason = host ? Resolver.unavailable(method: method, settings: settings) : Labels::Unverified
                 status = reason || (method == Labels::PlainSource ? Mirror::Default::Reduced : nil) || (method == Labels::Fuse ? Labels::FuseNote : nil) || (method == Labels::FsFiles ? Labels::ReducedFiles : (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe))
 
-                policyRow(label: method, value: status, colour: reason ? PaintPolicy::Amber : PaintPolicy::White)
+                policyRow(label: method.colorize(PaintPolicy::Implementation).to_s, value: status, colour: reason ? PaintPolicy::Amber : PaintPolicy::White)
             end
         elsif [Labels::Preverification, Labels::KernelCheck].includes?(name) && settings.dependencyIntegrity == Labels::Off
             policyRow(label: Labels::Activation, value: Labels::Skipped)
         else
             policyRow(label: Labels::Activation, value: host ? Labels::Probe : Labels::Unverified)
         end
+
+        puts
 
         if name == Labels::Integrity
             Core::Interface.paragraph(text: Labels::FormatInfo)

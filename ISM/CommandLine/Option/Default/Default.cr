@@ -10,6 +10,9 @@ module ISM
 
                 Padding = "  "
                 Indent = "    "
+                Shortcut = "Shortcut"
+                Tokens = /\[[^\]]+\]|"[^"]*"|'[^']*'|\S+/
+                ExampleName = /\A(@[^: ]+):([^ ]+)\z/
                 Usage = "Usage"
                 Example = "Example"
                 Examples = "Examples"
@@ -17,7 +20,7 @@ module ISM
                 UnknownArgument = "Unknown argument %s"
                 SubjectHeading = "%s  /  %s"
                 SubjectWidth = 38
-                Placeholder = /\[[^\]]+\]/
+                Placeholder = /\[[^\]]+\]|<[^>]+>/
 
             end
         end

@@ -135,6 +135,7 @@ module ISM
             unless review.unavailable.empty?
                 message = Core::Security::Policy::Default::NoAdvisories % review.unavailable.size
 
+                puts
                 puts message.colorize(Core::Colour::Default::Amber)
             end
 
@@ -240,7 +241,7 @@ module ISM
                         selection = SecurityText::Missing
                     end
 
-                    Core::Interface.paragraph(text: selection)
+                    Core::Interface.emptyMessage(text: selection)
                 end
 
                 recorded = installed.any? { |item| item.fullVersionName == software.fullVersionName }

@@ -191,6 +191,8 @@ module ISM::Core::Security::Policy::Default
     InvalidHistory = "Unexpected installation security history format"
     History = "Installation security"
     Table = "    Protection               Policy          Effective"
+    ChangeTitles = {"Setting", "Current", "Requested"}
+    ProtectionTitle = "Protection"
     Changes = "    Protection               Current         Requested"
     None = "    No saved profiles"
     NoAdvisories = "    Advisory catalogues unavailable for %d packages (Automatic)"

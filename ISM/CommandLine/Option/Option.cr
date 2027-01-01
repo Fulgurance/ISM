@@ -33,19 +33,13 @@ module ISM
                 name = Core::Display.safe(text: subject)
                 actions = @options.select { |entry| entry.subjectFirst && (!allowed || allowed.includes?(entry.longText)) }
 
-                if selected && actions.includes?(selected)
-                    actions = [selected]
-                else
-                    selected = nil
-                end
-
                 width = actions.max_of(&.shortText.size) + Default::Padding.size
 
                 Core::Display.heading(text: Default::SubjectHeading % {@longText.capitalize, name[0, Default::SubjectWidth]})
 
-                if selected
-                    Core::Interface.paragraph(text: selected.description)
-                    puts
+                if selected && actions.includes?(selected)
+                    selected.showHelp
+                    return
                 end
 
                 actions.each do |action|
@@ -73,92 +67,75 @@ module ISM
             # Print the same layout for a missing value and an explicit help request.
             # Example: both "software search" and "help software search" show the search guide.
             def showHelp
-                puts
                 unless @options.empty?
                     heading = Default::Menus[@longText]? || @longText.capitalize
-                    Core::Interface.menu(name: heading, description: @description, options: @options, examples: @examples)
+                    Core::Interface.menu(name: heading, description: @description, options: @options, examples: @examples, policy: is_a?(ISM::Option::Security::Scope))
                     return
                 end
 
-                showDescription(text: @description, prefix: Default::Padding, columns: Core::Notification.outputTerminalSize.first)
-                showUsage
-                if @examples.any? { |entry| entry != @usage }
-                    showExamples
-                end
                 puts
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
+                Core::Interface.paragraph(text: @description, indent: Default::Padding.size)
+                Core::Interface.title(label: Default::Usage)
+                command(text: @usage, usage: true)
+                Core::Interface.title(label: Default::Shortcut)
+                puts "      #{@shortText.colorize(Core::Colour::Default::Amber)}"
 
-            private def showUsage
-                puts
-                puts "  #{Default::Usage}".colorize(Core::Colour::Default::Green)
-                print "      "
-                offset = 0
+                examples = @examples.reject { |entry| entry == @usage || entry.includes?('[') || entry.includes?("<value>") }
 
-                @usage.scan(Default::Placeholder) do |match|
-                    print @usage[offset...match.begin(0)].colorize(Core::Colour::Default::White)
-                    print match[0][1...-1].colorize(Core::Colour::Default::Purple)
-                    offset = match.end(0)
-                end
-                puts @usage[offset..].colorize(Core::Colour::Default::White)
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
+                unless examples.empty?
+                    Core::Interface.title(label: examples.size == 1 ? Default::Example : Default::Examples)
 
-            private def showExamples
-                puts
-                puts "  #{@examples.size == 1 ? Default::Example : Default::Examples}".colorize(Core::Colour::Default::Green)
-                prefix = @usage.split('[').first.rstrip
-
-                @examples.reject { |entry| entry == @usage }.each do |example|
-                    print "      "
-                    if example.starts_with?(prefix)
-                        print prefix.colorize(Core::Colour::Default::White)
-                        example = example.lchop(prefix)
+                    examples.each do |example|
+                        command(text: example, usage: false)
                     end
-                    example.split(/(@[^ :]+:|-[0-9]+(?:\.[0-9]+)+(?:-r[0-9]+)?)/).each_with_index do |part, i|
-                        print part.colorize(i.odd? ? Core::Colour::Default::SoftRed : Core::Colour::Default::Green)
-                    end
-                    puts
                 end
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+
+                puts
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
-            # Calculate the column widths from the visible command names only.
-            private def showDescription(text : String, prefix : String, columns : Int32)
-                if prefix.size + text.size <= columns
-                    puts "#{prefix}#{text}".colorize(Core::Colour::Default::White)
-                    return
-                end
+            # Match command words in order, including actions following a subject.
+            private def command(*, text : String, usage : Bool)
+                actions = @usage.split(/[\[<]/).first.split
+                indent = Default::Indent + Default::Padding
+                line = indent
 
-                if !prefix.empty? && columns - prefix.size < 24
-                    puts prefix.rstrip.colorize(Core::Colour::Default::White)
-                    prefix = Default::Indent
-                end
+                text.scan(Default::Tokens) do |match|
+                    word = match[0]
+                    colour = Core::Colour::Default::Argument
 
-                line = prefix
-                indent = " " * prefix.size
+                    if actions.first?.try(&.compare(word, case_insensitive: true)) == 0
+                        actions.shift
+                        colour = Core::Colour::Default::Green
+                    elsif word.compare(@longText, case_insensitive: true) == 0
+                        colour = Core::Colour::Default::Green
+                    elsif usage
+                        colour = Core::Colour::Default::Purple
+                    end
 
-                text.split.each do |word|
-                    if line.size > indent.size && line.size + word.size + 1 > columns
-                        puts line.colorize(Core::Colour::Default::White)
+                    if line != indent && Core::Interface.size(text: line) + Core::Interface.size(text: word) + 1 > Core::Interface.width
+                        puts line
+
+                        indent = Default::Indent * 2
                         line = indent
                     end
 
-                    if line.size > indent.size
-                        line = "#{line} "
+                    if line != indent
+                        line += " "
                     end
 
-                    line = "#{line}#{word}"
+                    if name = Default::ExampleName.match(word)
+                        line += Core::Interface.identity(port: name[1], name: name[2])
+                    else
+                        line += word.colorize(colour).to_s
+                    end
                 end
 
-                puts line.colorize(Core::Colour::Default::White)
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+                puts line
+            rescue failure
+                ISM::Error.propagate(failure)
             end
-
         end
     end
 end
