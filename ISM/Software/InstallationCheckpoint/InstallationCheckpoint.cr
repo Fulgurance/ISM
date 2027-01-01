@@ -66,7 +66,7 @@ module ISM
                 state.pass = info.getEnabledPass
                 state.steps = target.installerChecksums
                 state.inputs[Default::Options] = Digest::SHA512.hexdigest(info.options.map { |o| {o.name, o.active} }.inspect)
-                state.inputs[Default::Sources] = Digest::SHA512.hexdigest({digest(info.filePath), digest(info.publicKeyFilePath), info.sourcesLink, target.sourceDigests.to_a.sort}.inspect)
+                state.inputs[Default::Sources] = Digest::SHA512.hexdigest({digest(info.filePath), digest(info.publicKeyFilePath), info.sourcesLink, target.sourceDigests.to_a.sort, target.sourceLimits.to_a.sort}.inspect)
                 variables = Default::Variables.map { |name| ENV[name]? }
 
                 settings = {api, BuildRequirements.linkerIdentity(software: info), info.compilationGrants, Ism.buildSettings.systemCallFiltering, Ism.measurementBackend, File.realpath(Ism.hostSettings.targetPath), Ism.hostSettings.toData, Ism.targetSystemInformation.toData,

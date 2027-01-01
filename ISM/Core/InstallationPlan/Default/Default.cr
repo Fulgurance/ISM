@@ -1,6 +1,6 @@
 module ISM::Core::InstallationPlan::Default
 
-    Header = "ISM-PLAN-4"
+    Header = "ISM-PLAN-5"
     Maximum = 128 * 1024 * 1024
     Entries = 65536
     Invalid = "Invalid installation plan"

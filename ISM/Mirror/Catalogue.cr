@@ -1,6 +1,9 @@
 class ISM::Mirror
 
-    record Archive, owner : String, size : Int64, digest : String
+    alias Limits = StaticArray(Int64, 8)
+
+    record Archive, owner : String, size : Int64, digest : String, limits : Limits?
+
     record Job, url : String, name : String, authority : String, archive : Archive
 
     def self.authenticate(pem : String, body : String, signature : String)
@@ -15,11 +18,12 @@ class ISM::Mirror
         ISM::Error.propagate(failure)
     end
 
-    private def self.field(lines, prefix, pattern)
-        line = lines.next
+    private def self.string(input, pattern)
+        length = input.read_bytes(UInt16, IO::ByteFormat::LittleEndian).to_i
+        value = input.read_string(length)
 
-        unless line.is_a?(String) && line.starts_with?(prefix) && pattern.matches?(value = line.byte_slice(prefix.bytesize))
-            raise IO::Error.new(Default::Invalid % prefix)
+        unless value.ascii_only? && pattern.matches?(value)
+            raise IO::Error.new(Default::Failed)
         end
 
         value
@@ -27,80 +31,72 @@ class ISM::Mirror
         ISM::Error.propagate(failure)
     end
 
-    def self.parseCatalogue(body : String, main : Bool)
-        unless body.ascii_only? && body.bytesize <= Default::Limit
+    def self.catalogue(body, previous, freshness)
+        input = IO::Memory.new(body.to_slice)
+
+        unless body.bytesize <= Default::Limit && input.read_string(4) == Default::Magic && input.read_byte == 0
             raise IO::Error.new(Default::Failed)
         end
 
-        lines = body.each_line
-        records = {} of String => Archive
+        dates = Array.new(3) { input.read_bytes(UInt64, IO::ByteFormat::LittleEndian).to_i64 }
 
-        unless lines.next == "FORMATVERSION" && lines.next == "    1"
-            raise IO::Error.new(Default::Invalid % "FORMATVERSION")
-        end
-
-        dates = Default::Dates.map do |label|
-            unless lines.next == label
-                raise IO::Error.new(Default::Invalid % label)
-            end
-
-            field(lines: lines, prefix: "    ", pattern: Default::Number).to_i64
-        end
-
-        if dates[1] > Time.utc.to_unix + 300 || !(1..Default::Lifetime).includes?(dates[2] - dates[1])
+        if dates.min.zero? || dates[1] > Time.utc.to_unix + 300 || !(1..Default::Lifetime).includes?(dates[2] - dates[1])
             raise IO::Error.new(Default::DatesError)
         end
 
-        link = ""
-
-        if main
-            unless lines.next == "ADDITIONSSHA512"
+        identity = Digest::SHA512.hexdigest(body)
+        stamp = "#{dates.first} #{identity}"
+        sizes = {} of String => Tuple(Int64, Limits?)
+        sources, additions = {1, 2}.map do |section|
+            unless input.read_byte == section
                 raise IO::Error.new(Default::Mixed)
             end
 
-            link = field(lines: lines, prefix: "    ", pattern: Default::DigestPattern)
-        end
+            count = input.read_bytes(UInt32, IO::ByteFormat::LittleEndian)
+            records = {} of String => Archive
 
-        unless lines.next == (main ? "SOURCES" : "ADDITIONS")
-            raise IO::Error.new(Default::Failed)
-        end
-
-        lines.each do |separator|
-            name = field(lines: lines, prefix: "    file: ", pattern: Default::FilePattern)
-            owner = field(lines: lines, prefix: "    software: ", pattern: Default::Owner)
-            size = field(lines: lines, prefix: "    size: ", pattern: Default::Size).to_i64
-            digest = field(lines: lines, prefix: "    sha512: ", pattern: Default::DigestPattern)
-
-            if !separator.empty? || records.has_key?(name) || name.ends_with?(".sha512") || name.ends_with?(".sig") ||
-               name.in?("Sources.inf", "Additions.inf") || (main && owner == Default::Standalone)
-                raise IO::Error.new(Default::Invalid % name)
+            if count > Default::MaxRecords || (section == 1 && count.zero?)
+                raise IO::Error.new(Default::Failed)
             end
 
-            records[name] = Archive.new(owner: owner, size: size, digest: digest)
-        end
+            count.times do
+                name = string(input: input, pattern: Default::FilePattern)
+                owner = string(input: input, pattern: Default::Owner)
+                size = input.read_bytes(UInt64, IO::ByteFormat::LittleEndian).to_i64
+                digest = input.read_string(64).to_slice.hexstring
+                archived = name.ends_with?(Default::Xz)
 
-        {dates, link, records}
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
+                if records.has_key?(name) || name.ends_with?(".sha512") || name.ends_with?(".sig") || name == Default::Catalogue ||
+                   (section == 1 && (!archived || owner == Default::Standalone)) || !size.in?(1..Default::MaxBytes) ||
+                   input.read_byte != (archived ? 1 : 0)
+                    raise IO::Error.new(Default::Invalid % name)
+                end
 
-    def self.pair(first, second, previous, freshness)
-        dates, link, sources = parseCatalogue(body: first, main: true)
-        other, _, additions = parseCatalogue(body: second, main: false)
-        sizes = {} of String => Int64
-        identity = Digest::SHA512.hexdigest(first)
-        stamp = "#{dates.first} #{identity}"
+                limits = if archived
+                    values = Limits.new { input.read_bytes(UInt64, IO::ByteFormat::LittleEndian).to_i64 }
+                    entries, dirs, total, largest, links, hard, depth, implicit = values
 
-        unless dates == other && Digest::SHA512.hexdigest(second) == link
-            raise IO::Error.new(Default::Mixed)
-        end
+                    unless entries.in?(1..Default::MaxEntries) && depth.in?(1..Default::MaxDepth) && entries + implicit <= Default::MaxEntries &&
+                           total <= Default::MaxBytes && largest <= total && dirs + links + hard <= entries && dirs + implicit > 0 &&
+                           depth <= entries + implicit && implicit <= entries * depth
+                        raise IO::Error.new(Default::Invalid % name)
+                    end
 
-        {sources, additions}.each do |records|
-            records.each_value do |entry|
-                unless (sizes[entry.digest] ||= entry.size) == entry.size
+                    values
+                end
+
+                unless (sizes[digest] ||= {size, limits}) == {size, limits}
                     raise IO::Error.new(Default::Mixed)
                 end
+
+                records[name] = Archive.new(owner: owner, size: size, digest: digest, limits: limits)
             end
+
+            records
+        end
+
+        if input.pos != input.size
+            raise IO::Error.new(Default::Mixed)
         end
 
         additions.each do |name, entry|

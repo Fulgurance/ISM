@@ -30,7 +30,7 @@ class ISM::Mirror
             passes = fields["passes"]?.try { |value| Software::BuildRequirements.list(value: value) } || [] of String
 
             unless Default::FilePattern.matches?(file) && file != Software::Default::SourcesArchiveName && file != software.archiveName &&
-                   seen.add?(file) && extract.in?("true", "false") && (!option || software.optionExist(optionName: option)) &&
+                   seen.add?(file) && (extract != "true" || file.ends_with?(Default::Xz)) && extract.in?("true", "false") && (!option || software.optionExist(optionName: option)) &&
                    passes.all? { |name| software.options.any? { |entry| entry.isPass && entry.name == name } }
                 raise ArgumentError.new(error)
             end

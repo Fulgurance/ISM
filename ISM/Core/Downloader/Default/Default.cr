@@ -9,5 +9,6 @@ module ISM::Core::Downloader::Default
     Invalid = "Invalid HTTPS response"
     Redirect = "Unsafe mirror redirect"
     Restricted = "Cannot restrict source downloader"
+    Tag = /\A(?:W\/)?"[!#-~]{1,200}"\z/
     Scheme = "https"
 end

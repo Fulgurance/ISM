@@ -77,6 +77,7 @@ plan.count.times do |index|
 
     targets << target
     target.sourceDigests.merge!(plan.mapping)
+    target.sourceLimits.merge!(plan.mapping)
     information = target.information
     information.bootstrapReleases.merge!(plan.mapping)
     information.providerSelections.merge!(plan.mapping)

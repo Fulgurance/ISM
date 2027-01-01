@@ -5,8 +5,10 @@ module ISM::Core::TaskProgram::Default
     Elf = "elf"
     Fuse = "fuse"
     Installation = "installation"
+    Extraction = "extraction"
     Downloader = "downloader"
     Sources = {
+        Extraction => "Extraction/Extraction.cr",
         Downloader => "Downloader/Downloader.cr",
         Transfer => "FileWorker/Runtime/Runtime.cr",
         Inventory => "Worker/Inventory/Inventory.cr",

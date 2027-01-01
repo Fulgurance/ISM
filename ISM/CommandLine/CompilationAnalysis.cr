@@ -409,6 +409,7 @@ class ISM::CommandLine
 
                 Dir.mkdir(path: target.hostWorkspacePath, mode: 0o700)
                 Dir.mkdir(path: target.stagingPathNoChroot, mode: 0o700)
+                target.sourceLimits.merge!(extractionEvidence(software: item))
                 sourceEvidence(software: item).each { |name, hash| target.sourceDigests[name] = hash }
 
                 @analysisView = Core::Security.runAsSuperUser(propagate: true) { File.open(filename: path) }

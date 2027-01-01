@@ -13,7 +13,7 @@
 
 ## Compile ISM
 
-From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use Crystal with execution context support, a C toolchain, GNU binutils, OpenSSL development files, libarchive.so.13 with Zstandard, libseccomp.so.2 and libfuse 3 development files. The ELF inspector loads libelf.so.1 at runtime.
+From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use Crystal with execution context support, a C toolchain, GNU binutils, OpenSSL development files, libarchive.so.13 with Zstandard, liblzma.so.5 (XZ 5.4 or newer), C.UTF-8, libseccomp.so.2 and libfuse 3 development files. The ELF inspector loads libelf.so.1 at runtime.
 
 ```sh
 cd ~/Documents/ISM
@@ -25,7 +25,7 @@ Build from a trusted checkout as an ordinary user. Check for DYN, GNU_RELRO, BIN
 
 Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 12 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. Keep Crystal, cc, ld, readelf, setpriv and chattr available on the managing host.
 
-ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for installation, downloads, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
+ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for installation, downloads, extraction, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
 
 ISM checks the installed sources against the build fingerprint. It compiles under a separate identity with cleared groups and no new privileges. It checks executable hardening and stores signed records in /var/lib/ism-tasks/internal. The signature binds the task to its inputs, including the compiler, cc, ld and flags. A valid stale record can be replaced. A bad signature stops use. Investigate the cache and source installation before retrying.
 
@@ -33,9 +33,11 @@ First use costs compilation time, RAM and disk space. Later runs can reuse authe
 
 ## Benchmarks
 
-**Building the manager.** One x86-64 Linux release build with a fresh Crystal cache took 235.15 seconds and peaked at 2578 MiB RSS. The executable occupied 20.8 MiB. Other builds ran concurrently. This measures the manager build alone and excludes first-use task compilation and package installation.
+**Reading the corrected mirror.** The Crystal release reader verified a test Ed25519 signature, parsed 1,505 sources and 49 additions and checked generation and consistency in a median 2.42 ms over 55 runs after two warm-ups on an Intel Core i9-10980HK. The binary catalogue was 303,760 bytes plus a 64-byte signature. The inputs were already in memory. This excludes HTTPS, archive downloads, extraction and installation. Other builds ran concurrently.
 
-**Preparing GCC sources.** A local Crystal harness used the signed GCC 15.2.0 entry and its 920,678,400-byte archive on Btrfs. Each row shows the median of three alternating trials. The first column includes a local copy, sync, protection, a full SHA-512 read and publication. The second checks the same cached file again. A release build ran concurrently. The harness used a private test cache and the test account. These timings exclude HTTPS, compilation and extraction.
+**Building the E1.9 manager.** One x86-64 Linux release build with a fresh Crystal cache took 235.15 seconds and peaked at 2578 MiB RSS. The executable occupied 20.8 MiB. Other builds ran concurrently. This measures the manager build alone and excludes first-use task compilation and package installation.
+
+**Preparing GCC sources before mirror recompression.** A local Crystal harness used the signed GCC 15.2.0 entry and its 920,678,400-byte archive on Btrfs. Each row shows the median of three alternating trials. The first column includes a local copy, sync, protection, a full SHA-512 read and publication. The second checks the same cached file again. A release build ran concurrently. The harness used a private test cache and the test account. These timings exclude HTTPS, compilation and extraction.
 
 | Source protection | First preparation | Cached verification |
 | --- | ---: | ---: |
@@ -688,7 +690,7 @@ These controls apply at different stages. A successful check in one stage does n
 | --- | --- |
 | Access and privileges | The CLI rejects direct root invocation and checks membership in the `ism-admin` group (GID 251). It clears supplementary groups, drops to the ISM account and restores elevated access around privileged work. Restrict membership to trusted administrators. |
 | Concurrent operations | A writer lock serialises changes. Resource locks coordinate queries and updates. The installation runtime inherits the locks needed to protect active work. |
-| Trusted inputs | ISM requires HTTPS for remote ports, public keys and mirror downloads. It verifies both signed catalogues and every selected archive digest. Local repositories require an explicit path. |
+| Trusted inputs | ISM requires HTTPS for remote ports, public keys and mirror downloads. It verifies the signed mirror catalogue and every selected archive digest. Local repositories require an explicit path. |
 | Ports and dependencies | Descriptor validation checks identity, version history, target architecture, options and component selections. The resolver checks dependency constraints, blocked releases and protected component replacements. Local rules and provider changes deserve the same review as upstream recipes. |
 | Advisories | The security audit and installation plan evaluate version-specific findings against the selected severity threshold and policy. Results depend on the advisories supplied by the ports. |
 | Installers | The [installer analyser](ISM/InstallerAnalyser/InstallerAnalyser.cr) checks Crystal syntax and permitted calls before confirmation. Task generation uses the reviewed snapshot. ISM controls publication, bootstrap transitions and post-install maintenance. |
@@ -705,7 +707,7 @@ These controls apply at different stages. A successful check in one stage does n
 
 ISM uses a locally compiled Crystal HTTPS task and calls libcrypto directly for Ed25519 verification. The managing host needs trusted CA certificates. Python and the OpenSSL command are no longer needed for source preparation. The separate mirror publishing tools keep their own requirements. The mirror setting takes a hostname such as `ism-mirror.co.uk`. Use final HTTPS URLs for Git ports.
 
-ISM authenticates both catalogues first. Automatic preparation schedules the first two packages that need sources, including all their additions. The window advances as installation proceeds. For example, Binutils can start once all its inputs are verified while GCC is still downloading. ISM waits if compilation catches up. Storage changes and compilation analysis require complete preparation first. A storage-only plan downloads no sources.
+ISM authenticates the unified mirror catalogue first. Automatic preparation schedules the first two packages that need sources, including all their additions. The window advances as installation proceeds. For example, Binutils can start once all its inputs are verified while GCC is still downloading. ISM waits if compilation catches up. Storage changes and compilation analysis require complete preparation first. A storage-only plan downloads no sources.
 
 In the GENERAL section of /var/ism/settings/Settings.inf, sourcePreparation accepts Automatic or Complete. Complete verifies the whole queue before installation. downloadParallelism accepts Automatic or a number from 1 to 16. Automatic limits new transfers to four and checks available processors and memory between files. It uses one transfer if it cannot read capacity. These settings apply on the machine running ISM.
 
@@ -721,9 +723,19 @@ ism security host sourceintegrity setFallback reduced
 ism security host sourceintegrity setFallback inherit
 ```
 
-The mirror must publish `sources/Sources.inf`, `sources/Sources.sig`, `additions/Additions.inf` and `additions/Additions.sig`. Only these two catalogues are signed. Each entry binds a filename, software identity (or standalone addition marker), size and SHA-512 digest. ISM checks downloaded and cached bytes against that entry before use. Do not publish individual checksum or signature files for archives or additions.
+ISM verifies Mirror.bin at the HTTPS server root with Mirror.sig and the accepted Ed25519 key. A single signed generation covers sources and additions. Mirror.inf is a private inspection copy. It is never read by ISM.
 
-The Ed25519 signatures cover the exact catalogue bytes. Both catalogues share a generation and a 90-day validity window. The sources catalogue also authenticates the additions catalogue digest. Renew both together before expiry, increasing the generation each time. A previous generation or changed contents under the same generation stop installation.
+Each record binds a filename, software identity or standalone marker, stored size and SHA-512. Every .tar.xz record also declares XZ compression, entry count, explicit and implicit directory counts, extracted bytes, largest file, maximum depth and counts of symbolic and hard links. Conflicting records stop preparation.
+
+Publish the two root files and changed payloads together. Increment the generation and renew before the 90-day expiry. Check the public key independently on first use. A lower generation or different bytes at the same generation stop installation.
+
+For example, a Bash build after GCC may reuse the root catalogue when the server confirms its ETag over HTTPS. ISM still fetches the signature, authenticates the bytes and applies generation and freshness checks. Without a usable ETag it requests the full catalogue. An invalid signature stops preparation.
+
+Install libarchive.so.13, liblzma.so.5 with the multithreaded decoder (XZ 5.4 or newer) and a C.UTF-8 locale on the managing host. ISM compiles an independent Crystal task on demand. It receives an open cache file, switches to a private root and network namespace, drops privileges, verifies SHA-512 and checks the stream again while extracting. Missing isolation stops the task.
+
+The task reads XZ through Liblzma and tar through Libarchive. It rejects duplicate paths, traversal, privileged metadata, special devices and absolute or escaping links. It creates regular files exclusively and defers links. The openat2 fallback uses exclusive no-follow opens inside the private root only on kernels without that call. Sparse holes count toward logical size. The measured inventory must match before the tree is handed to the installer.
+
+Two archives from one package can unpack together. They share up to six decoder threads. Each decoder has a 256 MiB limit, separate from file inventories and other process memory. The space check counts logical bytes. Filesystem overhead and available inodes can still prevent extraction. The cost of checking both the input and the stream buys detection of changes during decoding.
 
 **First use.** Review the port's `PublicKey.inf` before accepting it. Its URL identifies the signing authority. The first successful verification trusts the public key delivered over HTTPS at that URL. To avoid relying on the first connection, preinstall an independently verified Ed25519 public PEM as `/var/lib/ism-catalogues/<id>/authority.pem` on the managing host. The identifier is the lowercase SHA-512 of the exact key URL without a newline. Keep the directory and key root-owned and writable only by root. Back up this state, including the generation record. A new host has no previous generation to compare. Changing the signing key requires independent administrator review.
 

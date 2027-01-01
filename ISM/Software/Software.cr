@@ -325,12 +325,20 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
+        getter sourceLimits = Hash(String, String).new
+
         getter sourceDigests = Hash(String, String).new
 
         private def sourceFile(name)
             file = name == information.archiveName ? Default::SourcesArchiveName : name
 
             File.join(hostWorkspacePath, file)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def archiveInput?(name)
+            name == information.archiveName || Mirror.selection(software: @information).fetch(name, false)
         rescue failure
             ISM::Error.propagate(failure)
         end
@@ -345,6 +353,14 @@ module ISM
             end
 
             sourceDigests.each do |name, checksum|
+                if archiveInput?(name: name)
+                    unless sourceLimits.has_key?(name)
+                        raise IO::Error.new(Mirror::Default::Invalid % name)
+                    end
+
+                    next
+                end
+
                 input = Core::Security.runAsSuperUser(propagate: true) { Mirror.openArchive(digest: checksum) }
 
                 begin
@@ -365,6 +381,20 @@ module ISM
             Core::Notification.check(@information)
 
             sourceDigests.each do |name, checksum|
+                if archiveInput?(name: name)
+                    input = Core::Security.runAsSuperUser(propagate: true) { Mirror.openArchive(digest: checksum) }
+
+                    begin
+                        unless sourceLimits.has_key?(name) && Digest::SHA512.new.update(input).hexfinal == checksum
+                            raise IO::Error.new(Mirror::Default::Invalid % name)
+                        end
+                    ensure
+                        input.close
+                    end
+
+                    next
+                end
+
                 path = sourceFile(name: name)
 
                 unless File.info(path, follow_symlinks: false).file? && InstallationCheckpoint.digest(path) == checksum
@@ -389,27 +419,50 @@ module ISM
 
         def unpackSources
             Core::Notification.extract(@information)
-            extractSources
 
-            Mirror.selection(software: @information).each do |file, unpack|
-                unless unpack
-                    next
+            files = [information.archiveName] + Mirror.selection(software: @information).select { |_, unpack| unpack }.keys
+            capacity = Core::Parallelism.sample
+            cpu = capacity ? capacity[1].clamp(1, Mirror::Default::MaxThreads).to_i : 1
+            memory = capacity ? capacity[3] : Mirror::Default::DecoderBudget
+            parallel = Math.min(cpu, (memory // Mirror::Default::DecoderBudget).clamp(1, Mirror::Default::MaxExtractions).to_i)
+            bytes = files.sum(0_i64) { |file| sourceLimits[file].split(',')[2].to_i64 }
+
+            if Core::Linux::Filesystem.capacity(path: hostWorkspacePath).available < bytes
+                raise IO::Error.new("Insufficient space for extracted sources. Need at least #{bytes} bytes")
+            end
+
+            Core::TaskProgram.withProgram(name: Core::TaskProgram::Default::Extraction) do |program|
+                files.each_slice(parallel) do |batch|
+                    finished = Channel(Exception?).new(batch.size)
+                    threads = cpu // batch.size
+
+                    batch.each do |file|
+                        spawn do
+                            begin
+                                main = file == information.archiveName
+                                name = main ? Default::SourcesDirectoryName.rstrip('/') : Mirror::Default::Unpacked + file
+
+                                unpackDirectory(file: file, destination: File.join(hostWorkspacePath, name), program: program,
+                                                threads: threads, expected: main ? information.versionName : nil)
+                                finished.send(nil)
+                            rescue failure
+                                finished.send(failure)
+                            end
+                        end
+                    end
+
+                    errors = Array.new(batch.size) { finished.receive }.compact
+
+                    unless errors.empty?
+                        raise errors.first
+                    end
                 end
-
-                unpackDirectory(file: file, destination: File.join(hostWorkspacePath, Mirror::Default::Unpacked + file))
             end
         rescue failure
             ISM::Error.propagate(failure)
         end
 
-        private def extractSources
-            unpackDirectory(file: information.archiveName, destination: File.join(hostWorkspacePath, Default::SourcesDirectoryName.rstrip('/')),
-                            expected: information.versionName)
-        rescue failure
-            ISM::Error.propagate(failure)
-        end
-
-        private def unpackDirectory(file, destination, expected = nil)
+        private def unpackDirectory(file, destination, program, threads, expected = nil)
             if expected && !@analysisRoot
                 @snapshotSource = Trees.subvolume(path: destination, request: Trees::Default::Create)
             end
@@ -420,7 +473,7 @@ module ISM
             Dir.mkdir(temporary, 0o700)
 
             begin
-                extractArchive(archivePath: sourceFile(name: file), destinationPath: temporary)
+                extractArchive(file: file, destination: temporary, program: program, threads: threads)
 
                 children = Dir.children(temporary)
 
@@ -442,21 +495,26 @@ module ISM
             ISM::Error.propagate(failure)
         end
 
-        def extractArchive(archivePath : String, destinationPath = hostWorkspacePath)
-            requestedCommands = Process.quote(["tar", "-xf", archivePath, "-C", destinationPath])
-            process = Ism.hostTool(executable: "/usr/bin/tar", arguments: ["-xf", archivePath, "-C", destinationPath], path: "/", input: IO::Memory.new, quiet: true)
+        private def extractArchive(file, destination, program, threads)
+            checksum = sourceDigests[file]
+            args = [Process.pid.to_s, Core::Security::Default::Id.to_s, threads.to_s, checksum, sourceLimits[file]]
+            input = Core::Security.runAsSuperUser(propagate: true) { Mirror.openArchive(digest: checksum) }
 
-            if !process.success?
-                ISM::Error.show(className: "ISM::Software #{information.colouredFullVersionName}",
-                                functionName: "extractArchive",
-                                errorTitle: ISM::Error::Default::ExecutionTitle,
-                                error: ISM::Error::Default::ExecutionReason,
-                                failedProcess: process)
+            begin
+                child = Core::Security.runAsSuperUser(propagate: true) do
+                    Process.new(command: program, args: args, chdir: destination, input: input, clear_env: true, error: :inherit)
+                end
+
+                unless child.wait.success?
+                    raise IO::Error.new(Mirror::Default::Invalid % file)
+                end
+            ensure
+                input.close
             end
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
+        rescue failure
+            ISM::Error.propagate(failure)
         end
-        
+
         # Validate every pair before modifying the source, then record only successful applications.
         # Example: the same release can have a different selection in Pass1.
         def patch

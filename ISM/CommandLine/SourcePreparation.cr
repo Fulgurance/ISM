@@ -121,7 +121,7 @@ class ISM::CommandLine
                 archive = records[kind][name]?
                 previous = archive.try { |entry| @sourceJobs[entry.digest]? }
 
-                unless archive && archive.owner == owner && (!previous || previous.archive.size == archive.size)
+                unless archive && archive.owner == owner && (!previous || {previous.archive.size, previous.archive.limits} == {archive.size, archive.limits})
                     raise IO::Error.new(SourceDefaults::Invalid % name)
                 end
 
@@ -341,6 +341,20 @@ class ISM::CommandLine
         end
     rescue failure
         releaseSources
+        ISM::Error.propagate(failure)
+    end
+
+    private def extractionEvidence(software)
+        result = {} of String => String
+
+        sourceEvidence(software: software).each do |name, digest|
+            if limits = @sourceJobs[digest].archive.limits
+                result[name] = limits.join(",")
+            end
+        end
+
+        result
+    rescue failure
         ISM::Error.propagate(failure)
     end
 

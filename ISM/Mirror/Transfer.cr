@@ -20,7 +20,7 @@ class ISM::Mirror
             ISM::Error.propagate(failure)
         end
 
-        def fetch(url, limit, target, exact = false, &)
+        def fetch(url, limit, target, exact = false, validator : String? = nil, &)
             buffer = Bytes.new(Core::Downloader::Default::Block)
 
             3.times do |attempt|
@@ -35,6 +35,11 @@ class ISM::Mirror
                 end
 
                 args = [url, limit.to_s, offset.to_s, exact.to_s]
+
+                if validator
+                    args << validator
+                end
+
                 child = Core::TaskProgram.withProgram(name: Core::TaskProgram::Default::Downloader) do |program|
                     Core::Security.runAsSuperUser(propagate: true) do
                         Process.new(command: program, args: args, output: :pipe, error: :pipe, clear_env: true, chdir: "/")
@@ -47,6 +52,25 @@ class ISM::Mirror
                     stream = child.output.as(IO::FileDescriptor)
                     stream.read_timeout = 45.seconds
                     marker = stream.read_byte
+                    tag = ""
+
+                    if validator && marker == 2
+                        tag = stream.gets(210).not_nil!
+
+                        unless tag.empty? || Core::Downloader::Default::Tag.matches?(tag)
+                            raise IO::Error.new(Default::Failed)
+                        end
+
+                        marker = 0_u8
+                    elsif validator && !validator.empty? && marker == 3
+                        unless stream.read_byte.nil? && child.wait.success?
+                            raise IO::Error.new(Default::Failed)
+                        end
+
+                        return nil
+                    elsif marker && validator
+                        raise IO::Error.new(Default::Failed)
+                    end
 
                     if marker == 0
                         if target.is_a?(File)
@@ -73,7 +97,7 @@ class ISM::Mirror
                     status = child.wait
 
                     if status.success? && marker && (!exact || target.pos == limit)
-                        return
+                        return tag
                     end
 
                     if !cancelled && status.normal_exit? && status.exit_code == Core::Downloader::Default::Retry && attempt == 2
@@ -129,20 +153,34 @@ class ISM::Mirror
                 end
 
                 pem = pinned || read(url: key, limit: 16384)
-                bodies = {Default::Main, Default::Extra}.map do |kind|
-                    prefix = "#{base}#{kind}/#{kind.capitalize}"
-                    body = read(url: "#{prefix}.inf", limit: Default::Limit)
-                    signature = read(url: "#{prefix}.sig", limit: 64)
+                cache = File.join(state, Default::Catalogue)
+                cached = Core::Security.runAsSuperUser(propagate: true) do
+                    if previous && Mirror.present?(path: cache) && File.size(cache) <= Default::Limit + 210
+                        File.read(filename: cache)
+                    end
+                end
+                tag, _, stored = (cached || "").partition('\n')
 
-                    Mirror.authenticate(pem: pem, body: body, signature: signature)
-                    body
+                unless Core::Downloader::Default::Tag.matches?(tag) && previous && Digest::SHA512.hexdigest(stored) == previous.split.last
+                    tag = ""
                 end
 
-                stamp, records = Mirror.pair(first: bodies.first, second: bodies.last, previous: previous, freshness: freshness)
+                buffer = IO::Memory.new
+                response = fetch(url: base + Default::Catalogue, limit: Default::Limit.to_i64, target: buffer, validator: tag) { }
+                body = response ? buffer.to_s : stored
+                signature = read(url: base + Default::Signature, limit: 64)
+
+                Mirror.authenticate(pem: pem, body: body, signature: signature)
+
+                stamp, records = Mirror.catalogue(body: body, previous: previous, freshness: freshness)
 
                 Core::Security.runAsSuperUser(propagate: true) do
                     unless pinned
                         Mirror.publish(path: pin, contents: pem)
+                    end
+
+                    if response && !response.empty? && (previous != stamp || response != tag)
+                        Mirror.publish(path: cache, contents: response + "\n" + body)
                     end
 
                     if previous != stamp

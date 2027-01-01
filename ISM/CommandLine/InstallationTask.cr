@@ -80,6 +80,7 @@ module ISM
             plan.put(value: constructor)
             plan.put(value: software.filePath)
             plan.put(value: sourceEvidence(software: software))
+            plan.put(value: extractionEvidence(software: software))
             plan.put(value: software.bootstrapReleases)
             plan.put(value: software.providerSelections)
             plan.put(value: software.providerFingerprint)

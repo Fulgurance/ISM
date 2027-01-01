@@ -14,7 +14,17 @@ module ISM
             Lifetime = 90 * 86400
             PublicKey = /\A-----BEGIN PUBLIC KEY-----\r?\n([a-zA-Z0-9+\/=\r\n]+)\r?\n-----END PUBLIC KEY-----\s*\z/
             KeyPrefix = "302a300506032b6570032100"
-            Dates = %w(GENERATION CREATED EXPIRES)
+            Catalogue = "Mirror.bin"
+            Signature = "Mirror.sig"
+            Magic = "ISM2"
+            MaxRecords = 100000
+            MaxEntries = 2000000
+            MaxDepth = 256
+            MaxBytes = 1_i64 << 40
+            MaxThreads = 6
+            MaxExtractions = 2
+            DecoderBudget = 256_i64 << 20
+            Xz = ".tar.xz"
             Number = /\A[1-9][0-9]{0,18}\z/
             Size = /\A[1-9][0-9]{0,17}\z/
             Owner = /\A(?:-|@[\w.+-]+:[\w.+-]+=[\w.+~-]+)\z/

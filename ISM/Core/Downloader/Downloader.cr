@@ -48,7 +48,7 @@ module ISM::Core::Downloader
         raise failure
     end
 
-    def self.fetch(url : String, limit : Int64, offset : Int64, exact : Bool)
+    def self.fetch(url : String, limit : Int64, offset : Int64, exact : Bool, validator : String?)
         origin = URI.parse(url)
         current = origin
 
@@ -63,6 +63,14 @@ module ISM::Core::Downloader
             end
 
             headers = HTTP::Headers{"Accept-Encoding" => "identity", "Connection" => "close"}
+
+            if validator && !validator.empty?
+                unless !exact && offset.zero? && Default::Tag.matches?(validator)
+                    raise Default::Invalid
+                end
+
+                headers["If-None-Match"] = validator
+            end
 
             if offset > 0
                 headers["Range"] = "bytes=#{offset}-"
@@ -87,6 +95,12 @@ module ISM::Core::Downloader
                         raise Retry.new("HTTP #{code}")
                     end
 
+                    if code == 304 && validator && !validator.empty? && fields.fetch("ETag", validator) == validator
+                        STDOUT.write_byte(3_u8)
+                        STDOUT.flush
+                        return
+                    end
+
                     start = 0_i64
 
                     if code == 206 && offset > 0 && fields["Content-Range"]? == "bytes #{offset}-#{limit - 1}/#{limit}"
@@ -102,7 +116,14 @@ module ISM::Core::Downloader
                         raise Default::Invalid
                     end
 
-                    STDOUT.write_byte(start > 0 ? 1_u8 : 0_u8)
+                    if validator
+                        tag = fields.fetch("ETag", "")
+
+                        STDOUT.write_byte(2_u8)
+                        STDOUT.puts(Default::Tag.matches?(tag) ? tag : "")
+                    else
+                        STDOUT.write_byte(start > 0 ? 1_u8 : 0_u8)
+                    end
                     STDOUT.flush
 
                     streaming = true
@@ -146,7 +167,7 @@ end
 
 begin
     ISM::Core::Downloader.restrict
-    ISM::Core::Downloader.fetch(url: ARGV[0], limit: ARGV[1].to_i64, offset: ARGV[2].to_i64, exact: ARGV[3] == "true")
+    ISM::Core::Downloader.fetch(url: ARGV[0], limit: ARGV[1].to_i64, offset: ARGV[2].to_i64, exact: ARGV[3] == "true", validator: ARGV[4]?)
 rescue failure : OpenSSL::Error
     STDERR.print(failure.message.to_s.byte_slice(0, 512))
     exit ISM::Core::Downloader::Default::Reject
