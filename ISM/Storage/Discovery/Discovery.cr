@@ -122,12 +122,15 @@ module ISM
             end
 
             def self.checkInactive(disk)
-                points = File.read(Default::Mounts).lines.map(&.split[2])
+                points = NativeMount.mountInfo.lines.map(&.split[2])
                 children = nodes(item: disk)
+                members = Dir.glob(File.join(Default::BtrfsDirectory, "*", Default::Members, "*", Default::DeviceFile)).map do |entry|
+                    File.read(filename: entry).strip
+                end
 
                 children.each do |item|
                     device = item["maj:min"].as_s
-                    mounted = points.includes?(device) || item["mountpoints"].as_a.any? { |m| !m.raw.nil? }
+                    mounted = points.includes?(device) || members.includes?(device) || item["mountpoints"].as_a.any? { |m| !m.raw.nil? }
                     holders = Dir.children("/sys/dev/block/#{device}/holders")
                     state = {readOnly: item["ro"].as_bool, mounted: mounted, holders: holders, type: item["type"].as_s}
 
@@ -159,7 +162,7 @@ module ISM
 
             def self.mounts(root : String)
                 result = Hash(String, String).new
-                lines = File.read(Default::Mounts).lines
+                lines = NativeMount.mountInfo.lines
                 base = root == "/" ? "" : root
 
                 lines.each do |line|
@@ -172,7 +175,7 @@ module ISM
 
                     point = path.lchop(base).presence || "/"
                     kind, source = line.partition(" - ")[2].split
-                    persistent = source.starts_with?("/dev/") && !%w(tmpfs devtmpfs).includes?(kind)
+                    persistent = (source.starts_with?(Default::DevicePrefix) || source.starts_with?(NativeMount::Default::Descriptors + "/")) && !%w(tmpfs devtmpfs).includes?(kind)
 
                     unless point == "/" || persistent
                         next
@@ -194,7 +197,22 @@ module ISM
 
                     if persistent
                         id = Core::Security.runAsSuperUser(propagate: true) do
-                            run(name: "findmnt", args: ["-rn", "-M", path, "-o", "UUID"]).strip
+                            owner = NativeMount.directory(path: path) do |fd|
+                                NativeMount::Ownership.new(path: path, namespace: NativeMount.namespace, id: NativeMount.unique(fd: fd))
+                            end
+
+                            device = devicePath(source: source, number: fields[2], kind: kind, path: path)
+                            evidence = Probe.inspectDevice(path: device)
+
+                            verifyDevice(evidence: evidence, kind: kind, number: fields[2], path: path)
+
+                            NativeMount.confirm(owner: owner)
+
+                            unless NativeMount.mountInfo.lines.select { |current| current.split[4] == path } == [line]
+                                raise IO::Error.new(Default::MountChanged % path)
+                            end
+
+                            evidence.uuid
                         end
                     end
 
@@ -228,7 +246,7 @@ module ISM
             end
 
             def self.mounted(target)
-                File.read(Default::Mounts).lines.any? do |line|
+                NativeMount.mountInfo.lines.any? do |line|
                     path = line.split[4]
 
                     path == target || path.starts_with?(target + "/")

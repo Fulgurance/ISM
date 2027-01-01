@@ -9,8 +9,10 @@ module ISM::Core::TaskProgram::Default
     Extraction = "extraction"
     Downloader = "downloader"
     Validator = "validator"
+    VolumeProbe = "volume-probe"
     Installer = "installer"
     Sources = {
+        VolumeProbe => "Linux/VolumeProbe/Runtime/Runtime.cr",
         Validator => "Hardening/Runtime/Runtime.cr",
         KernelReader => "KernelReader/Runtime/Runtime.cr",
         Extraction => "Extraction/Extraction.cr",

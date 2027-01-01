@@ -6,6 +6,14 @@ module ISM::CommandLine::Context
     @buildOwner : Software?
     @resolvedBuild : Settings?
 
+    def authoriseMount(root : String)
+        if @buildOwner || root == "/" || File.realpath(path: @hostSettings.targetPath) != root
+            raise IO::Error.new(Tools::Invalid)
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
     def prepareMountDirectory(root : String, target : String)
         shared = target == Software::ChrootMounts::Default::SharedMemory
 

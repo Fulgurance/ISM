@@ -81,7 +81,7 @@ module ISM::Storage::Transaction
     end
 
     private def self.volumeIdentity(device)
-        uuid = Run.run(name: "blkid", args: ["-p", "-s", "UUID", "-o", "value", device]).strip
+        uuid = Core::Linux::VolumeProbe.inspectDevice(path: device).uuid
 
         unless uuid.matches?(/\A[\da-fA-F-]+\z/)
             raise ArgumentError.new(Default::VolumeChanged % device)

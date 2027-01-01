@@ -67,7 +67,18 @@ module ISM
             MiB = 1_i64 << 20
             DiskPath = %r{\A/dev/[a-zA-Z0-9._+-]+\z}
             Destination = %r{\A/(?:[A-Za-z0-9_+-][A-Za-z0-9_.+-]*/?)*\z}
-            Mounts = "/proc/self/mountinfo"
+            DevicePrefix = "/dev/"
+            DeviceNumber = /\A[0-9]+:[0-9]+\z/
+            BlockDirectory = "/sys/dev/block"
+            DeviceEvent = "uevent"
+            DeviceName = "DEVNAME="
+            Btrfs = "btrfs"
+            BtrfsInfo = 0x8400941f_u64
+            BtrfsDirectory = "/sys/fs/btrfs"
+            Members = "devices"
+            DeviceFile = "dev"
+            FilesystemUuid = /\A[0-9a-fA-F-]+\z/
+            IdentifierListing = %w(--json --list --paths --output PATH,UUID)
             Environment = {"LC_ALL" => "C", "PATH" => "/usr/sbin:/usr/bin:/sbin:/bin"}
             FileSystems = {"Ext4" => "mkfs.ext4", "Btrfs" => "mkfs.btrfs", "Fat32" => "mkfs.fat", "Xfs" => "mkfs.xfs", "F2fs" => "mkfs.f2fs", "Bcachefs" => "bcachefs", "Ntfs" => "mkntfs", "Squashfs" => "mksquashfs"}
             Create = %w(Ext4 Btrfs)

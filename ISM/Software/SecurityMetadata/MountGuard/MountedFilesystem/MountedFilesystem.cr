@@ -18,11 +18,7 @@ module ISM
                             return "#{id}:#{device}:#{type}:#{unique}"
                         end
 
-                        if type == "tmpfs" && point.ends_with?("/run")
-                            return "#{id}:#{device}:#{type}:#{ChrootMounts.runtimeToken(path: point)}"
-                        end
-
-                        return "#{id}:#{device}:#{type}:#{Digest::SHA256.hexdigest(source)}"
+                        raise IO::Error.new(ChrootMounts::Default::UnsafeTarget % point)
                     rescue ismFailure
                         ISM::Error.propagate(ismFailure)
                     end

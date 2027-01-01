@@ -44,7 +44,7 @@ module ISM
                     end
                 end
 
-                commands = %w(sfdisk mount umount lsblk findmnt blkid wipefs)
+                commands = %w(sfdisk lsblk wipefs)
 
                 if layout.encryption
                     commands << "cryptsetup"
@@ -410,7 +410,7 @@ module ISM
                 id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
                 group = "ism" + id
                 mapping = "crypt" + id
-                mounted = [] of String
+                mounted = [] of Core::Linux::Mount::Ownership
                 opened = false
                 activated = false
                 committed = false
@@ -430,6 +430,20 @@ module ISM
 
                 unless File.realpath(path) == path && File.info(path).type.block_device?
                     raise ArgumentError.new(Default::Unsafe)
+                end
+
+                Run.preflight(target: target)
+
+                layout.volumes.map(&.fs).uniq.each do |format|
+                    if Default::FileSystems.has_key?(format)
+                        kind = format == "Fat32" ? "vfat" : format.downcase
+
+                        unless Default::MountOptions.has_key?(kind)
+                            raise ArgumentError.new(Default::Unsafe)
+                        end
+
+                        Core::Linux::Mount.context(kind: kind) { |_| true }
+                    end
                 end
 
                 signatures = Run.run(name: Default::SignatureTool, args: Default::SignatureArgs + [path])
@@ -459,7 +473,7 @@ module ISM
                     checkpoint(target: target, journal: journal, step: Default::PartitionCheck)
                 end
 
-                unless Run.run(name: "blkid", args: ["-p", "-s", "PTTYPE", "-o", "value", path]).strip == "gpt"
+                unless Core::Linux::VolumeProbe.inspectDevice(path: path).table == Core::Linux::VolumeProbe::Default::Partition
                     raise ArgumentError.new(Default::TableChanged)
                 end
 
@@ -568,16 +582,11 @@ module ISM
                     end
 
                     checkpoint(target: target, journal: journal, step: Default::Mounting % dev)
-                    Run.run(name: "mount", args: ["-t", fs, "-o", opts, dev, dest])
-                    mounted << dest
+                    Run.attach(device: dev, path: dest, kind: fs, uuid: uuid, options: opts, mounted: mounted)
 
                     checkpoint(target: target, journal: journal, step: Default::Verifying % dev)
 
-                    detected = Run.run(name: "findmnt", args: ["-rn", "-M", dest, "-o", "UUID"]).strip
-
-                    unless detected == uuid
-                        Validation.mismatch(reason: Default::MountChanged % dest, expected: uuid, detected: detected)
-                    end
+                    Core::Linux::Mount.confirm(owner: mounted.last)
 
                     fstab << "UUID=#{uuid} #{v.point} #{fs} #{opts} 0 #{fs == "ext4" ? (v.point == "/" ? 1 : 2) : 0}"
                 end
@@ -621,7 +630,10 @@ module ISM
                 end
 
                 # Only these volumes were freshly formatted and verified in this transaction.
-                mounted.reverse_each do |destination|
+                mounted.reverse_each do |owner|
+                    Core::Linux::Mount.confirm(owner: owner)
+
+                    destination = owner.path
                     point = destination.lchop(target).presence || "/"
                     fs = Array(String).from_json(actual[point]).first
 
@@ -647,13 +659,13 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             ensure
                 unless committed
-                    mounted.try &.reverse_each { |dir| cleanup(name: "umount", args: [dir]) }
+                    released = mounted.try { |entries| Core::Linux::Mount.rollback(mounts: entries) }
 
-                    if activated && group
+                    if released && activated && group
                         cleanup(name: "lvm", args: ["vgchange", "-an", group])
                     end
 
-                    if opened && mapping
+                    if released && opened && mapping
                         cleanup(name: "cryptsetup", args: ["close", mapping])
                     end
                 end

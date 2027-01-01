@@ -1,6 +1,23 @@
 module ISM
     module Storage
         module Activation
+            # Read all UUID candidates together. Refresh after confirmation before attaching anything.
+            private def self.candidates
+                listing = Core::Security.runAsSuperUser(propagate: true) do
+                    Discovery.run(name: "lsblk", args: Default::IdentifierListing)
+                end
+
+                identifiers = Hash(String, Array(String)).new { |map, key| map[key] = [] of String }
+
+                JSON.parse(listing)["blockdevices"].as_a.each do |entry|
+                    identifiers[entry["uuid"].to_s] << entry["path"].as_s
+                end
+
+                identifiers
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.offer(target, expected)
                 layers = Registry.read(target: target, name: Default::Layers)
 
@@ -18,6 +35,7 @@ module ISM
                     raise ArgumentError.new(Default::Manual)
                 end
 
+                identifiers = candidates
                 devices = Discovery.inventory.flat_map { |disk| Discovery.nodes(item: disk) }
                 actions = [] of Tuple(String, String, String)
 
@@ -29,9 +47,7 @@ module ISM
                         raise ArgumentError.new(Default::Manual)
                     end
 
-                    paths = Core::Security.runAsSuperUser(propagate: true) do
-                        Discovery.run(name: "blkid", args: ["-c", "/dev/null", "-t", "UUID=#{uuid}", "-o", "device"]).lines
-                    end
+                    paths = identifiers[uuid]
 
                     matches = devices.select { |node| paths.includes?(node["path"].as_s) }
 
@@ -87,10 +103,12 @@ module ISM
             end
 
             def self.activate(target, expected, actions)
-                mounted = [] of String
+                mounted = [] of Core::Linux::Mount::Ownership
                 complete = false
                 managed = Registry.read(target: target, name: Default::Layers)
                 service = Core::Security::Default::Id.to_s
+
+                identifiers = candidates
 
                 actions.each do |path, point, fs|
                     dest = File.join(target, point).rstrip('/')
@@ -115,21 +133,18 @@ module ISM
                     end
 
                     uuid = Array(String).from_json(expected[point])[2]
-                    found = Discovery.run(name: "blkid", args: ["-p", "-s", "UUID", "-o", "value", path]).strip
 
-                    kind = Discovery.run(name: "blkid", args: ["-p", "-s", "TYPE", "-o", "value", path]).strip
-
-                    unless kind == fs && uuid == found && File.realpath(path) == path && File.info(path).type.block_device? &&
+                    unless identifiers[uuid] == [path] && File.realpath(path) == path && File.info(path).type.block_device? &&
                            File.realpath(dest) == dest && Discovery.vacant(target: dest)
                         raise ArgumentError.new(Default::MountChanged % dest)
                     end
 
                     opts = options(fs: fs, value: expected[point])
 
-                    Discovery.run(name: "mount", args: ["-t", fs, "-o", opts, path, dest])
-                    mounted << dest
+                    Discovery.attach(device: path, path: dest, kind: fs, uuid: uuid, options: opts, mounted: mounted)
                 end
 
+                mounted.each { |owner| Core::Linux::Mount.confirm(owner: owner) }
                 Registry.verify(target: target)
 
                 complete = true
@@ -137,7 +152,7 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             ensure
                 unless complete
-                    mounted.try &.reverse_each { |path| Discovery.run(name: "umount", args: [path]) }
+                    mounted.try { |entries| Core::Linux::Mount.rollback(mounts: entries) }
                 end
             end
         end

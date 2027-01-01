@@ -23,9 +23,9 @@ LC_ALL=C readelf -Whld ./ism
 
 Build from a trusted checkout as an ordinary user. Check for DYN, GNU_RELRO, BIND_NOW, a writable non-executable GNU_STACK and no writable executable LOAD segment. Install ./ism separately as /usr/bin/ism.
 
-Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 13 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. The executable validator uses offset 12. Keep Crystal, cc, ld.bfd, Bubblewrap, libseccomp, setpriv and chattr available on the managing host.
+Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 14 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. The executable validator uses offset 12. Storage inspection uses offset 13. Keep Crystal, cc, ld.bfd, Bubblewrap, libseccomp, setpriv and chattr available on the managing host.
 
-ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for executable validation, installation, downloads, extraction, kernel recovery, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
+ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for executable validation, installation, downloads, extraction, kernel recovery, transfers, inventory, storage inspection, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
 
 ISM checks the installed sources against the build fingerprint. It compiles under a separate identity with cleared groups and no new privileges. It checks executable hardening and stores signed records in /var/lib/ism-tasks/internal. The signature binds the task to its inputs, including the compiler, cc, ld.bfd and flags. A valid stale record can be replaced. A bad signature stops use. Investigate the cache and source installation before retrying.
 
@@ -35,7 +35,7 @@ First use costs compilation time, RAM and disk space. Later runs can reuse authe
 
 ISM checks its own executable through /proc/self/exe before starting the command line. This catches build mistakes. It cannot prove that a replacement copy of ISM is trustworthy. Install the executable and matching sources from the same trusted build.
 
-Use GNU ld.bfd for ISM and its tasks. Provide 13 exclusive subordinate user IDs and 13 exclusive subordinate group IDs for ism in /etc/subuid and /etc/subgid. The compiler uses offset 11 and the validator uses offset 12. Check for overlapping allocations before extending a range. The validator requires setpriv, Bubblewrap, user and network namespaces and libseccomp.so.2.
+Use GNU ld.bfd for ISM and its tasks. Provide 14 exclusive subordinate user IDs and 14 exclusive subordinate group IDs for ism in /etc/subuid and /etc/subgid. The compiler uses offset 11 and the validator uses offset 12. Check for overlapping allocations before extending a range. The validator requires setpriv, Bubblewrap, user and network namespaces and libseccomp.so.2.
 
 GCC’s Installer.cr is compiled with ordinary Crystal optimisation and mandatory PIE, RELRO, immediate binding and non-executable stack flags. ISM uses GNU ld.bfd for this helper even when the package itself uses Mold. BUILDREQUIREMENTS controls package compilation. Providers do not need to add these flags to installer recipes.
 
@@ -60,6 +60,10 @@ The managing host needs Bubblewrap, libseccomp.so.2, zlib, libzstd.so.1, liblzma
 Existing kernels without a signed ISM record require manual review. Keep their boot entries and install a trusted kernel under a distinct release before relying on recovery. ISM does not automatically trust an old installation.
 
 ## Benchmarks
+
+### Preparing Linux mounts
+
+In a Linux 7.3.10 QEMU guest with two virtual CPUs and 1 GiB of RAM, a C prototype ran 1,000 bind and unmount cycles in 221 ms with the descriptor API and 36.96 s with external commands. These are medians of three runs per method. The prototype excludes ISM ownership checks, disk probing, task compilation and installation. Emulation amplifies process startup costs. Separately, a non-release Crystal harness using the ISM mount code took a median 761 ms for 100 /dev bind and checked unmount cycles across nine runs in three guest boots (548–1,588 ms). These tests ran alongside host builds. They include ownership checks and use a different workload, so the timings cannot be compared directly with the prototype.
 
 ### Checking eight tasks and five installers
 
@@ -137,6 +141,18 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 ```
 
 ![Simulation of the existing layout menu and single confirmation for disk replacement](.readme/Storage.gif)
+
+**Storage checks**
+
+For storage inspection on the managing host, provide Libblkid 2.41 or newer in the 2.x series, libseccomp.so.2, setpriv, Bubblewrap and 14 exclusive subordinate IDs for ism in both /etc/subuid and /etc/subgid. Check for overlaps before extending a range. The volume probe uses offset 13. ISM compiles it locally on first use. Keep lsblk for device discovery.
+
+Automatic mounts require private mount namespaces, the Linux descriptor-based mount API and unique statx mount IDs. Use a host with these features enabled and permission to create namespaces. ISM tests a private temporary mount and opens the requested filesystem contexts before writing a partition table. If these checks fail, correct the host setup and retry. ISM never retries through the mount command.
+
+For example, if another mount covers /mnt/ism/boot during cleanup, ISM refuses to unmount it. Check the disk and its children with ism storage show, close processes using the target and inspect the mount tree before retrying. A failed cleanup may leave volumes active. A rollback of mounts cannot undo formatting.
+
+An offline installation uses a private mount namespace on a dedicated thread. Once the chroot is ready, Prepare, Configure, Build and PrepareInstallation each get a fresh view of /run, /tmp, /dev/shm and /dev/pts. ISM keeps the parent device, proc and sys mounts within the transaction. Mount isolation alone does not isolate the underlying devices. The existing build isolation policy still applies.
+
+For example, a marker in /run from Configure is unavailable to Build. Keep generated files needed by a later phase in the build directory. Installer processes get a private /run through Bubblewrap. No extra installer declaration or service is required.
 
 **Choose the target.** Run `ism settings settargetpath /mnt/ism` to choose the installation directory. ISM offers to register an already mounted system without formatting it. For an empty target directly under `/mnt`, target path setup and storage planning offer to create a missing directory or correct unsafe ownership and permissions. Confirming immediately sets the directory to `root:root` and `0755`. Disk preparation still requires `ism plan resolve`. ISM never repairs the parent, follows symlinks, or changes mounted or populated targets. Automatic correction is limited to directories owned by you, root or the ISM account. Selecting an existing mounted system only records the host settings and registration. During bootstrap, ISM assigns the roots of newly formatted Ext4 and Btrfs filesystems to `ism:ism`. The underlying mount directory stays root-owned. Chroot preparation returns the system tree to root while preserving ISM work areas. The storage record lives on the managing host in `/var/lib/ism-storage` and is tied to the target path.
 

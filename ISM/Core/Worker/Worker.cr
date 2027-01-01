@@ -174,6 +174,7 @@ class ISM::Core::Worker
                 filter = CallFilter.attach(arguments: arguments, calls: CallFilter::Default::Worker)
             end
 
+            arguments.concat(Default::PhaseRuntime)
             arguments.concat(["--", Default::Program, phase])
             file.close_on_exec = false
             process = launch(phase: phase, arguments: arguments)

@@ -11,7 +11,7 @@ module ISM
                 @checkedParents = Set(String).new
 
                 def initialize(root : String, reportSkippedMounts : Bool = true)
-                    initialize(root: root, mountInfo: File.read(Default::MountInfo),
+                    initialize(root: root, mountInfo: Core::Linux::Mount.mountInfo,
                                fstab: self.class.readFstab(root: root), reportSkippedMounts: reportSkippedMounts)
                 end
 
@@ -262,7 +262,13 @@ module ISM
 
                     if source.starts_with?("/dev/")
                         expectedDevice = resolvedDevice(path: source)
-                        actualDevice = resolvedDevice(path: mount.source)
+                        actual = mount.source
+
+                        if actual.starts_with?(Core::Linux::Mount::Default::Descriptors + "/")
+                            actual = ISM::Storage::Discovery.devicePath(source: actual, number: mount.device, kind: mount.type, path: mount.point)
+                        end
+
+                        actualDevice = resolvedDevice(path: actual)
 
                         if expectedDevice && expectedDevice == actualDevice
                             return true
