@@ -91,7 +91,7 @@ module ISM
                         validateResume(journal: journal, fields: fields, disk: disk, layout: layout)
                     end
 
-                    unless fields["identity"] == Run.identity(item: disk)
+                    unless (resuming ? Run.stable(item: disk) == journal.not_nil!["stable"] : fields["identity"] == Run.identity(item: disk))
                         raise ArgumentError.new(Default::DiskChanged)
                     end
 
@@ -236,8 +236,21 @@ module ISM
                     fresh, _ = inspectPlan(fields: reviewed)
 
                     check(target: target, disk: fresh, layout: layout, recovery: recovery)
+
+                    protection = Recovery.authorise(target: target, disk: fresh, recovery: recovery, password: password)
+
+                    unless protection
+                        return false
+                    end
+
+                    Validation.proposal(expected: reviewed)
+
+                    fresh, _ = inspectPlan(fields: reviewed)
+
+                    check(target: target, disk: fresh, layout: layout, recovery: recovery)
+
                     Core::Operation.transaction do
-                        execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed, recovery: recovery)
+                        execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed, recovery: recovery, protection: protection)
                     end
                 end
 
@@ -414,9 +427,9 @@ module ISM
                 ISM::Error.propagate(failure)
             end
 
-            def self.execute(target, disk, layout, password, reviewed, recovery)
+            def self.execute(target, disk, layout, password, reviewed, recovery, protection)
                 path = disk["path"].as_s
-                id = Digest::SHA256.hexdigest(Run.identity(item: disk))[0, 12]
+                id = Digest::SHA256.hexdigest(Run.stable(item: disk))[0, 12]
                 group = "ism" + id
                 mapping = "crypt" + id
                 mounted = [] of Core::Linux::Mount::Ownership
@@ -461,11 +474,19 @@ module ISM
                     raise ArgumentError.new("Existing signatures protected")
                 end
 
-                script = partitionScript(layout: layout, fixed: fixed, data: data)
+                gpt = recovery.try(&.["gpt"]) || UUID.random.to_s
+                script = partitionScript(layout: layout, fixed: fixed, data: data).sub("label: gpt", "label: gpt\nlabel-id: #{gpt}")
                 wipe = layout.wipe ? "always" : "never"
                 flags = ["--lock=nonblock", "--wipe", wipe, "--wipe-partitions", wipe, path]
                 journal = recovery.try(&.dup) || {"disk" => path, "identity" => Run.identity(item: disk), "layout" => script,
                     Default::InitialKey => disk.to_json, Default::PlanKey => Digest::SHA256.hexdigest(reviewed.to_json)}
+
+                journal["gpt"] = gpt
+                journal["stable"] = Run.stable(item: disk)
+                journal["identity"] = Run.identity(item: disk)
+                journal["boot"] = File.read(Recovery::Default::Boot).strip
+
+                journal.merge!(protection)
 
                 if recovery
                     unless journal["layout"] == script
@@ -482,8 +503,8 @@ module ISM
                     checkpoint(target: target, journal: journal, step: Default::PartitionCheck, verification: true)
                 end
 
-                unless Core::Linux::VolumeProbe.inspectDevice(path: path).table == Core::Linux::VolumeProbe::Default::Partition
-                    raise ArgumentError.new(Default::TableChanged)
+                unless recovery
+                    verifiedStep(target: target, journal: journal, step: Default::TableReady)
                 end
 
                 fixed.each_with_index { |v, i| devices[v.point] = partition(path: path, number: i + 1) }
@@ -492,9 +513,24 @@ module ISM
                     container = partition(path: path, number: fixed.size + 1)
 
                     if layout.encryption
-                        checkpoint(target: target, journal: journal, step: Default::EncryptionStep)
-                        Run.run(name: "cryptsetup", args: ["luksFormat", "--batch-mode", "--type", "luks2", "--key-file", "-", container], input: password)
-                        uuid = Run.run(name: "cryptsetup", args: ["luksUUID", container]).strip
+                        encrypted = journal[Recovery::Default::Luks]?
+                        uuid = encrypted || UUID.random.to_s
+
+                        unless encrypted
+                            journal[Recovery::Default::Luks] = uuid
+
+                            checkpoint(target: target, journal: journal, step: Default::EncryptionStep)
+                            Run.run(name: "cryptsetup", args: ["luksFormat", "--uuid", uuid, "--batch-mode", "--type", "luks2", "--key-file", "-", container], input: password)
+                        end
+
+                        unless Run.run(name: "cryptsetup", args: ["luksUUID", container]).strip == uuid && volumeIdentity(device: container) == uuid
+                            raise IO::Error.new(Default::ResumeBlocked)
+                        end
+
+                        unless encrypted
+                            verifiedStep(target: target, journal: journal, step: Recovery::Default::Unlocked)
+                        end
+
                         crypttab = "#{mapping} UUID=#{uuid} none luks\n"
 
                         Core::Operation.boundary
@@ -505,29 +541,65 @@ module ISM
                     end
 
                     if layout.lvm
-                        checkpoint(target: target, journal: journal, step: Default::VolumeStep)
-                        Run.run(name: "lvm", args: ["pvcreate", "--yes", container])
-                        Core::Operation.boundary
-                        Run.run(name: "lvm", args: ["vgcreate", group, container])
+                        if expected = journal[Recovery::Default::Group]?
+                            unless groupEvidence(container: container, group: group, count: data.size) == expected
+                                raise IO::Error.new(Default::ResumeBlocked)
+                            end
 
-                        activated = true
+                            Run.run(name: "lvm", args: ["vgchange", "--devices", container, "-ay", group])
 
-                        data.each_with_index do |v, i|
-                            name = "volume#{i}"
+                            activated = true
+                        else
+                            checkpoint(target: target, journal: journal, step: Default::VolumeStep)
+                            Run.run(name: "lvm", args: ["pvcreate", "--devices", container, "--yes", container])
+                            checkpoint(target: target, journal: journal, step: "Creating volume group")
+                            Run.run(name: "lvm", args: ["vgcreate", "--devices", container, group, container])
 
-                            Core::Operation.boundary
-                            Run.run(name: "lvm", args: ["lvcreate", "-L", "#{v.bytes // Default::MiB}M", "-n", name, group, "-y"])
+                            activated = true
 
-                            devices[v.point] = "/dev/#{group}/#{name}"
+                            data.each_with_index do |v, i|
+                                name = "volume#{i}"
+
+                                checkpoint(target: target, journal: journal, step: "Creating #{name}")
+                                Run.run(name: "lvm", args: ["lvcreate", "--devices", container, "-L", "#{v.bytes // Default::MiB}M", "-n", name, group, "-y"])
+                            end
+
+                            journal[Recovery::Default::Group] = groupEvidence(container: container, group: group, count: data.size)
+
+                            verifiedStep(target: target, journal: journal, step: Recovery::Default::Ready)
                         end
+
+                        data.each_with_index { |v, i| devices[v.point] = "/dev/#{group}/volume#{i}" }
                     else
                         devices["/"] = container
                     end
                 else
                     data.each_with_index { |v, i| devices[v.point] = partition(path: path, number: fixed.size + i + 1) }
+                end
 
-                    unless recovery
-                        verifiedStep(target: target, journal: journal, step: Default::TableReady)
+                # Group discovery only. Independent probes still guard destructive work.
+                if recovery
+                    known = Hash(String, String).new
+
+                    devices.each_value do |device|
+                        if value = journal[Default::VolumeKey + device]?
+                            known[device] = value
+                        end
+                    end
+
+                    Core::Linux::VolumeProbe.checkBatch(expected: known)
+                end
+
+                # Independently recheck recorded volumes before any remaining format.
+                remaining = layout.volumes.any? { |v| v.fs != "BiosBoot" && !journal.has_key?(Default::VolumeKey + devices[v.point]) }
+
+                journal.each do |key, value|
+                    if key.starts_with?(Default::VolumeKey)
+                        device = key.lchop(Default::VolumeKey)
+
+                        unless devices.has_value?(device) && (!remaining || volumeIdentity(device: device) == value)
+                            raise IO::Error.new(Default::ResumeBlocked)
+                        end
                     end
                 end
 
@@ -540,18 +612,34 @@ module ISM
                     key = Default::VolumeKey + dev
 
                     unless journal.has_key?(key)
+                        if v.fs.in?("Ext4", "Btrfs", "Swap", "Xfs")
+                            journal["uuid:" + dev] = UUID.random.to_s
+                        end
+
                         checkpoint(target: target, journal: journal, step: Default::Formatting % dev)
 
                         if v.fs == "Swap"
-                            Run.run(name: "mkswap", args: [dev])
+                            Run.run(name: "mkswap", args: ["-U", journal["uuid:" + dev], dev])
                         elsif v.fs == "Fat32"
                             Run.run(name: "mkfs.fat", args: ["-F", "32", dev])
                         else
-                            Run.run(name: Default::FileSystems[v.fs], args: [dev])
+                            args = case v.fs
+                                   when "Xfs" then ["-m", "uuid=" + journal["uuid:" + dev], dev]
+                                   when "Ext4", "Btrfs" then ["-U", journal["uuid:" + dev], dev]
+                                   else [dev]
+                                   end
+
+                            Run.run(name: Default::FileSystems[v.fs], args: args)
                         end
                     end
 
                     uuid = volumeIdentity(device: dev)
+
+                    if planned = journal["uuid:" + dev]?
+                        unless planned == uuid
+                            raise IO::Error.new(Default::ResumeBlocked)
+                        end
+                    end
 
                     if previous = journal[key]?
                         unless previous == uuid
@@ -560,9 +648,7 @@ module ISM
                     else
                         journal[key] = uuid
 
-                        unless layout.encryption || layout.lvm
-                            verifiedStep(target: target, journal: journal, step: Default::VolumeReady % dev)
-                        end
+                        verifiedStep(target: target, journal: journal, step: Default::VolumeReady % dev)
                     end
                 end
 
@@ -657,10 +743,13 @@ module ISM
                 end
 
                 # Finish publication as one step once registration starts.
-                Registry.save(target: target, name: Default::Layers, fields: Requirements.layers(layout: layout))
-                Registry.save(target: target, name: Default::ActiveFile, fields: actual)
-                Registry.remove(target: target, name: Default::PendingFile)
-                Registry.remove(target: target, name: Default::Journal)
+                Recovery.publish(target: target, operation: Recovery::Default::Terminal) do |state|
+                    state[Default::Layers] = Requirements.layers(layout: layout)
+                    state[Default::ActiveFile] = actual
+
+                    state.delete(Default::PendingFile)
+                    state.delete(Default::Journal)
+                end
 
                 committed = true
                 ISM::Log.event(kind: ISM::Log::Default::Storage, status: ISM::Log::Default::Completed, detail: path, durable: true)

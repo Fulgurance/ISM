@@ -28,6 +28,7 @@ module ISM
 
                     View.heading(text: Default::Paths)
                     UI.field(label: Default::TargetPath, value: View.safe(text: settings.targetPath), colour: Paint::Purple, span: 21)
+                    UI.field(label: Default::RecoveryPath, value: View.safe(text: settings.recoveryPath), colour: Paint::Purple, span: 21)
                     UI.field(label: Default::Tools, value: View.safe(text: settings.toolsPath), colour: Paint::Purple, span: 21)
                     UI.field(label: Default::Sources, value: View.safe(text: settings.sourcesPath), colour: Paint::Purple, span: 21)
 

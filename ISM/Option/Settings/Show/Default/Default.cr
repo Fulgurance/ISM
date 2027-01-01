@@ -8,6 +8,7 @@ module ISM
 
                 module Default
 
+                    RecoveryPath = "Recovery path"
                     TargetPath = "Target path"
                     Tools = "Tools"
                     Sources = "Sources"

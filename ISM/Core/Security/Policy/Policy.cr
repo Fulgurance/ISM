@@ -3,7 +3,7 @@ module ISM::Core::Security::Policy
     alias D = Default
 
     def self.values(settings)
-        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification, settings.kernelDependencyVerification, settings.workspaceIntegrity, D::Required, D::Required]
+        [D::Required, D::Required, D::Required, settings.dependencyIntegrity, settings.vulnerabilityChecks, settings.catalogueFreshness, settings.filesystemIsolation, settings.processIsolation, settings.networkIsolation, settings.resourceRestrictions, settings.systemCallFiltering, settings.individualCompilationPolicies, settings.individualArgumentRestrictions, settings.compilationMeasurement, settings.compilationAnalysis, settings.dependencyPreverification, settings.kernelDependencyVerification, settings.workspaceIntegrity, D::Required, D::Required, settings.storageRecovery]
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -13,6 +13,7 @@ module ISM::Core::Security::Policy
             raise ArgumentError.new(D::Invalid)
         end
 
+        Storage::Recovery.validatePath(path: settings.recoveryPath)
         Resolution.validate(settings: settings)
 
         if (settings.individualCompilationPolicies != D::Off && settings.systemCallFiltering == D::Off) ||
@@ -56,7 +57,7 @@ module ISM::Core::Security::Policy
                  end
 
         [source, D::Required, D::Required, verified, checks,
-         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(kernel).push(metadata ? D::Skipped : settings.workspaceIntegrity).push(metadata ? D::Skipped : D::Required).push(protection).push(evidence).join(D::Separator)
+         metadata ? D::Skipped : settings.catalogueFreshness].concat(applied).push(D::Skipped).push(scan).push(kernel).push(metadata ? D::Skipped : settings.workspaceIntegrity).push(metadata ? D::Skipped : D::Required).push(protection).push(D::Skipped).push(evidence).join(D::Separator)
     rescue failure
         ISM::Error.propagate(failure)
     end

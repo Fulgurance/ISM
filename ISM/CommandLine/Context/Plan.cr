@@ -18,6 +18,10 @@ module ISM
       names = plan.keys | plan.values.flatten | [Core::Security::Policy::Default::WorkspaceProvider]
       rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
 
+      if settings.storageRecovery == Core::Security::Policy::Default::Required
+        names << Core::Security::Policy::Default::RecoveryProvider
+      end
+
       if settings.processIsolation != Core::Security::Policy::Default::Off
         names << Core::Security::Policy::Default::ProcessProvider
       end

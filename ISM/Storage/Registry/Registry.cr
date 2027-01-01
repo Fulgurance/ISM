@@ -17,52 +17,31 @@ module ISM
             end
 
             def self.read(target, name)
-                path = file(target: target, name: name)
-
-                unless Dir.exists?(Default::State)
-                    return nil
+                Core::Security.runAsSuperUser(propagate: true) do
+                    Recovery.current(target: target).first[name]?
                 end
-
-                if File.realpath(Default::State) != Default::State || File.info(Default::State).owner_id != "0" || File.info(Default::State).permissions.value & 0o022 != 0
-                    raise ArgumentError.new(Default::Unsafe)
-                end
-
-                if info = File.info?(path, follow_symlinks: false)
-                    unless info.file? && info.owner_id == "0" && info.permissions.value & 0o022 == 0
-                        raise ArgumentError.new(Default::Unsafe)
-                    end
-
-                    Hash(String, String).from_json(File.read(path))
-                end
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def self.save(target, name, fields)
                 Core::Security.runAsSuperUser(propagate: true) do
-                    Dir.mkdir_p(Default::State, 0o755)
-                    read(target: target, name: name)
-                    path = file(target: target, name: name)
-
-                    File.tempfile("storage", dir: Default::State) do |tmp|
-                        tmp.print(fields.to_json)
-                        tmp.fsync
-                        tmp.close
-                        File.chmod(tmp.path, 0o644)
-                        File.rename(tmp.path, path)
+                    Recovery.publish(target: target, operation: fields[Default::Step]? || name) do |state|
+                        state[name] = fields
                     end
                 end
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def self.remove(target, name)
                 Core::Security.runAsSuperUser(propagate: true) do
-                    read(target: target, name: name)
-                    File.delete?(file(target: target, name: name))
+                    Recovery.publish(target: target, operation: "-" + name) do |state|
+                        state.delete(name)
+                    end
                 end
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+            rescue failure
+                ISM::Error.propagate(failure)
             end
 
             def self.checkJournal(target)

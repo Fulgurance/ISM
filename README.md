@@ -1,4 +1,4 @@
-![ISM — Ingenius System Manager. Freedom by design. Security by choice.](.readme/ISM.gif)
+![ISM — Ingenius System Manager. Freedom by design. Security by choice.](.readme/ISM-Checklist-Right-Banner.gif)
 
 # ISM · Ingenius System Manager
 
@@ -62,6 +62,10 @@ The managing host needs Bubblewrap, libseccomp.so.2, zlib, libzstd.so.1, liblzma
 Existing kernels without a signed ISM record require manual review. Keep their boot entries and install a trusted kernel under a distinct release before relying on recovery. ISM does not automatically trust an old installation.
 
 ## Benchmarks
+
+### Inspecting a recovery disk
+
+A 384 MiB virtual GPT disk contained three partitions, LUKS2, two logical volumes and four Ext4 filesystems. In 24 runs per method, median inspection took 36.09 ms with independent commands and 27.72 ms with a Crystal prototype grouping readers by parser. Peak reader memory reached 8.20 MiB and 9.56 MiB respectively. Both tests used read-only images. These prototype measurements exclude LVM discovery, journal publication, TPM writes, final independent checks and installation time.
 
 ### Supervising storage commands
 
@@ -152,6 +156,26 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 
 ![Simulation of the existing layout menu and single confirmation for disk replacement](.readme/Storage.gif)
 
+### Storage recovery
+
+**Before upgrading**, finish outstanding storage operations. ISM refuses unsigned storage records from earlier versions. Keep the original records and installation environment available. Test on a disposable disk first.
+
+On a third-party live system, mount a separate writable Ext4 or XFS partition at `/mnt/recovery`. Verify the device before continuing.
+
+```sh
+ism settings setrecoverypath /mnt/recovery
+ism settings show
+ism security show StorageRecovery
+```
+
+StorageRecovery defaults to Automatic. Required needs a provisioned TPM. Without provisioning, Automatic stops unless you explicitly authorise a reduced fallback with ism security host StorageRecovery setFallback Reduced. This keeps signed records, but restoring the whole host can hide a rollback. A TPM error or an invalid signature always stops recovery. Enable Required with ism security host StorageRecovery setState Required.
+
+For a fresh live boot, retain the original TPM, select the same mount path and target, and use an independent recovery passphrase of at least 16 printable ASCII characters. Portable credentials require libsodium.so.26. The passphrase protects the recovery seed. Disk contents and recovery metadata are not encrypted by this option. Losing the host reference without TPM continuity requires independent investigation even with the correct passphrase.
+
+After interruption, use the same target path and recovery mount, inspect the disk with ism storage show and run ism plan resolve. ISM checks identities and asks before resuming. For example, a verified LUKS2 container is reopened with its disk passphrase. A power cut during formatting leaves uncertain evidence. Stop and investigate that disk. Never delete records to force a retry. Recovery cannot restore erased data.
+
+See the [technical guide](https://github.com/Fulgurance/ISM-Documentation/blob/master/Architecture.md#storage-and-recovery) for the required TPM setup, optional session-only mode and recovery limits.
+
 **Stopping safely**
 
 Press Ctrl+C once and wait for ISM to exit. For example, during partitioning ISM lets the current tool finish, checks the result where possible and stops before the next destructive step. Another Ctrl+C does not force a stop. If registration has started, ISM can finish it. Check the storage state before retrying. Cancellation cannot undo a disk write.
@@ -160,7 +184,7 @@ SIGINT, SIGTERM and SIGHUP request cancellation. ISM preserves the first signal 
 
 **Storage checks**
 
-For storage inspection on the managing host, provide Libblkid 2.41 or newer in the 2.x series, libseccomp.so.2, setpriv, Bubblewrap and 14 exclusive subordinate IDs for ism in both /etc/subuid and /etc/subgid. Check for overlaps before extending a range. The volume probe uses offset 13. ISM compiles it locally on first use. Keep lsblk for device discovery.
+For storage inspection on the managing host, provide libfdisk.so.1, Libblkid 2.41 or newer in the 2.x series, libseccomp.so.2, setpriv, Bubblewrap and 14 exclusive subordinate IDs for ism in both /etc/subuid and /etc/subgid. Check for overlaps before extending a range. The volume probe uses offset 13. ISM compiles it locally on first use. Keep lsblk for device discovery.
 
 Automatic mounts require private mount namespaces, the Linux descriptor-based mount API and unique statx mount IDs. Use a host with these features enabled and permission to create namespaces. ISM tests a private temporary mount and opens the requested filesystem contexts before writing a partition table. If these checks fail, correct the host setup and retry. ISM never retries through the mount command.
 

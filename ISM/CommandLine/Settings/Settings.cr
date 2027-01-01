@@ -28,6 +28,8 @@ module ISM
             property dependencyPreverification : String
             property kernelDependencyVerification : String
             property workspaceIntegrity : String
+            property storageRecovery : String
+            property recoveryPath : String
             property securityProfile : String
             getter    buildKernelOptionsAsModule : Bool
             getter    autoBuildKernel : Bool
@@ -99,6 +101,8 @@ module ISM
                             @dependencyPreverification = Controls::Required,
                             @kernelDependencyVerification = Controls::Auto,
                             @workspaceIntegrity = Controls::Auto,
+                            @storageRecovery = Controls::Auto,
+                            @recoveryPath = Controls::Auto,
                             @securityProfile = String.new,
                             @buildKernelOptionsAsModule = Default::BuildKernelOptionsAsModule,
                             @autoBuildKernel = Default::AutoBuildKernel,
@@ -265,6 +269,8 @@ module ISM
                                         dependencyPreverification : String,
                                         kernelDependencyVerification : String,
                                         workspaceIntegrity : String,
+                                        storageRecovery : String,
+                                        recoveryPath : String,
                                         securityProfile : String,
                                         buildKernelOptionsAsModule : Bool,
                                         autoBuildKernel : Bool,
@@ -323,6 +329,8 @@ module ISM
                             dependencyPreverification: dependencyPreverification,
                             kernelDependencyVerification: kernelDependencyVerification,
                             workspaceIntegrity: workspaceIntegrity,
+                            storageRecovery: storageRecovery,
+                            recoveryPath: recoveryPath,
                             securityProfile: securityProfile,
                             buildKernelOptionsAsModule: buildKernelOptionsAsModule,
                             autoBuildKernel: autoBuildKernel,
@@ -406,6 +414,8 @@ module ISM
                                                 @dependencyPreverification,
                                                 @kernelDependencyVerification,
                                                 @workspaceIntegrity,
+                                                @storageRecovery,
+                                                @recoveryPath,
                                                 @securityProfile,
                                                 @buildKernelOptionsAsModule,
                                                 @autoBuildKernel,
@@ -467,6 +477,8 @@ module ISM
                                             dependencyPreverification = targetConfiguration.dependencyPreverification,
                                             kernelDependencyVerification = targetConfiguration.kernelDependencyVerification,
                                             workspaceIntegrity = targetConfiguration.workspaceIntegrity,
+                                            storageRecovery = targetConfiguration.storageRecovery,
+                                            recoveryPath = targetConfiguration.recoveryPath,
                                             securityProfile = targetConfiguration.securityProfile,
                                             buildKernelOptionsAsModule = targetConfiguration.buildKernelOptionsAsModule,
                                             autoBuildKernel = targetConfiguration.autoBuildKernel,
@@ -524,6 +536,8 @@ module ISM
                                                 dependencyPreverification,
                                                 kernelDependencyVerification,
                                                 workspaceIntegrity,
+                                                storageRecovery,
+                                                recoveryPath,
                                                 securityProfile,
                                                 buildKernelOptionsAsModule,
                                                 autoBuildKernel,

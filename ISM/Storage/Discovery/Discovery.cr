@@ -93,11 +93,17 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
+            def self.stable(item)
+                Array(String).from_json(identity(item: item)).first(3).to_json
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
+
             def self.select(path : String, disks = inventory)
                 disk = disks.find { |item| item["path"].as_s == path } || raise ArgumentError.new("Unknown disk")
-                key = identity(item: disk)
+                key = stable(item: disk)
 
-                unless path.matches?(Default::DiskPath) && disks.count { |d| (d["wwn"].to_s.presence || d["serial"].to_s.presence) && identity(item: d) == key } == 1
+                unless path.matches?(Default::DiskPath) && disks.count { |d| (d["wwn"].to_s.presence || d["serial"].to_s.presence) && stable(item: d) == key } == 1
                     raise ArgumentError.new("Ambiguous disk identity")
                 end
 

@@ -18,6 +18,7 @@ module ISM
                 Options = Array(CommandLine::Option){
                     Settings::Show.new,
                     Settings::SetTargetPath.new,
+                    Settings::SetRecoveryPath.new,
                     Settings::Host.new,
                     Settings::Target.new
                 }

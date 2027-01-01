@@ -300,6 +300,8 @@ class ISM::CommandLine
             settings.dependencyPreverification = state
         when 16
             settings.kernelDependencyVerification = state
+        when 20
+            settings.storageRecovery = state
         when 17
             settings.workspaceIntegrity = state
         when 18, 19
@@ -354,6 +356,7 @@ class ISM::CommandLine
             when 14 then settings.compilationAnalysis = value
             when 15 then settings.dependencyPreverification = value
             when 16 then settings.kernelDependencyVerification = value
+            when 20 then settings.storageRecovery = value
             when 17 then settings.workspaceIntegrity = value
             when 18, 19
                 unless value == Labels::Required
@@ -463,6 +466,7 @@ class ISM::CommandLine
             after.compilationMeasurement = selection.compilationMeasurement
             after.compilationAnalysis = selection.compilationAnalysis
             after.dependencyPreverification = selection.dependencyPreverification
+            after.storageRecovery = selection.storageRecovery
             after.workspaceIntegrity = selection.workspaceIntegrity
             after.kernelDependencyVerification = selection.kernelDependencyVerification
         else
