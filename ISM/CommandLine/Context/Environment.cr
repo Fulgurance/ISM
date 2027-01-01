@@ -1,6 +1,6 @@
 module ISM
 
-  class CommandLine
+  module CommandLine::Context
 
     def crossContext?
       @hostSettings.targetPath != File::SEPARATOR_STRING && SystemInformation.loadConfiguration(

@@ -2,6 +2,7 @@ module ISM
     class Mirror
         module Default
 
+            LookAhead = 2
             Section = "ADDITIONALSOURCES"
             Entry = /\A    (file|extract|option|passes): (\S+(?: \S+)*)\z/
             FilePattern = /\A[A-Za-z0-9_][A-Za-z0-9_+.~-]{0,220}\z/

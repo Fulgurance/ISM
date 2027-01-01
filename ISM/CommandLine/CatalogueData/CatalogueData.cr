@@ -9,7 +9,7 @@ module ISM
             @previous : String?
             @generation : String?
             @target : String
-            alias E = ISM::Core::Embedded::Default
+            alias E = ISM::Core::TaskProgram::Default
 
             def initialize(root : String, @writable : Bool)
                 @target = ISM::Error.guard { File.realpath(root) }

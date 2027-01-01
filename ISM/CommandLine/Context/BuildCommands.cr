@@ -1,4 +1,4 @@
-class ISM::CommandLine
+module ISM::CommandLine::Context
 
     alias Tools = Core::Worker::Default
 

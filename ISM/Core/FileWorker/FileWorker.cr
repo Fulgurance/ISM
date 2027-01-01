@@ -3,7 +3,7 @@ module ISM::Core::FileWorker
     alias D = Default
 
     def self.verify
-        status = Embedded.withProgram(name: Embedded::Default::Transfer) do |path|
+        status = TaskProgram.withProgram(name: TaskProgram::Default::Transfer) do |path|
             Process.run(command: path, clear_env: true, input: IO::Memory.new, output: :close, error: :close)
         end
 
@@ -149,7 +149,7 @@ module ISM::Core::FileWorker
     end
 
     private def self.sendBytes(input, output, destination)
-        status = Embedded.withProgram(name: Embedded::Default::Transfer) do |path|
+        status = TaskProgram.withProgram(name: TaskProgram::Default::Transfer) do |path|
             Process.run(command: path, clear_env: true, input: input, output: output, error: :close)
         end
 

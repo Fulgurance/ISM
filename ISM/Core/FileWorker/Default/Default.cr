@@ -1,6 +1,6 @@
 module ISM::Core::FileWorker::Default
 
-    Missing = "Cannot start the embedded file worker. Check kernel support and rebuild ISM"
+    Missing = "Cannot start the local file transfer task. Check kernel support and the matching ISM sources"
     Parallel = 4
     Failed = "Restricted file transfer failed for %s"
     Unsafe = "Unsafe workspace file %s"

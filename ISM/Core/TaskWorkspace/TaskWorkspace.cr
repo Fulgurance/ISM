@@ -239,8 +239,8 @@ module ISM
             end
 
             def self.launchInstallation(stream : IO::FileDescriptor, control : UNIXSocket)
-                Security.runAsSuperUser(propagate: true) do
-                    Embedded.withProgram(name: Embedded::Default::Installation) do |program|
+                TaskProgram.withProgram(name: TaskProgram::Default::Installation) do |program|
+                    Security.runAsSuperUser(propagate: true) do
                         env = environment
                         env[TaskChannel::Descriptor] = control.fd.to_s
                         control.close_on_exec = false
@@ -315,7 +315,7 @@ module ISM
                         id = info.owner_id.to_i
                         group = info.group_id.to_i
 
-                        unless (id == Security::Default::Id && group == id) || Worker.compilerIdentities.includes?({id, group})
+                        unless (id == Security::Default::Id && group == id) || Worker.compilerIdentities.includes?({id, group}) || TaskProgram.compilerAccount == {id, group}
                             raise IO::Error.new(Worker::Default::Unsafe)
                         end
 

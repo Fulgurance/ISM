@@ -242,7 +242,7 @@ module ISM
 
             apiDigest = Digest::SHA512.new
 
-            # Fingerprint the same core imports that the embedded runtime loads.
+            # Fingerprint the same core imports that the installation task loads.
             manifest = File.join("/", Path::LibraryDirectory, Filename::CoreLibraries)
 
             File.each_line(filename: manifest) do |line|
@@ -255,7 +255,7 @@ module ISM
                 end
             end
 
-            apiDigest.update(Core::Embedded.manifest)
+            apiDigest.update(Core::TaskProgram.manifest)
 
             compilerInputs = Core::Worker.compilerInputs
 
@@ -270,7 +270,7 @@ module ISM
             plan = Core::InstallationPlan.new
             declarative = Set(Int32).new
 
-            plan.put(value: Core::Embedded.manifest)
+            plan.put(value: Core::TaskProgram.manifest)
             plan.put(value: Colorize.enabled?)
             plan.put(value: Core::Terminal.supportsAnimation)
             plan.put(value: outputToken)
@@ -642,6 +642,10 @@ module ISM
                     cleanBuildingDirectory(path)
 
                     if operation.prepare?
+                        if @sourceLock
+                            advanceSources(plan: plan, index: index)
+                        end
+
                         digests = sourceEvidence(software: software).values
 
                         @sourceProgress.waiting = true
@@ -765,12 +769,25 @@ module ISM
                         channel = Core::TaskChannel.new(parent)
                         ISM::Log.event(kind: ISM::Log::Default::Command, status: ISM::Log::Default::Started, detail: ISM::Log::Default::BuildTask)
 
-                        process = Core::TaskWorkspace.launchInstallation(stream: writer, control: child)
-                        writer.close
-
                         if @sourceLock
                             display.sourceProgress = @sourceProgress
-                            launchSources(process: process)
+                            advanceSources(plan: softwareList, index: 0)
+                            launchSources
+                            Fiber.yield
+                        end
+
+                        Core::TaskProgram.open(name: Core::TaskProgram::Default::Installation).close
+
+                        if failure = @sourceFailure
+                            raise failure
+                        end
+
+                        process = Core::TaskWorkspace.launchInstallation(stream: writer, control: child)
+                        @sourceConsumer = process
+                        writer.close
+
+                        if failure = @sourceFailure
+                            raise failure
                         end
 
                         result = Channel(Exception?).new(1)
@@ -778,7 +795,6 @@ module ISM
 
                         spawn do
                             begin
-                                channel.sendExecutable
                                 plan.sendTo(socket: parent)
                                 Integrity.withDependencySession do |dependencySession|
                                     if dependencySession
@@ -807,6 +823,7 @@ module ISM
                             ISM::Log.event(kind: ISM::Log::Default::Command, status: outcome.success? ? ISM::Log::Default::Completed : ISM::Log::Default::Failed, detail: ISM::Log::Default::BuildTask)
                         ensure
                             channel.close
+                            @sourceConsumer = nil
 
                             if @sourceLock
                                 unless outcome.try(&.success?)
@@ -834,6 +851,7 @@ module ISM
             ensure
                 begin
                     if !success
+                        @sourceTransfer.stop
                         Core::InstallationChildren.stop
                     end
                 ensure

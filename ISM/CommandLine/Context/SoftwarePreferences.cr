@@ -1,6 +1,6 @@
 module ISM
 
-    class CommandLine
+    module CommandLine::Context
 
         @blacklistSelections = Hash(String, Set(String)).new
 

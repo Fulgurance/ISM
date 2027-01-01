@@ -1,14 +1,18 @@
 require "../../../CoreLibraries"
+require "../InstallationTask/InstallationTask"
 
 # The trusted coordinator receives data only on the manager's inherited socket.
 ISM::Core::Security.restrictInstallation
 ISM::Core::Security.dropToIsm
 
-manager = ISM::Core::TaskChannel.connect
-executable = manager.receiveExecutable
+Manager = ISM::Error.startup { ISM::Core::TaskChannel.connect }
+manager = Manager
 plan = manager.receivePlan
 
-ISM::Core::Embedded.configure(source: executable, manifest: plan.text)
+unless plan.text == ISM::Core::TaskProgram.manifest
+    raise IO::Error.new(ISM::Core::TaskProgram::Default::Invalid)
+end
+
 Colorize.enabled = plan.flag
 ISM::Core::Terminal.forwardedProgress = plan.flag
 STDOUT.sync = true
@@ -25,34 +29,11 @@ at_exit do |status, failure|
 end
 
 requestedSoftwareFullVersionNames = plan.list
-Ism = ISM::Error.startup { ISM::CommandLine.new(options: Array(ISM::CommandLine::Option).new) }
-Ism.installationManager = manager
+Ism = ISM::Error.startup { ISM::Core::InstallationTask.new(installationManager: Manager) }
 
 at_exit { ISM::Core::Security.restoreSystemAccess(commandLine: Ism) }
 Ism.installEmergencyCleanup
-ISM::Error.startup { Ism.loadTaskSettings(expectedRoot: plan.text) }
-expectedCatalogue = plan.text
-Ism.setBuildControls(filesystem: plan.text, processes: plan.text, limits: plan.text, filtering: plan.text,
-                      individual: plan.text, restrictions: plan.text, measurement: plan.text, backend: plan.text)
-Ism.planningSoftware = true
-
-Ism.loadBaseDirectories
-Ism.loadPortsDatabase
-Ism.loadSoftwareDatabase
-
-unless Ism.catalogueGeneration == expectedCatalogue
-    raise IO::Error.new(ISM::CommandLine::CatalogueData::Default::Changed)
-end
-
-Ism.loadInstalledSoftwareDatabase
-Ism.loadPendingSoftwareInstallations
-
-Ism.requestedSoftwares = requestedSoftwareFullVersionNames.map { |entry| Ism.getSoftwareInformation(userEntry: entry) }
-Ism.versionReplacements.merge!(plan.mapping)
-
-plan.count.times do
-    Ism.securityVersions[{plan.text, plan.text, plan.list}] = plan.text
-end
+ISM::Error.startup { Ism.loadPlan(plan: plan, requestedSoftwareFullVersionNames: requestedSoftwareFullVersionNames) }
 
 securityPatches = plan.mapping
 expectedInputs = ISM::Core::Worker::CompilerInputs.from_json(plan.text)

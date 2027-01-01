@@ -35,8 +35,8 @@ class ISM::Mirror
                 end
 
                 args = [url, limit.to_s, offset.to_s, exact.to_s]
-                child = Core::Security.runAsSuperUser(propagate: true) do
-                    Core::Embedded.withProgram(name: Core::Embedded::Default::Downloader) do |program|
+                child = Core::TaskProgram.withProgram(name: Core::TaskProgram::Default::Downloader) do |program|
+                    Core::Security.runAsSuperUser(propagate: true) do
                         Process.new(command: program, args: args, output: :pipe, error: :pipe, clear_env: true, chdir: "/")
                     end
                 end

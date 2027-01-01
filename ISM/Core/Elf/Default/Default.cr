@@ -10,7 +10,7 @@ module ISM::Core::Elf::Default
     Decode = "Decode"
     Inspection = "ElfInspection"
     Invalid = "Incomplete or invalid ELF inspection"
-    Missing = "Check the embedded ELF worker and allocate at least six exclusive ism subordinate user and group IDs"
+    Missing = "Check the ELF task requirements and the exclusive ism subordinate user and group ranges"
     NoSlot = "No exclusive ELF worker identity available"
     Limit = 16 * 1024 * 1024
     Maximum = 1024 * 1024 * 1024

@@ -129,7 +129,7 @@ module ISM
 
             # Use explicit paths because recursive chattr may hide errors from individual files.
             # Example: a symlink in usr/bin must never change an unrelated target.
-            private def self.setDirectorySystemAccess(commandLine : CommandLine, directory : String, locked : Bool,
+            private def self.setDirectorySystemAccess(commandLine : CommandLine::Context, directory : String, locked : Bool,
                                                       guard : Software::SecurityMetadata::MountGuard) : Int32
                 pending = [directory]
                 paths = Array(String).new
@@ -173,7 +173,7 @@ module ISM
             end
 
             # Accept only identified unsupported operations. Permission errors and unknown failures are fatal.
-            private def self.applyAttributes(commandLine : CommandLine, paths : Array(String), locked : Bool) : Int32
+            private def self.applyAttributes(commandLine : CommandLine::Context, paths : Array(String), locked : Bool) : Int32
                 diagnostics = IO::Memory.new
                 mode = locked ? "+i" : "-i"
 
@@ -206,7 +206,7 @@ module ISM
             end
 
             # Finish the other directories after a failure so that a relock still covers them.
-            def self.setSystemAccess(commandLine : CommandLine, locked : Bool, explicitRequest : Bool = false)
+            def self.setSystemAccess(commandLine : CommandLine::Context, locked : Bool, explicitRequest : Bool = false)
                 root = File.realpath(commandLine.hostSettings.targetPath)
                 guard = Software::SecurityMetadata::MountGuard.new(root: root)
                 failures = Array(String).new
@@ -274,7 +274,7 @@ module ISM
 
             # Locks the protected system directories under the configured root.
             # Example: ISM calls this after installing software.
-            def self.lockSystemAccess(commandLine : CommandLine)
+            def self.lockSystemAccess(commandLine : CommandLine::Context)
                 setSystemAccess(commandLine: commandLine, locked: true)
                 commandLine.systemAccessNeedsRestore = false
 
@@ -284,7 +284,7 @@ module ISM
 
             # Unlocks the protected system directories under the configured root.
             # Example: ISM calls this before writing installed software.
-            def self.unlockSystemAccess(commandLine : CommandLine)
+            def self.unlockSystemAccess(commandLine : CommandLine::Context)
                 commandLine.systemAccessNeedsRestore = true
                 setSystemAccess(commandLine: commandLine, locked: false)
 
@@ -294,7 +294,7 @@ module ISM
 
             # Relocks only if this process started temporarily unlocking the system.
             # An explicit security unlock remains in effect until an explicit lock or an installation.
-            def self.restoreSystemAccess(commandLine : CommandLine)
+            def self.restoreSystemAccess(commandLine : CommandLine::Context)
                 if commandLine.systemAccessNeedsRestore
                     commandLine.systemAccessNeedsRestore = false
                     lockSystemAccess(commandLine: commandLine)

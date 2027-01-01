@@ -26,7 +26,7 @@ module ISM
             ISM::Error.propagate(ismFailure)
         end
 
-        def self.generate(command : CommandLine, sources : String, &)
+        def self.generate(command : CommandLine::Context, sources : String, &)
             base = command.hostSettings.temporaryPath
             Dir.mkdir_p(base)
             name = "#{Default::TemporaryDirectoryPrefix}#{Random::Secure.hex(16)}"

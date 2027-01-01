@@ -3,19 +3,6 @@ class ISM::Core::TaskChannel
     property viewPath : String?
     getter view : IO::FileDescriptor?
 
-    # Send the executable before any buffered plan bytes on the same socket.
-    def sendExecutable
-        transferDescriptor(descriptor: Embedded.sourceDescriptor, message: Embedded::Default::InvalidSource)
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
-    def receiveExecutable
-        transferDescriptor(descriptor: nil, message: Embedded::Default::InvalidSource).not_nil!
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     private def transferView(descriptor : Int32?)
         if file = transferDescriptor(descriptor: descriptor, message: InvalidView)
             unless file.info.directory?

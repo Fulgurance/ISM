@@ -1,5 +1,5 @@
 module ISM
-    class CommandLine
+    module CommandLine::Context
 
         getter securityAssessment : Core::Security::Assessment?
         getter securityVersions = Hash(Tuple(String, String, Array(String)), String).new

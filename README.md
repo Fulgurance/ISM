@@ -17,18 +17,23 @@ From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use 
 
 ```sh
 cd ~/Documents/ISM
-crystal run CompileISM.cr
+crystal build Main.cr --release --link-flags="-Wl,-z,relro,-z,now,-z,noexecstack -pie" -o ism
+LC_ALL=C readelf -Whld ./ism
 ```
 
-[CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Install matching sources under `/usr/lib/ism/` for compiler and checkpoint verification. Check that `/usr/lib/ism/CoreLibraries.cr` and `/usr/lib/ism/ISM/` exist. ISM opens its running executable read-only before switching to the service account. The installation coordinator receives the same open file and verifies each worker before use. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
+Build from a trusted checkout as an ordinary user. Check for DYN, GNU_RELRO, BIND_NOW, a writable non-executable GNU_STACK and no writable executable LOAD segment. Install ./ism separately as /usr/bin/ism.
 
-The build compiles six independent release programs for [HTTPS downloads](ISM/Core/Downloader/Downloader.cr), local transfers, workspace inventories and checkpoints, ELF inspection, authenticated FUSE and [installation](ISM/Core/InstallationRuntime/InstallationRuntime.cr). It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
+Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 12 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. Keep Crystal, cc, ld, readelf, setpriv and chattr available on the managing host.
 
-To rebuild all six programs even when the local cache matches, run `ISM_CLEAN=1 crystal run CompileISM.cr`. The build authenticates reused worker bytes and their input fingerprints with a private key in `~/.ism-worker-key`. Keep that key private and separate from `~/.ism-worker-cache/`. Investigate authentication errors before rebuilding. Use a clean build after changing system libraries or the linker environment. The build account, checkout and toolchain must be trusted.
+ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for installation, downloads, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
 
-Each process checks the worker against the SHA-512 digest compiled into ISM before first use. Sealed memory avoids repeated extraction. When executable memory files are unavailable or the kernel explicitly prohibits their creation, ISM can use an unlinked fs-verity file on an executable /var/tmp filesystem. This adds disk writes and verification work. A damaged worker, failed seal or failed verification stops the operation. Restart ISM after upgrading.
+ISM checks the installed sources against the build fingerprint. It compiles under a separate identity with cleared groups and no new privileges. It checks executable hardening and stores signed records in /var/lib/ism-tasks/internal. The signature binds the task to its inputs, including the compiler, cc, ld and flags. A valid stale record can be replaced. A bad signature stops use. Investigate the cache and source installation before retrying.
+
+First use costs compilation time, RAM and disk space. Later runs can reuse authenticated programs. Sealed memory holds executable bytes. Where executable memory files are unavailable, the alternative requires fs-verity with 4096-byte blocks and executable storage under /var/tmp. It adds disk writes and verification work. If neither method is permitted, execution stops.
 
 ## Benchmarks
+
+**Building the manager.** One x86-64 Linux release build with a fresh Crystal cache took 235.15 seconds and peaked at 2578 MiB RSS. The executable occupied 20.8 MiB. Other builds ran concurrently. This measures the manager build alone and excludes first-use task compilation and package installation.
 
 **Preparing GCC sources.** A local Crystal harness used the signed GCC 15.2.0 entry and its 920,678,400-byte archive on Btrfs. Each row shows the median of three alternating trials. The first column includes a local copy, sync, protection, a full SHA-512 read and publication. The second checks the same cached file again. A release build ran concurrently. The harness used a private test cache and the test account. These timings exclude HTTPS, compilation and extraction.
 
@@ -541,7 +546,7 @@ Suppose two applications need the same library. One requires an extra feature. I
 | Packed bitsets and population counts | Each bit represents a reachable dependency. Bitwise unions combine shared branches, so a library reached along two paths counts once. ISM releases a mask after its last consumer. | [PlanGraph.weights](ISM/PlanGraph/PlanGraph.cr) |
 | Kahn’s topological sort | ISM queues nodes whose prerequisites are satisfied. When a node finishes, only its dependants need a readiness update. ISM preserves its tree-size priority when scheduling ready work. | [PlanGraph.order](ISM/PlanGraph/PlanGraph.cr) |
 | Best-first search | Explore authorised cyclic groups locally. Prefer fewer temporary builds, then fewer disabled options. Skip states already examined. | [CodependencyPlan](ISM/CommandLine/CodependencyPlan/CodependencyPlan.cr) |
-| Build fingerprints | Compare effective variables and selected providers with the saved build. This helps identify which builds a settings change affects. | [SoftwarePreferences](ISM/CommandLine/SoftwarePreferences.cr) |
+| Build fingerprints | Compare effective variables and selected providers with the saved build. This helps identify which builds a settings change affects. | [SoftwarePreferences](ISM/CommandLine/Context/SoftwarePreferences.cr) |
 
 The linear bound applies to finding graph components. Resolving complex option conflicts and searching for a valid bootstrap order can take longer. A first run after changing ports can also cost more than a repeated calculation.
 
@@ -698,9 +703,9 @@ These controls apply at different stages. A successful check in one stage does n
 
 ### Prepare verified sources
 
-ISM uses an embedded Crystal HTTPS worker and calls libcrypto directly for Ed25519 verification. The managing host needs trusted CA certificates. Python and the OpenSSL command are no longer needed for source preparation. The separate mirror publishing tools keep their own requirements. The mirror setting takes a hostname such as `ism-mirror.co.uk`. Use final HTTPS URLs for Git ports.
+ISM uses a locally compiled Crystal HTTPS task and calls libcrypto directly for Ed25519 verification. The managing host needs trusted CA certificates. Python and the OpenSSL command are no longer needed for source preparation. The separate mirror publishing tools keep their own requirements. The mirror setting takes a hostname such as `ism-mirror.co.uk`. Use final HTTPS URLs for Git ports.
 
-With Automatic preparation, ISM authenticates both catalogues first. For example, Binutils can start once all its inputs are verified while GCC is still downloading. ISM waits if compilation catches up. Storage changes and compilation analysis require complete preparation first. A storage-only plan downloads no sources.
+ISM authenticates both catalogues first. Automatic preparation schedules the first two packages that need sources, including all their additions. The window advances as installation proceeds. For example, Binutils can start once all its inputs are verified while GCC is still downloading. ISM waits if compilation catches up. Storage changes and compilation analysis require complete preparation first. A storage-only plan downloads no sources.
 
 In the GENERAL section of /var/ism/settings/Settings.inf, sourcePreparation accepts Automatic or Complete. Complete verifies the whole queue before installation. downloadParallelism accepts Automatic or a number from 1 to 16. Automatic limits new transfers to four and checks available processors and memory between files. It uses one transfer if it cannot read capacity. These settings apply on the machine running ISM.
 
@@ -753,9 +758,9 @@ Install Bubblewrap with user namespace support, Crystal, setpriv and the libsecc
 
 ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the trusted runtime. The manager controls the publication sequence. ISM verifies the cached executable before each phase. The manager sends a bounded binary plan through a private socket to a locally built runtime. The runtime accepts only known installer classes. It validates the compiler identity and checks signed installer cache entries before preparation. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
 
-Preparation can run ahead of the current package. ISM reserves subordinate ID offsets 0–3 for phases, 4 for FUSE and 5–8 for ELF inspection. To allow two private compiler workspaces, provide at least 11 exclusive IDs in both service ranges. The compilers use offsets 9 and 10 with cleared groups and no new privileges. Serial preparation uses the service account if the extra range is unavailable. Background preparation also requires filesystem and process isolation. Package installation remains sequential.
+Preparation can run ahead of the current package. ISM reserves subordinate ID offsets 0–3 for phases, 4 for FUSE and 5–8 for ELF inspection. To allow two private compiler workspaces, provide at least 12 exclusive IDs in both service ranges. The compilers use offsets 9 and 10 with cleared groups and no new privileges. Serial preparation uses the service account if the extra range is unavailable. Background preparation also requires filesystem and process isolation. Package installation remains sequential.
 
-ISM leaves one physical core free, reserves 15% of memory (1–4 GiB), then budgets 2 GiB for current work and 2 GiB per background compiler. These are scheduling estimates. Unknown capacity disables advance preparation. Each compiler has its own Crystal cache. The embedded program increases executable size and local build time while removing a Crystal build from each mixed or compiled installation plan.
+ISM leaves one physical core free, reserves 15% of memory (1–4 GiB), then budgets 2 GiB for current work and 2 GiB per background compiler. These are scheduling estimates. Unknown capacity disables advance preparation. Each compiler has its own Crystal cache. The installation task uses its own context and receives the plan over a private socket. It never starts a second command-line manager.
 
 The trusted coordinator retains saved privileges for operations including workspace setup and checkpoint handling. Recipe workers run separately. ISM publishes a completed installer and signature together. An interrupted installation can reuse previously committed entries after verification. An incomplete entry is never launched. A failed runtime stops the affected installation and triggers descendant cleanup. Completed registrations and valid checkpoints remain available.
 
@@ -902,9 +907,9 @@ History lists signed sessions under `/var/lib/ism-measurements`. Omit the softwa
 
 Generation writes `CompilationPolicy.inf` in the current directory and asks before replacing it. Review calls across all measured configurations, including optional features and failed probes. Measurements alone cannot establish which permissions are necessary. The provider decides whether to include the file in a release. Generation never rebuilds or installs software.
 
-### Embedded file transfers
+### Local file transfers
 
-[Compile ISM](#compile-ism) once on the build host. The file worker uses Crystal’s empty prelude and travels inside the executable.
+[Compile ISM](#compile-ism) once on the build host. ISM compiles the transfer task with Crystal’s empty prelude on first use.
 
 ISM checks the worker before compilation. Each file copy starts a fresh helper with an input and an output descriptor. The manager verifies the contents before replacing the destination. This requires Linux `close_range` and seccomp. Use a version of Bubblewrap supporting `--json-status-fd` for command supervision.
 
@@ -1079,7 +1084,7 @@ Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one att
 
 ISM checks executable files and shared libraries for dependencies and symbol versions. It records the interpreter, build ID and hardening flags in the authenticated installation record. These observations do not impose a new hardening policy. Version 5 records replace version 4. Use a fresh VM for testing. Existing version 4 records are rejected.
 
-[Compile ISM](#compile-ism) to include the ELF inspector. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Six IDs allow one inspection and nine allow four. Keep the first five for the other workers.
+[Compile ISM](#compile-ism) and install the matching sources for the ELF inspector. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Reserve 12 IDs in each range, including four inspection slots.
 
 ```bash
 ism security show elfinspection
@@ -1103,7 +1108,7 @@ The alternative requires explicit authorisation. An inspection error stops the o
 
 Use this optional method when the cache filesystem lacks verity support and loop devices are unavailable. It needs neither an image builder nor OverlayFS. The Linux kernel handles mounting and caching. A separate, restricted ISM process uses low-level libfuse to serve verified data. This puts a userspace worker inside the trust boundary, so ISM classifies the method as **reduced**.
 
-On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and five exclusive subordinate user and group IDs for ism. [Compile ISM](#compile-ism) to embed the FUSE worker.
+On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and 12 exclusive subordinate user and group IDs for ism. [Compile ISM](#compile-ism) and install the matching sources for local FUSE compilation.
 
 Starting from the default settings, enable the following only on a host where you accept userspace verification.
 
@@ -1333,6 +1338,6 @@ ism help kernel search
 
 ## Find your way around the source
 
-Start with [Main.cr](Main.cr) and [MainLibraries.cr](MainLibraries.cr). The latter loads the Crystal parser and console extension, then imports [CoreLibraries.cr](CoreLibraries.cr) and adds the command handlers. The embedded installation runtime loads the core directly. Install both library files alongside the matching ISM sources. Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
+Start with [Main.cr](Main.cr) and [MainLibraries.cr](MainLibraries.cr). The latter loads the Crystal parser and console extension, then imports [CoreLibraries.cr](CoreLibraries.cr) and adds the command handlers. The local installation runtime loads the core directly. Install both library files alongside the matching ISM sources. Each class or module has a directory matching its Crystal namespace. For example, [Software defaults](ISM/Software/Default/Default.cr) belong to `ISM::Software::Default`. Files that extend the same type stay together.
 
 The command tree follows the same rule. [Software search](ISM/Option/Software/Search/Search.cr) lists matches and [Software show](ISM/Option/Software/Show/Show.cr) opens a single record. Both use the [shared terminal interface](ISM/Core/Interface/Interface.cr) for consistent spacing, colours and wrapping.

@@ -79,7 +79,7 @@ class ISM::Core::Worker
     def initialize(@recipe : String, compiler : String, permissions : String)
         @permissions = Hash(String, Array(String)).from_json(permissions)
 
-        @key = Digest::SHA512.hexdigest({compiler, Crystal::DESCRIPTION, Default::CompilerFlags, Default::Runtime, @recipe, Default::Entry, permissions, Embedded.manifest}.to_json)
+        @key = Digest::SHA512.hexdigest({compiler, Crystal::DESCRIPTION, Default::CompilerFlags, Default::Runtime, @recipe, Default::Entry, permissions, TaskProgram.manifest}.to_json)
     end
 
     private def kind(value : String)

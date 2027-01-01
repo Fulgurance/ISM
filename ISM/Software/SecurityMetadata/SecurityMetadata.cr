@@ -13,7 +13,7 @@ module ISM
 
             @root : String
 
-            def initialize(@commandLine : CommandLine, @reportSkippedMounts : Bool = true)
+            def initialize(@commandLine : CommandLine::Context, @reportSkippedMounts : Bool = true)
                 @root = ISM::Error.guard { File.realpath(@commandLine.hostSettings.targetPath) }
 
                 @users = {"root" => 0}

@@ -22,4 +22,10 @@ jobs:
       run: |
         apt-get update
         apt-get install -y binutils libarchive-dev libseccomp-dev libfuse3-dev libelf-dev libssl-dev
-        ISM_CLEAN=1 crystal run CompileISM.cr
+        crystal build Main.cr --release --link-flags="-Wl,-z,relro,-z,now,-z,noexecstack -pie" -o ism
+        LC_ALL=C readelf -Whld ism > headers
+        grep -Eq 'Type: +DYN' headers
+        grep -q GNU_RELRO headers
+        grep -q BIND_NOW headers
+        grep -Eq 'GNU_STACK.* RW ' headers
+        if grep -Eq 'LOAD.* RWE ' headers; then exit 1; fi

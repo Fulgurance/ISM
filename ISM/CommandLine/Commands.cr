@@ -3,7 +3,8 @@ module ISM
     class CommandLine
 
         def initialize
-            initialize(options: Default::Options)
+            initialize(installationManager: nil)
+            @options = Default::Options
         end
 
         def prepareWorkingDirectory(option : CommandLine::Option, arguments : Array(String))

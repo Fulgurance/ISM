@@ -1,4 +1,4 @@
-class ISM::CommandLine
+module ISM::CommandLine::Context
 
     @environmentPreferences : Hash(String, String)?
     @globalBuild : Hash(String, String)?

@@ -1,6 +1,6 @@
 module ISM
 
-    class CommandLine
+    module CommandLine::Context
 
         property buildSeries = String.new
         @providedBuild = Core::BuildEnvironment.new

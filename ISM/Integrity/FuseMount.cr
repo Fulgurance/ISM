@@ -1,7 +1,6 @@
 module ISM::Integrity
 
     def self.fuseMissing
-        Core::Embedded.open(name: Core::Embedded::Default::Fuse).close
 
         begin
             device = File.info(path: FD::Device, follow_symlinks: false)
@@ -24,6 +23,8 @@ module ISM::Integrity
         if reason = fuseMissing
             raise IO::Error.new(reason)
         end
+
+        Core::TaskProgram.open(name: Core::TaskProgram::Default::Fuse).close
 
         path = File.join(session.workspace, Default::ImageView)
         jail = File.join(session.workspace, FD::Prefix)
@@ -48,7 +49,7 @@ module ISM::Integrity
                 parent.sync = true
                 parent.read_timeout = 30.seconds
                 parent.write_timeout = 30.seconds
-                process = Core::Embedded.withProgram(name: Core::Embedded::Default::Fuse) do |program|
+                process = Core::TaskProgram.withProgram(name: Core::TaskProgram::Default::Fuse) do |program|
                     Process.new(command: program, args: arguments, chdir: jail, env: FD::Environment, clear_env: true,
                         input: IO::FileDescriptor.new(fd: child.fd, close_on_finalize: false), output: device, error: data)
                 end

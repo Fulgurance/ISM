@@ -1,6 +1,6 @@
 module ISM
 
-    class CommandLine
+    module CommandLine::Context
 
         private class BootstrapConflict < Exception
         end

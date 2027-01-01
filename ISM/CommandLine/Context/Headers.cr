@@ -1,6 +1,6 @@
 module ISM
 
-    class CommandLine
+    module CommandLine::Context
 
         private def kernelSources
             @installedSoftwares.select { |software| software.kernelSourcesCandidate && software.isKernelSources }

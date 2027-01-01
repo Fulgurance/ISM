@@ -89,7 +89,6 @@ class ISM::CommandLine
     @sourceLock : File?
     @sourceMode = ""
     @sourceTransfer = Mirror::Transfer.new
-    @sourceProgress = Mirror::Progress.new
     @sourceWake = Channel(Nil).new(1)
     @sourceRunning = 0
     @sourceFinished = Channel(Nil).new(1)
@@ -100,6 +99,7 @@ class ISM::CommandLine
         end
 
         base = "https://#{@sourceHost}/"
+        @sourceWindow.clear
         @sourceJobs.clear
         @sourceDone.clear
         @sourceInterruptions.clear
@@ -202,7 +202,28 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    private def launchSources(process : Process? = nil)
+    @sourceConsumer : Process?
+    @sourceWindow = Set(String).new
+
+    # Include every addition required by a package, even when it exceeds the transfer limit.
+    private def advanceSources(plan, index)
+        remaining = SourceDefaults::LookAhead
+
+        while index < plan.size && remaining > 0
+            digests = sourceEvidence(software: plan[index]).values
+
+            unless digests.empty?
+                @sourceWindow.concat(digests)
+                remaining -= 1
+            end
+
+            index += 1
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def launchSources
         pending = Deque(Mirror::Job).new(@sourceJobs.values)
         count = Math.min(@hostSettings.downloadParallelism.to_i? || SourceDefaults::Parallel, pending.size)
         @sourceFinished = Channel(Nil).new(1)
@@ -212,7 +233,7 @@ class ISM::CommandLine
             spawn do
                 begin
                     until pending.empty? || @sourceTransfer.cancelled
-                        if slot >= sourceLimit
+                        if (@sourceProgress.background && !@sourceWindow.includes?(pending.first.archive.digest)) || slot >= sourceLimit
                             sleep 250.milliseconds
                             next
                         end
@@ -235,6 +256,8 @@ class ISM::CommandLine
                 rescue failure
                     unless @sourceTransfer.cancelled
                         @sourceFailure ||= failure
+
+                        process = @sourceConsumer
 
                         if process && !process.terminated?
                             Core::Security.runAsSuperUser(propagate: true) { process.signal(Signal::KILL) }
