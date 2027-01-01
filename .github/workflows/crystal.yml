@@ -21,7 +21,7 @@ jobs:
     - name: Building ism
       run: |
         apt-get update
-        apt-get install -y binutils libarchive-dev libseccomp-dev libfuse3-dev libelf-dev libssl-dev
+        apt-get install -y binutils libarchive-dev libseccomp-dev libfuse3-dev libelf-dev libssl-dev libgit2-dev
         crystal build Main.cr --release --link-flags="-Wl,-z,relro,-z,now,-z,noexecstack -pie" -o ism
         LC_ALL=C readelf -Whld ism > headers
         grep -Eq 'Type: +DYN' headers

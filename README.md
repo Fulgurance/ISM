@@ -13,13 +13,15 @@
 
 ## Compile ISM
 
-From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use Crystal with execution context support, a C toolchain, GNU binutils, OpenSSL development files, libarchive.so.13 with Zstandard, liblzma.so.5 (XZ 5.4 or newer), C.UTF-8, libseccomp.so.2 and libfuse 3 development files. The ELF inspector loads libelf.so.1 at runtime.
+From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use Crystal with execution context support, a C toolchain, GNU binutils, OpenSSL development files, libarchive.so.13 with Zstandard, liblzma.so.5 (XZ 5.4 or newer), C.UTF-8, libseccomp.so.2 and libfuse 3 development files. Install Libgit2 development files for compilation (Fedora 45, `sudo dnf install libgit2_1.9-devel`). The ELF inspector loads libelf.so.1 at runtime.
 
 ```sh
 cd ~/Documents/ISM
 crystal build Main.cr --release --link-flags="-fuse-ld=bfd -Wl,-z,relro,-z,now,-z,noexecstack -pie" -o ism
 LC_ALL=C readelf -Whld ./ism
 ```
+
+Run `ism version show` to identify the build. Revision is the commit at compilation. Local changes means the checkout had edits or untracked files. Snapshot appears only for an exact tag on a clean checkout. For example, building on master and then switching your checkout to another branch leaves the installed command reporting master until you rebuild. Without usable Git metadata at build time, only Source ID appears. Source ID shows the first 24 hexadecimal digits of a SHA-512 digest over sorted project Crystal paths and their content hashes. It excludes compiler options and libraries. It helps compare sources and cannot authenticate an executable. Build from a trusted, stationary checkout.
 
 Build from a trusted checkout as an ordinary user. Check for DYN, GNU_RELRO, BIND_NOW, a writable non-executable GNU_STACK and no writable executable LOAD segment. Install ./ism separately as /usr/bin/ism.
 
