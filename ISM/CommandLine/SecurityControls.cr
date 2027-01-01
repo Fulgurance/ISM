@@ -76,7 +76,7 @@ class ISM::CommandLine
             Core::Interface.paragraph(text: Labels::ReducedCopy)
         end
 
-        if index < 3 || Labels::Names[index] == Labels::ElfInspection
+        if index < 3 || Labels::Names[index].in?(Labels::ElfInspection, Labels::Source)
             Core::Interface.paragraph(text: Labels::Foundation)
         else
             Core::Display.heading(text: Labels::WhenDisabled)
@@ -291,7 +291,7 @@ class ISM::CommandLine
             settings.kernelDependencyVerification = state
         when 17
             settings.workspaceIntegrity = state
-        when 18
+        when 18, 19
             unless state == Labels::Required
                 raise ArgumentError.new(Labels::Foundation)
             end
@@ -344,7 +344,7 @@ class ISM::CommandLine
             when 15 then settings.dependencyPreverification = value
             when 16 then settings.kernelDependencyVerification = value
             when 17 then settings.workspaceIntegrity = value
-            when 18
+            when 18, 19
                 unless value == Labels::Required
                     raise ArgumentError.new(Labels::Foundation)
                 end

@@ -85,7 +85,7 @@ module ISM::Compilation
         paths = Dir.glob(D::Inputs[index])
 
         if name == Core::Embedded::Default::Installation
-            paths.concat(Dir.glob("CoreLibraries.cr", "ISM/Mirror/catalogue.py", "Exception/**/*.cr", "IO/**/*.cr", "Lib*/**/*.cr"))
+            paths.concat(Dir.glob("CoreLibraries.cr", "Exception/**/*.cr", "IO/**/*.cr", "Lib*/**/*.cr"))
         end
 
         inputs = paths.sort.map { |path| {path, Digest::SHA512.hexdigest(File.read(filename: path))} }

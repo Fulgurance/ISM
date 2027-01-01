@@ -216,7 +216,7 @@ module ISM
                     collectSources(plan: neededSoftwares)
                 end
 
-                prepareSources
+                prepareSources(background: true)
             end
 
             @registry.reboot
@@ -642,6 +642,21 @@ module ISM
                     cleanBuildingDirectory(path)
 
                     if operation.prepare?
+                        digests = sourceEvidence(software: software).values
+
+                        @sourceProgress.waiting = true
+
+                        begin
+                            waitSources(required: digests)
+                        ensure
+                            @sourceProgress.waiting = false
+                            @sourceProgress.clear
+                        end
+
+                        @sourceProgress.building = software.colouredFullVersionName
+
+                        protection = digests.map { |digest| @sourceDone[digest] }.uniq.join(" + ")
+
                         if dependencySession
                             prepareDependencyView(session: dependencySession, consumer: software)
                         else
@@ -653,7 +668,7 @@ module ISM
                             dependencySession: !!dependencySession.try(&.view) && dependencySession.try(&.implementation) != Core::Security::Policy::Default::Copy, review: !!@securityAssessment, settings: buildSettings,
                             individual: !software.compilationGrants.empty?,
                             unavailable: !!@securityAssessment.try(&.unavailable.includes?(software.fullName)),
-                            metadata: !@sourceKeys.has_key?(software.fullVersionName),
+                            metadata: !@sourceKeys.has_key?(software.fullVersionName), protection: protection.empty? ? Core::Security::Policy::Default::Skipped : protection,
                             empty: !!dependencySession && !dependencySession.view, evidence: implementationEvidence(dependencySession: dependencySession))
                     end
                 when .next_phase?
@@ -752,7 +767,14 @@ module ISM
 
                         process = Core::TaskWorkspace.launchInstallation(stream: writer, control: child)
                         writer.close
+
+                        if @sourceLock
+                            display.sourceProgress = @sourceProgress
+                            launchSources(process: process)
+                        end
+
                         result = Channel(Exception?).new(1)
+                        fault = nil.as(Exception?)
 
                         spawn do
                             begin
@@ -785,6 +807,15 @@ module ISM
                             ISM::Log.event(kind: ISM::Log::Default::Command, status: outcome.success? ? ISM::Log::Default::Completed : ISM::Log::Default::Failed, detail: ISM::Log::Default::BuildTask)
                         ensure
                             channel.close
+
+                            if @sourceLock
+                                unless outcome.try(&.success?)
+                                    @sourceTransfer.stop
+                                end
+
+                                finishSources
+                            end
+
                             fault = result.receive
                         end
                         Core::Security.restoreSystemAccess(self)
@@ -806,6 +837,7 @@ module ISM
                         Core::InstallationChildren.stop
                     end
                 ensure
+                    releaseSources
                     @installationDisplay = nil
                     superviseInstallation(enabled: false)
                     display.finish(success: success)

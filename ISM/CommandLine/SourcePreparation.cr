@@ -20,10 +20,12 @@ class ISM::CommandLine
                 next
             end
 
+            @sourceProgress.titles[item.archiveName] = item.colouredFullVersionName
             key = item.sourcesPublicKeyLink
             @sourceKeys[item.fullVersionName] = key
             queue = @sourceQueue[key] ||= Set(SourceRequest).new
 
+            @sourceOrder << {key, item.archiveName}
             queue << {SourceDefaults::Main, item.archiveName, "#{item.fullName}=#{item.version}"}
 
             selected.each_key do |name|
@@ -44,6 +46,7 @@ class ISM::CommandLine
                     owner = "#{source.fullName}=#{source.version}"
                 end
 
+                @sourceOrder << {key, name}
                 queue << {SourceDefaults::Extra, name, owner}
             end
         end
@@ -78,53 +81,243 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    def prepareSources
+    @sourceJobs = {} of String => Mirror::Job
+    @sourceDone = {} of String => String
+    @sourceFailure : Exception?
+    @sourceInterruptions = {} of String => Mirror::Interrupted
+    @sourceOrder = [] of Tuple(String, String)
+    @sourceLock : File?
+    @sourceMode = ""
+    @sourceTransfer = Mirror::Transfer.new
+    @sourceProgress = Mirror::Progress.new
+    @sourceWake = Channel(Nil).new(1)
+    @sourceRunning = 0
+    @sourceFinished = Channel(Nil).new(1)
+
+    private def readSources
+        unless SourceDefaults::Host.matches?(@sourceHost)
+            raise ArgumentError.new(SourceDefaults::Invalid % @sourceHost)
+        end
+
+        base = "https://#{@sourceHost}/"
+        @sourceJobs.clear
+        @sourceDone.clear
+        @sourceInterruptions.clear
+        @sourceTransfer = Mirror::Transfer.new
+        @sourceFailure = nil
+        @sourceProgress.ready = 0
+        @sourceProgress.finished = nil
+        @sourceLock = Core::Security.runAsSuperUser(propagate: true) do
+            Mirror.directory(path: SourceDefaults::State)
+            Mirror.directory(path: SourceDefaults::Cache)
+            Mirror.lock(directory: SourceDefaults::Cache)
+        end
+
+        @sourceQueue.each do |key, queue|
+            records = @sourceTransfer.catalogue(base: base, key: key, freshness: @hostSettings.catalogueFreshness)
+            receipts = @sourceReceipts[key] = {} of String => String
+
+            queue.each do |kind, name, owner|
+                archive = records[kind][name]?
+                previous = archive.try { |entry| @sourceJobs[entry.digest]? }
+
+                unless archive && archive.owner == owner && (!previous || previous.archive.size == archive.size)
+                    raise IO::Error.new(SourceDefaults::Invalid % name)
+                end
+
+                receipts[name] = archive.digest
+                @sourceJobs[archive.digest] ||= Mirror::Job.new(url: "#{base}#{kind}/#{name}", name: name, authority: key, archive: archive)
+            end
+        end
+
+        ordered = {} of String => Mirror::Job
+
+        @sourceOrder.each do |key, name|
+            digest = @sourceReceipts[key][name]
+            ordered[digest] = @sourceJobs[digest]
+        end
+
+        @sourceJobs = ordered
+        @sourceProgress.total = @sourceJobs.size
+        @sourceMode = Core::Security.runAsSuperUser(propagate: true) do
+            required = @sourceJobs.values.sum(0_i64) { |job| Mirror.required(job: job) }
+
+            if Core::Linux::Filesystem.capacity(path: SourceDefaults::Cache).available < required
+                raise IO::Error.new("Insufficient space for verified sources. Need #{required} bytes")
+            end
+
+            Mirror.protection(settings: @hostSettings)
+        end
+
+        if @sourceMode == Core::Security::Policy::Default::PlainSource
+            puts SourceDefaults::Reduced.colorize(Core::Colour::Default::Amber)
+        end
+    rescue failure
+        releaseSources
+        ISM::Error.propagate(failure)
+    end
+
+    private def releaseSources
+        @sourceLock.try(&.close)
+        @sourceLock = nil
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def sourceLimit
+        limit = @hostSettings.downloadParallelism
+
+        if limit != SourceDefaults::Automatic
+            return limit.to_i
+        end
+
+        capacity = Core::Parallelism.sample
+
+        if capacity
+            return Math.min(capacity[1], capacity[3] // SourceDefaults::MemoryPerTransfer).clamp(1, SourceDefaults::Parallel).to_i
+        end
+
+        1
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def prepareArchive(job)
+        started = Time.instant
+        initial = 0_i64
+        method = @sourceTransfer.prepare(job: job, method: @sourceMode) do |stage, bytes|
+            if stage == "Resuming"
+                initial = bytes
+            end
+
+            @sourceProgress.update(job: job, stage: stage, bytes: bytes, started: started, initial: initial)
+        end
+
+        @sourceDone[job.archive.digest] = method
+        @sourceProgress.ready += 1
+
+        @sourceProgress.update(job: job, stage: "Verified", bytes: job.archive.size, started: started, initial: initial, method: method)
+        ISM::Log.event(kind: Core::Security::Policy::Default::Source, status: method, detail: job.name)
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def launchSources(process : Process? = nil)
+        pending = Deque(Mirror::Job).new(@sourceJobs.values)
+        count = Math.min(@hostSettings.downloadParallelism.to_i? || SourceDefaults::Parallel, pending.size)
+        @sourceFinished = Channel(Nil).new(1)
+        @sourceRunning = count
+
+        count.times do |slot|
+            spawn do
+                begin
+                    until pending.empty? || @sourceTransfer.cancelled
+                        if slot >= sourceLimit
+                            sleep 250.milliseconds
+                            next
+                        end
+
+                        if job = pending.shift?
+                            begin
+                                prepareArchive(job: job)
+                            rescue failure : Mirror::Interrupted
+                                @sourceInterruptions[job.archive.digest] = failure
+                            end
+
+                            select
+                            when @sourceWake.send(nil)
+                            else
+                            end
+
+                            Fiber.yield
+                        end
+                    end
+                rescue failure
+                    unless @sourceTransfer.cancelled
+                        @sourceFailure ||= failure
+
+                        if process && !process.terminated?
+                            Core::Security.runAsSuperUser(propagate: true) { process.signal(Signal::KILL) }
+                        end
+
+                        @sourceTransfer.stop
+                    end
+                ensure
+                    @sourceRunning -= 1
+
+                    if @sourceRunning.zero?
+                        @sourceFinished.send(nil)
+                    end
+
+                    select
+                    when @sourceWake.send(nil)
+                    else
+                    end
+                end
+            end
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def waitSources(required = @sourceJobs.keys)
+        while @sourceRunning > 0 && !@sourceFailure && !required.all? { |digest| @sourceDone.has_key?(digest) } &&
+              required.none? { |digest| @sourceInterruptions.has_key?(digest) }
+            @sourceWake.receive
+        end
+
+        if failure = @sourceFailure
+            raise failure
+        end
+
+        required.each do |digest|
+            if failure = @sourceInterruptions[digest]?
+                raise Mirror::Interrupted.new("#{@sourceJobs[digest].name} — #{failure.message}", cause: failure)
+            end
+        end
+
+        unless required.all? { |digest| @sourceDone.has_key?(digest) }
+            raise IO::Error.new(SourceDefaults::Failed)
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    private def finishSources
+        unless @sourceJobs.empty?
+            @sourceFinished.receive
+        end
+
+        releaseSources
+
+        if failure = @sourceFailure
+            raise failure
+        end
+    rescue failure
+        ISM::Error.propagate(failure)
+    end
+
+    def prepareSources(background = false)
         if @sourcesReady || @sourceQueue.empty?
             return
         end
 
         Core::Notification.runningProcess(SourceDefaults::Preparing)
 
-        @sourceQueue.each do |key, queue|
-            request = {@sourceHost, key, @hostSettings.catalogueFreshness, queue.to_a}
-            output = IO::Memory.new
-            diagnostics = IO::Memory.new
+        withSourceSupervision do
+            readSources
 
-            Core::Security.runAsSuperUser(propagate: true) do
-                status = withSourceSupervision do
-                    ISM::Log.run(command: SourceDefaults::Python, args: SourceDefaults::Interpreter,
-                        input: IO::Memory.new(request.to_json), output: output, error: diagnostics, clear_env: true, chdir: "/")
-                end
+            @sourceProgress.background = background && @hostSettings.sourcePreparation == SourceDefaults::Automatic
 
-                unless status.success?
-                    raise IO::Error.new("#{SourceDefaults::Failed} — #{Core::Display.safe(text: diagnostics.to_s.strip)}")
-                end
-            end
-
-            unless diagnostics.empty?
-                puts Core::Display.safe(text: diagnostics.to_s.strip).colorize(Core::Colour::Default::Amber)
-            end
-
-            rows = Array(Array(String)).from_json(output.to_s)
-            receipts = @sourceReceipts[key] = Hash(String, String).new
-
-            unless rows.size == queue.size
-                raise IO::Error.new(SourceDefaults::Failed)
-            end
-
-            rows.each_with_index do |row, index|
-                _, file, owner = request[3][index]
-
-                unless row.size == 3 && row[0] == file && row[1] == owner && SourceDefaults::DigestPattern.matches?(row[2])
-                    raise IO::Error.new(SourceDefaults::Invalid % file)
-                end
-
-                receipts[file] = row[2]
+            unless @sourceProgress.background
+                launchSources
+                finishSources
+                waitSources
+                @sourcesReady = true
             end
         end
-
-        @sourcesReady = true
     rescue failure
+        releaseSources
         ISM::Error.propagate(failure)
     end
 

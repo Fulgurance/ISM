@@ -2055,6 +2055,8 @@ module ISM
 
         # Stops the installation runtime and closes the parent log with its interrupted status.
         private def stopInterruptedInstallation
+            @sourceProgress.clear
+
             signal = @shutdownSignal
 
             if @supervisingInstallation

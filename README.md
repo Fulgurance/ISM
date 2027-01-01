@@ -22,13 +22,22 @@ crystal run CompileISM.cr
 
 [CompileISM.cr](CompileISM.cr) produces **one local executable**, `./ism`. It does not install anything. Install matching sources under `/usr/lib/ism/` for compiler and checkpoint verification. Check that `/usr/lib/ism/CoreLibraries.cr` and `/usr/lib/ism/ISM/` exist. ISM opens its running executable read-only before switching to the service account. The installation coordinator receives the same open file and verifies each worker before use. Use the manual procedure for this release. The existing version switch still builds Main.cr directly and cannot produce the embedded workers. Do not strip or rewrite the executable after linking.
 
-The build compiles five independent release programs for transfers, workspace inventories and checkpoints, ELF inspection, authenticated FUSE and [installation](ISM/Core/InstallationRuntime/InstallationRuntime.cr). It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
+The build compiles six independent release programs for [HTTPS downloads](ISM/Core/Downloader/Downloader.cr), local transfers, workspace inventories and checkpoints, ELF inspection, authenticated FUSE and [installation](ISM/Core/InstallationRuntime/InstallationRuntime.cr). It checks each executable for PIE, full RELRO and a non-executable stack. The workers are embedded in ISM and launched as separate processes. There is no privileged worker command. Recipe-specific installers still compile on demand with ordinary Crystal optimisation.
 
-To rebuild all five programs even when the local cache matches, run `ISM_CLEAN=1 crystal run CompileISM.cr`. The build authenticates reused worker bytes and their input fingerprints with a private key in `~/.ism-worker-key`. Keep that key private and separate from `~/.ism-worker-cache/`. Investigate authentication errors before rebuilding. Use a clean build after changing system libraries or the linker environment. The build account, checkout and toolchain must be trusted.
+To rebuild all six programs even when the local cache matches, run `ISM_CLEAN=1 crystal run CompileISM.cr`. The build authenticates reused worker bytes and their input fingerprints with a private key in `~/.ism-worker-key`. Keep that key private and separate from `~/.ism-worker-cache/`. Investigate authentication errors before rebuilding. Use a clean build after changing system libraries or the linker environment. The build account, checkout and toolchain must be trusted.
 
 Each process checks the worker against the SHA-512 digest compiled into ISM before first use. Sealed memory avoids repeated extraction. When executable memory files are unavailable or the kernel explicitly prohibits their creation, ISM can use an unlinked fs-verity file on an executable /var/tmp filesystem. This adds disk writes and verification work. A damaged worker, failed seal or failed verification stops the operation. Restart ISM after upgrading.
 
 ## Benchmarks
+
+**Preparing GCC sources.** A local Crystal harness used the signed GCC 15.2.0 entry and its 920,678,400-byte archive on Btrfs. Each row shows the median of three alternating trials. The first column includes a local copy, sync, protection, a full SHA-512 read and publication. The second checks the same cached file again. A release build ran concurrently. The harness used a private test cache and the test account. These timings exclude HTTPS, compilation and extraction.
+
+| Source protection | First preparation | Cached verification |
+| --- | ---: | ---: |
+| FsVerity with SHA-512 | 3.77 s | 1.33 s |
+| VerifiedFile with SHA-512 | 1.94 s | 1.30 s |
+
+FsVerity spends additional time and disk space building a hash tree so the kernel can check blocks on read. Both methods stream data in bounded buffers. These trials did not measure peak RAM or disk allocation.
 
 **Linking a GCC library.** We linked 114 GCC 15.2.0 libquadmath objects into a shared library on x86-64 with immediate binding and RELRO. Each driver had one warm-up and 20 timed runs in rotating order. Figures cover the compiler driver and link, excluding compilation and installation.
 
@@ -689,9 +698,23 @@ These controls apply at different stages. A successful check in one stage does n
 
 ### Prepare verified sources
 
-Before a first installation, configure the managing host with Python 3.11 or newer at `/usr/bin/python3`, OpenSSL 3 at `/usr/bin/openssl`, a CA certificate store, Git, tar and xz. Keep `ISM/Mirror/catalogue.py` with the Crystal sources when building ISM and its installation runtime. ISM embeds the reader at compile time and runs it with isolated Python settings. The mirror configuration contains a hostname, such as `ism-mirror.co.uk`. Remote ports take a full HTTPS URL. Use the final Git URL directly because Git redirects are disabled.
+ISM uses an embedded Crystal HTTPS worker and calls libcrypto directly for Ed25519 verification. The managing host needs trusted CA certificates. Python and the OpenSSL command are no longer needed for source preparation. The separate mirror publishing tools keep their own requirements. The mirror setting takes a hostname such as `ism-mirror.co.uk`. Use final HTTPS URLs for Git ports.
 
-After confirmation, ISM prepares the selected sources before destructive storage work. A storage-only plan needs no source downloads. ISM checks available cache space, fetches up to four files at once, and verifies the bytes before making them available under `/var/cache/ism/sources`. Targets can reuse identical content. Each plan checks the accepted provider and catalogue again. Allow room for both the cache and the extracted build workspace. A live session may keep its cache in RAM.
+With Automatic preparation, ISM authenticates both catalogues first. For example, Binutils can start once all its inputs are verified while GCC is still downloading. ISM waits if compilation catches up. Storage changes and compilation analysis require complete preparation first. A storage-only plan downloads no sources.
+
+In the GENERAL section of /var/ism/settings/Settings.inf, sourcePreparation accepts Automatic or Complete. Complete verifies the whole queue before installation. downloadParallelism accepts Automatic or a number from 1 to 16. Automatic limits new transfers to four and checks available processors and memory between files. It uses one transfer if it cannot read capacity. These settings apply on the machine running ISM.
+
+Press Ctrl+C once and wait for ISM to exit before retrying. Never remove an active lock. The manager keeps private partial files under /var/cache/ism/sources. It can resume across plans and catalogue generations if the key URL, owner, filename, size and SHA-512 agree. A full response restarts the file. An inconsistent range stops preparation. Temporary network errors get up to three attempts. If a later download remains interrupted, its package waits for a successful retry on a new run. Authentication failures stop the operation immediately.
+
+SourceIntegrity requires a full SHA-512 check against the signed catalogue. FsVerity adds kernel checks on reads. The manager records the method and checks stored verity evidence before copying. On an unsupported filesystem, the default Equivalent policy stops. Only permit Reduced fallback if you accept VerifiedFile without continuous kernel checks. It saves sealing time and tree space. Both methods use bounded buffers. A changed digest or lost protection stops installation even with Reduced fallback.
+
+Inspect the host first. The second example permits the reduced alternative. The third restores the inherited fallback rule.
+
+```sh
+ism security host sourceintegrity
+ism security host sourceintegrity setFallback reduced
+ism security host sourceintegrity setFallback inherit
+```
 
 The mirror must publish `sources/Sources.inf`, `sources/Sources.sig`, `additions/Additions.inf` and `additions/Additions.sig`. Only these two catalogues are signed. Each entry binds a filename, software identity (or standalone addition marker), size and SHA-512 digest. ISM checks downloaded and cached bytes against that entry before use. Do not publish individual checksum or signature files for archives or additions.
 

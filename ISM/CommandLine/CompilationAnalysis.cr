@@ -367,6 +367,7 @@ class ISM::CommandLine
 
     private def analyseBuild(constructor, item, digest, recipe, permissions)
         @sourceQueue.clear
+        @sourceOrder.clear
         @sourceKeys.clear
         @sourceReceipts.clear
         @sourcesReady = false

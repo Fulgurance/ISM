@@ -21,6 +21,10 @@ class ISM::CommandLine
             rules.global = Labels::Equivalent
             rules.overrides.clear
 
+            if rules.preference(name: Labels::Source) == Labels::PlainSource
+                rules.preferred.delete(Labels::Source)
+            end
+
             if [Labels::Copy, Labels::FsFiles, Labels::Fuse].includes?(rules.preference(name: Labels::Integrity))
                 rules.preferred.delete(Labels::Integrity)
             end
@@ -218,7 +222,7 @@ class ISM::CommandLine
 
             methods.each do |method|
                 reason = host ? Resolver.unavailable(method: method, settings: settings) : Labels::Unverified
-                status = reason || (method == Labels::Fuse ? Labels::FuseNote : nil) || (method == Labels::FsFiles ? Labels::ReducedFiles : (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe))
+                status = reason || (method == Labels::PlainSource ? Mirror::Default::Reduced : nil) || (method == Labels::Fuse ? Labels::FuseNote : nil) || (method == Labels::FsFiles ? Labels::ReducedFiles : (method == Labels::Copy ? Labels::ReducedCopy : Labels::Probe))
 
                 policyRow(label: method, value: status, colour: reason ? PaintPolicy::Amber : PaintPolicy::White)
             end

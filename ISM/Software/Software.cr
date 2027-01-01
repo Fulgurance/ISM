@@ -345,8 +345,7 @@ module ISM
             end
 
             sourceDigests.each do |name, checksum|
-                cache = File.join(Mirror::Default::Cache, checksum)
-                input = Core::Security.runAsSuperUser(propagate: true) { File.open(cache) }
+                input = Core::Security.runAsSuperUser(propagate: true) { Mirror.openArchive(digest: checksum) }
 
                 begin
                     File.tempfile(Default::InstallationFilePrefix, dir: hostWorkspacePath) do |destination|

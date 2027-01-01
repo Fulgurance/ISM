@@ -289,6 +289,10 @@ module ISM::Core::Security::Resolution
 
         dependencyPlan(settings: settings)
 
+        if rules.preference(name: D::Source) == D::PlainSource && rules.fallback(name: D::Source) != D::ReducedMode
+            raise ArgumentError.new(ISM::Mirror::Default::Reduced)
+        end
+
         selected = rules.preference(name: D::Integrity)
 
         if dependencyMethods(rules: rules).includes?(D::Fuse) &&
@@ -317,6 +321,10 @@ module ISM::Core::Security::Resolution
 
     def self.implementation(name)
         guarantees = case name
+                     when D::SealedSource
+                         [Guarantee::AuthenticatedContents, Guarantee::ContinuousContentVerification, Guarantee::KernelEnforcedVerification]
+                     when D::PlainSource
+                         [Guarantee::AuthenticatedContents]
                      when D::Snapshot, D::Clone, D::PrivateTree
                          [Guarantee::IndependentTree]
                      when D::NativeElf, D::ExternalElf
@@ -374,7 +382,7 @@ module ISM::Core::Security::Resolution
             candidate = implementation(name: method)
             missing = expected - candidate.guarantees
 
-            if !missing.empty? && (state == D::Required || fallback != D::ReducedMode)
+            if !missing.empty? && ((state == D::Required && name != D::Source) || fallback != D::ReducedMode)
                 next
             end
 
@@ -470,7 +478,7 @@ module ISM::Core::Security::Resolution
 
     def self.unavailable(method, settings) : String?
         case method
-        when D::Snapshot, D::Clone, D::PrivateTree
+        when D::Snapshot, D::Clone, D::PrivateTree, D::SealedSource, D::PlainSource
             return nil
         when D::NativeElf, D::ExternalElf
             return ISM::Core::Elf::Inspection.missing(method: method)

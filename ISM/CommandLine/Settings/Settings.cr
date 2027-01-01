@@ -38,6 +38,8 @@ module ISM
             getter    buildOptions : String
             getter    compilationCheckpoints : Bool
             getter    retainFailedWorkspaces : Bool
+            getter    sourcePreparation : String
+            getter    downloadParallelism : String
 
             #Host related parameters
             getter    architecture : String
@@ -107,6 +109,8 @@ module ISM
                             @buildOptions = Default::BuildOptions,
                             @compilationCheckpoints = true,
                             @retainFailedWorkspaces = false,
+                            @sourcePreparation = Mirror::Default::Automatic,
+                            @downloadParallelism = Mirror::Default::Automatic,
 
                             #Host related parameters
                             @architecture = Default::Architecture,
@@ -217,6 +221,11 @@ module ISM
 
                 settings = readData(path)
 
+                unless settings.sourcePreparation.in?(Mirror::Default::Automatic, Mirror::Default::Complete) &&
+                       (settings.downloadParallelism == Mirror::Default::Automatic || settings.downloadParallelism.matches?(/\A(?:[1-9]|1[0-6])\z/))
+                    raise ArgumentError.new(Mirror::Default::SettingsError)
+                end
+
                 Core::Parallelism.validate(settings: settings)
 
                 if !Default::BuildJobsFilter.matches?(settings.buildJobs(forTarget: false))
@@ -266,6 +275,8 @@ module ISM
                                         buildOptions : String,
                                         compilationCheckpoints : Bool,
                                         retainFailedWorkspaces : Bool,
+                                        sourcePreparation : String,
+                                        downloadParallelism : String,
 
                                         #Host related parameters
                                         architecture : String,
@@ -322,6 +333,8 @@ module ISM
                             buildOptions: buildOptions,
                             compilationCheckpoints: compilationCheckpoints,
                             retainFailedWorkspaces: retainFailedWorkspaces,
+                            sourcePreparation: sourcePreparation,
+                            downloadParallelism: downloadParallelism,
 
                             #Host related parameters
                             architecture: architecture,
@@ -403,6 +416,8 @@ module ISM
                                                 @buildOptions,
                                                 @compilationCheckpoints,
                                                 @retainFailedWorkspaces,
+                                                @sourcePreparation,
+                                                @downloadParallelism,
 
                                                 #Host related parameters
                                                 @architecture,
@@ -462,6 +477,8 @@ module ISM
                                             buildOptions = targetConfiguration.buildOptions,
                                             compilationCheckpoints = targetConfiguration.compilationCheckpoints,
                                             retainFailedWorkspaces = targetConfiguration.retainFailedWorkspaces,
+                                            sourcePreparation = targetConfiguration.sourcePreparation,
+                                            downloadParallelism = targetConfiguration.downloadParallelism,
                                             architecture = targetConfiguration.architecture,
                                             vendor = targetConfiguration.vendor,
                                             operatingSystem = targetConfiguration.operatingSystem,
@@ -517,6 +534,8 @@ module ISM
                                                 buildOptions,
                                                 compilationCheckpoints,
                                                 retainFailedWorkspaces,
+                                                sourcePreparation,
+                                                downloadParallelism,
                                                 architecture,
                                                 vendor,
                                                 operatingSystem,

@@ -2,6 +2,7 @@ module ISM
     module Core
         class InstallationOutput
 
+            property sourceProgress : ISM::Mirror::Progress?
             property failureReminder : Proc(Int32, Array(String), String)?
             @localPatches = Array(String).new
 
@@ -594,7 +595,12 @@ module ISM
 
                 size = Notification.outputTerminalSize
 
-                if @stageViewDirty || size != @viewSize
+                if (progress = @sourceProgress) && (finished = progress.finished) && now - finished > 2.seconds
+                    @sourceProgress = nil
+                    @stageViewDirty = true
+                end
+
+                if @stageViewDirty || size != @viewSize || @sourceProgress
                     columns, height = size
                     drawBuildView(columns: columns, height: height)
                     @viewSize = size
@@ -639,7 +645,13 @@ module ISM
 
                 clearStageView(height: height)
                 titleRows = Colorize.enabled? && columns >= 4 && height > 4 ? Default::ViewTitleRows : 0
-                rowCount = Math.min(Default::ViewRows, Math.max(height - 3 - titleRows, 0))
+                extra = @sourceProgress.try(&.visible) || [] of String
+
+                if height < 16 || columns < 76
+                    extra = [] of String
+                end
+
+                rowCount = Math.min(Default::ViewRows, Math.max(height - 3 - titleRows - extra.size, 0))
                 margin = " " * Default::ViewSideMargin
                 width = columns - Default::ViewSideMargin * 2
 
@@ -665,7 +677,9 @@ module ISM
                     STDOUT.puts "#{margin}#{paneText}"
                 end
 
-                @rowsDrawn = rows.size + titleRows
+                extra.each { |line| STDOUT.puts line }
+
+                @rowsDrawn = rows.size + titleRows + extra.size
 
                 STDOUT.flush
             rescue ismFailure

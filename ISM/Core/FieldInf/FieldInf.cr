@@ -7,7 +7,7 @@ module ISM
 
             SecuritySections = {"DEFAULTCONFIGURATION" => "DEFAULT_CONFIGURATION", "DESCRIPTORS" => "DESCRIPTORS"}
             SettingsSections = {
-                "GENERAL" => %w(targetPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices buildJobs memoryPerJob parallelism buildOptions compilationCheckpoints retainFailedWorkspaces),
+                "GENERAL" => %w(targetPath securityPolicy securitySeverity defaultMirror buildKernelOptionsAsModule autoBuildKernel autoDeployServices buildJobs memoryPerJob parallelism buildOptions compilationCheckpoints retainFailedWorkspaces sourcePreparation downloadParallelism),
                 "PROTECTIONS" => %w(dependencyIntegrity fallbackRules vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis dependencyPreverification kernelDependencyVerification workspaceIntegrity securityProfile),
                 "SYSTEM" => %w(architecture vendor operatingSystem abi triplet systemName systemFullName systemId systemRelease systemCodeName systemDescription systemVersion systemVersionId systemAnsiColor systemCpeName systemHomeUrl systemSupportUrl systemBugReportUrl systemPrivacyPolicyUrl systemBuildId systemVariant systemVariantId),
             }

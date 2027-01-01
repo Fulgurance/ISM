@@ -24,6 +24,12 @@ module ISM
       plan = Core::Security::Resolution.dependencyPlan(settings: settings)
 
       names = plan.keys | plan.values.flatten | [Core::Security::Policy::Default::WorkspaceProvider]
+      rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
+
+      unless rules.preference(name: Core::Security::Policy::Default::Source) == Core::Security::Policy::Default::PlainSource
+        names << Core::Security::Policy::Default::SealedSource
+      end
+
       policy = Core::Security::Policy::Default::Methods[Core::Security::Policy::Default::ElfInspection]
       providers = policy.flat_map { |method| Core::Security::Resolution.implementation(name: method).requirements }
       names |= providers & Core::Security::Resolution.requirements(settings: settings)
