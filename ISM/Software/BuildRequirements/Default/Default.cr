@@ -15,14 +15,14 @@ module ISM::Software::BuildRequirements::Default
     Providers = "COMPONENTS"
     Driver = "linker"
     Reference = "Bfd"
-    Drivers = {"Bfd" => "ld.bfd", "Lld" => "ld.lld", "Mold" => "ld.mold", "Wild" => "ld.wild"}
+    Drivers = {Reference => ISM::Core::TaskProgram::Default::Linker, "Lld" => "ld.lld", "Mold" => "ld.mold", "Wild" => "ld.wild"}
     Bin = "/usr/bin"
     Directory = "/usr/lib/ism/linkers/%s/"
     Search = "-B" + Directory
     Alias = "ld"
     InvalidDirectory = "Unexpected contents in linker directory %s"
     IncorrectProvider = "Installed linker does not match the planned provider %s"
-    ReferenceFlag = "-fuse-ld=bfd"
+    ReferenceFlag = ISM::Core::TaskProgram::Default::ReferenceFlag
     Program = "LD"
     Flags = "LDFLAGS"
     Conflict = "No compatible linker for %s during %s"

@@ -8,7 +8,10 @@ module ISM::Core::TaskProgram::Default
     KernelReader = "kernel-reader"
     Extraction = "extraction"
     Downloader = "downloader"
+    Validator = "validator"
+    Installer = "installer"
     Sources = {
+        Validator => "Hardening/Runtime/Runtime.cr",
         KernelReader => "KernelReader/Runtime/Runtime.cr",
         Extraction => "Extraction/Extraction.cr",
         Downloader => "Downloader/Downloader.cr",
@@ -18,20 +21,22 @@ module ISM::Core::TaskProgram::Default
         Fuse => "Linux/Fuse/Runtime/Runtime.cr",
         Installation => "InstallationRuntime/InstallationRuntime.cr",
     }
-    Toolchain = %w(/usr/bin/cc /usr/bin/ld)
-    Flags = ["--release", "--link-flags=-Wl,-z,relro,-z,now,-z,noexecstack -pie"]
+    Linker = "ld.bfd"
+    ReferenceFlag = "-fuse-ld=bfd"
+    Toolchain = ["/usr/bin/cc", File.join("/usr/bin", Linker)]
+    LinkFlags = "--link-flags=#{ReferenceFlag} #{Hardening::Default::Protections}"
+    Flags = ["--release", LinkFlags]
     Options = {Transfer => ["--prelude=empty"], Inventory => ["-Dpreview_mt", "-Dexecution_context"]}
     Root = "/usr/lib/ism"
     Directory = "/var/lib/ism-tasks/internal"
     Identity = "identity"
     Domain = "ISM-internal-task-1"
     Header = 128
-    Inspect = "/usr/bin/readelf"
-    Missing = "Internal task compilation needs 12 exclusive subordinate IDs for ism in /etc/subuid and /etc/subgid"
+    Missing = "Internal task compilation needs 13 exclusive subordinate IDs for ism in /etc/subuid and /etc/subgid"
     Invalid = "Internal task authentication failed. Inspect the protected task cache and matching ISM sources"
     Mismatch = "Install the matching root-owned ISM sources under /usr/lib/ism"
     CompilerFailed = "Cannot compile the internal %s task"
-    Hardening = "Expected PIE, full RELRO and a non-executable stack"
+    ValidationFailed = "Restricted executable validation failed. Check isolation, the validator and the documented linker protections."
     Fingerprint = {{ run("../Fingerprint.cr") }}
     Descriptors = "/proc/self/fd"
     MemoryPolicy = "/proc/sys/vm/memfd_noexec"

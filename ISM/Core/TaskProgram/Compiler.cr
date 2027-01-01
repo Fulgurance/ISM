@@ -85,21 +85,58 @@ module ISM::Core::TaskProgram
         ISM::Error.propagate(failure)
     end
 
-    private def self.validateBinary(path)
-        text = IO::Memory.new
-        status = Process.run(command: Default::Inspect, args: ["-Whld", path], env: {"LC_ALL" => "C"},
-                             clear_env: true, chdir: "/", output: text)
-        headers = text.to_s
+    # The candidate is read only through stdin. The helper cannot reach the host cache.
+    def self.validateBinary(input, validator : File)
+        slot = Worker::Default::CompilerFirst + Worker::Default::CompilerSlots + 1
+        uid, gid = Worker.identities(count: slot + 1)
+        utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new(Worker::Default::MissingPrivilegesUtility)
+        arguments = ["--reuid=#{uid + slot}", "--regid=#{gid + slot}", "--clear-groups", "--no-new-privs",
+                     "--", Worker::Default::Launcher] + Worker::Default::InventoryLaunch + [validator.fd.to_s, Worker::Default::Program]
 
-        unless status.success? && headers.matches?(/Type:\s+DYN/) && headers.includes?("GNU_RELRO") &&
-               headers.includes?("BIND_NOW") && headers.matches?(/GNU_STACK.* RW /) && !headers.matches?(/LOAD.* RWE /)
-            raise IO::Error.new(Default::Hardening)
+        Worker::Default::Libraries.each do |directory|
+            if Dir.exists?(directory)
+                arguments.concat(["--ro-bind", directory, directory])
+            end
         end
+
+        arguments.concat(["--", Worker::Default::Program])
+        validator.close_on_exec = false
+
+        status = Security.runAsSuperUser(propagate: true) do
+            Process.run(command: utility, args: arguments, input: input, clear_env: true, chdir: "/")
+        end
+
+        unless status.success?
+            raise IO::Error.new(Default::ValidationFailed)
+        end
+
+        input.rewind
+    rescue Worker::MissingRange
+        raise IO::Error.new(Default::Missing)
     rescue failure
+        ISM::Error.propagate(failure)
+    ensure
+        validator.close_on_exec = true
+    end
+
+    def self.freeze(name, path, digest, validator)
+        frozen = File.open(filename: path) do |input|
+            protect(name: name, input: input, expected: digest)
+        end
+
+        if name == Default::Validator
+            Hardening.validate(input: frozen)
+        else
+            validateBinary(input: frozen, validator: validator.not_nil!)
+        end
+
+        frozen
+    rescue failure
+        frozen.try(&.close)
         ISM::Error.propagate(failure)
     end
 
-    private def self.compile(name, key, &)
+    private def self.compile(name, key, validator, &)
         source = File.join(Default::Root, "ISM/Core", Default::Sources[name])
         owner, group = compilerAccount
         utility = TaskWorkspace.cleanupUtility? || raise IO::Error.new(Worker::Default::MissingPrivilegesUtility)
@@ -128,14 +165,17 @@ module ISM::Core::TaskProgram
             digest = workspace.publish
 
             Security.runAsSuperUser(propagate: true) do
-                validateBinary(path: workspace.binary)
+                frozen = freeze(name: name, path: workspace.binary, digest: digest, validator: validator)
+
                 verifySources
 
                 unless identity(name: name) == key
                     raise IO::Error.new(Default::Invalid)
                 end
 
-                yield workspace.binary, digest
+                yield frozen, digest
+            ensure
+                frozen.try(&.close)
             end
         ensure
             @@compiling = false

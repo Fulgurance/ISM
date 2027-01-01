@@ -1,7 +1,7 @@
 module ISM::Core::Worker::Default
 
     NativeCompiler = "/usr/lib64/crystal/crystal"
-    CompilerFlags = ["--no-color"]
+    CompilerFlags = ["--no-color", TaskProgram::Default::LinkFlags]
     Runtime = {{ read_file("#{__DIR__}/../Runtime/Runtime.cr") }}
     Entry = <<-'CODE'
 

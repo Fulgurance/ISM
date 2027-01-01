@@ -17,19 +17,37 @@ From a trusted Linux x86-64 checkout, run this as your ordinary build user. Use 
 
 ```sh
 cd ~/Documents/ISM
-crystal build Main.cr --release --link-flags="-Wl,-z,relro,-z,now,-z,noexecstack -pie" -o ism
+crystal build Main.cr --release --link-flags="-fuse-ld=bfd -Wl,-z,relro,-z,now,-z,noexecstack -pie" -o ism
 LC_ALL=C readelf -Whld ./ism
 ```
 
 Build from a trusted checkout as an ordinary user. Check for DYN, GNU_RELRO, BIND_NOW, a writable non-executable GNU_STACK and no writable executable LOAD segment. Install ./ism separately as /usr/bin/ism.
 
-Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 12 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. Keep Crystal, cc, ld, readelf, setpriv and chattr available on the managing host.
+Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 13 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. The executable validator uses offset 12. Keep Crystal, cc, ld.bfd, Bubblewrap, libseccomp, setpriv and chattr available on the managing host.
 
-ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for installation, downloads, extraction, kernel recovery, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
+ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for executable validation, installation, downloads, extraction, kernel recovery, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
 
-ISM checks the installed sources against the build fingerprint. It compiles under a separate identity with cleared groups and no new privileges. It checks executable hardening and stores signed records in /var/lib/ism-tasks/internal. The signature binds the task to its inputs, including the compiler, cc, ld and flags. A valid stale record can be replaced. A bad signature stops use. Investigate the cache and source installation before retrying.
+ISM checks the installed sources against the build fingerprint. It compiles under a separate identity with cleared groups and no new privileges. It checks executable hardening and stores signed records in /var/lib/ism-tasks/internal. The signature binds the task to its inputs, including the compiler, cc, ld.bfd and flags. A valid stale record can be replaced. A bad signature stops use. Investigate the cache and source installation before retrying.
 
 First use costs compilation time, RAM and disk space. Later runs can reuse authenticated programs. Sealed memory holds executable bytes. Where executable memory files are unavailable, the alternative requires fs-verity with 4096-byte blocks and executable storage under /var/tmp. It adds disk writes and verification work. If neither method is permitted, execution stops.
+
+## Executable validation
+
+ISM checks its own executable through /proc/self/exe before starting the command line. This catches build mistakes. It cannot prove that a replacement copy of ISM is trustworthy. Install the executable and matching sources from the same trusted build.
+
+Use GNU ld.bfd for ISM and its tasks. Provide 13 exclusive subordinate user IDs and 13 exclusive subordinate group IDs for ism in /etc/subuid and /etc/subgid. The compiler uses offset 11 and the validator uses offset 12. Check for overlapping allocations before extending a range. The validator requires setpriv, Bubblewrap, user and network namespaces and libseccomp.so.2.
+
+GCC’s Installer.cr is compiled with ordinary Crystal optimisation and mandatory PIE, RELRO, immediate binding and non-executable stack flags. ISM uses GNU ld.bfd for this helper even when the package itself uses Mold. BUILDREQUIREMENTS controls package compilation. Providers do not need to add these flags to installer recipes.
+
+A bounded Crystal reader inspects x86-64 Little Endian ELF executables with a glibc or musl interpreter. It checks the entry point, load ranges, PIE flag, GNU RELRO coverage of the dynamic table, immediate binding and a non-executable stack. It rejects writable executable segments, text relocation flags, RPATH, RUNPATH and unsupported layouts. Limits include 512 MiB per executable, 128 program headers and 64 KiB of dynamic entries. Static executables are outside this profile.
+
+The same reader checks the initial validator directly to avoid asking a program to validate itself. ISM builds the validator locally before acquiring the publication lock for another task. Every other new task passes a protected descriptor to a separate validator with a dedicated identity, private namespaces, read-only libraries, a system call allowlist, a 512 MiB address space limit and a ten-second alarm. This replaces readelf output parsing for task publication. General dependency inspection retains Libelf and its optional Readelf cross-check.
+
+ISM compares the immutable copy with the compiler output digest before inspection and signs the validated content. A changed compiler, reference linker, build flags or source fingerprint changes the cache identity. A valid stale task can be regenerated. An invalid signature stops execution. During one build the installer stays pinned across Prepare, Configure, Build and PrepareInstallation. Each phase runs in its own process with a fresh descriptor. A later build checks the signed file again.
+
+Sealed memory consumes RAM while an installer is pinned. When executable memory files are unavailable, ISM can use a private fs-verity file on compatible executable storage in /var/tmp. This costs additional writes, storage and verification time. ISM stops if neither protection works. A digest mismatch never selects an alternative.
+
+For example, an installer linked with a temporary library search path fails validation before signing. Rebuild ISM with the documented flags, check the host prerequisites and install the matching sources under /usr/lib/ism. Investigate signature failures before retrying. Changing the software linker cannot disable these checks.
 
 ## Kernel recovery
 
@@ -42,6 +60,10 @@ The managing host needs Bubblewrap, libseccomp.so.2, zlib, libzstd.so.1, liblzma
 Existing kernels without a signed ISM record require manual review. Keep their boot entries and install a trusted kernel under a distinct release before relying on recovery. ISM does not automatically trust an old installation.
 
 ## Benchmarks
+
+### Checking eight tasks and five installers
+
+A release build of the restricted Crystal validator checked eight E1.8.6 internal tasks (23,500,592 bytes) in 19.38 ms and five hardened installers (14,357,128 bytes) in 9.81 ms. The installers used GCC 15.2.0, LLVM 21.1.5, Qtbase 6.10.0, Bash 5.3 and Zlib 1.3.1 recipes. These are warm medians over 25 runs per group on an Intel Core i9-10980HK with Crystal 1.22.3 while a test VM was running. They include process startup and system call filtering. They exclude namespace setup, compilation, signing and installation. These measurements do not predict total build time.
 
 ### Kernel recovery and module inventory
 
@@ -784,9 +806,9 @@ Keep the host service account `ism` (UID and private GID 250, home `/var/lib/ism
 
 Install Bubblewrap with user namespace support, Crystal, setpriv and the libseccomp runtime (libseccomp.so.2) on the host. Use matching ISM sources, including the worker runtime. The new settings format requires a fresh configuration. The four architecture and vendor settings commands also accept lowercase names.
 
-ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the trusted runtime. The manager controls the publication sequence. ISM verifies the cached executable before each phase. The manager sends a bounded binary plan through a private socket to a locally built runtime. The runtime accepts only known installer classes. It validates the compiler identity and checks signed installer cache entries before preparation. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
+ISM compiles each analysed installer separately. Each phase starts a new worker and sends typed requests to the trusted runtime. The manager controls the publication sequence. ISM checks the signed cache before first use. Each phase opens a fresh descriptor to the same protected bytes. The manager sends a bounded binary plan through a private socket to a locally built runtime. The runtime accepts only known installer classes. It validates the compiler identity and checks signed installer cache entries before preparation. Changes to the worker or its effective security conditions invalidate saved build checkpoints.
 
-Preparation can run ahead of the current package. ISM reserves subordinate ID offsets 0–3 for phases, 4 for FUSE and 5–8 for ELF inspection. To allow two private compiler workspaces, provide at least 12 exclusive IDs in both service ranges. The compilers use offsets 9 and 10 with cleared groups and no new privileges. Serial preparation uses the service account if the extra range is unavailable. Background preparation also requires filesystem and process isolation. Package installation remains sequential.
+Preparation can run ahead of the current package. ISM reserves subordinate ID offsets 0–3 for phases, 4 for FUSE and 5–8 for ELF inspection. To allow two private compiler workspaces, provide at least 13 exclusive IDs in both service ranges. The compilers use offsets 9 and 10 with cleared groups and no new privileges. Serial preparation uses the service account if the extra range is unavailable. Background preparation also requires filesystem and process isolation. Package installation remains sequential.
 
 ISM leaves one physical core free, reserves 15% of memory (1–4 GiB), then budgets 2 GiB for current work and 2 GiB per background compiler. These are scheduling estimates. Unknown capacity disables advance preparation. Each compiler has its own Crystal cache. The installation task uses its own context and receives the plan over a private socket. It never starts a second command-line manager.
 
@@ -1112,7 +1134,7 @@ Use `removeAttachment loopdevice` to exclude loop devices. Keep at least one att
 
 ISM checks executable files and shared libraries for dependencies and symbol versions. It records the interpreter, build ID and hardening flags in the authenticated installation record. These observations do not impose a new hardening policy. Version 5 records replace version 4. Use a fresh VM for testing. Existing version 4 records are rejected.
 
-[Compile ISM](#compile-ism) and install the matching sources for the ELF inspector. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Reserve 12 IDs in each range, including four inspection slots.
+[Compile ISM](#compile-ism) and install the matching sources for the ELF inspector. The x86-64 host needs libseccomp, libelf.so.1, network namespaces and seccomp filtering. Reserve a matching exclusive range for ism in both /etc/subuid and /etc/subgid. Reserve 13 IDs in each range, including four inspection slots.
 
 ```bash
 ism security show elfinspection
@@ -1136,7 +1158,7 @@ The alternative requires explicit authorisation. An inspection error stops the o
 
 Use this optional method when the cache filesystem lacks verity support and loop devices are unavailable. It needs neither an image builder nor OverlayFS. The Linux kernel handles mounting and caching. A separate, restricted ISM process uses low-level libfuse to serve verified data. This puts a userspace worker inside the trust boundary, so ISM classifies the method as **reduced**.
 
-On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and 12 exclusive subordinate user and group IDs for ism. [Compile ISM](#compile-ism) and install the matching sources for local FUSE compilation.
+On the x86_64 build host, install libfuse 3 with its development files and libseccomp.so.2. Provide /dev/fuse, network namespaces, seccomp filtering and 13 exclusive subordinate user and group IDs for ism. [Compile ISM](#compile-ism) and install the matching sources for local FUSE compilation.
 
 Starting from the default settings, enable the following only on a host where you accept userspace verification.
 

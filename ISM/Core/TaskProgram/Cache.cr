@@ -3,12 +3,8 @@ module ISM::Core::TaskProgram
     # One atomic record per role. Authenticate even stale records before replacing them.
     private def self.identity(name)
         compiler = Worker.compilerIdentity
-        nativeTools = Default::Toolchain.map do |path|
-            File.open(filename: path) { |input| Digest::SHA512.new.update(input).hexfinal }
-        end
-
         inputs = {Default::Domain, name, Default::Sources[name], flags(name: name), manifest,
-                  Crystal::DESCRIPTION, compiler, nativeTools, TaskWorkspace::Default::Environment}
+                  Crystal::DESCRIPTION, compiler, TaskWorkspace::Default::Environment}
 
         Digest::SHA512.hexdigest(inputs.to_json)
     rescue failure
@@ -111,6 +107,11 @@ module ISM::Core::TaskProgram
         privateFile(path: path)
 
         file = File.open(filename: path)
+
+        unless (file.size - Default::Header * 2).in?(Hardening::Default::Header..Hardening::Default::MaxSize)
+            raise IO::Error.new(Default::Invalid)
+        end
+
         record = file.read_string(Default::Header)
         signature = file.read_string(Default::Header)
         digest = Digest::SHA512.new.update(file).hexfinal
@@ -138,7 +139,7 @@ module ISM::Core::TaskProgram
         File.tempfile(dir: Default::Directory) do |file|
             file.chmod(0o600)
             file.print(key, signature)
-            File.open(filename: binary) { |input| IO.copy(input, file) }
+            IO.copy(binary, file)
             file.fsync
             File.rename(old_filename: file.path, new_filename: path)
         ensure
@@ -148,7 +149,7 @@ module ISM::Core::TaskProgram
         ISM::Error.propagate(failure)
     end
 
-    private def self.acquire(name)
+    private def self.acquire(name, validator)
         unless Default::Sources.has_key?(name)
             raise IO::Error.new(Default::Invalid)
         end
@@ -176,7 +177,7 @@ module ISM::Core::TaskProgram
             end
 
             verifySources
-            compile(name: name, key: key) do |binary, digest|
+            compile(name: name, key: key, validator: validator) do |binary, digest|
                 publish(path: path, name: name, key: key, binary: binary, digest: digest)
                 verified(path: path, name: name, key: key, publicKey: publicKey) || raise IO::Error.new(Default::Invalid)
             end

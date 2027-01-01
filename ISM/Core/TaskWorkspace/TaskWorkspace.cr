@@ -187,7 +187,7 @@ module ISM
                     raise RuntimeError.from_errno("Cannot inspect generated task")
                 end
                 unless (info.st_mode & LibC::S_IFMT) == LibC::S_IFREG && info.st_uid == owner &&
-                       info.st_nlink == 1 && info.st_size > 0 && (info.st_mode & 0o6122) == 0o100
+                       info.st_nlink == 1 && info.st_size.in?(Hardening::Default::Header..Hardening::Default::MaxSize) && (info.st_mode & 0o6122) == 0o100
                     raise IO::Error.new("Unsafe generated task executable")
                 end
 

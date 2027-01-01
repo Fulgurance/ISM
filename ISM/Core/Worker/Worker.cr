@@ -4,6 +4,7 @@ class ISM::Core::Worker
     getter key : String
     @workspace : TaskWorkspace?
     @compiler : Process?
+    @protectedProgram : File?
     @diagnostics = IO::Memory.new
 
     @permissions : Hash(String, Array(String))
@@ -41,8 +42,8 @@ class ISM::Core::Worker
     def self.compilerInputs(expected = CompilerInputs.new)
         inputs = CompilerInputs.new
 
-        [Default::Compiler, Default::NativeCompiler].uniq.each do |path|
-            if path == Default::Compiler || File.file?(path)
+        ([Default::Compiler, Default::NativeCompiler] + TaskProgram::Default::Toolchain).uniq.each do |path|
+            if path != Default::NativeCompiler || File.file?(path)
                 File.open(filename: path) do |file|
                     previous = expected[path]?
                     proof = Linux::FsVerity.compilerProof(file: file)
@@ -145,8 +146,19 @@ class ISM::Core::Worker
         ISM::Error.propagate(failure)
     end
 
+    private def protectedProgram
+        input, digest = verified
+
+        TaskProgram.protect(name: TaskProgram::Default::Installer, input: input, expected: digest)
+    rescue failure
+        ISM::Error.propagate(failure)
+    ensure
+        input.try(&.close)
+    end
+
     def run(target : Software, phase : String)
-        file = verified
+        pinned = @protectedProgram ||= protectedProgram
+        file = File.open(filename: File.join(TaskProgram::Default::Descriptors, pinned.fd.to_s))
         arguments = Default::Launch + [file.fd.to_s, Default::Program]
 
         Default::Libraries.each do |path|

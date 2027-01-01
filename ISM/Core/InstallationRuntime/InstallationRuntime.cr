@@ -327,6 +327,7 @@ targets.each_with_index do |target, index|
             ISM::Core::Measurement.finishSession(success: true)
         end
     ensure
+        worker.close
         Ism.endBuildEnvironment
     end
 

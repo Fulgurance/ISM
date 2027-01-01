@@ -1,6 +1,12 @@
 require "./MainLibraries"
 
-Ism = ISM::Error.startup { ISM::CommandLine.new }
+Ism = ISM::Error.startup do
+    File.open(filename: ISM::Core::Hardening::Default::SelfPath) do |program|
+        ISM::Core::Hardening.validate(input: program)
+    end
+
+    ISM::CommandLine.new
+end
 
 begin
     if ISM::Core::Security.ranAsSuperUser

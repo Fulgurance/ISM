@@ -58,9 +58,13 @@ class ISM::Core::Worker
             signature = File.read(path + Default::Signature)
             secret = seed(directory: directory)
             publicKey = Integrity::Signing.publicKey(seed: secret)
-            file = File.open(path, "r")
+            file = File.open(filename: path, mode: "r")
 
             begin
+                unless file.size.in?(Hardening::Default::Header..Hardening::Default::MaxSize)
+                    raise IO::Error.new(Default::Unsafe)
+                end
+
                 digest = Digest::SHA512.new.update(file).hexfinal
 
                 unless Integrity::Signing.valid?(publicKey: publicKey, message: @key + digest, signature: signature)
@@ -68,7 +72,7 @@ class ISM::Core::Worker
                 end
 
                 file.rewind
-                file
+                {file, digest}
             rescue failure
                 file.close
                 raise failure
@@ -120,7 +124,7 @@ class ISM::Core::Worker
                     raise IO::Error.new(Default::Unsafe)
                 end
 
-                verified.close
+                verified.first.close
                 true
             else
                 false
@@ -193,8 +197,11 @@ class ISM::Core::Worker
 
             @slot = nil
             digest = workspace.publish
+            validator = TaskProgram.open(name: TaskProgram::Default::Validator)
 
             Security.runAsSuperUser(propagate: true) do
+                frozen = TaskProgram.freeze(name: TaskProgram::Default::Installer, path: workspace.binary,
+                                            digest: digest, validator: validator)
                 directory = cache
                 path = File.join(directory, @key, Default::ProgramName)
                 secret = seed(directory: directory)
@@ -205,8 +212,10 @@ class ISM::Core::Worker
 
                     Dir.mkdir(path: temporary, mode: 0o700)
 
-                    File.copy(src: workspace.binary, dst: staged)
-                    File.chmod(path: staged, permissions: 0o600)
+                    File.open(filename: staged, mode: "w", perm: 0o600) do |output|
+                        IO.copy(frozen, output)
+                        output.fsync
+                    end
 
                     unless File.open(filename: staged) { |file| Digest::SHA512.new.update(file).hexfinal } == digest
                         raise IO::Error.new(Default::Unsafe)
@@ -225,15 +234,22 @@ class ISM::Core::Worker
                         Dir.delete(path: temporary)
                     end
                 end
+            ensure
+                frozen.try(&.close)
             end
 
             close
         end
     rescue failure
         ISM::Error.propagate(failure)
+    ensure
+        validator.try(&.close)
     end
 
     def close
+        @protectedProgram.try(&.close)
+        @protectedProgram = nil
+
         if process = @compiler
             unless process.terminated?
                 process.terminate

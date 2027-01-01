@@ -9,20 +9,6 @@ module ISM::Core::TaskProgram
         ISM::Error.propagate(failure)
     end
 
-    private def self.copy(name, writer)
-        program, digest = acquire(name: name)
-
-        begin
-            IO.copy(program, writer)
-            writer.flush
-            digest
-        ensure
-            program.close
-        end
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     private def self.checked(file, expected)
         unless Digest::SHA512.new.update(file).hexfinal == expected
             raise IO::Error.new(Default::Invalid)
@@ -36,11 +22,13 @@ module ISM::Core::TaskProgram
         ISM::Error.propagate(failure)
     end
 
-    private def self.filesystem(name)
+    private def self.filesystem(name, input, expected)
         temporary = File.tempfile(dir: Default::Temporary)
 
         begin
-            expected = copy(name: name, writer: temporary)
+            IO.copy(input, temporary)
+            temporary.flush
+
             file = File.open(filename: File.join(Default::Descriptors, temporary.fd.to_s))
 
             temporary.close
@@ -62,7 +50,7 @@ module ISM::Core::TaskProgram
         ISM::Error.propagate(failure)
     end
 
-    private def self.prepare(name)
+    def self.protect(name, input, expected)
         fd = LibC.createCommandFile(name: name, flags: Default::ExecutableMemory)
 
         if fd.negative? && Errno.value == Errno::EINVAL
@@ -75,7 +63,7 @@ module ISM::Core::TaskProgram
             restricted = error == Errno::EACCES && File.file?(Default::MemoryPolicy) && File.read(filename: Default::MemoryPolicy).strip == "2"
 
             if restricted || error.in?(Errno::ENOSYS, Errno::EOPNOTSUPP)
-                return filesystem(name: name)
+                return filesystem(name: name, input: input, expected: expected)
             end
 
             raise IO::Error.from_os_error(message: Default::Invalid, os_error: error)
@@ -84,7 +72,8 @@ module ISM::Core::TaskProgram
         writer = IO::FileDescriptor.new(fd: fd)
 
         begin
-            expected = copy(name: name, writer: writer)
+            IO.copy(input, writer)
+            writer.flush
 
             if LibC.fchmod(fd, 0o500_u32) != 0 || LibC.fcntl(fd, Default::AddSeals, Default::Seals) != 0 ||
                LibC.fcntl(fd, Default::GetSeals, 0) != Default::Seals
@@ -95,6 +84,9 @@ module ISM::Core::TaskProgram
 
             ISM::Log.event(kind: Default::Event, status: "sealed-memory", detail: name)
             file
+        rescue failure
+            file.try(&.close)
+            ISM::Error.propagate(failure)
         ensure
             writer.close
         end
@@ -102,8 +94,27 @@ module ISM::Core::TaskProgram
         ISM::Error.propagate(failure)
     end
 
+    # Load the validator before taking the cross-process publication lock.
+    private def self.prepare(name) : File
+        validator = name == Default::Validator ? nil : open(name: Default::Validator)
+        program, digest = acquire(name: name, validator: validator)
+        frozen = protect(name: name, input: program, expected: digest)
+
+        if name == Default::Validator
+            Hardening.validate(input: frozen)
+        end
+
+        frozen
+    rescue failure
+        frozen.try(&.close)
+        ISM::Error.propagate(failure)
+    ensure
+        validator.try(&.close)
+        program.try(&.close)
+    end
+
     # Keep only protected descriptors. Every launch gets a fresh offset and close-on-exec state.
-    def self.open(name : String)
+    def self.open(name : String) : File
         @@locks[name].synchronize do
             key = {LibC.geteuid, name}
             file = @@files[key] ||= prepare(name: name)
