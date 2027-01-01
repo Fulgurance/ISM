@@ -119,6 +119,7 @@ module ISM::Integrity
             atomic(path: File.join(incoming, Default::Heads, id), data: read(path: source))
         end
 
+        transferKernels(directory: directory, incoming: incoming)
         File.rename(old_filename: incoming, new_filename: native)
         syncDirectory(directory: destination)
         File.delete(path: File.join(signer, Default::Key))

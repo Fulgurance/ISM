@@ -5,9 +5,11 @@ module ISM::Core::TaskProgram::Default
     Elf = "elf"
     Fuse = "fuse"
     Installation = "installation"
+    KernelReader = "kernel-reader"
     Extraction = "extraction"
     Downloader = "downloader"
     Sources = {
+        KernelReader => "KernelReader/Runtime/Runtime.cr",
         Extraction => "Extraction/Extraction.cr",
         Downloader => "Downloader/Downloader.cr",
         Transfer => "FileWorker/Runtime/Runtime.cr",

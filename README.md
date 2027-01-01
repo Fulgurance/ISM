@@ -25,13 +25,29 @@ Build from a trusted checkout as an ordinary user. Check for DYN, GNU_RELRO, BIN
 
 Install CoreLibraries.cr and the complete ISM, LibC, LibCrypto and Exception source directories from that exact checkout under /usr/lib/ism. Replace stale source trees without disturbing unrelated host files. Keep the files and directories root-owned, readable by the compiler and writable only by root. Reserve at least 12 exclusive IDs for ism in both /etc/subuid and /etc/subgid, starting at 65536 or higher. The internal compiler uses offset 11. Keep Crystal, cc, ld, readelf, setpriv and chattr available on the managing host.
 
-ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for installation, downloads, extraction, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
+ISM ships as one executable with a source fingerprint. It compiles separate local tasks when needed for installation, downloads, extraction, kernel recovery, transfers, inventory, ELF inspection or FUSE. For example, a build using only dm-verity can skip compiling the FUSE task. No persistent service is required.
 
 ISM checks the installed sources against the build fingerprint. It compiles under a separate identity with cleared groups and no new privileges. It checks executable hardening and stores signed records in /var/lib/ism-tasks/internal. The signature binds the task to its inputs, including the compiler, cc, ld and flags. A valid stale record can be replaced. A bad signature stops use. Investigate the cache and source installation before retrying.
 
 First use costs compilation time, RAM and disk space. Later runs can reuse authenticated programs. Sealed memory holds executable bytes. Where executable memory files are unavailable, the alternative requires fs-verity with 4096-byte blocks and executable storage under /var/tmp. It adds disk writes and verification work. If neither method is permitted, execution stops.
 
+## Kernel recovery
+
+ISM keeps `/boot/config-<release>` as the configuration used to build that release. For example, enabling Btrfs in the working .config prepares a future build. The change takes effect when you install and boot the rebuilt kernel. If the working file is missing, ISM can seed a new candidate from the authenticated installation. Pending edits still use the source tree.
+
+Use ism kernel search CONFIG_IKCONFIG to check embedding. The supplied providers request CONFIG_IKCONFIG=y for fresh defaults. Use ism kernel disable CONFIG_IKCONFIG to opt out or ism kernel enable CONFIG_IKCONFIG to enable it. Choose the built-in mode when prompted. Existing configurations keep their choice. CONFIG_IKCONFIG_PROC controls access through /proc/config.gz separately.
+
+The managing host needs Bubblewrap, libseccomp.so.2, zlib, libzstd.so.1, liblzma.so.5 and libbz2.so.1. The local Crystal task streams x86 bzImage payloads compressed with Zstandard, Gzip, XZ, LZMA or Bzip2 and can scan uncompressed ELF data. Legacy LZ4 and the kernel LZOP profile with Adler-32 require liblz4.so.1 and liblzo2.so.2 respectively. Unsupported formats stop extraction. Keep the authenticated configuration for these systems.
+
+Existing kernels without a signed ISM record require manual review. Keep their boot entries and install a trusted kernel under a distinct release before relying on recovery. ISM does not automatically trust an old installation.
+
 ## Benchmarks
+
+### Kernel recovery and module inventory
+
+On Linux 7.4.0-5.cachyos1.fc45.x86_64, the release reader extracted a 301,084-byte configuration from a 17,794,048-byte Zstandard image in 177.6 ms with 74.5 MiB peak RSS. The restricted full-buffer prototype took 215.0 ms and 93.0 MiB. These are medians from 12 alternating runs per reader during other compilation work. They include process startup and filtering, and exclude Bubblewrap, task compilation and installation verification.
+
+A separate warm-cache test of the four-thread inventory worker covered 6,652 regular files (193,722,746 bytes) in the same kernel’s module directory. The median of five runs was 146.9 ms. This measures inventory creation alone, excluding signing, namespace setup and kernel compilation.
 
 **Reading the corrected mirror.** The Crystal release reader verified a test Ed25519 signature, parsed 1,505 sources and 49 additions and checked generation and consistency in a median 2.42 ms over 55 runs after two warm-ups on an Intel Core i9-10980HK. The binary catalogue was 303,760 bytes plus a 64-byte signature. The inputs were already in memory. This excludes HTTPS, archive downloads, extraction and installation. Other builds ran concurrently.
 

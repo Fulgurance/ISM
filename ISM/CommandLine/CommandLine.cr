@@ -303,60 +303,6 @@ module ISM
                                 exception: exception, kernelSymbols: true)
         end
 
-        # A selected source tree alone does not mean this release was installed.
-        # For example, System.map can survive deletion of both boot files.
-        private def kernelInstallationPresent?(image : String) : Bool
-            systemMap = File.join(@hostSettings.targetPath, "boot", "System.map-#{publishedRelease}")
-            modules = File.join(@hostSettings.targetPath, "lib", "modules", publishedRelease)
-            return File.file?(image) || File.file?(installedKernelConfigPath) || File.file?(systemMap) || Dir.exists?(modules)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Reject malformed assignments, duplicate symbols and comment-only files.
-        # A source configuration from an older release may still seed olddefconfig.
-        private def usableKernelConfiguration?(configuration : String, installed : Bool) : Bool
-            if !configuration.valid_encoding? || configuration.includes?('\0')
-                return false
-            end
-
-            symbols = Set(String).new
-            assigned = false
-
-            configuration.each_line do |line|
-                if line.empty?
-                    next
-                end
-
-                setting = Default::KernelSettingLine.match(line)
-
-                if setting
-                    assigned = true
-                elsif line.starts_with?("# CONFIG_")
-                    if Default::KernelSettingLine.matches?(line.lchop("# "))
-                        next
-                    end
-
-                    setting = Default::KernelDisabledLine.match(line)
-                elsif line.starts_with?("#")
-                    header = Default::KernelReleaseLine.match(line)
-
-                    if installed && header && header[1] != publishedRelease
-                        return false
-                    end
-                    next
-                end
-
-                if !setting || !symbols.add?(setting[1])
-                    return false
-                end
-            end
-
-            return assigned
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         # Read once so verification and the solver see exactly the same bytes.
         private def kernelConfigurationFromFile(path : String, installed : Bool) : String?
             if !File.file?(path)
@@ -373,73 +319,6 @@ module ISM
         rescue exception : IO::Error
             Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryReadFailure % path)
             return nil
-        end
-
-        # Capture the Linux extractor or gzip output as the current user, without a shell command string.
-        # A kernel built without IKCONFIG normally yields no configuration.
-        private def extractKernelConfiguration(executable : String, arguments : Array(String)) : String?
-            output = IO::Memory.new
-            process = hostTool(executable: executable, arguments: arguments, path: "/",
-                                       input: IO::Memory.new, quiet: true, capture: output)
-
-            if process.success?
-                configuration = output.to_s
-
-                if usableKernelConfiguration?(configuration: configuration, installed: true)
-                    return configuration
-                end
-            end
-
-            return nil
-        rescue exception : IO::Error
-            Core::Notification.kernelResolutionMessage(message: Default::KernelRecoveryReadFailure % arguments.last)
-            return nil
-        end
-
-        # Never use the host kernel as evidence about a separate installation.
-        private def runningKernelMatches? : Bool
-            if @hostSettings.targetPath != "/" || !File.file?("/proc/config.gz")
-                return false
-            end
-
-            return File.read("/proc/sys/kernel/osrelease").strip == publishedRelease
-        rescue exception : IO::Error
-            return false
-        end
-
-        # Only installed or matching running configurations can avoid a rebuild.
-        private def recoverKernelConfiguration(image : String, imageAvailable : Bool) : String?
-            saved = kernelConfigurationFromFile(path: installedKernelConfigPath, installed: true)
-
-            if saved
-                return saved
-            end
-
-            Core::Notification.kernelResolutionMessage(message: Default::KernelConfigurationUnavailable % {mainKernelVersion, installedKernelConfigPath})
-            Core::Notification.runningSubProcess(message: Default::KernelRecoverySearch)
-            extractor = File.join(kernelSourcesPath, "scripts", "extract-ikconfig")
-
-            if imageAvailable && File.file?(extractor)
-                embedded = extractKernelConfiguration(executable: "/bin/sh", arguments: [extractor, image])
-
-                if embedded
-                    Core::Notification.runningSubProcess(message: Default::KernelRecoveredImage % image)
-                    return embedded
-                end
-            end
-
-            if runningKernelMatches?
-                running = extractKernelConfiguration(executable: "/usr/bin/gzip", arguments: ["-dc", "/proc/config.gz"])
-
-                if running
-                    Core::Notification.runningSubProcess(message: Default::KernelRecoveredRunning)
-                    return running
-                end
-            end
-
-            return nil
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
         end
 
         # Nil means declined. Only an explicitly approved default starts with an empty candidate.
@@ -473,14 +352,6 @@ module ISM
             end
 
             return nil
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
-        # Locates the saved configuration of the kernel that ISM last installed.
-        # Example: version 6.18 uses boot/config-linux-6.18 inside the target root.
-        private def installedKernelConfigPath : String
-            return File.join(@hostSettings.targetPath, "boot", "config-#{publishedRelease}")
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end
@@ -641,11 +512,13 @@ module ISM
         def savedKernelOptionValues : Hash(String, String)?
             path = kernelOptionChangeBaselinePath
 
-            if !File.file?(path) || File.size(path) == 0
-                return nil
+            configuration = path == kernelConfigPath ? KernelDependencySolver.readKernelConfiguration(configPath: path) : installedKernelBaseline
+
+            if configuration
+                return KernelConfiguration.configValues(config: configuration)
             end
 
-            return KernelConfiguration.configValues(config: KernelDependencySolver.readKernelConfiguration(configPath: path))
+            nil
         rescue ismFailure
             ISM::Error.propagate(ismFailure)
         end

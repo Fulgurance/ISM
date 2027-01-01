@@ -12,7 +12,7 @@ module ISM
         current = ""
 
         @resources[section]?.try &.each do |line|
-          match = /^    (name|version|localVersion|linker): ([\w.-]+)$/.match(line) || raise ArgumentError.new("Invalid #{section} for #{fullName}")
+          match = /^    (name|version|localVersion|embedConfig|linker): ([\w.-]+)$/.match(line) || raise ArgumentError.new("Invalid #{section} for #{fullName}")
           key, value = match[1], match[2]
 
           if key == "name"
@@ -30,6 +30,10 @@ module ISM
             if key == BuildRequirements::Default::Driver
               unless section == BuildRequirements::Default::Providers && current == BuildRequirements::Default::Component && BuildRequirements::Default::Drivers.has_key?(value)
                 raise ArgumentError.new(BuildRequirements::Default::InvalidProvider % fullName)
+              end
+            elsif key == Core::KernelReader::Default::Embedding
+              unless section == "COMPONENTS" && current == "Kernel" && value.in?("true", "false")
+                raise ArgumentError.new("Invalid kernel configuration embedding preference")
               end
             elsif key == "localVersion"
               unless section == "COMPONENTS" && value.matches?(/\A-[\w.-]+\z/)

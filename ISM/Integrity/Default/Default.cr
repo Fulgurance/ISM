@@ -1,5 +1,9 @@
 module ISM::Integrity::Default
 
+    KernelRecords = "Kernels"
+    KernelFormat = "ISM-Kernel-1"
+    KernelFailure = "Kernel authentication failed for %s. Inspect the installation before rebuilding."
+    KernelMissing = "No authenticated kernel record for %s. Review this unmanaged release before use."
     Algorithm = "ED25519"
     SeedBytes = 32
     SignatureBytes = 64

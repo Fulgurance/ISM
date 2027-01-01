@@ -2355,8 +2355,10 @@ module ISM
         private def createTemporaryKernelConfig(baselinePath : String = kernelConfigPath) : String
             configuration = String.new
 
-            if File.file?(baselinePath)
+            if baselinePath == kernelConfigPath && File.file?(baselinePath)
                 configuration = KernelDependencySolver.readKernelConfiguration(configPath: baselinePath)
+            else
+                configuration = installedKernelBaseline || String.new
             end
 
             return stageKernelConfiguration(configuration: configuration)
@@ -2828,6 +2830,17 @@ module ISM
         private def readKernelBaseline(configPath : String) : String
             if File.size(configPath) == 0
                 runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:initial])
+
+                # Only seed fresh configurations. Existing and explicitly disabled settings take precedence.
+                fields = selectedKernel.declarations("COMPONENTS")["Kernel"]?
+
+                if fields && fields[Core::KernelReader::Default::Embedding]? == "true"
+                    initial = KernelDependencySolver.readKernelConfiguration(configPath: configPath)
+                    candidate = KernelConfiguration.applySettings(config: initial, changes: {"IKCONFIG" => "y"})
+
+                    writeKernelConfiguration(configPath: configPath, configuration: candidate)
+                    runKernelConfigTarget(configPath: configPath, target: Settings::Default::KernelConfigTargets[:normalize])
+                end
             end
 
             return KernelDependencySolver.readKernelConfiguration(configPath: configPath)
@@ -3332,7 +3345,7 @@ module ISM
                     end
 
                     Dir.mkdir_p(dest)
-                    Dir.glob(File.join(source, "**/*")).each do |entry|
+                    Dir.glob(File.join(source, "**/*"), match: File::MatchOptions.glob_default | File::MatchOptions::DotFiles).each do |entry|
                         relative = entry.lchop(source + "/")
                         target = File.join(dest, relative)
 
@@ -3368,6 +3381,12 @@ module ISM
         end
 
         def buildKernel
+            unless File.file?(kernelConfigPath)
+                if baseline = installedKernelBaseline
+                    installKernelConfiguration(configuration: baseline)
+                end
+            end
+
             if File.file?(kernelConfigPath)
                 Core::FileWorker.copy(source: kernelConfigPath, destination: File.join(kernelWork, ".config"))
             end
@@ -3396,8 +3415,10 @@ module ISM
             target = File.join(bootDirectory, "vmlinuz-#{release}")
             modules = File.join(@hostSettings.targetPath, "lib/modules", release)
 
-            if File.exists?(owner)
-                unless File.read(owner).strip == source.fullVersionName
+            if File.info?(owner, follow_symlinks: false)
+                verifyKernelInstallation(release: release, owner: source.fullVersionName)
+
+                unless PatchInformation.readRegular(path: owner).strip == source.fullVersionName
                     raise IO::Error.new("Kernel release already owned: #{release}")
                 end
             elsif [target, modules, File.join(bootDirectory,"System.map-#{release}"), File.join(bootDirectory,"config-#{release}")].any? { |path| File.info?(path, follow_symlinks: false) }
@@ -3406,24 +3427,51 @@ module ISM
             if @hostSettings.targetPath != "/" && !targetSystemInformation.handleChroot
                 raise IO::Error.new("Kernel publication requires the target chroot.")
             end
+            expectedImage = Integrity.kernelDigest(path: imagePath)
+            builtConfig = Integrity.kernelFile(path: File.join(kernelWork, ".config"), limit: Core::KernelReader::Default::Limit) do |input|
+                input.gets_to_end
+            end
+
+            unless usableKernelConfiguration?(configuration: builtConfig, installed: false)
+                raise IO::Error.new(Integrity::Default::KernelFailure % release)
+            end
+
+            modulesEnabled = builtConfig.lines.includes?("CONFIG_MODULES=y")
+            expectedConfig = Digest::SHA512.hexdigest(builtConfig)
+            expectedMap = Integrity.kernelDigest(path: File.join(kernelWork, "System.map"))
             stage = File.join(@hostSettings.temporaryPath, "modules-#{Random::Secure.hex(16)}")
+
             Dir.mkdir(stage, 0o700)
 
             begin
-                if File.read(kernelConfigPath).lines.includes?("CONFIG_MODULES=y")
+                if modulesEnabled
                     runKernelSteps(stage: "install", steps: [{"Installing kernel modules", "#{kernelMakeCommand} modules_install INSTALL_MOD_PATH=/tmp/modules"}], moduleStage: stage)
                 end
 
+                stagedModules = File.join(stage, "lib/modules", release)
+
+                if modulesEnabled && !Dir.exists?(stagedModules)
+                    raise IO::Error.new("Missing kernel modules for #{release}")
+                end
+
+                checkModuleDestination(staged: stagedModules, installed: modules)
                 publishKernelFiles(stage: stage, modules: modules, boot: bootDirectory, release: release, image: image)
-                saveKernelValue(owner, source.fullVersionName)
+
+                unless Integrity.kernelDigest(path: target) == expectedImage &&
+                       Integrity.kernelDigest(path: File.join(bootDirectory, "config-#{release}")) == expectedConfig &&
+                       Integrity.kernelDigest(path: File.join(bootDirectory, "System.map-#{release}")) == expectedMap
+                    raise IO::Error.new(Integrity::Default::KernelFailure % release)
+                end
+
+                verifyPublishedModules(staged: stagedModules, installed: modules)
+                Integrity.publishKernel(owner: source.fullVersionName, release: release, image: expectedImage,
+                                        config: expectedConfig, map: expectedMap, modules: modules)
+                saveKernelValue(path: owner, value: source.fullVersionName)
             ensure
                 FileUtils.rm_rf(stage)
             end
 
-            if File.read(kernelConfigPath).lines.includes?("CONFIG_MODULES=y") && !Dir.exists?(modules)
-                raise IO::Error.new("Missing kernel modules for #{release}")
-            end
-            saveKernelValue(releaseRecord, release)
+            saveKernelValue(path: releaseRecord, value: release)
             Component::Bootloader.review(release)
             @registry.reboot(source, release)
 
@@ -3469,11 +3517,11 @@ module ISM
         private def publishedRelease
             path = releaseRecord
 
-            unless File.file?(path)
+            if !File.info?(path, follow_symlinks: false)
                 return mainKernelVersion
             end
 
-            value = File.read(path).strip
+            value = PatchInformation.readRegular(path: path).strip
 
             unless Component::Kernel::Release.matches?(value)
                 raise IO::Error.new("Invalid kernel release record")

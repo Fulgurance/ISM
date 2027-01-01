@@ -128,8 +128,8 @@ module ISM
           if fields["TYPE"]? == ["Kernel"] && !item.isKernelSources
             raise ArgumentError.new("Kernel providers must use KernelSourcesSoftware")
           end
-          if decl.has_key?("localVersion") && (!item.isKernelSources || fields["TYPE"]? != ["Kernel"])
-            raise ArgumentError.new("Invalid localVersion in #{item.fullName}")
+          if (decl.has_key?("localVersion") || decl.has_key?(Core::KernelReader::Default::Embedding)) && (!item.isKernelSources || fields["TYPE"]? != ["Kernel"])
+            raise ArgumentError.new("Invalid kernel provider setting in #{item.fullName}")
           end
           if fields["TYPE"]? == ["C-Library"] && !choices(key).includes?(item.fullName)
             raise ArgumentError.new("Select #{item.fullName} as #{name} before installation.")
