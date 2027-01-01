@@ -153,7 +153,7 @@ module ISM::Core::CallFilter
 
             begin
                 arguments.concat(%w(--ro-bind / / --chdir / -- /usr/bin/true))
-                status = Process.run(command: Worker::Default::Launcher, args: arguments, output: :close, error: :close)
+                status = Operation.launch(command: Worker::Default::Launcher, args: arguments, clear_env: true).wait
 
                 unless status.success?
                     raise IO::Error.new(D::Failed)

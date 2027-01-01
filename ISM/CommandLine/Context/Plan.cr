@@ -18,6 +18,10 @@ module ISM
       names = plan.keys | plan.values.flatten | [Core::Security::Policy::Default::WorkspaceProvider]
       rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
 
+      if settings.processIsolation != Core::Security::Policy::Default::Off
+        names << Core::Security::Policy::Default::ProcessProvider
+      end
+
       unless rules.preference(name: Core::Security::Policy::Default::Source) == Core::Security::Policy::Default::PlainSource
         names << Core::Security::Policy::Default::SealedSource
       end

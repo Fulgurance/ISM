@@ -122,7 +122,8 @@ module ISM::Storage::Transaction
 
         journal[Default::CurrentKey] = recoverySnapshot(disk: disk, journal: journal)
 
-        checkpoint(target: target, journal: journal, step: step)
+        checkpoint(target: target, journal: journal, step: step, verification: true)
+        Core::Operation.boundary
     rescue failure
         ISM::Error.propagate(failure)
     end

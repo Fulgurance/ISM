@@ -141,7 +141,7 @@ module ISM::Core::Elf::Inspection
 
         TaskProgram.withProgram(name: TaskProgram::Default::Elf) do |path|
             Security.runAsSuperUser(propagate: true) do
-                Process.new(command: path, args: [uid.to_s, gid.to_s, Process.pid.to_s, method],
+                ISM::Core::Operation.launch(command: path, args: [uid.to_s, gid.to_s, Process.pid.to_s, method],
                     input: input, output: Process::Redirect::Pipe, error: Process::Redirect::Close, chdir: root,
                     env: D::Environment, clear_env: true)
             end

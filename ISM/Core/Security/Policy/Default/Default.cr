@@ -17,7 +17,7 @@ module ISM::Core::Security::Policy::Default
         "Checks plans against port advisories. Required needs a trusted catalogue pin for each assessed package. Automatic uses available advisories.",
         "Rejects expired signed catalogues. Automatic also requires a current catalogue after refresh. Check your clock when renewal fails.",
         "Build commands see verified dependencies and writable work areas. When dependency integrity is disabled ISM creates private verified copies, requiring extra space and preparation time.",
-        "Runs build commands in private process, IPC and hostname namespaces. Recipe workers need four subordinate user and group IDs assigned to ism. Remaining processes are terminated when the command exits.",
+        "Runs build commands in private process, IPC and hostname namespaces. Recipe workers need four subordinate user and group IDs assigned to ism. Required also needs writable cgroup v2 with cgroup.kill for supervised tasks. Automatic permits child supervision alone only with Reduced fallback.",
         "Places build commands in a private network namespace without external connectivity.",
         "Limits the number of processes per build account and prevents core dumps during compilation.",
         "Limits Linux system calls and sensitive arguments for recipe workers and external build commands using libseccomp and Bubblewrap.",
@@ -113,6 +113,7 @@ module ISM::Core::Security::Policy::Default
     ElfInspection = "ElfInspection"
     NativeElf = "Libelf"
     ExternalElf = "Readelf"
+    ProcessProvider = "ProcessContainment"
     WorkspaceProvider = "WorkspaceInventory"
     Workspace = "WorkspaceIntegrity"
     Snapshot = "BtrfsSnapshot"

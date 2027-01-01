@@ -42,7 +42,7 @@ class ISM::Mirror
 
                 child = Core::TaskProgram.withProgram(name: Core::TaskProgram::Default::Downloader) do |program|
                     Core::Security.runAsSuperUser(propagate: true) do
-                        Process.new(command: program, args: args, output: :pipe, error: :pipe, clear_env: true, chdir: "/")
+                        ISM::Core::Operation.launch(command: program, args: args, output: Process::Redirect::Pipe, error: Process::Redirect::Pipe, clear_env: true, chdir: "/")
                     end
                 end
 

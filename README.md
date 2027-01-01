@@ -63,6 +63,10 @@ Existing kernels without a signed ISM record require manual review. Keep their b
 
 ## Benchmarks
 
+### Supervising storage commands
+
+In a Linux 7.3.10 QEMU guest with two virtual CPUs and 1 GiB of RAM, a Crystal harness ran 20 sequential BusyBox true commands through ISM’s storage wrapper. Over six alternating trials, the median was 362.59 ms with independent cgroups and 345.99 ms with a group reused inside one transaction. With ProcessIsolation disabled, the transaction took 237.86 ms and lacked group containment. These timings measure launch and cleanup in emulation. They exclude disk writes and compilation.
+
 ### Preparing Linux mounts
 
 In a Linux 7.3.10 QEMU guest with two virtual CPUs and 1 GiB of RAM, a C prototype ran 1,000 bind and unmount cycles in 221 ms with the descriptor API and 36.96 s with external commands. These are medians of three runs per method. The prototype excludes ISM ownership checks, disk probing, task compilation and installation. Emulation amplifies process startup costs. Separately, a non-release Crystal harness using the ISM mount code took a median 761 ms for 100 /dev bind and checked unmount cycles across nine runs in three guest boots (548–1,588 ms). These tests ran alongside host builds. They include ownership checks and use a different workload, so the timings cannot be compared directly with the prototype.
@@ -147,6 +151,12 @@ ism storage plan /dev/nvme0n1 withMountPoint=/:Ext4:100GiB
 ```
 
 ![Simulation of the existing layout menu and single confirmation for disk replacement](.readme/Storage.gif)
+
+**Stopping safely**
+
+Press Ctrl+C once and wait for ISM to exit. For example, during partitioning ISM lets the current tool finish, checks the result where possible and stops before the next destructive step. Another Ctrl+C does not force a stop. If registration has started, ISM can finish it. Check the storage state before retrying. Cancellation cannot undo a disk write.
+
+SIGINT, SIGTERM and SIGHUP request cancellation. ISM preserves the first signal and holds locks during cleanup. A verified checkpoint can be recorded before stopping. A busy step triggers a reminder after 30 seconds. If the machine loses power or ISM receives SIGKILL, cleanup may not run. Keep the journal and review the recovery decision with ism plan resolve.
 
 **Storage checks**
 
@@ -1207,6 +1217,10 @@ Each target signs its own cache records. ISM binds the method, format, resource 
 Each method has separate cache entries. ISM groups large selections into at most 400 layers and mounts them through read-only OverlayFS. It keeps active layers pinned, evicts unused images of the inactive method first, then the oldest remaining unused images. ISM targets a 15% cache limit and 10% free space. Free space on that filesystem if preparation stops.
 
 Enable `FilesystemIsolation` to run build commands from this view. With images disabled ISM creates a temporary verified copy and needs additional space. A missing shell or unavailable bootstrap environment can prevent isolated builds. With filesystem isolation disabled, compilation retains access to the normal host or target tree.
+
+ProcessIsolation uses the existing security settings. Required needs a trusted, writable cgroup v2 hierarchy with cgroup.kill for supervised operations. Automatic can use child supervision alone when group support is unavailable and the fallback permits Reduced. ISM reports the reduction. Disabled keeps child adoption, targeted signalling and storage cancellation active. Synchronise Implementations-Main for the ProcessContainment kernel requirements. CONFIG_CGROUPS alone does not guarantee the running host permits group creation.
+
+The command adopts orphaned descendants. A worker joins its assigned group before executing. For example, a download can finish while the FUSE process serving compilation analysis keeps running. Only command shutdown scans all remaining children. During ordinary shutdown ISM allows three seconds for cleanup before escalating. A protected storage step has no forced deadline.
 
 For `ProcessIsolation`, reserve a non-overlapping range of at least four subordinate IDs for `ism` in each of `/etc/subuid` and `/etc/subgid`. Each range must start at 65536 or above. ISM reuses the four slots across sequential installers. Resource restrictions require prlimit. Check the prerequisites before enabling these protections.
 

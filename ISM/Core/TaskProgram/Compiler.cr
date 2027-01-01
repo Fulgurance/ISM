@@ -103,7 +103,7 @@ module ISM::Core::TaskProgram
         validator.close_on_exec = false
 
         status = Security.runAsSuperUser(propagate: true) do
-            Process.run(command: utility, args: arguments, input: input, clear_env: true, chdir: "/")
+            Operation.launch(command: utility, args: arguments, input: input, clear_env: true, chdir: "/").wait
         end
 
         unless status.success?
@@ -154,7 +154,7 @@ module ISM::Core::TaskProgram
             @@compiling = true
 
             compiler = Security.runAsSuperUser(propagate: true) do
-                Process.new(command: utility, args: arguments, env: environment, clear_env: true,
+                ISM::Core::Operation.launch(command: utility, args: arguments, env: environment, clear_env: true,
                             error: diagnostics, chdir: workspace.directory)
             end
 

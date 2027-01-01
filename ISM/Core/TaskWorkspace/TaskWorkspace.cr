@@ -246,7 +246,7 @@ module ISM
                         control.close_on_exec = false
 
                         begin
-                            Process.new(command: program, env: env, clear_env: true, input: Process::Redirect::Pipe,
+                            ISM::Core::Operation.launch(command: program, env: env, clear_env: true, input: Process::Redirect::Pipe,
                                         output: stream, error: stream, chdir: "/")
                         ensure
                             control.close

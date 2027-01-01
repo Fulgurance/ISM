@@ -50,7 +50,7 @@ module ISM::Integrity
                 parent.read_timeout = 30.seconds
                 parent.write_timeout = 30.seconds
                 process = Core::TaskProgram.withProgram(name: Core::TaskProgram::Default::Fuse) do |program|
-                    Process.new(command: program, args: arguments, chdir: jail, env: FD::Environment, clear_env: true,
+                    ISM::Core::Operation.launch(command: program, args: arguments, chdir: jail, env: FD::Environment, clear_env: true,
                         input: IO::FileDescriptor.new(fd: child.fd, close_on_finalize: false), output: device, error: data)
                 end
 

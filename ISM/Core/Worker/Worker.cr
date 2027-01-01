@@ -19,8 +19,8 @@ class ISM::Core::Worker
         end
 
         diagnostics = IO::Memory.new
-        status = Process.run(command: Default::Launcher, args: Default::Probe, clear_env: true,
-                             chdir: "/", error: diagnostics)
+        status = ISM::Core::Operation.launch(command: Default::Launcher, args: Default::Probe, clear_env: true,
+                             chdir: "/", error: diagnostics).wait
 
         unless status.success?
             detail = diagnostics.to_s.scrub.gsub(/[^ -~]/, " ").strip[0, Default::ProbeDetailLimit]

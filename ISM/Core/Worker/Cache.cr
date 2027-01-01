@@ -178,7 +178,7 @@ class ISM::Core::Worker
         arguments = ["--reuid=#{owner}", "--regid=#{group}", "--clear-groups", "--no-new-privs", "--", Default::Compiler] + flags
 
         Security.runAsSuperUser(propagate: true) do
-            @compiler = Process.new(command: utility, args: arguments, env: environment, clear_env: true,
+            @compiler = ISM::Core::Operation.launch(command: utility, args: arguments, env: environment, clear_env: true,
                                     error: @diagnostics, chdir: workspace.directory)
         end
     rescue failure

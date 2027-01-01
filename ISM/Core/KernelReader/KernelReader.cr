@@ -20,7 +20,7 @@ module ISM::Core::KernelReader
             end
 
             binary.close_on_exec = false
-            task = Process.new(command: Worker::Default::Launcher, args: arguments, clear_env: true,
+            task = ISM::Core::Operation.launch(command: Worker::Default::Launcher, args: arguments, clear_env: true,
                                input: input, output: Process::Redirect::Pipe, error: Process::Redirect::Inherit)
 
             begin

@@ -502,7 +502,7 @@ module ISM
 
             begin
                 child = Core::Security.runAsSuperUser(propagate: true) do
-                    Process.new(command: program, args: args, chdir: destination, input: input, clear_env: true, error: :inherit)
+                    ISM::Core::Operation.launch(command: program, args: args, chdir: destination, input: input, clear_env: true, error: Process::Redirect::Inherit)
                 end
 
                 unless child.wait.success?

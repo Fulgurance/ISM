@@ -98,7 +98,7 @@ module ISM
             end
 
             # A build command can still be running under a different uid.
-            private def self.sendSignal(descriptor : Int32, signal : Signal, pid : Int32)
+            def self.sendSignal(descriptor : Int32, signal : Signal, pid : Int32)
                 result = LibC.signalProcessDescriptor(descriptor, signal.value, Pointer(Void).null, 0)
                 error = Errno.value
 
@@ -117,13 +117,17 @@ module ISM
             end
 
             # Keep the locks until the last child exits. Allow cleanup before forcing a stop.
-            def self.stop
+            def self.stop(&)
                 deadline = Time.instant + Default::GracePeriod
                 requested = Set(Int32).new
                 warned = false
 
                 while childrenRemain?
                     force = Time.instant >= deadline
+
+                    if force && !warned
+                        yield
+                    end
 
                     childIds.each do |pid|
                         if force

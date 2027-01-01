@@ -26,7 +26,7 @@ module ISM::Core::Linux::VolumeProbe
             end
 
             binary.close_on_exec = false
-            task = Process.new(command: utility, args: arguments, input: input || Process::Redirect::Close,
+            task = ISM::Core::Operation.launch(command: utility, args: arguments, input: input || Process::Redirect::Close,
                                output: Process::Redirect::Pipe, clear_env: true, chdir: "/")
 
             output = IO::Memory.new

@@ -18,7 +18,7 @@ module ISM
             def self.run(name : String, args : Array(String), input = "")
                 result = IO::Memory.new
                 errors = IO::Memory.new
-                status = ISM::Log.run(chdir: "/", command: tool(name: name), args: args, input: IO::Memory.new(input), output: result, error: errors, env: Default::Environment, clear_env: true)
+                status = ISM::Log.run(storage: true, chdir: "/", command: tool(name: name), args: args, input: IO::Memory.new(input), output: result, error: errors, env: Default::Environment, clear_env: true)
                 details = String.new
 
                 unless errors.empty? || name == "cryptsetup"

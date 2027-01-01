@@ -82,7 +82,9 @@ module ISM
                         raise ArgumentError.new(Default::RegistrationChanged)
                     end
 
-                    activate(target: target, expected: expected, actions: actions)
+                    Core::Operation.transaction do
+                        activate(target: target, expected: expected, actions: actions)
+                    end
                 end
 
                 true
@@ -141,9 +143,11 @@ module ISM
 
                     opts = options(fs: fs, value: expected[point])
 
+                    Core::Operation.boundary
                     Discovery.attach(device: path, path: dest, kind: fs, uuid: uuid, options: opts, mounted: mounted)
                 end
 
+                Core::Operation.boundary
                 mounted.each { |owner| Core::Linux::Mount.confirm(owner: owner) }
                 Registry.verify(target: target)
 

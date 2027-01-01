@@ -4,7 +4,7 @@ module ISM::Core::FileWorker
 
     def self.verify
         status = TaskProgram.withProgram(name: TaskProgram::Default::Transfer) do |path|
-            Process.run(command: path, clear_env: true, input: IO::Memory.new, output: :close, error: :close)
+            Operation.launch(command: path, clear_env: true, input: IO::Memory.new, output: Process::Redirect::Close, error: Process::Redirect::Close).wait
         end
 
         unless status.success?
@@ -150,7 +150,7 @@ module ISM::Core::FileWorker
 
     private def self.sendBytes(input, output, destination)
         status = TaskProgram.withProgram(name: TaskProgram::Default::Transfer) do |path|
-            Process.run(command: path, clear_env: true, input: input, output: output, error: :close)
+            Operation.launch(command: path, clear_env: true, input: input, output: output, error: Process::Redirect::Close).wait
         end
 
         unless status.success?

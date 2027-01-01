@@ -41,7 +41,6 @@ module ISM
 
         @calculationStartingTime : Time::Instant?
         @installationDisplay : Core::InstallationOutput?
-        @supervisingInstallation = false
         @shutdownSignal : Signal?
         @temporaryKernelConfigs = Set(String).new
         @calculationTerminal : Bool
@@ -1905,12 +1904,30 @@ module ISM
         # Example: Ctrl+C preserves status 130 and restores the dependency display.
         def installEmergencyCleanup
             at_exit { emergencyCleanup }
+            Core::Operation.start do
+                settings = buildSettings
+                policy = settings.processIsolation
+
+                if policy == Core::Security::Policy::Default::Auto
+                    rules = Core::Security::Resolution.parse(data: settings.fallbackRules)
+                    name = Core::Security::Policy::Default::Names[7]
+
+                    unless rules.fallback(name: name) == Core::Security::Policy::Default::ReducedMode
+                        policy = Core::Security::Policy::Default::Required
+                    end
+                end
+
+                policy
+            end
 
             [Signal::INT, Signal::TERM, Signal::HUP].each do |signal|
                 signal.trap do |received|
                     if @shutdownSignal.nil?
                         @shutdownSignal = received
-                        exit(ISM::Core::ExitCode::SignalOffset + received.value)
+
+                        unless Core::Operation.defer(signal: received)
+                            exit(ISM::Core::ExitCode::SignalOffset + received.value)
+                        end
                     end
                 end
             end
@@ -1935,12 +1952,12 @@ module ISM
 
         # Stops the installation runtime and closes the parent log with its interrupted status.
         private def stopInterruptedInstallation
-            @sourceProgress.clear
-
             signal = @shutdownSignal
 
-            if @supervisingInstallation || Core::TaskProgram.compiling?
-                Core::InstallationChildren.stop
+            begin
+                @sourceProgress.clear
+            ensure
+                Core::Operation.shutdown
             end
         rescue exception
             Core::Notification.error(exception.message.to_s, nil, title: "Cleanup failed")

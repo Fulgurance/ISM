@@ -21,8 +21,8 @@ class ISM::Core::Worker
 
             arguments.concat([mount, path, "/tree", "--chdir", destination ? "/copy" : "/tree", "--", Default::Program, operation]).concat(allowed)
             binary.close_on_exec = false
-            status = Process.run(command: Default::Launcher, args: arguments, clear_env: true, input: input || Process::Redirect::Close,
-                                 output: output || result, error: Process::Redirect::Inherit)
+            status = ISM::Core::Operation.launch(command: Default::Launcher, args: arguments, clear_env: true, input: input || Process::Redirect::Close,
+                                 output: output || result, error: Process::Redirect::Inherit).wait
 
             unless status.success?
                 raise IO::Error.new(Default::Failed % operation)

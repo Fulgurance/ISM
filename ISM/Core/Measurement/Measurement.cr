@@ -41,7 +41,7 @@ module ISM::Core::Measurement
             check(path: D::Monitor, directory: false)
             check(path: File.dirname(D::Monitor), directory: true)
 
-            Process.new(command: D::Monitor, args: args, shell: false, clear_env: true,
+            ISM::Core::Operation.launch(command: D::Monitor, args: args, shell: false, clear_env: true,
                         env: TaskWorkspace::Default::Environment, input: input, output: output, error: error)
         end
 

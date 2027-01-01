@@ -60,27 +60,6 @@ class ISM::CommandLine
         ISM::Error.propagate(failure)
     end
 
-    # The downloader inherits operation locks before the installation runtime starts.
-    private def withSourceSupervision(&)
-        if @supervisingInstallation
-            return yield
-        end
-
-        superviseInstallation(enabled: true)
-
-        begin
-            yield
-        ensure
-            begin
-                Core::InstallationChildren.stop
-            ensure
-                superviseInstallation(enabled: false)
-            end
-        end
-    rescue failure
-        ISM::Error.propagate(failure)
-    end
-
     @sourceJobs = {} of String => Mirror::Job
     @sourceDone = {} of String => String
     @sourceFailure : Exception?
@@ -327,17 +306,15 @@ class ISM::CommandLine
 
         Core::Notification.runningProcess(SourceDefaults::Preparing)
 
-        withSourceSupervision do
-            readSources
+        readSources
 
-            @sourceProgress.background = background && @hostSettings.sourcePreparation == SourceDefaults::Automatic
+        @sourceProgress.background = background && @hostSettings.sourcePreparation == SourceDefaults::Automatic
 
-            unless @sourceProgress.background
-                launchSources
-                finishSources
-                waitSources
-                @sourcesReady = true
-            end
+        unless @sourceProgress.background
+            launchSources
+            finishSources
+            waitSources
+            @sourcesReady = true
         end
     rescue failure
         releaseSources

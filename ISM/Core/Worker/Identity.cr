@@ -57,7 +57,7 @@ class ISM::Core::Worker
                 executable = utility
             end
 
-            Process.new(command: executable, args: arguments, clear_env: true, input: Process::Redirect::Pipe,
+            ISM::Core::Operation.launch(command: executable, args: arguments, clear_env: true, input: Process::Redirect::Pipe,
                         output: Process::Redirect::Pipe, error: STDERR, chdir: "/")
         end
     rescue failure

@@ -56,7 +56,7 @@ module ISM::Log
     def self.run(command : String, args : Enumerable(String)? = nil, env : Process::Env = nil,
                  clear_env : Bool = false, shell : Bool = false, input : Process::Stdio = Process::Redirect::Close,
                  output : Process::Stdio = Process::Redirect::Close, error : Process::Stdio = Process::Redirect::Close,
-                 chdir : String? = nil)
+                 chdir : String? = nil, storage : Bool = false)
         label = File.basename(command.split(' ', 2).first)
 
         unless Default::Tool.matches?(label)
@@ -66,8 +66,13 @@ module ISM::Log
         started = Time.instant
 
         event(kind: Default::Command, status: Default::Started, detail: label)
-        result = Process.run(command: command, args: args, env: env, clear_env: clear_env, shell: shell,
-                             input: input, output: output, error: error, chdir: chdir)
+        options = {command: command, args: args, env: env, clear_env: clear_env, shell: shell,
+                   input: input, output: output, error: error, chdir: chdir}
+        result = if storage
+                     ISM::Core::Operation.storage(**options.merge({detached: true}))
+                 else
+                     Process.run(**options)
+                 end
         status = result.success? ? Default::Completed : Default::Failed
         duration = (Time.instant - started).total_milliseconds.to_i64
 

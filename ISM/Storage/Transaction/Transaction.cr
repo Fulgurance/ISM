@@ -236,7 +236,9 @@ module ISM
                     fresh, _ = inspectPlan(fields: reviewed)
 
                     check(target: target, disk: fresh, layout: layout, recovery: recovery)
-                    execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed, recovery: recovery)
+                    Core::Operation.transaction do
+                        execute(target: target, disk: fresh, layout: layout, password: password, reviewed: reviewed, recovery: recovery)
+                    end
                 end
 
                 Registry.verify(target: target)
@@ -262,7 +264,12 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            private def self.checkpoint(target, journal, step)
+            private def self.checkpoint(target, journal, step, verification = false)
+                # A finished write needs durable evidence before we honour cancellation.
+                unless verification
+                    Core::Operation.boundary
+                end
+
                 if previous = journal[Default::Step]?
                     journal[Default::Last] = previous
                 end
@@ -348,6 +355,8 @@ module ISM
                             Registry.remove(target: target, name: Default::Journal)
                             journal.delete(Default::Step)
                         end
+
+                        Core::Operation.boundary
 
                         unless deadline
                             deadline = Time.instant + Default::LockTimeout
@@ -470,7 +479,7 @@ module ISM
                     end
 
                     writeTable(target: target, disk: disk, layout: layout, reviewed: reviewed, journal: journal, flags: flags, script: script)
-                    checkpoint(target: target, journal: journal, step: Default::PartitionCheck)
+                    checkpoint(target: target, journal: journal, step: Default::PartitionCheck, verification: true)
                 end
 
                 unless Core::Linux::VolumeProbe.inspectDevice(path: path).table == Core::Linux::VolumeProbe::Default::Partition
@@ -488,6 +497,7 @@ module ISM
                         uuid = Run.run(name: "cryptsetup", args: ["luksUUID", container]).strip
                         crypttab = "#{mapping} UUID=#{uuid} none luks\n"
 
+                        Core::Operation.boundary
                         Run.run(name: "cryptsetup", args: ["open", "--key-file", "-", container, mapping], input: password)
 
                         opened = true
@@ -497,6 +507,7 @@ module ISM
                     if layout.lvm
                         checkpoint(target: target, journal: journal, step: Default::VolumeStep)
                         Run.run(name: "lvm", args: ["pvcreate", "--yes", container])
+                        Core::Operation.boundary
                         Run.run(name: "lvm", args: ["vgcreate", group, container])
 
                         activated = true
@@ -504,6 +515,7 @@ module ISM
                         data.each_with_index do |v, i|
                             name = "volume#{i}"
 
+                            Core::Operation.boundary
                             Run.run(name: "lvm", args: ["lvcreate", "-L", "#{v.bytes // Default::MiB}M", "-n", name, group, "-y"])
 
                             devices[v.point] = "/dev/#{group}/#{name}"
@@ -575,6 +587,7 @@ module ISM
                         ensureDestination(target: target, destination: dest)
                     end
 
+                    Core::Operation.boundary
                     Dir.mkdir_p(path: dest)
 
                     unless File.realpath(dest) == dest
@@ -602,6 +615,7 @@ module ISM
                         file.fsync
                     end
 
+                    Core::Operation.boundary
                     Run.run(name: "mkswap", args: [swap])
                     fstab << "/swapfile none swap sw 0 0"
                 end
@@ -642,6 +656,7 @@ module ISM
                     end
                 end
 
+                # Finish publication as one step once registration starts.
                 Registry.save(target: target, name: Default::Layers, fields: Requirements.layers(layout: layout))
                 Registry.save(target: target, name: Default::ActiveFile, fields: actual)
                 Registry.remove(target: target, name: Default::PendingFile)

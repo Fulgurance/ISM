@@ -206,7 +206,7 @@ module ISM
                     end
 
                     arguments.concat(Default::Isolation.last(3))
-                    process = Process.new(command: Default::Timeout, args: arguments, shell: false, clear_env: true,
+                    process = ISM::Core::Operation.launch(command: Default::Timeout, args: arguments, shell: false, clear_env: true,
                                           env: Default::Environment, input: IO::Memory.new(script), error: Process::Redirect::Close, output: Process::Redirect::Pipe)
                 ensure
                     filter.try(&.close)

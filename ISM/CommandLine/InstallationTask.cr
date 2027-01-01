@@ -324,13 +324,6 @@ module ISM
             ISM::Error.report(exception)
         end
 
-        private def superviseInstallation(enabled : Bool)
-            Core::InstallationChildren.supervise(enabled: enabled)
-            @supervisingInstallation = enabled
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
-        end
-
         private def runInstallation(plan : Core::InstallationPlan, declarative : Set(Int32), addFavourites : Bool, softwareList : Array(Software::Information), outputToken : String, sourceMap : Core::TaskSourceMap)
             logPaths = softwareList.map do |software|
                 directory = File.join(@hostSettings.targetPath, Path::LogsDirectory, software.port)
@@ -761,7 +754,7 @@ module ISM
                 end
             }
             @installationDisplay = display
-            superviseInstallation(enabled: true)
+
             begin
                 reader, writer = IO.pipe(write_blocking: true)
 
@@ -785,9 +778,12 @@ module ISM
 
                         process = Core::TaskWorkspace.launchInstallation(stream: writer, control: child)
                         @sourceConsumer = process
+
                         writer.close
 
                         if failure = @sourceFailure
+                            process.terminate(graceful: false)
+                            process.wait
                             raise failure
                         end
 
@@ -826,6 +822,11 @@ module ISM
                             channel.close
                             @sourceConsumer = nil
 
+                            unless outcome || process.terminated?
+                                process.terminate(graceful: false)
+                                process.wait
+                            end
+
                             if @sourceLock
                                 unless outcome.try(&.success?)
                                     @sourceTransfer.stop
@@ -853,12 +854,10 @@ module ISM
                 begin
                     if !success
                         @sourceTransfer.stop
-                        Core::InstallationChildren.stop
                     end
                 ensure
                     releaseSources
                     @installationDisplay = nil
-                    superviseInstallation(enabled: false)
                     display.finish(success: success)
                 end
             end
