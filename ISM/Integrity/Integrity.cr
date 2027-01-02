@@ -63,6 +63,10 @@ module ISM::Integrity
         directory = File.dirname(path)
 
         File.tempfile(prefix: Default::Temporary, suffix: nil, dir: directory) do |file|
+            if data.is_a?(Bytes)
+                file.sync = true
+            end
+
             file.write(data.to_slice)
             file.flush
             file.chmod(permissions: mode)
@@ -82,14 +86,14 @@ module ISM::Integrity
             raise IO::Error.new(Default::Secret)
         end
 
-        seed = Random::Secure.random_bytes(Default::SeedBytes)
+        seed = ISM::Core::Memory::Secret.generate(size: Default::SeedBytes)
 
-        atomic(path: File.join(directory, Default::Key), data: seed)
+        seed.access { |bytes| atomic(path: File.join(directory, Default::Key), data: bytes) }
         atomic(path: File.join(directory, Default::Public), data: Signing.publicKey(seed: seed).hexstring)
     rescue failure
         ISM::Error.propagate(failure)
     ensure
-        seed.try(&.fill(0_u8))
+        seed.try(&.close)
     end
 
     private def self.seed(directory)
@@ -100,10 +104,7 @@ module ISM::Integrity
             raise IO::Error.new(Default::Secret)
         end
 
-        bytes = Bytes.new(Default::SeedBytes)
-
-        File.open(filename: path) { |file| file.read_fully(bytes) }
-        bytes
+        ISM::Core::Memory::Secret.load(path: path, size: Default::SeedBytes)
     rescue failure
         ISM::Error.propagate(failure)
     end

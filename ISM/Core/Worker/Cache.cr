@@ -22,12 +22,16 @@ class ISM::Core::Worker
         path = File.join(directory, Default::Key)
 
         unless File.info?(path: path, follow_symlinks: false)
-            secret = Random::Secure.random_bytes(Integrity::Default::SeedBytes)
+            secret = ISM::Core::Memory::Secret.generate(size: Integrity::Default::SeedBytes)
 
             begin
-                File.open(path, "w", 0o600) { |file| file.write(secret) }
+                File.open(filename: path, mode: "w", perm: 0o600) do |file|
+                    file.sync = true
+
+                    secret.access { |material| file.write(material) }
+                end
             ensure
-                secret.fill(0_u8)
+                secret.close
             end
         end
 
@@ -37,7 +41,7 @@ class ISM::Core::Worker
             raise IO::Error.new(Default::Unsafe)
         end
 
-        File.read(path).to_slice.dup
+        ISM::Core::Memory::Secret.load(path: path, size: Integrity::Default::SeedBytes)
     rescue failure
         ISM::Error.propagate(failure)
     end
@@ -77,7 +81,7 @@ class ISM::Core::Worker
                 file.close
                 raise failure
             ensure
-                secret.fill(0_u8)
+                secret.close
             end
         end
     rescue failure
@@ -226,7 +230,7 @@ class ISM::Core::Worker
                     File.write(staged + Default::Signature, signature)
                     File.rename(old_filename: temporary, new_filename: File.dirname(path))
                 ensure
-                    secret.fill(0_u8)
+                    secret.close
 
                     if temporary && staged && Dir.exists?(temporary)
                         File.delete?(staged + Default::Signature)

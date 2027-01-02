@@ -65,17 +65,19 @@ module ISM::Core::TaskProgram
                 raise IO::Error.new(Default::Invalid)
             end
 
-            seed = Random::Secure.random_bytes(Integrity::Default::SeedBytes)
+            seed = ISM::Core::Memory::Secret.generate(size: Integrity::Default::SeedBytes)
 
             begin
                 File.tempfile(dir: Default::Directory) do |file|
                     file.chmod(0o600)
-                    file.write(seed)
+                    file.sync = true
+
+                    seed.access { |material| file.write(material) }
                     file.fsync
                     File.rename(old_filename: file.path, new_filename: path)
                 end
             ensure
-                seed.fill(0_u8)
+                seed.close
             end
         end
 
@@ -85,10 +87,7 @@ module ISM::Core::TaskProgram
             raise IO::Error.new(Default::Invalid)
         end
 
-        bytes = Bytes.new(Integrity::Default::SeedBytes)
-
-        File.open(filename: path) { |file| file.read_fully(bytes) }
-        bytes
+        ISM::Core::Memory::Secret.load(path: path, size: Integrity::Default::SeedBytes)
     rescue failure
         ISM::Error.propagate(failure)
     end

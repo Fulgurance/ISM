@@ -18,7 +18,20 @@ module ISM
             def self.run(name : String, args : Array(String), input = "")
                 result = IO::Memory.new
                 errors = IO::Memory.new
-                status = ISM::Log.run(storage: true, chdir: "/", command: tool(name: name), args: args, input: IO::Memory.new(input), output: result, error: errors, env: Default::Environment, clear_env: true)
+
+                if input.is_a?(Bytes)
+                    reader, writer = IO.pipe
+
+                    begin
+                        if input.size > Core::Terminal::Default::SecretLimit || LibC.write(writer.fd, input.to_unsafe, input.size) != input.size
+                            raise IO::Error.new(Core::Terminal::Default::BadInput)
+                        end
+                    ensure
+                        writer.close
+                    end
+                end
+
+                status = ISM::Log.run(storage: true, chdir: "/", command: tool(name: name), args: args, input: reader || IO::Memory.new(input), output: result, error: errors, env: Default::Environment, clear_env: true)
                 details = String.new
 
                 unless errors.empty? || name == "cryptsetup"
@@ -47,6 +60,8 @@ module ISM
                 result.to_s
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
+            ensure
+                reader.try(&.close)
             end
 
             def self.inventory

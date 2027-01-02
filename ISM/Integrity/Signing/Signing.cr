@@ -1,4 +1,5 @@
 module ISM::Integrity::Signing
+
     # Keep private key bytes out of command lines, log streams and child environments.
     private def self.withKey(data : Bytes, privateKey : Bool, &)
         unless data.size == Default::SeedBytes
@@ -19,13 +20,27 @@ module ISM::Integrity::Signing
         if key
             LibCrypto.ismRelease(key)
         end
+    end
 
-        if privateKey
-            data.fill(0_u8)
+    def self.publicKey(seed : ISM::Core::Memory::Secret, retain = false)
+        seed.access { |bytes| publicKey(seed: bytes) }
+    rescue failure
+        ISM::Error.propagate(failure)
+    ensure
+        unless retain
+            seed.close
         end
     end
 
-    def self.publicKey(seed : Bytes)
+    def self.sign(seed : ISM::Core::Memory::Secret, message : String)
+        seed.access { |bytes| sign(seed: bytes, message: message) }
+    rescue failure
+        ISM::Error.propagate(failure)
+    ensure
+        seed.close
+    end
+
+    private def self.publicKey(seed : Bytes)
         withKey(data: seed, privateKey: true) do |key|
             result = Bytes.new(Default::SeedBytes)
             size = LibC::SizeT.new(result.size)
@@ -40,7 +55,7 @@ module ISM::Integrity::Signing
         ISM::Error.propagate(failure)
     end
 
-    def self.sign(seed : Bytes, message : String)
+    private def self.sign(seed : Bytes, message : String)
         ctx = LibCrypto.evp_md_ctx_new
 
         if ctx.null?
@@ -64,8 +79,6 @@ module ISM::Integrity::Signing
         if ctx
             LibCrypto.evp_md_ctx_free(ctx)
         end
-
-        seed.fill(0_u8)
     end
 
     def self.valid?(publicKey : Bytes, message : String, signature : String)

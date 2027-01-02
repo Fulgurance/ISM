@@ -333,21 +333,6 @@ module ISM
                 ISM::Error.propagate(ismFailure)
             end
 
-            @@kernelInputMode : LibC::Termios? = nil
-
-            # Restores the exact input mode if an exit occurs inside the raw symbol editor.
-            def self.restoreKernelInputMode
-                mode = @@kernelInputMode
-
-                if mode
-                    savedMode = mode.not_nil!
-                    LibC.tcsetattr(STDIN.fd, LibC::TCSANOW, pointerof(savedMode))
-                    @@kernelInputMode = nil
-                end
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
-            end
-
             # Reads a single symbol with Tab completion and restores normal input on exit.
             def self.readKernelSymbol(prompt : String, symbols : Array(String)) : String?
                 if !Terminal.supportsAnimation
@@ -358,13 +343,8 @@ module ISM
 
                 entry = ""
                 listMatches = false
-                mode = LibC::Termios.new
 
-                if LibC.tcgetattr(STDIN.fd, pointerof(mode)) == 0
-                    @@kernelInputMode = mode
-                end
-
-                STDIN.raw do |input|
+                Terminal.interactive do |input|
                     drawKernelSymbol(prompt: prompt, entry: entry, symbols: symbols)
                     loop do
                         key = input.read_byte
@@ -376,6 +356,10 @@ module ISM
                             STDOUT.print("\r\n")
                             STDOUT.flush
                             return entry
+                        when 26
+                            Terminal.restore
+                            Process.signal(Signal::STOP, Process.pid)
+                            return nil
                         when nil, 3, 4, 27
                             STDOUT.print("\r\n")
                             STDOUT.flush
@@ -400,8 +384,6 @@ module ISM
                 end
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
-            ensure
-                restoreKernelInputMode
             end
 
             # Accepts the characters that can occur in a Kconfig symbol.
@@ -1295,7 +1277,7 @@ module ISM
                 text = fitCalculationText(text: text, width: width - prefix.size)
 
                 if text.empty?
-                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}\e[?25h")
+                    STDOUT.print("\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{Terminal::Default::ShowCursor}")
                     STDOUT.flush
                     return
                 end
@@ -1304,7 +1286,7 @@ module ISM
                 # Keep the native cursor inside the fitted text, including the turnaround frame.
                 cursorIndex = (highlightedIndex + (movingLeft ? -1 : 1)).clamp(0, text.size - 1)
                 cursorColumn = prefix.size + cursorIndex + 1
-                STDOUT.print("\e[?25l\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G\e[?25h")
+                STDOUT.print("#{Terminal::Default::HideCursor}\r#{Default::CalculationTextColourReset}\e[2K#{prefix}#{frameText}#{Default::CalculationTextColourReset}\e[#{cursorColumn}G#{Terminal::Default::ShowCursor}")
                 STDOUT.flush
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
@@ -1391,7 +1373,7 @@ module ISM
 
                 width = calculationWidth
                 prefix = calculationPrefix(title: title, width: width, minimumTextWidth: Default::CalculationDoneText.size)
-                STDOUT.print("\r\e[2K#{prefix}\e[?25h")
+                STDOUT.print("\r\e[2K#{prefix}#{Terminal::Default::ShowCursor}")
                 STDOUT.flush
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

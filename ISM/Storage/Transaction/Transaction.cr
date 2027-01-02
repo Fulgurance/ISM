@@ -116,55 +116,19 @@ module ISM
             end
 
             def self.secret(label)
-                bytes = [] of UInt8
+                Core::Terminal.secret(label: label)
+            rescue failure
+                ISM::Error.propagate(failure)
+            end
 
-                STDOUT.flush
-                ISM::Log.hidden = true
+            def self.confirm(password)
+                confirmation = secret(label: "Confirm")
 
-                print "    #{label.ljust(16)}"
-                STDOUT.flush
-
-                STDIN.raw do |tty|
-                    loop do
-                        value = tty.read_byte || raise IO::EOFError.new
-
-                        case value
-                        when 3, 4, 27
-                            raise ArgumentError.new("Passphrase cancelled")
-                        when 10, 13
-                            break
-                        when 8, 127
-                            unless bytes.empty?
-                                bytes.pop
-                                print "\b \b"
-                            end
-                        when 32..126
-                            if bytes.size < 512
-                                bytes << value
-                                print "*"
-                            else
-                                raise ArgumentError.new("Passphrase too long")
-                            end
-                        else
-                            raise ArgumentError.new("Use printable ASCII characters")
-                        end
-
-                        STDOUT.flush
-                    end
-                end
-
-                puts
-
-                if bytes.empty?
-                    raise ArgumentError.new("Empty passphrase")
-                end
-
-                String.new(bytes.to_unsafe, bytes.size)
-            rescue ismFailure
-                ISM::Error.propagate(ismFailure)
+                password.matches(other: confirmation)
+            rescue failure
+                ISM::Error.propagate(failure)
             ensure
-                ISM::Log.hidden = false
-                bytes.try &.fill(0_u8)
+                confirmation.try(&.close)
             end
 
             def self.review(target, disk, layout)
@@ -220,12 +184,12 @@ module ISM
                 Ism.prepareSources
                 Ism.verifyPendingProfile
 
-                password = ""
+                password = nil
 
                 if layout.encryption
                     password = secret(label: "Passphrase")
 
-                    unless password == secret(label: "Confirm")
+                    unless confirm(password: password)
                         raise ArgumentError.new("Passphrases do not match")
                     end
                 end
@@ -259,6 +223,8 @@ module ISM
                 true
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)
+            ensure
+                password.try(&.close)
             end
 
             def self.partition(path, number)
@@ -520,7 +486,9 @@ module ISM
                             journal[Recovery::Default::Luks] = uuid
 
                             checkpoint(target: target, journal: journal, step: Default::EncryptionStep)
-                            Run.run(name: "cryptsetup", args: ["luksFormat", "--uuid", uuid, "--batch-mode", "--type", "luks2", "--key-file", "-", container], input: password)
+                            password.not_nil!.access do |material|
+                                Run.run(name: "cryptsetup", args: ["luksFormat", "--uuid", uuid, "--batch-mode", "--type", "luks2", "--key-file", "-", container], input: material)
+                            end
                         end
 
                         unless Run.run(name: "cryptsetup", args: ["luksUUID", container]).strip == uuid && volumeIdentity(device: container) == uuid
@@ -534,9 +502,14 @@ module ISM
                         crypttab = "#{mapping} UUID=#{uuid} none luks\n"
 
                         Core::Operation.boundary
-                        Run.run(name: "cryptsetup", args: ["open", "--key-file", "-", container, mapping], input: password)
+                        password.not_nil!.access do |material|
+                            Run.run(name: "cryptsetup", args: ["open", "--key-file", "-", container, mapping], input: material)
+                        end
 
                         opened = true
+
+                        password.not_nil!.close
+
                         container = "/dev/mapper/#{mapping}"
                     end
 

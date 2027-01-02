@@ -3,6 +3,18 @@ module ISM
         module Terminal
             module Default
 
+                GuardTimeout = 5000
+                HideCursor = "\e[?25l"
+                ShowCursor = "\e[?25h"
+                UnsafeInput = "Cannot protect terminal input. Use the foreground terminal."
+                CancelInput = "Confidential input cancelled"
+                BadInput = "Invalid or oversized confidential input"
+                SecretLimit = 512
+                ConfigLimit = 8192
+                Requests = [0x5401_u64, 0x5404_u64, 0x540f_u64, 0x5429_u64, 0x802c542a_u64, 0x402c542d_u64]
+                GuardFilter = "ism-terminal"
+                Channel = 0x80001
+                ConfirmUnlocked = "Use unlocked memory for this secret despite the risk of swapping?"
                 Name = ENV.fetch("TERM", "").downcase
                 ColourMode = ENV.fetch("COLORTERM", "").downcase
                 Console = Name == "linux" || Name.starts_with?("linux-")

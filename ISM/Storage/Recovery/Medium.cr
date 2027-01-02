@@ -126,7 +126,7 @@ module ISM::Storage::Recovery
         root = home(target: target)
         _, head, _ = current(target: target, complete: true)
         seed = Integrity.recoveryKey(directory: File.join(root, D::Identity))
-        key = Signature.publicKey(seed: seed.dup)
+        key = Signature.publicKey(seed: seed, retain: true)
         portable = File.join(path, D::Portable)
 
         Integrity.recoveryDirectory(path: path, create: true)
@@ -152,11 +152,13 @@ module ISM::Storage::Recovery
             if Ism.getUserAgreement
                 phrase = Transaction.secret(label: D::Password)
 
-                unless phrase.size >= D::Minimum && phrase != password && phrase == Transaction.secret(label: "Confirm")
+                unless phrase.size >= D::Minimum && !phrase.matches(other: password) && Transaction.confirm(password: phrase)
                     raise IO::Error.new(D::InvalidPassword)
                 end
 
-                protectedKey = credential(password: phrase, data: seed, opening: false)
+                protectedKey = seed.access { |material| credential(password: phrase, data: material, opening: false).as(Bytes) }
+
+                phrase.close
 
                 Integrity.recoveryWrite(path: portable, content: protectedKey.hexstring)
             elsif !persistentHost?
@@ -165,23 +167,26 @@ module ISM::Storage::Recovery
         else
             phrase = Transaction.secret(label: D::Password)
 
-            if phrase == password
+            if phrase.matches(other: password)
                 raise IO::Error.new(D::InvalidPassword)
             end
 
-            unlocked = credential(password: phrase, data: Integrity.recoveryRead(path: portable).hexbytes, opening: true)
+            unlocked = credential(password: phrase, data: Integrity.recoveryRead(path: portable).hexbytes, opening: true).as(Core::Memory::Secret)
 
-            unless unlocked == seed
+            unless unlocked.matches(other: seed)
                 raise IO::Error.new(D::KeyFailure)
             end
         end
 
+        unlocked.try(&.close)
+        seed.close
         copyHistory(source: root, destination: path, target: target, key: key, head: head)
     rescue failure
         ISM::Error.propagate(failure)
     ensure
-        seed.try(&.fill(0_u8))
-        unlocked.try(&.fill(0_u8))
+        phrase.try(&.close)
+        seed.try(&.close)
+        unlocked.try(&.close)
     end
 
     private def self.persistentHost?
@@ -230,8 +235,9 @@ module ISM::Storage::Recovery
 
         Integrity.recoveryDirectory(path: path)
 
-        seed = credential(password: Transaction.secret(label: D::Password), data: Integrity.recoveryRead(path: File.join(path, D::Portable)).hexbytes, opening: true)
-        key = Signature.publicKey(seed: seed.dup)
+        phrase = Transaction.secret(label: D::Password)
+        seed = credential(password: phrase, data: Integrity.recoveryRead(path: File.join(path, D::Portable)).hexbytes, opening: true).as(Core::Memory::Secret)
+        key = Signature.publicKey(seed: seed, retain: true)
         head = Integrity.recoveryRead(path: File.join(path, D::Head))
         state, entry = load(directory: path, target: target, key: key, head: head, complete: true)
         journal = state[Storage::Default::Journal]? || raise IO::Error.new(D::Lost)
@@ -242,11 +248,13 @@ module ISM::Storage::Recovery
 
         medium(path: path, disk: journal["disk"])
         Integrity.recoveryDirectory(path: root, create: true)
-        Integrity.recoveryKey(directory: File.join(root, D::Identity), imported: seed).fill(0_u8)
+        Integrity.recoveryKey(directory: File.join(root, D::Identity), imported: seed).close
+        seed.close
         copyHistory(source: path, destination: root, target: target, key: key, head: head)
     rescue failure
         ISM::Error.propagate(failure)
     ensure
-        seed.try(&.fill(0_u8))
+        phrase.try(&.close)
+        seed.try(&.close)
     end
 end

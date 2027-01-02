@@ -104,7 +104,7 @@ module ISM
 
             # Draws the animation above a separate set of labelled details.
             private def draw
-                STDOUT.print(Default::HideCursor)
+                STDOUT.print(Terminal::Default::HideCursor)
                 refreshDetails
                 Notification.calculationProgress(title: calculationTitle, text: animationText, frame: @frame)
                 @frame += 1
@@ -229,7 +229,7 @@ module ISM
 
             # Clears all calculation rows so the next question starts at the heading.
             private def clear
-                STDOUT.print("#{Default::HideCursor}\r#{Default::ClearLine}")
+                STDOUT.print("#{Terminal::Default::HideCursor}\r#{Default::ClearLine}")
                 @detailsRows.times do
                     STDOUT.print("\r\n#{Default::ClearLine}")
                 end
@@ -336,7 +336,7 @@ module ISM
 
             # Restores the real cursor after the kernel display stops owning the terminal.
             private def restoreCursor
-                STDOUT.print(Default::ShowCursor)
+                STDOUT.print(Terminal::Default::ShowCursor)
                 STDOUT.flush
             rescue ismFailure
                 ISM::Error.propagate(ismFailure)

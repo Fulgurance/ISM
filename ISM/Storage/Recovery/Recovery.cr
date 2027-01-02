@@ -172,7 +172,7 @@ module ISM::Storage::Recovery
 
         Integrity.recoveryDirectory(path: root, create: true)
         seed = Integrity.recoveryKey(directory: File.join(root, D::Identity))
-        key = Signature.publicKey(seed: seed.dup)
+        key = Signature.publicKey(seed: seed, retain: true)
         event = {body: body, signature: Signature.sign(seed: seed, message: D::Domain + body)}.to_json
         digest = Digest::SHA256.hexdigest(event)
         locations = [root]
@@ -217,6 +217,6 @@ module ISM::Storage::Recovery
     rescue failure
         ISM::Error.propagate(failure)
     ensure
-        seed.try(&.fill(0_u8))
+        seed.try(&.close)
     end
 end

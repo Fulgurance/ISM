@@ -30,12 +30,12 @@ module ISM::Integrity
         ISM::Error.propagate(failure)
     end
 
-    def self.recoveryKey(directory, imported : Bytes? = nil)
+    def self.recoveryKey(directory, imported : ISM::Core::Memory::Secret? = nil)
         if !File.info?(path: directory, follow_symlinks: false)
             if imported
                 protectedDirectory(path: directory, create: true)
-                atomic(path: File.join(directory, Default::Key), data: imported)
-                atomic(path: File.join(directory, Default::Public), data: Signing.publicKey(seed: imported.dup).hexstring)
+                imported.access { |material| atomic(path: File.join(directory, Default::Key), data: material) }
+                atomic(path: File.join(directory, Default::Public), data: Signing.publicKey(seed: imported, retain: true).hexstring)
             else
                 createIdentity(directory: directory)
             end
@@ -46,12 +46,13 @@ module ISM::Integrity
         protectedDirectory(path: directory)
         bytes = seed(directory: directory)
 
-        unless Signing.publicKey(seed: bytes.dup).hexstring == recoveryRead(path: File.join(directory, Default::Public))
+        unless Signing.publicKey(seed: bytes, retain: true).hexstring == recoveryRead(path: File.join(directory, Default::Public))
             raise IO::Error.new(RecoveryDefaults::Changed)
         end
 
         bytes
     rescue failure
+        bytes.try(&.close)
         ISM::Error.propagate(failure)
     end
 end

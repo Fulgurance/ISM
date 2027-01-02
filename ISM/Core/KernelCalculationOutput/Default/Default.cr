@@ -19,8 +19,6 @@ module ISM
                 CandidateCheckedEvent = "kernel-calculation-candidate-checked"
                 NativeCheck = "Checking Linux Kconfig"
                 PrerequisiteSearch = "Resolving prerequisites"
-                HideCursor = "\e[?25l"
-                ShowCursor = "\e[?25h"
                 ClearLine = "\e[2K"
                 MoveUp = "\e[%dA"
 

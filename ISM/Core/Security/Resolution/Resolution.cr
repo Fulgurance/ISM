@@ -14,6 +14,7 @@ module ISM::Core::Security::Resolution
         ArgumentCounts
         IsolatedInspection
         IndependentTree
+        ProtectedSecret
     end
 
     record Implementation, name : String, guarantees : Array(Guarantee), requirements : Array(String)
@@ -124,6 +125,10 @@ module ISM::Core::Security::Resolution
         end
 
         def fallback(name)
+            if name == D::Confidential && global == D::ReducedMode
+                return overrides.fetch(name, D::Equivalent)
+            end
+
             overrides.fetch(name, global)
         rescue failure
             ISM::Error.propagate(failure)
@@ -327,6 +332,8 @@ module ISM::Core::Security::Resolution
                          [Guarantee::AuthenticatedContents]
                      when D::Snapshot, D::Clone, D::PrivateTree
                          [Guarantee::IndependentTree]
+                     when D::Sodium, D::Protected
+                         [Guarantee::ProtectedSecret]
                      when D::NativeElf, D::ExternalElf
                          [Guarantee::IsolatedInspection]
                      when D::Bpf, D::Trace
@@ -371,7 +378,7 @@ module ISM::Core::Security::Resolution
                 break
             end
 
-            if name == D::ElfInspection && index > 0 && !rules.alternatives.fetch(name, [] of String).includes?(method)
+            if name.in?(D::ElfInspection, D::Confidential) && index > 0 && !rules.alternatives.fetch(name, [] of String).includes?(method)
                 next
             end
 
@@ -454,7 +461,7 @@ module ISM::Core::Security::Resolution
         rules = parse(data: settings.fallbackRules)
         result = [D::WorkspaceProvider]
 
-        {D::ElfInspection => D::Required, D::Integrity => settings.dependencyIntegrity, D::Measurement => settings.compilationMeasurement}.each do |name, state|
+        {D::Confidential => D::Required, D::ElfInspection => D::Required, D::Integrity => settings.dependencyIntegrity, D::Measurement => settings.compilationMeasurement}.each do |name, state|
             if state == D::Off
                 next
             end
@@ -478,7 +485,16 @@ module ISM::Core::Security::Resolution
 
     def self.unavailable(method, settings) : String?
         case method
-        when D::Snapshot, D::Clone, D::PrivateTree, D::SealedSource, D::PlainSource
+        when D::Sodium
+            library = LibC.dlopen(ISM::Core::Memory::Secret::Default::Library, LibC::RTLD_NOW)
+
+            if library.null?
+                return ISM::Core::Memory::Secret::Default::Missing
+            end
+
+            LibC.dlclose(library)
+            return nil
+        when D::Protected, D::Snapshot, D::Clone, D::PrivateTree, D::SealedSource, D::PlainSource
             return nil
         when D::NativeElf, D::ExternalElf
             return ISM::Core::Elf::Inspection.missing(method: method)

@@ -96,7 +96,8 @@ module ISM::Integrity
 
         secret = seed(directory: signer)
 
-        atomic(path: File.join(incoming, Default::Key), data: secret)
+        secret.access { |bytes| atomic(path: File.join(incoming, Default::Key), data: bytes) }
+        secret.close
         atomic(path: File.join(incoming, Default::Public), data: read(path: File.join(signer, Default::Public)))
 
         unless Signing.publicKey(seed: seed(directory: incoming)).hexstring == read(path: File.join(incoming, Default::Public))
@@ -129,7 +130,7 @@ module ISM::Integrity
     rescue failure
         ISM::Error.propagate(failure)
     ensure
-        secret.try(&.fill(0_u8))
+        secret.try(&.close)
     end
 
     @@verifiedStage : Tuple(String, String)? = nil

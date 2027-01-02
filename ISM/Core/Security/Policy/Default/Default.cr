@@ -6,9 +6,12 @@ module ISM::Core::Security::Policy::Default
     Auto = "Automatic"
     Off = "Disabled"
     States = [Required, Auto, Off]
-    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyIntegrity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis DependencyPreverification KernelDependencyVerification WorkspaceIntegrity ElfInspection SourceIntegrity StorageRecovery)
-    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency integrity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis", "Dependency preverification", "Kernel verification", "Workspace integrity", "ELF inspection", "Source integrity", "Storage recovery"]
+    Names = %w(SourceAuthentication InstallationSigning IntegrityChecks DependencyIntegrity VulnerabilityChecks CatalogueFreshness FilesystemIsolation ProcessIsolation NetworkIsolation ResourceRestrictions SystemCallFiltering IndividualCompilationPolicies IndividualArgumentRestrictions CompilationMeasurement CompilationAnalysis DependencyPreverification KernelDependencyVerification WorkspaceIntegrity ElfInspection SourceIntegrity StorageRecovery ConfidentialMemory)
+    Labels = ["Source authentication", "Installation signing", "Integrity checks", "Dependency integrity", "Vulnerability checks", "Catalogue freshness", "Filesystem isolation", "Process isolation", "Network isolation", "Resource restrictions", "System-call filtering", "Compilation policies", "Argument restrictions", "Compilation measurement", "Compilation analysis", "Dependency preverification", "Kernel verification", "Workspace integrity", "ELF inspection", "Source integrity", "Storage recovery", "Confidential memory"]
     Fields = %w(dependencyIntegrity fallbackRules vulnerabilityChecks catalogueFreshness filesystemIsolation processIsolation networkIsolation resourceRestrictions systemCallFiltering individualCompilationPolicies individualArgumentRestrictions compilationMeasurement compilationAnalysis dependencyPreverification kernelDependencyVerification workspaceIntegrity storageRecovery securityProfile)
+    Confidential = "ConfidentialMemory"
+    Protected = "ProtectedMemory"
+    Sodium = "Libsodium"
     Recovery = "StorageRecovery"
     Descriptions = [
         "Verifies signed mirror catalogues and checks each source against its authenticated SHA-512 digest before extraction.",
@@ -31,9 +34,10 @@ module ISM::Core::Security::Policy::Default
         "Checks signed inventories between compilation phases. BtrfsSnapshot shares initial storage. Reflink clones files individually. PrivateCopy requires space for the full tree. Every method verifies the working copy.",
         "Checks binary dependencies, versions and hardening in an isolated process for each file. Libelf reads binary metadata. Readelf needs the isolated tools directory and extra parsing. Up to four workers use sealed snapshots within the available memory budget.",
         "Verifies each archive against the signed SHA-512 digest. FsVerity also checks stored blocks on read. VerifiedFile requires Reduced fallback, uses less disk and saves sealing time. Both stream through bounded buffers.",
-        "Protects storage snapshots and the operation journal. Required needs a provisioned TPM. Automatic permits host anchoring only with explicit Reduced fallback."
+        "Protects storage snapshots and the operation journal. Required needs a provisioned TPM. Automatic permits host anchoring only with explicit Reduced fallback.",
+        "Protects credentials and signing seeds. Only an explicit Reduced override for ConfidentialMemory permits unlocked pages. Swapping can expose secrets."
     ]
-    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Signature checks, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected.", "Allows authorised userspace verification. The dependency integrity policy still applies.", "Skips intermediate inventories. Private workspaces and checkpoint verification remain mandatory.", "", "", "An interrupted destructive operation may require manual investigation after reboot. Each plan needs separate confirmation."]
+    Effects = ["Filesystem isolation uses private verified copies instead. Allow extra disk space and preparation time.", "Automatic advisory checks are skipped. Manual audits remain available.", "Expired catalogues may be accepted. Signature and rollback checks remain mandatory.", "Build tools use the normal host or target filesystem.", "Build commands share the surrounding process namespace.", "Build commands may use the surrounding network.", "Build commands inherit the existing process limits.", "Workers lose the ISM system-call filter.", "External commands use only the general filtering setting.", "Only mandatory argument limits apply.", "The host collects no automatic build measurements. Active command filters still apply.", "Dedicated detection and testing are unavailable. Existing signed sessions can still generate policies.", "Signature checks, protected identity and verification during reads remain enforced. Unused damaged blocks may go undetected.", "Allows authorised userspace verification. The dependency integrity policy still applies.", "Skips intermediate inventories. Private workspaces and checkpoint verification remain mandatory.", "", "", "An interrupted destructive operation may require manual investigation after reboot. Each plan needs separate confirmation.", "Locked memory remains mandatory unless Reduced is explicitly authorised."]
     Directory = "/etc/ism/security/profiles"
     Extension = ".inf"
     Name = /\A[A-Za-z][A-Za-z0-9_-]{0,47}\z/
@@ -125,8 +129,9 @@ module ISM::Core::Security::Policy::Default
     Source = "SourceIntegrity"
     SealedSource = "FsVerity"
     PlainSource = "VerifiedFile"
-    Methods = {Source => [SealedSource, PlainSource], Workspace => [Snapshot, Clone, PrivateTree], ElfInspection => [NativeElf, ExternalElf], Integrity => [Verity, FsImage, Fuse, FsFiles, Copy], Measurement => [Bpf, Trace]}
+    Methods = {Confidential => [Sodium, Protected], Source => [SealedSource, PlainSource], Workspace => [Snapshot, Clone, PrivateTree], ElfInspection => [NativeElf, ExternalElf], Integrity => [Verity, FsImage, Fuse, FsFiles, Copy], Measurement => [Bpf, Trace]}
     Requirements = {
+        Sodium => %w(ConfidentialAllocator),
         NativeElf => %w(ElfLibrary),
         ExternalElf => %w(ElfInspection),
         Fuse => %w(FuseLibrary),

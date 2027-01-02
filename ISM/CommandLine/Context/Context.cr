@@ -1920,6 +1920,15 @@ module ISM
                 policy
             end
 
+            Signal::TSTP.trap do
+                if Core::Terminal.active?
+                    Core::Terminal.restore
+                    exit(ISM::Core::ExitCode::SignalOffset + Signal::INT.value)
+                else
+                    Process.signal(Signal::STOP, Process.pid)
+                end
+            end
+
             [Signal::INT, Signal::TERM, Signal::HUP].each do |signal|
                 signal.trap do |received|
                     if @shutdownSignal.nil?
@@ -1938,7 +1947,11 @@ module ISM
         # Leaves durable installation records in place and cleans resources owned by this process.
         private def emergencyCleanup
             begin
-                stopInterruptedInstallation
+                begin
+                    Core::Terminal.restore
+                ensure
+                    stopInterruptedInstallation
+                end
             ensure
                 begin
                     restoreInterruptedTerminal
@@ -1972,7 +1985,7 @@ module ISM
 
         # Clears progress before a fatal error or an exit prints anything else.
         def clearInterruptedProgress
-            Core::Notification.restoreKernelInputMode
+            Core::Terminal.restore
             Core::KernelCalculationOutput.interruptActive
             @softwareCalculation = nil
 

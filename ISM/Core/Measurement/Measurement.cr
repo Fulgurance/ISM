@@ -128,13 +128,15 @@ module ISM::Core::Measurement
             file = IO::FileDescriptor.new(fd: fd)
 
             begin
-                bytes = Random::Secure.random_bytes(Integrity::Default::SeedBytes)
+                bytes = ISM::Core::Memory::Secret.generate(size: Integrity::Default::SeedBytes)
 
                 begin
-                    file.write(bytes)
+                    file.sync = true
+
+                    bytes.access { |material| file.write(material) }
                     file.flush
                 ensure
-                    bytes.fill(0_u8)
+                    bytes.close
                 end
             ensure
                 file.close
@@ -147,7 +149,7 @@ module ISM::Core::Measurement
             raise IO::Error.new(D::Invalid)
         end
 
-        File.read(path).to_slice.dup
+        ISM::Core::Memory::Secret.load(path: path, size: Integrity::Default::SeedBytes)
     rescue failure
         ISM::Error.propagate(failure)
     end

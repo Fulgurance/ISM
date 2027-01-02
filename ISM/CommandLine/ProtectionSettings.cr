@@ -76,6 +76,8 @@ class ISM::CommandLine
         Labels::Names.each do |name|
             if mode = rules.overrides[name]?
                 rows["#{name} / #{Labels::Fallback}"] = mode
+            elsif rules.fallback(name: name) != rules.global
+                rows["#{name} / #{Labels::Fallback}"] = rules.fallback(name: name)
             end
 
             if method = rules.preferred[name]?
@@ -209,7 +211,10 @@ class ISM::CommandLine
         end
 
         if index >= 3
-            policyRow(label: Labels::Fallback, value: rules.overrides[name]? || rules.global + Labels::Inherited)
+            effective = rules.fallback(name: name)
+            inherited = !rules.overrides.has_key?(name) && effective == rules.global
+
+            policyRow(label: Labels::Fallback, value: inherited ? effective + Labels::Inherited : effective)
         end
 
         if methods = Labels::Methods[name]?

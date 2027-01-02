@@ -353,11 +353,15 @@ class ISM::Software::Configuration
 
             value = ""
 
-            STDIN.raw do
+            ISM::Core::Terminal.interactive do
                 loop do
                     print "\r\e[2K", prompt.colorize(Paint::Amber), value.colorize(valid.call(value) ? Paint::Green : Paint::Red)
                     STDOUT.flush
                     case key = STDIN.read_char
+                    when '\u001a'
+                        ISM::Core::Terminal.restore
+                        Process.signal(Signal::STOP, Process.pid)
+                        raise ArgumentError.new(Text::Cancel)
                     when nil, '\u0003', '\u0004', '\e' then raise ArgumentError.new(Text::Cancel)
                     when '\n', '\r' then break
                     when '\b', '\u007f' then 
@@ -387,16 +391,25 @@ class ISM::Software::Configuration
         end
 
         private def hidden(prompt)
-            unless STDIN.tty?
-                raise ArgumentError.new(Text::Secret)
+            ISM::Core::Terminal.secret(label: prompt.colorize(Paint::Amber).to_s, configuration: true)
+        rescue failure
+            ISM::Error.propagate(failure)
+        end
+
+        private def confidentialValue
+            secret = hidden(Text::Value)
+            confirmation = hidden(Text::Confirm)
+
+            unless secret.matches(other: confirmation)
+                raise ArgumentError.new(Text::Mismatch)
             end
-            print prompt.colorize(Paint::Amber)
-            STDOUT.flush
-            STDIN.noecho { STDIN.gets } || raise ArgumentError.new(Text::Cancel)
-        rescue ismFailure
-            ISM::Error.propagate(ismFailure)
+
+            secret.access { |bytes| String.new(bytes) }
+        rescue failure
+            ISM::Error.propagate(failure)
         ensure
-            puts
+            confirmation.try(&.close)
+            secret.try(&.close)
         end
 
         private def readValue(entry, supplied)
@@ -405,12 +418,7 @@ class ISM::Software::Configuration
                     raise ArgumentError.new(Text::Secret)
                 end
 
-                secret = hidden(Text::Value)
-
-                if secret != hidden(Text::Confirm)
-                    raise ArgumentError.new(Text::Mismatch)
-                end
-                return secret
+                return confidentialValue
             end
             if supplied
                 return supplied
